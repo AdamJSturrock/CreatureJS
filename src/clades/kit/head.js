@@ -364,7 +364,7 @@ function muzzle(c) {
     // swelling under it: a herbivore's face, not a bare tube.
     const p = F.pad, tip = c.fr.local(c.surf(0.97, 0.55, 1)), corner = c.fr.local(c.surf(0.78, 2.2, 1))
     nosePad({ ...c, P: c.fr.P }, { at: [0, tip[1], tip[2]], width: p.width, height: p.height, stand: p.stand, nostril: p.nostril, flare: 0.55, lip: p.split ? tip[1] - p.height * 2.2 : undefined, corner, depth: 0.012 })
-    b.mass({ on: head, at: c.surf(0.9, Math.PI * 0.82, 0.9), r: [p.width * 1.1 * L, p.height * 0.9 * L, p.width * 1.2 * L], blend: p.height * 0.6 * L })
+    b.mass({ on: head, at: c.surf(0.9, Math.PI * 0.82, 0.9), r: [p.width * 0.8 * L, p.height * 0.6 * L, p.width * 0.75 * L], blend: p.height * 0.6 * L })
     if (F.shelf) browShelf({ ...c, P: c.fr.P }, { at: c.fr.local(c.surf(F.eye.z + 0.02, F.eye.theta - 0.3, 1)).map((v, i) => i === 0 ? Math.abs(v) : v), thick: 0.04, overhang: 0.035, across: false, span: F.eye.radius * 1.4 })
   } else if (F.muzzle === 'soft') {
     b.mass({ on: head, at: c.surf(0.93, 0.6, 0.55), r: [0.08 * L, 0.06 * L, 0.08 * L], blend: 0.05 * L })
@@ -729,7 +729,7 @@ function lips(c, kind) {
   for (let i = 0; i < n; i++) {
     const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n), zm = (za + zb) / 2, seg = (zb - za) * c.M * 0.62 * L
     const palate = c.surf(zm, Math.PI, 1), hw = Math.abs(c.fr.local(c.surf(zm, Math.PI / 2, 1))[0]) * L
-    b.carve({ on: head, at: mad(palate, up, -0.022 * L), r: [hw * 0.68, 0.028 * L, seg], rot: qLook(c.fr.F, up), region: 'mouth', blend: 0.006 * L })
+    b.carve({ on: head, at: mad(palate, up, -0.022 * L), r: [hw * 0.45, 0.028 * L, seg], rot: qLook(c.fr.F, up), region: 'mouth', blend: 0.006 * L })
     const t = clamp((zm - J[0][1]) / (J[J.length - 1][1] - J[0][1])), f = jaw.frame(t), jw = jaw.radiusAt(t) * jaw.widthAt(t)
     b.carve({ on: jaw, at: mad(jaw.skin(t, 0, 1), f.up, 0.024 * L), r: [jw * 0.3, 0.028 * L, seg], rot: qLook(f.dir, f.up), region: 'mouth', blend: 0.006 * L })
   }
@@ -747,7 +747,8 @@ function teeth(c, T) {
   const lap = (c.spec.lap ?? F.lap ?? 0.055) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
   b.pair(s => {
     for (let i = 0; i < n; i++) {
-      const f = i / Math.max(1, n - 1), z = lerp(last - 0.035, corner, f), fang = i === 1 ? T.fang : 1
+      // the row stops short of the mouth corner, so no gum shows outside where the lips meet
+      const f = i / Math.max(1, n - 1), z = lerp(last - 0.035, corner + 0.07, f), fang = i === 1 ? T.fang : 1
       const lt = clamp((z - J[0][1]) / (J[J.length - 1][1] - J[0][1]))
       const up = Math.min(T.upper * fang * L * (1 - f * 0.3), room(jaw, lt))
       b.part('tooth', { on: head, at: c.surf(z, s * lerp(2.95, 2.75, f), 0.97), dir: c.V(s * 0.12, -1, 0.15), length: up, radius: Math.min(T.upper * 0.28 * fang ** 0.5 * L, up * 0.45),
