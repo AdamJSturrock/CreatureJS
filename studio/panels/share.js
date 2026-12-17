@@ -4,6 +4,7 @@
 import { el, h2, h3, copy, download, note } from '../ui.js'
 import { encodeGenome } from '../../src/genome/codec.js'
 import { fieldGuide } from '../../src/genome/fieldGuide.js'
+import { describeDesign } from '../../src/wild/design.js'
 import { flash } from '../main.js'
 import { fmtSize, fmtMass, factsOf } from '../naming.js'
 
@@ -63,6 +64,13 @@ async function card(app) {
   const shot = capture(app), g = app.genome
   let entry = null
   try { entry = fieldGuide(app.plan ?? g) } catch (e) { console.warn(e) }
+  // A wild animal's entry is its own story: how it lives and why it looks as it does.
+  const d = g.skin?.design
+  if (d) {
+    let text = ''
+    try { text = describeDesign(d) } catch (e) { console.warn(e) }
+    if (text) entry = { ...entry, text: text.charAt(0).toUpperCase() + text.slice(1) }
+  }
   const W = 1600, H = 1000, c = document.createElement('canvas'), x = c.getContext('2d')
   c.width = W; c.height = H
   await Promise.all(['400 84px "Fraunces Variable"', 'italic 300 34px "Fraunces Variable"'].map(f => document.fonts.load(f).catch(() => null)))
