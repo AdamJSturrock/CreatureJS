@@ -83,7 +83,7 @@ const FAMILIES = {
     square: 0.45, jawSquare: 0.4, pitch: 0.05,
     jaw: [[-0.06, 0.12, 0.1, 1.8, 0.55], [0, 0.55, 0.075, 1.5, 0.55], [0, 0.92, 0.05, 1.2, 0.6]],
     eye: { z: 0.6, theta: 1.0, gaze: [0.85, 0.2, 0.5], radius: 0.04, depth: 0.4 },
-    gape: 0.88, brow: 1.4, cheek: 0.5, temple: 0.2, masseter: 0.8, crest: 0, occiput: 0, muzzle: 'planes', nostril: { z: 0.96, theta: 0.8 }, ear: null, pits: true
+    gape: 0.88, brow: 1.4, cheek: 0.5, temple: 0.2, masseter: 0.8, crest: 0, occiput: 0, muzzle: 'planes', nostril: { z: 0.96, theta: 0.8 }, alar: 0, ear: null, pits: true
   },
   flat: {
     skull: [[0.08, 0, 0.21, 1.05, 0.95], [0.12, 0.26, 0.25, 1.1, 0.92], [0.08, 0.6, 0.22, 1.06, 0.86], [0.0, 0.86, 0.17, 0.98, 0.78], [-0.05, 1, 0.13, 0.95, 0.75]],
@@ -287,7 +287,7 @@ function muzzle(c) {
     const at = c.surf(n.z, s * n.theta, 1)
     b.carve({ on: head, at, r: [0.014 * L, 0.01 * L, 0.024 * L], rot: qLook(c.V(s * 0.5, 0, 1), c.normal(n.z, s * n.theta)), region: 'nostril', blend: 0.005 * L })
     // The alar fold: a small swelling round the nostril, so it reads as flesh, not a hole.
-    b.mass({ on: head, at: c.surf(n.z - 0.025, s * (n.theta + 0.15), 0.97), r: [0.016 * L, 0.012 * L, 0.028 * L], blend: 0.012 * L })
+    if (F.alar !== 0) b.mass({ on: head, at: c.surf(n.z - 0.025, s * (n.theta + 0.15), 0.97), r: [0.016 * L, 0.012 * L, 0.028 * L], blend: 0.012 * L })
   })
 }
 
