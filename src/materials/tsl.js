@@ -6,13 +6,13 @@
 // the eye shader of threejs-procedural-animals by Majid Manzarpour (MIT).
 
 import {
-  Fn, float, vec2, vec3, int, attribute, positionGeometry, normalView, positionView, positionViewDirection, faceDirection,
+  Fn, float, vec2, vec3, int, attribute, positionGeometry, normalView, normalViewGeometry, positionView, positionViewDirection, faceDirection,
   uniform, fwidth, smoothstep, mix, sin, cos, atan, floor, dot, cross, normalize, length, abs, max, min, select,
   dFdx, dFdy, refract, uv, texture, mx_worley_noise_vec3, mx_noise_float, mx_cell_noise_float, varying
 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, MeshSSSNodeMaterial, DoubleSide, Color } from 'three/webgpu'
 import { DETAIL_KINDS, thinFilm } from './look.js'
-import { detailTexture, detailRepeat } from './detail.js'
+import { reliefTextures, breakupTexture } from './detail.js'
 
 const n01 = p => mx_noise_float(p).mul(0.5).add(0.5)
 const cell = (p, j = 0.7) => mx_worley_noise_vec3(p, float(j), int(0)).xy
@@ -44,73 +44,98 @@ function live(uniforms) {
   return u
 }
 
+const ONE_HOT = i => vec3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0)
+
+/** Cotangent frame of a chart at this pixel, in view space. */
+function chartFrame(c, N) {
+  const du1 = dFdx(c), du2 = dFdy(c), dp1 = dFdx(positionView), dp2 = dFdy(positionView)
+  const dp2p = cross(dp2, N), dp1p = cross(N, dp1)
+  const T = dp2p.mul(du1.x).add(dp1p.mul(du2.x)), B = dp2p.mul(du1.y).add(dp1p.mul(du2.y))
+  const im = max(max(dot(T, T), dot(B, B)), 1e-24).inverseSqrt()
+  return [T.mul(im), B.mul(im)]
+}
+
+// The same surface as glsl.js (docs/SURFACE.md): relief layers in the body charts, break-up pattern edges,
+// relief below a pixel turned into roughness, wet film, occlusion, thin-skin scattering and glow with spill.
 function surfaceNodes(mat, look, u, kind) {
-  const ground = attribute('groundColor', 'vec3'), mark = attribute('patternColor', 'vec3'), pattern = attribute('pattern', 'float')
-  const surface = attribute('surface', 'vec4'), field = attribute('field', 'vec4'), patGlow = attribute('patternGlow', 'float'), chainT = attribute('chainT', 'vec4')
-  const pb = varying(positionGeometry), nb = varying(attribute('normal', 'vec3'))
-  const relief = RELIEF[kind === 'body' ? DETAIL_KINDS[look.body.detail] ?? 0 : DETAIL_KINDS.pores] ?? RELIEF[0]
-  const scale = float(kind === 'hard' ? look.body.detailScale * 1.8 : look.body.detailScale)
-  const depth = float(kind === 'hard' ? 0.25 : kind === 'clear' ? 0.2 : look.body.detailStrength)
-  const q = pb.mul(scale), map = kind === 'body' ? detailTexture(look.body.detail) : null
-  let amt, height, shade, gradient
-  if (map) {
-    // Micro-relief from a tiling detail map, projected three ways in bind space so it moves with the skin.
-    amt = depth.mul(surface.z).toVar('xAmt')
-    const p = pb.mul(detailRepeat(look, look.body.detail)), n = normalize(nb), w0 = abs(n).pow(4), w = w0.div(w0.x.add(w0.y).add(w0.z))
-    const tx = texture(map, p.zy), ty = texture(map, p.xz.add(0.37)), tz = texture(map, p.xy.add(0.71))
-    const dx = tx.xy.mul(2).sub(1), dy = ty.xy.mul(2).sub(1), dz = tz.xy.mul(2).sub(1)
-    const delta = vec3(0, dx.y, dx.x).mul(w.x).add(vec3(dy.x, 0, dy.y).mul(w.y)).add(vec3(dz.x, dz.y, 0).mul(w.z)).toVar('xDelta')
-    const t = tx.mul(w.x).add(ty.mul(w.y)).add(tz.mul(w.z)).toVar('xTex')
-    height = t.z
-    shade = mix(float(1), t.w.mul(0.6).add(0.4), amt)
-    gradient = () => delta.negate().mul(amt.mul(1.2))
-  } else {
-    // Micro-relief grown in bind space. Fades out where it would be smaller than a pixel.
-    const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q))))
-    amt = depth.mul(surface.z).mul(fade).toVar('xAmt')
-    const h0 = relief(q).toVar('xH0')
-    height = h0
-    shade = mix(float(1), h0.mul(0.45).add(0.55), amt.mul(0.9))
-    gradient = () => { const e = 0.08; return vec3(relief(q.add(vec3(e, 0, 0))), relief(q.add(vec3(0, e, 0))), relief(q.add(vec3(0, 0, e)))).sub(h0).div(e).mul(amt.mul(0.22)) }
+  const ground = attribute('groundColor', 'vec3'), mark = attribute('patternColor', 'vec3'), surface = attribute('surface', 'vec4'), field = attribute('field', 'vec4')
+  const chart = attribute('chart', 'vec4'), relief = attribute('relief', 'vec4'), xtra = attribute('xtra', 'vec4')
+  const pb = varying(positionGeometry), share = xtra.z, wet = relief.w
+  const N0 = normalViewGeometry.normalize().mul(faceDirection).toVar('xN0')
+  const layers = kind === 'hard' ? [] : look.reliefs.map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
+  let dn = vec3(0), shade = float(1), tint = float(1), rough = float(0), trans = float(0), fine = float(0)
+  if (layers.length) {
+    const [TA, BA] = chartFrame(chart.xy, N0), [TB, BB] = chartFrame(chart.zw, N0)
+    for (const l of layers) {
+      const amt = float(l.depth).mul(dot(relief.xyz, ONE_HOT(l.mask)))
+      const ca = chart.xy.mul(l.repeat), cb = chart.zw.mul(l.repeat)
+      const na = texture(l.tex.normal, ca), nb = texture(l.tex.normal, cb), ea = texture(l.tex.extra, ca), eb = texture(l.tex.extra, cb)
+      // Texels under one pixel: past about two, the relief is finer than the screen and becomes roughness.
+      const keep = float(1).sub(smoothstep(1, 4, max(length(fwidth(ca)), length(fwidth(cb))).mul(l.tex.size)))
+      const ta = na.xy.mul(2).sub(1), tb = nb.xy.mul(2).sub(1)
+      dn = dn.add(mix(TA.mul(ta.x).add(BA.mul(ta.y)), TB.mul(tb.x).add(BB.mul(tb.y)), share).mul(amt.mul(keep)))
+      const n = mix(na, nb, share), e = mix(ea, eb, share)
+      shade = shade.mul(mix(float(1), n.w.mul(0.7).add(0.3), amt))
+      tint = tint.mul(e.y.sub(0.5).mul(0.6).mul(amt).add(1))
+      rough = rough.add(e.x.sub(0.5).mul(0.5).mul(amt)).add(amt.mul(float(1).sub(keep)).mul(0.2))
+      trans = trans.add(e.w.mul(amt))
+      fine = fine.add(amt.mul(keep))
+    }
   }
-
-  // Mark: sharpen the interpolated field per pixel, with a little organic wander at the edge.
-  const markK = Fn(() => {
-    const wob = n01(pb.mul(38)).sub(0.5).mul(0.08).add(n01(pb.mul(97)).sub(0.5).mul(0.035))
-    const f = pattern.add(wob.mul(surface.w)), w = max(fwidth(f).mul(0.9), 0.004)
-    return surface.w.mul(float(1).sub(smoothstep(w.negate(), w, f)))
-  })().toVar('xMark')
-  // Flush: blood rising into thin skin when the pose asks for it.
-  const thinSkin = float(1).sub(smoothstep(0.05, 0.6, field.z))
-  mat.colorNode = mix(mix(ground, mark, markK).mul(shade), vec3(...look.scatter).mul(0.7), u.flush.mul(thinSkin).mul(0.4))
-  mat.roughnessNode = surface.x.mul(n01(pb.mul(23)).mul(0.24).add(0.88)).add(float(1).sub(height).mul(amt).mul(0.18)).clamp(0.03, 1)
-
-  // Occlusion is already in the albedo; this keeps creases from mirroring the sky.
-  mat.aoNode = smoothstep(0.15, 0.85, field.x).mul(0.5).add(0.5)
-
-  // Relief normal: the bind-space height gradient, carried to screen space by the chain rule, then Mikkelsen's surface gradient.
-  mat.normalNode = Fn(() => {
-    const N = normalView, g = gradient()
+  if (kind === 'hard') {
+    // Hard parts carry no chart: a fine procedural relief in bind space, carried to screen space by the chain rule.
+    const relief3 = RELIEF[DETAIL_KINDS.pores], q = pb.mul(look.body.detailScale * 1.8)
+    const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q)))).mul(surface.z), h0 = relief3(q), e = 0.08
+    const g = vec3(relief3(q.add(vec3(e, 0, 0))), relief3(q.add(vec3(0, e, 0))), relief3(q.add(vec3(0, 0, e)))).sub(h0).div(e).mul(fade.mul(0.05))
     const dHx = dot(g, normalize(dFdx(pb))), dHy = dot(g, normalize(dFdy(pb)))
-    const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView))
-    const R1 = cross(sY, N), R2 = cross(N, sX), det = dot(sX, R1).mul(faceDirection)
-    const grad = det.sign().mul(dHx.mul(R1).add(dHy.mul(R2)))
-    return normalize(det.abs().mul(N).sub(grad))
-  })()
+    const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView)), R1 = cross(sY, N0), R2 = cross(N0, sX)
+    dn = dHx.mul(R1).add(dHy.mul(R2)).negate().mul(dot(sX, R1).mul(faceDirection).sign())
+    shade = mix(float(1), h0.mul(0.3).add(0.7), fade)
+    rough = float(1).sub(fade).mul(0.1)
+  }
+  shade = shade.toVar('xShade'); rough = rough.toVar('xRough'); fine = fine.toVar('xFine')
+
+  // Pattern: the smooth field moved by the break-up map, then its edge found per pixel.
+  const pm = look.patternMap, breakup = kind === 'hard' ? null : breakupTexture()
+  let f = xtra.x, w
+  if (breakup) {
+    const br = mix(texture(breakup, chart.xy.mul(pm.repeat)), texture(breakup, chart.zw.mul(pm.repeat)), share)
+    f = f.add(br.x.sub(0.5).add(br.z.sub(0.5).mul(0.4)).mul(pm.amount).mul(surface.w))
+    w = max(fwidth(f).mul(0.9), pm.softness)
+  } else {
+    f = f.add(n01(pb.mul(38)).sub(0.5).mul(0.08).add(n01(pb.mul(97)).sub(0.5).mul(0.035)).mul(surface.w))
+    w = max(fwidth(f).mul(0.9), 0.004)
+  }
+  const k = surface.w.mul(float(1).sub(smoothstep(w.negate(), w, f)))
+  const thin = max(float(1).sub(smoothstep(0.05, 0.6, field.z)), trans).clamp(0, 1).toVar('xThin')
+  const albedo = mix(ground, mark, k).mul(shade).mul(tint.clamp(0.5, 1.5)).mul(float(1).sub(wet.mul(0.12)))
+  // Flush: blood rising into thin skin when the pose asks for it.
+  const color = mix(albedo, vec3(...look.scatter).mul(0.7), u.flush.mul(thin).mul(0.4)).toVar('xAlbedo')
+  mat.colorNode = color
+  // Roughness and occlusion: the same formulas as glsl.js.
+  const r0 = surface.x.add(rough).clamp(0.03, 1)
+  mat.roughnessNode = mix(r0, r0.mul(0.55), wet)
+  mat.aoNode = mix(float(0.45), float(1), smoothstep(0.1, 0.85, field.x)).mul(mix(float(0.7), float(1), shade))
+  mat.normalNode = normalize(N0.add(dn))
+  if (kind !== 'hard' && mat.clearcoat > 0) {
+    mat.clearcoatNode = wet.mul(look.wet).clamp(0, 1)
+    mat.clearcoatRoughnessNode = fine.mul(0.12).add(0.07).clamp(0.045, 1)
+  }
 
   // Glow: steady, pulse or a wave running down the chains; the pose's glow channel takes over when it is driven.
   const mode = { steady: 0, pulse: 1, wave: 2 }[look.glow.mode] ?? 1, speed = look.glow.speed * Math.PI * 2
   let lvl = float(1)
-  if (mode === 2) lvl = sin(u.time.mul(speed).sub(chainT.x.mul(9))).mul(0.5).add(0.5)
+  if (mode === 2) lvl = sin(u.time.mul(speed).sub(chart.y.mul(3))).mul(0.5).add(0.5)
   else if (mode === 1) lvl = sin(u.time.mul(speed).add(pb.y.mul(2))).mul(0.38).add(0.62)
   lvl = mix(lvl, u.glow.mul(0.75).add(0.25), u.glowDriven)
-  const pw = max(fwidth(pattern).mul(0.9), 0.004), pk = float(1).sub(smoothstep(pw.negate(), pw, pattern))
-  mat.emissiveNode = vec3(...look.glow.color).mul(look.glow.strength).mul(lvl).mul(surface.y.add(patGlow.mul(pk)))
+  const pw = max(fwidth(xtra.x).mul(0.9), 0.004), pk = float(1).sub(smoothstep(pw.negate(), pw, xtra.x))
+  const glow = vec3(...look.glow.color).mul(look.glow.strength).mul(lvl)
+  // Light from nearby organs falling on the skin.
+  mat.emissiveNode = glow.mul(surface.y.add(xtra.y.mul(pk))).add(glow.mul(xtra.w).mul(0.12).mul(color.add(0.04)))
 
-  // Light through thin flesh: MeshSSSNodeMaterial scatters each light through `thickness`.
+  // Light through thin flesh: MeshSSSNodeMaterial scatters each light; glsl.js has the same term.
   if (mat.type === 'MeshSSSNodeMaterial') {
-    const thin = float(1).sub(smoothstep(0.05, 0.6, field.z))
-    const strength = kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency
+    const strength = kind === 'clear' ? 1.6 : look.body.translucency
     mat.thicknessColorNode = vec3(...look.scatter).mul(thin.mul(strength))
     mat.thicknessDistortionNode = float(0.35)
     mat.thicknessAmbientNode = float(0)
@@ -184,7 +209,7 @@ function eyeMaterial(look) {
     const fd = min(length(fa), length(fb)), fw = fwidth(fd).add(0.02)
     const compound = mix(iris.mul(0.9), dark.mul(0.15), smoothstep(float(0.33).sub(fw), 0.5, fd)).mul(mx_cell_noise_float(vec3(floor(g.add(0.5)), 1)).mul(0.5).add(0.75))
     const out = select(form.equal(1), compound, select(form.equal(2), dark.mul(0.2).add(0.004), camera))
-    return out.mul(mix(float(0.25), float(1), field.x))
+    return out.mul(mix(float(0.1), float(1), smoothstep(0.15, 0.9, field.x)))
   })()
   m.clearcoatNode = mix(float(0.15), float(1), field.x)
   return m
@@ -196,17 +221,18 @@ function eyeMaterial(look) {
  * @param {object} uniforms  the creature's { time, glow, glowDriven, blink } uniform objects
  */
 export function tslMaterials(look, uniforms) {
-  const u = live(uniforms), b = look.body, h = look.hard
+  const u = live(uniforms), b = look.body, h = look.hard, g = look.glass
   const body = new MeshSSSNodeMaterial({
     roughness: b.roughness, metalness: 0, sheen: b.sheen, sheenColor: new Color(...look.sheenColor), sheenRoughness: 0.55,
-    clearcoat: b.clearcoat, clearcoatRoughness: 0.25, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.6
+    clearcoat: look.wet > 0 ? 1 : 0, clearcoatRoughness: 0.08, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.55,
+    ...(g ? { transmission: g.transmission, ior: g.ior, thickness: g.thickness, attenuationColor: new Color(...g.attenuationColor), attenuationDistance: g.attenuationDistance } : {})
   })
   thinFilm(body, 180, 520)
   surfaceNodes(body, look, u, 'body')
-  const hard = new MeshPhysicalNodeMaterial({ roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.18, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.7 })
+  const hard = new MeshPhysicalNodeMaterial({ roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.2, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.6 })
   thinFilm(hard, 220, 600)
   surfaceNodes(hard, look, u, 'hard')
-  const clear = new MeshSSSNodeMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 0.3, clearcoatRoughness: 0.3, specularIntensity: 0.5 })
+  const clear = new MeshSSSNodeMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 })
   surfaceNodes(clear, look, u, 'clear')
   const eye = eyeMaterial(look)
   body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'

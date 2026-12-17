@@ -1,49 +1,79 @@
-// Detail maps from src/skin/textures.js as three.js textures, shared by every creature.
-// Packed RGBA: tangent-space normal x and y, height, cavity.
+// Relief and break-up maps from src/skin/textures.js as three.js textures, shared by every creature.
+//   normal: tangent x, tangent y, height, cavity      extra: roughness offset, value offset, island id, translucency
+// Offsets are centred on 128. Older skin modules only have detailMap(); then extra is neutral.
 
 import { DataTexture, RGBAFormat, UnsignedByteType, RepeatWrapping, LinearMipmapLinearFilter, LinearFilter, NoColorSpace } from 'three'
-import { detailMap, DETAILS } from '../skin/textures.js'
+import * as T from '../skin/textures.js'
 
-/** Features across one tile of each map, so a tile is this many detail spacings wide. */
+/** Features across one tile of each first-generation map. */
 export const FEATURES = { pebble: 16, overlap: 10, wrinkle: 12, pores: 32, chitin: 16, fur: 48, barbs: 16, cracked: 8 }
 
-const ALIASES = { scale: 'pebble', plate: 'overlap', hide: 'wrinkle', stone: 'cracked', feather: 'barbs' }
+// Covering detail names to relief names, and relief names to the old detail maps.
+const TO_RELIEF = { scale: 'pebble', overlap: 'shingle', plate: 'shingle', wrinkle: 'cracked', hide: 'cracked', pores: 'pore', fur: 'grain', barbs: 'barb', feather: 'barb', stone: 'cracked' }
+const TO_OLD = { pebble: 'pebble', shingle: 'overlap', scute: 'overlap', cracked: 'cracked', wart: 'pebble', pore: 'pores', fold: 'wrinkle', pleat: 'wrinkle', chitin: 'chitin', facet: 'chitin', grain: 'fur', barb: 'barbs', growth: 'wrinkle', bark: 'cracked' }
 const cache = new Map()
 
-/** The detail kind a covering's detail name maps to, or null. */
-export function detailKind(name) {
-  const k = ALIASES[name] ?? name
-  return DETAILS.includes(k) ? k : null
+/** The relief name a covering detail or relief name maps to, or null. */
+export function reliefName(name) {
+  if (!name) return null
+  const list = T.RELIEFS ?? []
+  if (list.includes(name)) return name
+  const r = TO_RELIEF[name] ?? name
+  if (list.includes(r)) return r
+  // Old skin module: keep the name if detailMap knows it.
+  return (T.DETAILS ?? []).includes(name) ? name : (T.DETAILS ?? []).includes(TO_OLD[r]) ? r : null
 }
 
-/**
- * A shared, mipmapped, repeating texture for a detail kind. Do not dispose it: other creatures use it.
- * @param {string} kind  one of DETAILS in src/skin/textures.js
- * @returns {DataTexture|null}
- */
-export function detailTexture(kind) {
-  kind = detailKind(kind)
-  if (!kind) return null
-  if (cache.has(kind)) return cache.get(kind)
-  const map = detailMap(kind, { size: 256 }), n = map.size, data = new Uint8Array(n * n * 4)
-  for (let i = 0; i < n * n; i++) {
-    data[i * 4] = map.normal[i * 4]; data[i * 4 + 1] = map.normal[i * 4 + 1]
-    data[i * 4 + 2] = map.normal[i * 4 + 3]; data[i * 4 + 3] = map.cavity[i]
-  }
+function texture(data, n, name) {
   const t = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType)
   t.wrapS = t.wrapT = RepeatWrapping
   t.magFilter = LinearFilter
   t.minFilter = LinearMipmapLinearFilter
   t.generateMipmaps = true
-  t.anisotropy = 4
+  t.anisotropy = 8
   t.colorSpace = NoColorSpace
-  t.name = 'xeno.detail.' + kind
+  t.name = name
   t.needsUpdate = true
-  cache.set(kind, t)
   return t
 }
 
-/** Texture coordinates per metre of bind space for a look: one tile spans FEATURES detail spacings. */
-export function detailRepeat(look, kind) {
-  return look.body.detailScale / (FEATURES[detailKind(kind)] ?? 12)
+/**
+ * Shared textures for a relief: { normal, extra, size, features }. Do not dispose them: other creatures use them.
+ * @param {string} name  a relief name (src/skin/textures.js RELIEFS) or a covering detail name
+ */
+export function reliefTextures(name) {
+  const r = reliefName(name)
+  if (!r) return null
+  if (cache.has(r)) return cache.get(r)
+  let out
+  if (T.reliefMap && (T.RELIEFS ?? []).includes(r)) {
+    const m = T.reliefMap(r)
+    out = { normal: texture(m.normal, m.size, 'xeno.relief.' + r), extra: texture(m.extra, m.size, 'xeno.extra.' + r), size: m.size, features: m.features ?? 12 }
+  } else {
+    const old = (T.DETAILS ?? []).includes(r) ? r : TO_OLD[r], m = T.detailMap(old, { size: 256 }), n = m.size
+    const data = new Uint8Array(n * n * 4), extra = new Uint8Array(n * n * 4).fill(128)
+    for (let i = 0; i < n * n; i++) {
+      data[i * 4] = m.normal[i * 4]; data[i * 4 + 1] = m.normal[i * 4 + 1]; data[i * 4 + 2] = m.normal[i * 4 + 3]; data[i * 4 + 3] = m.cavity[i]
+      extra[i * 4 + 2] = 0; extra[i * 4 + 3] = 0
+    }
+    out = { normal: texture(data, n, 'xeno.relief.' + r), extra: texture(extra, n, 'xeno.extra.' + r), size: n, features: FEATURES[old] ?? 12 }
+  }
+  cache.set(r, out)
+  return out
+}
+
+/** The shared pattern break-up texture (RGBA: organic fbm, cell distance, fibres, cell id), or null with an older skin module. */
+export function breakupTexture() {
+  if (!T.breakupMap) return null
+  if (cache.has('breakup')) return cache.get('breakup')
+  const m = T.breakupMap()
+  const t = texture(m.data, m.size, 'xeno.breakup')
+  cache.set('breakup', t)
+  return t
+}
+
+/** How many features one tile of a relief holds. */
+export function featuresOf(name) {
+  const r = reliefName(name)
+  return T.FEATURES?.[r] ?? FEATURES[r] ?? FEATURES[TO_OLD[r]] ?? 12
 }

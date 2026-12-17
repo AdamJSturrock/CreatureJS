@@ -1,14 +1,17 @@
 // Materials for WebGLRenderer: MeshPhysicalMaterial extended through onBeforeCompile.
-// Patterns are sharpened per pixel, micro-relief is grown in bind space so it sticks to
-// the skin as it moves, thin flesh and membranes glow when lit from behind, glow pulses,
-// and eyes are seen through a refracting cornea.
+// Skin follows docs/SURFACE.md: up to three relief maps sampled per pixel in the body charts
+// (two charts per vertex, blended by their share), each perturbing the normal in its chart's
+// derivative frame; relief smaller than a pixel turns into roughness. Pattern edges are found
+// per pixel after a break-up map moves them. Thin flesh lets light through, wet skin carries a
+// clear film, glow pulses above 1.0 and spills on to the skin round it, and eyes are seen
+// through a refracting cornea. tsl.js does the same for WebGPURenderer: keep the two in step.
 //
 // The iris model (fibres, collarette, limbal ring, refraction to a recessed iris) follows
 // the eye shader of threejs-procedural-animals by Majid Manzarpour (MIT).
 
-import { MeshPhysicalMaterial, DoubleSide, Color } from 'three'
+import { MeshPhysicalMaterial, DoubleSide, Color, Vector3 } from 'three'
 import { DETAIL_KINDS, thinFilm } from './look.js'
-import { detailTexture, detailRepeat } from './detail.js'
+import { reliefTextures, breakupTexture } from './detail.js'
 
 /** Shared GLSL: hashes, value noise, cells and the micro-relief kinds. Also used as the reference for the TSL port. */
 export const NOISE = /* glsl */`
@@ -62,49 +65,79 @@ float xpupil(int kind, vec2 p, float size) {
 const VERT_PARS = /* glsl */`
 attribute vec3 groundColor;
 attribute vec3 patternColor;
-attribute float pattern;
-attribute float patternGlow;
 attribute vec4 surface;
 attribute vec4 field;
-attribute vec4 chainT;
-varying vec3 xGround; varying vec3 xMark; varying float xPattern; varying float xPatGlow;
-varying vec4 xSurface; varying vec4 xField; varying vec4 xChain; varying vec3 xBind; varying vec3 xBindN;
-varying vec3 xToViewX; varying vec3 xToViewY; varying vec3 xToViewZ;
+attribute vec4 chart;
+attribute vec4 relief;
+attribute vec4 xtra;
+varying vec3 xGround; varying vec3 xMark; varying vec4 xSurface; varying vec4 xField;
+varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind;
 `
 const VERT_MAIN = /* glsl */`
-xGround = groundColor; xMark = patternColor; xPattern = pattern; xPatGlow = patternGlow;
-xSurface = surface; xField = field; xChain = chainT; xBind = position; xBindN = normal;
-#ifdef USE_SKINNING
-  mat3 xBindToView = normalMatrix * mat3(skinMatrix);
-#else
-  mat3 xBindToView = normalMatrix;
-#endif
-xToViewX = xBindToView[0]; xToViewY = xBindToView[1]; xToViewZ = xBindToView[2];
+xGround = groundColor; xMark = patternColor; xSurface = surface; xField = field;
+xChart = chart; xRelief = relief; xXtra = xtra; xBind = position;
 `
 
 const FRAG_PARS = /* glsl */`
-uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength, uFlush;
-uniform float uDetailScale, uDetailDepth, uTransl, uWrap;
-uniform vec3 uGlowColor, uScatter;
-varying vec3 xGround; varying vec3 xMark; varying float xPattern; varying float xPatGlow;
-varying vec4 xSurface; varying vec4 xField; varying vec4 xChain; varying vec3 xBind; varying vec3 xBindN;
-varying vec3 xToViewX; varying vec3 xToViewY; varying vec3 xToViewZ;
-float xHeight = 1.0, xThin = 0.0;
-#ifdef DETAIL_TEX
-uniform sampler2D uDetailMap;
-uniform float uDetailRepeat;
+uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength, uFlush, uTransl, uWrap, uWetMax, uHardDetail;
+uniform vec3 uGlowColor, uScatter, uBreak;
+#if RELIEFS > 0
+uniform sampler2D uRelN0, uRelE0;
 #endif
+#if RELIEFS > 1
+uniform sampler2D uRelN1, uRelE1;
+#endif
+#if RELIEFS > 2
+uniform sampler2D uRelN2, uRelE2;
+#endif
+uniform vec3 uRepeat, uDepth, uMapSize, uMask0, uMask1, uMask2;
+#ifdef BREAKUP
+uniform sampler2D uBreakMap;
+#endif
+varying vec3 xGround; varying vec3 xMark; varying vec4 xSurface; varying vec4 xField;
+varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind;
+vec3 xDN = vec3(0.0);
+float xRough = 0.0, xShade = 1.0, xTint = 1.0, xTrans = 0.0, xThin = 0.0, xWet = 0.0, xFine = 0.0, xAO = 1.0;
 ${NOISE}
+// Cotangent frame of a chart at this pixel, in view space.
+void xFrame(vec3 dp1, vec3 dp2, vec2 c, vec3 N, out vec3 T, out vec3 B) {
+  vec2 du1 = dFdx(c), du2 = dFdy(c);
+  vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);
+  T = dp2p * du1.x + dp1p * du2.x;
+  B = dp2p * du1.y + dp1p * du2.y;
+  float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-24));
+  T *= im; B *= im;
+}
+// One relief layer, sampled in chart A and chart B and blended by B's share.
+void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, float size, vec3 TA, vec3 BA, vec3 TB, vec3 BB) {
+  float amt = depth * mask;
+  if (amt < 0.002) return;
+  float m = xXtra.z;
+  vec2 ca = xChart.xy * rep, cb = xChart.zw * rep;
+  vec4 na = texture2D(nm, ca), nb = texture2D(nm, cb), ea = texture2D(em, ca), eb = texture2D(em, cb);
+  // Texels under one pixel: past about two, the relief is finer than the screen and becomes roughness.
+  float fp = max(length(fwidth(ca)), length(fwidth(cb))) * size;
+  float keep = 1.0 - smoothstep(1.0, 4.0, fp);
+  vec2 ta = na.xy * 2.0 - 1.0, tb = nb.xy * 2.0 - 1.0;
+  xDN += mix(ta.x * TA + ta.y * BA, tb.x * TB + tb.y * BB, m) * amt * keep;
+  vec4 n = mix(na, nb, m), e = mix(ea, eb, m);
+  xShade *= mix(1.0, 0.3 + 0.7 * n.w, amt);
+  xTint *= 1.0 + (e.g - 0.5) * 0.6 * amt;
+  xRough += (e.r - 0.5) * 0.5 * amt + amt * (1.0 - keep) * 0.2;
+  xTrans += e.a * amt;
+  xFine += amt * keep;
+}
 `
 
 // Light through thin flesh and membranes, and a little wrapped diffuse for soft skin.
+// The scattering term matches MeshSSSNodeMaterial with the settings tsl.js gives it.
 const DIRECT = /* glsl */`
 void RE_Direct_Xeno(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float ndl = dot(geometryNormal, directLight.direction);
   float wrap = max(0.0, (ndl + uWrap) / (1.0 + uWrap) - max(ndl, 0.0));
   vec3 lt = normalize(directLight.direction + geometryNormal * 0.35);
-  float back = pow(saturate(dot(geometryViewDir, -lt)), 3.0) * 1.6 + saturate(-ndl) * 0.25;
+  float back = pow(saturate(dot(geometryViewDir, -lt)), 3.0) * 1.6;
   reflectedLight.directDiffuse += directLight.color * (wrap * 0.6 * BRDF_Lambert(material.diffuseContribution) + back * xThin * uTransl * uScatter);
 }
 #undef RE_Direct
@@ -113,116 +146,139 @@ void RE_Direct_Xeno(const in IncidentLight directLight, const in vec3 geometryPo
 
 const FRAG_COLOR = /* glsl */`
 {
-  // Pattern: sharpen the interpolated field per pixel, with a little organic wander at the edge.
-  float wob = (xn3(xBind * 38.0) - 0.5) * 0.08 + (xn3(xBind * 97.0) - 0.5) * 0.035;
-  float f = xPattern + wob * xSurface.w;
-  float w = max(fwidth(f) * 0.9, 0.004);
-  float k = xSurface.w * (1.0 - smoothstep(-w, w, f));
-  diffuseColor.rgb = mix(xGround, xMark, k);
-#ifdef DETAIL_TEX
-  // Micro-relief from a tiling detail map, projected three ways in bind space so it moves with the skin.
-  float amt = uDetailDepth * xSurface.z;
-  if (amt > 0.002) {
-    vec3 nb = normalize(xBindN), p = xBind * uDetailRepeat;
-    vec3 wt = pow(abs(nb), vec3(4.0)); wt /= wt.x + wt.y + wt.z;
-    vec4 tx = texture2D(uDetailMap, p.zy), ty = texture2D(uDetailMap, p.xz + 0.37), tz = texture2D(uDetailMap, p.xy + 0.71);
-    vec2 dx = tx.xy * 2.0 - 1.0, dy = ty.xy * 2.0 - 1.0, dz = tz.xy * 2.0 - 1.0;
-    vec3 delta = wt.x * vec3(0.0, dx.y, dx.x) + wt.y * vec3(dy.x, 0.0, dy.y) + wt.z * vec3(dz.x, dz.y, 0.0);
-    vec4 t = wt.x * tx + wt.y * ty + wt.z * tz;
-    vec3 nt = normalize(nb + delta * amt * 1.2);
-    xDetailN = normalize(mat3(xToViewX, xToViewY, xToViewZ) * nt);
-    xHeight = mix(1.0, t.z, amt);
-    diffuseColor.rgb *= mix(1.0, 0.4 + 0.6 * t.w, amt);
-  }
-#else
-  // Micro-relief, grown in bind space. Fades out where it would be smaller than a pixel.
-  vec3 q = xBind * uDetailScale;
-  float fade = 1.0 - smoothstep(0.25, 0.7, length(fwidth(q)));
-  float amt = uDetailDepth * xSurface.z * fade;
-  if (amt > 0.002) {
-    float e = 0.08;
-    float h0 = xrelief(q, DETAIL_KIND);
-    vec3 g = vec3(xrelief(q + vec3(e, 0, 0), DETAIL_KIND), xrelief(q + vec3(0, e, 0), DETAIL_KIND), xrelief(q + vec3(0, 0, e), DETAIL_KIND)) - h0;
-    g /= e;
-    vec3 nb = normalize(xBindN);
-    vec3 nt = normalize(nb - (g - nb * dot(g, nb)) * amt * 0.22);
-    xDetailN = normalize(mat3(xToViewX, xToViewY, xToViewZ) * nt);
-    xHeight = mix(1.0, h0, amt);
-    diffuseColor.rgb *= mix(1.0, 0.55 + 0.45 * h0, amt * 0.9);
+  vec3 N0 = normalize(vNormal);
+  #ifdef DOUBLE_SIDED
+    N0 *= gl_FrontFacing ? 1.0 : -1.0;
+  #endif
+  xWet = xRelief.w;
+#if RELIEFS > 0
+  vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition), TA, BA, TB, BB;
+  xFrame(dp1, dp2, xChart.xy, N0, TA, BA);
+  xFrame(dp1, dp2, xChart.zw, N0, TB, BB);
+  xLayer(uRelN0, uRelE0, uRepeat.x, uDepth.x, dot(xRelief.xyz, uMask0), uMapSize.x, TA, BA, TB, BB);
+#endif
+#if RELIEFS > 1
+  xLayer(uRelN1, uRelE1, uRepeat.y, uDepth.y, dot(xRelief.xyz, uMask1), uMapSize.y, TA, BA, TB, BB);
+#endif
+#if RELIEFS > 2
+  xLayer(uRelN2, uRelE2, uRepeat.z, uDepth.z, dot(xRelief.xyz, uMask2), uMapSize.z, TA, BA, TB, BB);
+#endif
+#if DETAIL_KIND > 0
+  // Hard parts carry no chart: a fine procedural relief in bind space instead.
+  {
+    vec3 q = xBind * uHardDetail;
+    float fade = 1.0 - smoothstep(0.25, 0.7, length(fwidth(q)));
+    float h0 = xrelief(q, DETAIL_KIND), e = 0.08;
+    vec3 g = (vec3(xrelief(q + vec3(e, 0, 0), DETAIL_KIND), xrelief(q + vec3(0, e, 0), DETAIL_KIND), xrelief(q + vec3(0, 0, e), DETAIL_KIND)) - h0) / e;
+    vec3 gv = (viewMatrix * vec4(g, 0.0)).xyz;
+    xDN -= (gv - N0 * dot(gv, N0)) * 0.05 * fade * xSurface.z;
+    xShade *= mix(1.0, 0.7 + 0.3 * h0, fade * xSurface.z);
+    xRough += (1.0 - fade) * 0.1;
   }
 #endif
-  xThin = 1.0 - smoothstep(0.05, 0.6, xField.z);
+  // Pattern: the smooth field moved by the break-up map, then its edge found per pixel.
+  float f = xXtra.x;
+#ifdef BREAKUP
+  vec4 br = mix(texture2D(uBreakMap, xChart.xy * uBreak.x), texture2D(uBreakMap, xChart.zw * uBreak.x), xXtra.z);
+  f += ((br.r - 0.5) + (br.b - 0.5) * 0.4) * uBreak.y * xSurface.w;
+  float w = max(fwidth(f) * 0.9, uBreak.z);
+#else
+  f += ((xn3(xBind * 38.0) - 0.5) * 0.08 + (xn3(xBind * 97.0) - 0.5) * 0.035) * xSurface.w;
+  float w = max(fwidth(f) * 0.9, 0.004);
+#endif
+  float k = xSurface.w * (1.0 - smoothstep(-w, w, f));
+  diffuseColor.rgb = mix(xGround, xMark, k) * xShade * clamp(xTint, 0.5, 1.5);
+  // Wet skin is a little darker under its film.
+  diffuseColor.rgb *= 1.0 - 0.12 * xWet;
+  xThin = clamp(max(1.0 - smoothstep(0.05, 0.6, xField.z), xTrans), 0.0, 1.0);
   // Flush: blood rising into thin skin when the pose asks for it (threat, effort).
   diffuseColor.rgb = mix(diffuseColor.rgb, uScatter * 0.7, uFlush * xThin * 0.4);
+  // Occlusion for the indirect light, from the baked occlusion and the relief cavities. Same in tsl.js.
+  xAO = mix(0.45, 1.0, smoothstep(0.1, 0.85, xField.x)) * mix(0.7, 1.0, xShade);
 }
 `
 
+// Roughness: paint's value, the relief offsets and the relief lost below a pixel, then the wet film. Same in tsl.js.
 const FRAG_ROUGH = /* glsl */`
-roughnessFactor = clamp(xSurface.x * (0.88 + 0.24 * xn3(xBind * 23.0)) + (1.0 - xHeight) * 0.18, 0.03, 1.0);
+roughnessFactor = clamp(xSurface.x + xRough, 0.03, 1.0);
+roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, xWet);
 `
 
 const FRAG_NORMAL = /* glsl */`
-if (xHasDetail) {
-  #ifdef DOUBLE_SIDED
-    normal = xDetailN * faceDirection;
-  #else
-    normal = xDetailN;
-  #endif
-}
+normal = normalize(normal + xDN);
+`
+
+const FRAG_COAT = /* glsl */`
+#if defined( USE_CLEARCOAT ) && defined( WET_COAT )
+  material.clearcoat = clamp(uWetMax * xWet, 0.0, 1.0);
+  material.clearcoatRoughness = clamp(0.07 + xFine * 0.12, 0.045, 1.0);
+#endif
 `
 
 const FRAG_EMISSIVE = /* glsl */`
 {
   float lvl = 1.0;
-  if (uGlowMode > 1.5) lvl = 0.5 + 0.5 * sin(uTime * uGlowSpeed * 6.2832 - xChain.x * 9.0);
+  if (uGlowMode > 1.5) lvl = 0.5 + 0.5 * sin(uTime * uGlowSpeed * 6.2832 - xChart.y * 3.0);
   else if (uGlowMode > 0.5) lvl = 0.62 + 0.38 * sin(uTime * uGlowSpeed * 6.2832 + xBind.y * 2.0);
   lvl = mix(lvl, 0.25 + 0.75 * uGlow, uGlowDriven);
-  float w = max(fwidth(xPattern) * 0.9, 0.004);
-  float mk = 1.0 - smoothstep(-w, w, xPattern);
-  totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * (xSurface.y + xPatGlow * mk);
+  float w = max(fwidth(xXtra.x) * 0.9, 0.004);
+  float mk = 1.0 - smoothstep(-w, w, xXtra.x);
+  totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * (xSurface.y + xXtra.y * mk);
+  // Light from nearby organs falling on the skin.
+  totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * xXtra.w * 0.12 * (diffuseColor.rgb + 0.04);
 }
 `
 
-// Occlusion is already in the albedo; creases also must not mirror the sky.
 const FRAG_AO = /* glsl */`
-reflectedLight.indirectSpecular *= mix(0.12, 1.0, smoothstep(0.15, 0.85, xField.x)) * mix(0.6, 1.0, xHeight);
+reflectedLight.indirectDiffuse *= xAO;
+reflectedLight.indirectSpecular *= xAO;
 `
 
+const ONE_HOT = i => new Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0)
+
 function common(look, uniforms, kind) {
+  const layers = kind === 'hard' ? [] : look.reliefs.map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
+  const pad = i => layers[i] ?? layers[0]
   const u = {
     uTime: uniforms.time, uGlow: uniforms.glow, uFlush: uniforms.flush ?? { value: 0 }, uGlowDriven: uniforms.glowDriven ?? { value: 0 },
     uGlowMode: { value: { steady: 0, pulse: 1, wave: 2 }[look.glow.mode] ?? 1 }, uGlowSpeed: { value: look.glow.speed }, uGlowStrength: { value: look.glow.strength },
     uGlowColor: { value: new Color(...look.glow.color) }, uScatter: { value: new Color(...look.scatter) },
-    uDetailScale: { value: kind === 'hard' ? look.body.detailScale * 1.8 : look.body.detailScale },
-    uDetailDepth: { value: kind === 'hard' ? 0.25 : kind === 'clear' ? 0.2 : look.body.detailStrength },
     uTransl: { value: kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency },
-    uWrap: { value: kind === 'hard' ? 0.05 : look.body.covering === 'fur' ? 0.45 : 0.25 }
+    uWrap: { value: kind === 'hard' ? 0.05 : look.covering === 'fur' ? 0.45 : 0.25 },
+    uWetMax: { value: look.wet }, uHardDetail: { value: look.body.detailScale * 1.8 },
+    uRepeat: { value: new Vector3(...[0, 1, 2].map(i => pad(i)?.repeat ?? 1)) },
+    uDepth: { value: new Vector3(...[0, 1, 2].map(i => layers[i]?.depth ?? 0)) },
+    uMapSize: { value: new Vector3(...[0, 1, 2].map(i => pad(i)?.tex.size ?? 256)) },
+    uMask0: { value: ONE_HOT(layers[0]?.mask ?? 0) }, uMask1: { value: ONE_HOT(layers[1]?.mask ?? 1) }, uMask2: { value: ONE_HOT(layers[2]?.mask ?? 2) },
+    uBreak: { value: new Vector3(look.patternMap.repeat, look.patternMap.amount, look.patternMap.softness) }
   }
-  const detail = kind === 'hard' ? DETAIL_KINDS.pores : kind === 'clear' ? DETAIL_KINDS.pores : DETAIL_KINDS[look.body.detail] ?? 0
-  const map = kind === 'body' ? detailTexture(look.body.detail) : null
-  if (map) { u.uDetailMap = { value: map }; u.uDetailRepeat = { value: detailRepeat(look, look.body.detail) } }
-  return { u, detail, map }
+  layers.forEach((l, i) => { u['uRelN' + i] = { value: l.tex.normal }; u['uRelE' + i] = { value: l.tex.extra } })
+  const breakup = kind === 'hard' ? null : breakupTexture()
+  if (breakup) u.uBreakMap = { value: breakup }
+  const detail = kind === 'hard' ? DETAIL_KINDS.pores : 0
+  return { u, defines: { RELIEFS: layers.length, DETAIL_KIND: detail, ...(breakup ? { BREAKUP: '' } : {}), ...(kind === 'hard' ? {} : { WET_COAT: '' }) }, key: `${kind}-${layers.length}-${detail}-${breakup ? 1 : 0}` }
 }
 
 function extend(mat, look, uniforms, kind) {
-  const { u, detail, map } = common(look, uniforms, kind)
+  const { u, defines, key } = common(look, uniforms, kind)
   mat.userData.uniforms = u
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u)
-    sh.defines = { ...sh.defines, DETAIL_KIND: detail, ...(map ? { DETAIL_TEX: '' } : {}) }
+    sh.defines = { ...sh.defines, ...defines }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + VERT_MAIN)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS + '\nvec3 xDetailN = vec3(0.0);\n')
+      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + DIRECT)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nbool xHasDetail = dot(xDetailN, xDetailN) > 0.5;\n' + FRAG_NORMAL)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_COAT)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)
   }
-  mat.customProgramCacheKey = () => 'xeno-' + kind + '-' + detail + (map ? '-tex' : '')
+  mat.customProgramCacheKey = () => 'xeno-' + key
   return mat
 }
 
@@ -297,7 +353,7 @@ const EYE_FRAG_COLOR = /* glsl */`
     vec3 sc = mix(uIrisDark * 0.5, uSclera, smoothstep(iris * 1.02, iris * 1.35, r0));
     col = mix(ic, sc, limb);
   }
-  diffuseColor.rgb = col * mix(0.25, 1.0, xField.x);
+  diffuseColor.rgb = col * mix(0.1, 1.0, smoothstep(0.15, 0.9, xField.x));
 }
 `
 
@@ -327,15 +383,16 @@ function eyeMaterial(look, uniforms) {
  * @param {object} uniforms  shared { time, glow, blink, flush, breath, glowDriven } uniform objects
  */
 export function glslMaterials(look, uniforms) {
-  const b = look.body, h = look.hard
+  const b = look.body, h = look.hard, g = look.glass
   const body = extend(thinFilm(new MeshPhysicalMaterial({
     roughness: b.roughness, metalness: 0, sheen: b.sheen, sheenColor: new Color(...look.sheenColor), sheenRoughness: 0.55,
-    clearcoat: b.clearcoat, clearcoatRoughness: 0.25, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.6
+    clearcoat: look.wet > 0 ? 1 : 0, clearcoatRoughness: 0.08, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.55,
+    ...(g ? { transmission: g.transmission, ior: g.ior, thickness: g.thickness, attenuationColor: new Color(...g.attenuationColor), attenuationDistance: g.attenuationDistance } : {})
   }), 180, 520), look, uniforms, 'body')
   const hard = extend(thinFilm(new MeshPhysicalMaterial({
-    roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.18, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.7
+    roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.2, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.6
   }), 220, 600), look, uniforms, 'hard')
-  const clear = extend(new MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 0.3, clearcoatRoughness: 0.3, specularIntensity: 0.5 }), look, uniforms, 'clear')
+  const clear = extend(new MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 }), look, uniforms, 'clear')
   const eye = eyeMaterial(look, uniforms)
   body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'
   return [body, hard, clear, eye]

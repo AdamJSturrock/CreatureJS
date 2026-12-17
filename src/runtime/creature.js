@@ -14,6 +14,7 @@ import { DRAWS, stockMaterials } from '../materials/stock.js'
 import { resolveLook } from '../materials/look.js'
 import { glslMaterials } from '../materials/glsl.js'
 import { createVoicePlayer } from '../voice/player.js'
+import { fallbackChart, chartTables, splitSeams, reliefChannel, glowSpill } from '../materials/surface.js'
 
 const { paint, bakeColor } = skinPaint
 
@@ -22,40 +23,56 @@ const toArray = v => v == null ? v : Array.isArray(v) ? v : [v.x, v.y, v.z]
 
 /**
  * Turn a plan and a quality into a BufferGeometry with draw groups in DRAWS order.
- * Attributes: position, normal, uv, skinIndex, skinWeight, field, chainT (from the mesh);
- * color (pattern baked in, for stock materials and glTF), groundColor, patternColor, pattern,
- * patternGlow and surface (from paint, for the GLSL and TSL materials).
- * geometry.userData.painted keeps paint's palette and material hints.
+ * Attributes:
+ *   position, normal, uv, skinIndex, skinWeight, field, chainT   from the mesh
+ *   chart     [uA, vA, uB, vB] body chart coordinates (docs/SURFACE.md), worked out from chainT when the mesh has none
+ *   color     pattern baked in, for stock materials and glTF
+ *   groundColor, patternColor, surface   from paint
+ *   relief    [mask0, mask1, mask2, wet]
+ *   xtra      [pattern, patternGlow, share of chart B, glow spilled from nearby light organs]
+ * geometry.userData.painted keeps paint's palette, material hints and relief layers.
  * @param {object} plan
  * @param {string|object} quality  'hero' | 'game' | 'herd' | 'far' or a QUALITY entry
  */
 export function buildGeometry(plan, quality = 'game') {
-  const mesh = buildBody(plan, quality), skin = paint(plan, mesh), g = new BufferGeometry(), n = mesh.count
-  const attr = (name, array, size) => g.setAttribute(name, new BufferAttribute(array, size))
-  attr('position', mesh.position, 3)
-  attr('normal', mesh.normal, 3)
-  attr('uv', mesh.uv, 2)
-  attr('skinIndex', Uint16Array.from(mesh.skinIndex), 4)
-  attr('skinWeight', mesh.skinWeight, 4)
-  attr('field', mesh.field, 4)
-  attr('chainT', mesh.chainT, 4)
-  attr('groundColor', skin.color, 3)
-  attr('color', skin.pattern && bakeColor ? bakeColor(skin) : skin.color, 3)
-  attr('patternColor', skin.patternColor ?? skin.color, 3)
-  attr('pattern', skin.pattern ?? new Float32Array(n).fill(1), 1)
-  attr('patternGlow', skin.patternGlow ?? new Float32Array(n), 1)
-  attr('surface', skin.surface, 4)
+  const mesh = buildBody(plan, quality), skin = paint(plan, mesh), g = new BufferGeometry()
+  let n = mesh.count
+  const wet = /slick|gel/.test(skin.material?.covering ?? '') ? 0.7 : 0
+  const pattern = skin.pattern ?? new Float32Array(n).fill(1), patternGlow = skin.patternGlow ?? new Float32Array(n)
+  const xtra = new Float32Array(n * 4), spill = glowSpill(plan, mesh, skin.surface, pattern, patternGlow)
+  for (let v = 0; v < n; v++) { xtra[v * 4] = pattern[v]; xtra[v * 4 + 1] = patternGlow[v]; xtra[v * 4 + 2] = mesh.info[v * 4 + 2]; xtra[v * 4 + 3] = spill[v] }
+  let chart = mesh.chart && mesh.chart.some(x => x !== 0) ? mesh.chart : null, index = mesh.index
+  const named = {
+    position: [mesh.position, 3], normal: [mesh.normal, 3], uv: [mesh.uv, 2], skinIndex: [Uint16Array.from(mesh.skinIndex), 4], skinWeight: [mesh.skinWeight, 4],
+    field: [mesh.field, 4], chainT: [mesh.chainT, 4], groundColor: [skin.color, 3], color: [skin.pattern && bakeColor ? bakeColor(skin) : skin.color, 3],
+    patternColor: [skin.patternColor ?? skin.color, 3], surface: [skin.surface, 4], relief: [reliefChannel(skin, mesh, wet), 4], xtra: [xtra, 4]
+  }
+  const fromMesh = !!chart
+  if (chart) {
+    chart = chart.slice()
+    const flow = mesh.chartFlow
+    if (flow) for (let v = 0; v < n; v++) { chart[v * 4 + 1] *= flow.length === n * 2 ? flow[v * 2] : flow[v]; chart[v * 4 + 3] *= flow.length === n * 2 ? flow[v * 2 + 1] : flow[v] }
+  } else {
+    // No charts from the mesher: work them out from chainT and split the belly seam ourselves.
+    chart = fallbackChart(plan, mesh)
+    const K = chartTables(plan).map(t => t.K), keys = Object.keys(named)
+    const split = splitSeams(chart, (v, c) => mesh.part[v] >= 0 ? 0 : K[mesh.info[v * 4 + (c ? 1 : 0)] | 0], mesh.index, keys.map(k => ({ array: named[k][0], size: named[k][1] })), n)
+    if (split.count !== n) { keys.forEach((k, i) => { named[k][0] = split.arrays[i].array }); chart = split.chart; index = split.index; n = split.count }
+  }
+  for (const k in named) g.setAttribute(k, new BufferAttribute(named[k][0], named[k][1]))
+  g.setAttribute('chart', new BufferAttribute(chart, 4))
   // Reorder triangles so merged slots sit together, one group per draw.
-  const bySlot = new Map(mesh.groups.map(gr => [gr.slot, mesh.index.subarray(gr.start, gr.start + gr.count)]))
-  const index = new (n > 65535 ? Uint32Array : Uint16Array)(mesh.index.length)
+  const bySlot = new Map(mesh.groups.map(gr => [gr.slot, index.subarray(gr.start, gr.start + gr.count)]))
+  const ordered = new (n > 65535 ? Uint32Array : Uint16Array)(index.length)
   let o = 0
   DRAWS.forEach((d, m) => {
     const start = o
-    for (const s of d.slots) { const part = bySlot.get(SLOT[s]); if (part) { index.set(part, o); o += part.length } }
+    for (const s of d.slots) { const part = bySlot.get(SLOT[s]); if (part) { ordered.set(part, o); o += part.length } }
     if (o > start) g.addGroup(start, o - start, m)
   })
-  g.setIndex(n > 65535 ? new Uint32BufferAttribute(index, 1) : new Uint16BufferAttribute(index, 1))
-  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality, painted: { material: skin.material, palette: skin.palette, covering: skin.covering } }
+  g.setIndex(n > 65535 ? new Uint32BufferAttribute(ordered, 1) : new Uint16BufferAttribute(ordered, 1))
+  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality, charts: fromMesh ? 'mesh' : 'chainT',
+    painted: { material: skin.material, palette: skin.palette, covering: skin.covering, reliefs: skin.reliefs, patternMap: skin.patternMap } }
   return g
 }
 

@@ -1,10 +1,14 @@
 // One description of how a creature's surfaces respond to light, shared by the
 // stock, GLSL and TSL materials. Read from what paint() returns, with defaults.
 
+import { reliefLayers, bodyLength } from './surface.js'
+import { reliefName, featuresOf } from './detail.js'
+
 const num = (x, d) => typeof x === 'number' && Number.isFinite(x) ? x : d
 const rgb = (x, d) => Array.isArray(x) && x.length >= 3 && x.every(Number.isFinite) ? [x[0], x[1], x[2]] : d
+const luma = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
 
-/** Micro-relief kinds by name. Shaders switch on the number. */
+/** Micro-relief kinds by name, for the procedural relief on hard parts. Shaders switch on the number. */
 export const DETAIL_KINDS = { none: 0, pebble: 1, scale: 1, overlap: 2, plate: 2, wrinkle: 3, hide: 3, fur: 4, barbs: 5, feather: 5, pores: 6, cracked: 7, stone: 7, chitin: 8 }
 
 /** Defaults when paint gives no material hints. */
@@ -15,32 +19,42 @@ export const PRESETS = {
 /**
  * Resolve the look of a creature.
  * @param {object} plan
- * @param {object} [painted]  the result of paint(plan, mesh): uses .material hints and .palette.linear
- * @returns {{ covering: string, body: object, hard: object, glow: object, iris: number[], irisDark: number[], sclera: number[], scatter: number[], sheenColor: number[] }}
+ * @param {object} [painted]  what paint(plan, mesh) returned: .material hints, .palette.linear, .reliefs, .patternMap
+ * @returns {object} { covering, body, hard, glow, wet, glass, reliefs, patternMap, iris, irisDark, sclera, scatter, sheenColor }
  */
 export function resolveLook(plan, painted = {}) {
   const m = painted.material ?? {}, pal = painted.palette?.linear ?? {}, skin = plan.skin ?? {}
   const base = PRESETS.hide, glow = typeof skin.glow === 'object' && skin.glow ? skin.glow : {}
-  const size = num(m.detailSize, base.size * (plan.allo?.detail ?? 1))
-  const iris = rgb(pal.iris, [0.8, 0.45, 0.06])
-  return {
-    covering: m.covering ?? 'hide',
+  const size = num(m.detailSize, base.size * (plan.allo?.detail ?? 1)), covering = m.covering ?? 'hide'
+  const chitin = covering === 'chitin', gel = covering === 'gel', slick = covering === 'slick'
+  // Irises stay natural: most of their colour drained towards grey, and darker.
+  const raw = rgb(pal.iris, [0.5, 0.3, 0.08]), y = luma(raw), iris = raw.map(c => (y + (c - y) * 0.55) * 0.75)
+  const L = bodyLength(plan)
+  const look = {
+    covering,
     body: {
       roughness: num(m.roughness, num(painted.covering?.roughness, base.roughness)),
       sheen: num(m.sheen, base.sheen),
       clearcoat: num(m.clearcoat, base.clearcoat),
-      iridescence: num(m.iridescence, base.iridescence),
+      iridescence: chitin ? Math.max(0.55, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
       translucency: num(m.translucency, base.translucency),
       detail: m.detail ?? base.detail,
       detailScale: 1 / Math.max(1e-4, size),
       detailStrength: num(m.detailDepth, base.depth)
     },
-    hard: { roughness: num(skin.hardRoughness, 0.32), clearcoat: num(skin.hardClearcoat, 0.55), iridescence: num(skin.hardIridescence, m.covering === 'chitin' ? 0.5 : 0) },
-    glow: { mode: glow.mode ?? 'pulse', speed: num(glow.speed, 0.3), strength: num(glow.strength, 3), color: rgb(m.glow ?? pal.glow, [0.09, 0.86, 0.69]) },
-    iris, irisDark: rgb(pal.irisDark, iris.map(c => c * 0.18)), sclera: rgb(pal.sclera, [0.55, 0.5, 0.42]),
+    hard: { roughness: num(skin.hardRoughness, chitin ? 0.3 : 0.55), clearcoat: num(skin.hardClearcoat, chitin ? 0.7 : 0.15), iridescence: num(skin.hardIridescence, chitin ? 0.65 : 0) },
+    glow: { mode: glow.mode ?? 'pulse', speed: num(glow.speed, 0.3), strength: num(glow.strength, 4), color: rgb(m.glow ?? pal.glow, [0.09, 0.86, 0.69]) },
+    // Wet film: clearcoat strength where the relief channel says the skin is wet.
+    wet: slick || gel ? 0.9 : num(m.clearcoat, 0) > 0.3 ? 0.6 : 0.35,
+    // Glassy bodies let the light through and show the organs inside.
+    glass: gel ? { transmission: 0.82, ior: 1.34, thickness: 0.12 * L, attenuationColor: rgb(pal.membrane ?? pal.glow, [0.6, 0.8, 0.9]), attenuationDistance: 0.35 * L } : null,
+    iris, irisDark: iris.map(c => c * 0.16), sclera: rgb(pal.sclera, [0.3, 0.27, 0.22]).map(c => c * 0.55),
     scatter: rgb(pal.inner, [0.6, 0.12, 0.08]).map(c => c * 0.9 + 0.04),
-    sheenColor: rgb(m.sheenColor ?? pal.flank, [0.5, 0.5, 0.5])
+    sheenColor: rgb(m.sheenColor ?? pal.flank, [0.5, 0.5, 0.5]),
+    patternMap: { repeat: 4, amount: 0.22, softness: 0.012, ...(painted.patternMap ?? {}) }
   }
+  look.reliefs = reliefLayers(painted, look, plan, reliefName, featuresOf)
+  return look
 }
 
 /** Thin-film thickness in nanometres, on three before and after r187. */
