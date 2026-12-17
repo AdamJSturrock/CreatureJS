@@ -231,7 +231,8 @@ function dome(b, p, L, H, name, ctx) {
  * @param {import('../../core/plan.js').PlanBuilder} b
  * @param {object} body  the result of torso()
  * @param {object} o  length (body lengths, 0.15 to 1.4), rise (0.1 to 1.3), thick (0.6 to 1.5), curve (0 to 1),
- *   crest (0 to 1), droop (head end turns down, 0 to 1), name
+ *   crest (0 to 1), droop (head end turns down, 0 to 1), pleats (grooves along the throat, 0 to 1),
+ *   folds (hanging throat folds, 0 to 1; heavy torsos default to 0.7), name
  * @returns {object} { chain, tip, dir, r }  attach the head with head(b, { on: chain })
  */
 export function neck(b, body, o = {}, ctx = {}) {
@@ -260,6 +261,27 @@ export function neck(b, body, o = {}, ctx = {}) {
   // windpipe under the throat
   const low = t => mad(chain.point(t), chain.frame(t).up, -chain.radiusAt(t) * chain.heightAt(t) * 0.85)
   b.mass({ on: chain, shape: 'capsule', at: low(0.25), to: low(0.92), r: [r0 * 0.14, r0 * 0.1], blend: r0 * 0.2 })
+  // the jugular groove either side of the windpipe
+  const ring = (t, th) => { const f = chain.frame(t); return norm(add(scale(f.up, Math.cos(th) * chain.heightAt(t)), scale(f.side, Math.sin(th) * chain.widthAt(t)))) }
+  b.pair(s => hollow(b, chain, [chain], chain.point(0.45), ring(0.45, s * 2.3), { r: [r0 * 0.22, r0 * 0.4, r0 * 0.9], along: chain.dir(0.45), depth: r0 * 0.07 }))
+  // pleats running along the throat
+  const pleats = clamp(o.pleats ?? { heavy: 0.3, sprawled: 0.5 }[body.type] ?? 0)
+  if (pleats > 0.05) {
+    const n = 3 + Math.round(pleats * 5)
+    for (let i = 0; i < n; i++) {
+      const th = Math.PI + (i / (n - 1) - 0.5) * 1.6, ts = [0.12, 0.45, 0.88]
+      fold(b, chain, [chain], ts.map(t => chain.point(t)), ts.map(t => ring(t, th)), { width: r0 * 0.09, depth: r0 * 0.045 * pleats })
+    }
+  }
+  // heavy throats hang in layered folds, each tucked over the next
+  const folds = clamp(o.folds ?? { heavy: 0.7 }[body.type] ?? 0)
+  if (folds > 0.05) {
+    const n = 2 + Math.round(folds * 2), r = Math.max(0.028 * L, r0 * 0.16)
+    for (let i = 0; i < n; i++) {
+      const t = lerp(0.25, 0.8, i / Math.max(1, n - 1)), c = chain.point(t), ths = [-1.15, -0.55, 0, 0.55, 1.15].map(k => Math.PI + k)
+      ruck(b, chain, [chain], ths.map(() => c), ths.map(th => ring(t, th)), { r: r * (1 - i * 0.12), hang: scale(chain.dir(t), -1) })
+    }
+  }
   const tip = pts[4]
   return { chain, tip, dir: norm(sub(pts[4], pts[3])), r: r0 * 0.42 }
 }
