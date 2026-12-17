@@ -127,3 +127,7 @@ node studio/check.mjs --soft --steps load,evolve,edit,tabs --out /tmp/studio
 
 `addLimbs` with `job: 'wing'` (src/editor/ops.js) should also put a wing module in `design.modules`, `{ slot: 'limb', id, params }`, with the id of the best fitting of `WING_MODULES` (src/wild/modules/wingkit.js: bird, bat, pterosaur, insect, moth) and `rollParams` for its params. The module grows real wings at the shoulders of any body, with the bones the flight layer folds, and the body's grower should then leave out the kit's stick wings (`hasWingModule(design)`). Then the button and hand edits both give true wings with no Studio change.
 
+
+## A "Strangeness" slider (for the handles agent)
+
+The skin reads a dial `strange` from 0 (could live on Earth) through 0.5 (the default: alien but believable) to 1 (impossible materials). Please add a slider called "Strangeness" in the creature panel, 0 to 1 in steps of 0.05, default 0.5, that writes `genome.strange` (and passes it as `wish.strange` when it asks `wild(seed, wish)` for a new animal), then repaints. Repainting is enough: `paint()` reads `skin.strange`, then `genome.strange`, then the design's. Higher values make strange materials (glass, opal, iron, porcelain, obsidian, living light) and display palettes likelier. See docs/SURFACE.md, "Strangeness".
