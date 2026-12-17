@@ -166,7 +166,7 @@ const BUILD = {
       const a = mad(mad([f.tip[0], f.g + r * 0.95, f.tip[2]], f.lat, x * w), f.fwd, -r * 0.35 - Math.abs(x) * r * 0.3)
       const k = mad([a[0], f.g + tr * 1.05, a[2]], f.fwd, l * 0.45), e = mad([k[0], f.g + tr * 1.3, k[2]], f.fwd, -l * 0.42)
       const toe = b.chain({ name: `${chain.name.slice(0, -2)}.finger${i}${chain.name.slice(-2)}`, role: 'digit', on: chain, at: 1, points: [a, k, e], radius: [tr * 1.05, tr * 1.1, tr * 0.8], width: 1.08, height: 0.95, blend: tr * 0.5, build: tr < 0.012 * L ? 'sweep' : 'field', limits: [{ max: 0.3 }, { axis: norm(cross(f.fwd, [0, 1, 0])), min: -0.4, max: 0.8 }] })
-      if (p.claw > 0) b.part('nail', { on: toe, at: mad(e, f.fwd, -tr * 0.4), dir: norm(add(scale(f.fwd, -1), [0, 0.35, 0])), bend: [0, 1, 0], length: tr * 0.55 * p.claw, radius: tr * 0.7, blunt: 0.8, joint: toe.tip })
+      // the fingertips and their nails are tucked under the palm, out of sight
       f.toes.push({ base: a, tip: k, dir: f.fwd, chain: toe })
     }
     // thumb, set back and inside

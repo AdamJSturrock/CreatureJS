@@ -98,15 +98,18 @@ function quadruped(b, p, L, H, name, ctx, type) {
   b.pair(s => {
     const top = side(s, [0.06 * W * L, yw + 0.06 * L, 0.24 * L]), foot = mad(shoulderAt(s), [0, 1, 0], 0.04 * L)
     slab(b, spine, top, foot, { wide: 0.075 * L * C, thick: 0.03 * L, face: [s, 0.25, -0.1], blend: 0.04 * L, extra: 1.05 })
-    slab(b, spine, mix(top, foot, 0.08), mix(top, foot, 0.85), { wide: 0.018 * L, thick: 0.014 * L, face: [s, 0.2, 0], blend: 0.02 * L })
+    // the spine of the blade: a sharp ridge standing out of the flat plate
+    const out = norm([s, 0.25, -0.1]), onBlade = k => mad(skinHit(b, [spine], mad(mix(top, foot, k), out, -0.06 * L), out, L), out, -0.004 * L)
+    b.mass({ on: spine, shape: 'wedge', at: onBlade(0.1), to: onBlade(0.8), r: [0.01 * L, 0.012 * L, 0.012 * L, 0.006 * L], up: out, round: 0.004 * L, blend: 0.012 * L })
   })
 
   // keel along the brisket
   if (p.keel > 0.02) {
-    const kr = 0.022 * L * (0.4 + p.keel), under = z => mad(skinHit(b, [spine], [0, chestY, z], [0, -1, 0], L), [0, 1, 0], kr * 0.9)
-    const k0 = under(0.44 * L), k1 = under(0.28 * L), k2 = under(0.12 * L)
-    b.mass({ on: spine, shape: 'capsule', at: k0, to: k1, r: [kr * 0.8, kr], blend: 0.03 * L })
-    b.mass({ on: spine, shape: 'capsule', at: k1, to: k2, r: [kr, kr * 0.5], blend: 0.03 * L })
+    // a crisp keel: a ridge with flat flanks standing down from the brisket
+    const kr = 0.022 * L * (0.4 + p.keel), under = z => mad(skinHit(b, [spine], [0, chestY, z], [0, -1, 0], L), [0, 1, 0], kr * 0.3)
+    const k0 = under(0.44 * L), k1 = under(0.28 * L), k2 = under(0.1 * L)
+    b.mass({ on: spine, shape: 'wedge', at: k0, to: k1, r: [kr * 0.75, kr * 0.8, kr * 0.85, kr], up: [0, -1, 0.15], round: kr * 0.3, blend: 0.025 * L })
+    b.mass({ on: spine, shape: 'wedge', at: k1, to: k2, r: [kr * 0.85, kr, kr * 0.4, kr * 0.2], up: [0, -1, 0], round: kr * 0.3, blend: 0.025 * L })
   }
 
   // vertebral ridge, faint in runners, a row of knuckles in reptiles

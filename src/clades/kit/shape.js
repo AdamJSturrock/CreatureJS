@@ -90,15 +90,16 @@ export function fold(b, on, chains, path, out, { width, depth, sink = 0 } = {}) 
 }
 
 /**
- * A hollow carved into the skin: walk from `from` (inside) along `dir` to the skin, then sink an
- * ellipsoid there so the surface dips `depth` at its centre and rises softly to its rim.
- * r = [across, along the surface normal, along `along`]. Carves only `on`, so a hollow on the trunk
- * never bites into the limbs that grow from it. Returns the skin point.
+ * A hollow pressed into the skin: walk from `from` (inside) along `dir` to the skin and dent it there,
+ * `depth` at the deepest point, nothing at the rim. r = [across, along the surface normal, along
+ * `along`]; `toward` and `lean` (-1..1) move the deepest point so one wall is steep. Carves only `on`,
+ * so a hollow on the trunk never bites into the limbs that grow from it. Returns the skin point.
  */
-export function hollow(b, on, chains, from, dir, { r, depth, along = [0, 0, 1], blend, region } = {}) {
+export function hollow(b, on, chains, from, dir, { r, depth, along = [0, 0, 1], lean = 0, toward, region } = {}) {
   const n = norm(dir), at = skinHit(b, chains, from, n, 3)
   const rr = typeof r === 'number' ? [r, r, r] : r
-  b.carve({ on, at: mad(at, n, rr[1] - depth), r: rr, rot: qLook(perp(along, n), n), blend: blend ?? Math.min(...rr) * 0.45, region })
+  // the plan's 'hollow' shape: a soft dent with no rim, so it never leaves a lip the mesher cannot hold
+  b.carve({ on, shape: 'hollow', at, r: rr, rot: qLook(perp(along, n), n), depth, dir: toward, lean, region })
   return at
 }
 

@@ -228,6 +228,9 @@ const DRESS = {
         belly(b, chain, mad(mix(knee, hock, 0.26), sh.front, -0.032 * R), sh.d, sh.front, [0.04 * R * m, 0.05 * R * m, sh.l * 0.27], 0.03 * L)
         b.mass({ on: chain, shape: 'capsule', at: mad(mix(knee, hock, 0.45), sh.front, -0.035 * R), to: heel, r: [0.016 * R, 0.011 * R], blend: 0.015 * L })
         b.mass({ on: chain, at: heel, r: 0.018 * R, blend: 0.012 * L })
+        // the crest of the shin: a hard ridge down the front of the bone under thin skin
+        const shin = k => mad(skinHit(b, [chain], mix(knee, hock, k), sh.front, L), sh.front, -0.003 * L)
+        b.mass({ on: chain, shape: 'wedge', at: shin(0.12), to: shin(0.62), r: [0.012 * R, 0.01 * R, 0.006 * R, 0.003 * R], up: sh.front, round: 0.003 * R, blend: 0.006 * L })
         b.mass({ on: chain, at: hock, r: [0.026 * R, 0.022 * R, 0.022 * R], blend: 0.015 * L })
         const [, , mt] = B
         b.mass({ on: chain, shape: 'capsule', at: mad(mad(hock, mt.d, 0.12 * mt.l), mt.front, -0.022 * R), to: mad(mad(mt.c, mt.d, -0.1 * mt.l), mt.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })

@@ -6,6 +6,7 @@ import { allometry } from '../src/genome/allometry.js'
 import * as kit from '../src/clades/kit/index.js'
 import { qRotate } from '../src/core/math.js'
 import { Field } from '../src/body/field.js'
+import { validateBody } from '../src/body/validate.js'
 
 const ctx = { allo: allometry(2) }
 const legsFor = { cursorial: 'digitigrade', heavy: 'pillar', hunched: 'knuckle', sprawled: 'sprawled', segmented: 'arched', dome: 'arched' }
@@ -133,4 +134,19 @@ test('the flank hollow sinks the skin', () => {
   const out = f => { const p = spine.point(0.4); let x = 0; while (x < 1 && f.eval(x, p[1] - 0.02, p[2]) < 0) x += 0.0005; return x }
   const carved = out(new Field(plan)), smooth = out(new Field(flat))
   assert.ok(smooth - carved > 0.004, `hollow depth ${(smooth - carved).toFixed(4)} m`)
+})
+
+test('kit bodies mesh sound: no floating parts, every root sunk in, all numbers finite', () => {
+  const bodies = [
+    { torso: { type: 'cursorial' }, fore: { type: 'digitigrade' }, hind: { type: 'digitigrade' }, tail: { type: 'club' } },
+    { torso: { type: 'heavy' }, fore: { type: 'pillar' }, hind: { type: 'pillar' }, tail: { type: 'plume' } },
+    { torso: { type: 'sprawled' }, fore: { type: 'sprawled', foot: 'webbed' }, hind: { type: 'sprawled' }, legs: 0.32 }
+  ]
+  for (const o of bodies) {
+    const b = new PlanBuilder()
+    kit.build(b, o, ctx)
+    const plan = b.finish({ size: 2 }), mesh = buildBody(plan, 'game')
+    const bad = validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind))
+    assert.deepEqual(bad.map(p => `${p.kind}: ${p.message}`), [], o.torso.type)
+  }
 })
