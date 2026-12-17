@@ -11,6 +11,8 @@
 import { defineModule } from './index.js'
 import { add, sub, scale, mad, norm, cross, dot, len, mix, lerp, clamp, perp, qLook } from '../../core/math.js'
 import { skinHit } from '../../clades/kit/shape.js'
+import { palette } from '../../skin/palette.js'
+import { oklch, toHex } from '../../skin/color.js'
 
 const TAU = Math.PI * 2
 
@@ -20,6 +22,28 @@ export function layoutOf(d) {
   const hunter = d.diet === 'meat' || d.diet === 'omni' || d.limbs?.some(l => l.job === 'strike')
   if (d.plan === 'octopod') return hunter && (d.life?.defend === 'armour' || d.torso?.type === 'dome') ? 'crab' : 'spider'
   return d.torso?.type === 'dome' ? (hunter ? 'crab' : 'beetle') : (hunter ? 'ant' : 'beetle')
+}
+
+/** Which many-legged body: a hunting centipede, a grazing millipede or an armoured isopod. */
+export function manyOf(d, r) {
+  if (d.diet === 'meat' || d.diet === 'carrion') return 'centipede'
+  if (d.diet === 'plant') return r.chance(0.7) ? 'millipede' : 'isopod'
+  if (d.life?.defend === 'armour' || d.hero === 'plates' || d.domain === 'marsh') return 'isopod'
+  return ['centipede', 'millipede', 'isopod'][Math.floor(r.next() * 3)]
+}
+
+/**
+ * Pale schemes (bone, desert, ice) turn chitin into something like a skeleton under bright light.
+ * Real pale arthropods keep darker plates and joints; darken the body roles and keep the belly.
+ */
+export function chitinRoles(scheme) {
+  const pal = palette({ scheme, vary: 0, seed: 1 }), out = {}
+  if (!pal?.lch?.dorsal || pal.lch.dorsal[0] < 0.6) return out
+  for (const [role, k] of [['dorsal', 0.7], ['flank', 0.74], ['limb', 0.66], ['extremity', 0.6]]) {
+    const [L, C, H] = pal.lch[role]
+    out[role] = toHex(oklch(L * k, Math.max(C, 0.025), H))
+  }
+  return out
 }
 
 // Hinge limits from the bind pose: each joint folds the way it is already bent.
@@ -128,13 +152,13 @@ export default defineModule({
     gap: [0, 1]
   },
   why(d) {
-    return { crab: 'a vaulted shell slung between high arched legs, one claw far bigger than the other', spider: 'a cephalothorax and swollen abdomen on eight arched legs', beetle: 'wing cases over a domed back, six jointed legs', ant: 'three tagmata on six jointed legs, jaws first', centipede: 'a leg pair under every plate of its long back' }[layoutOf(d)]
+    return { crab: 'a vaulted shell slung between high arched legs, one claw far bigger than the other', spider: 'a cephalothorax and swollen abdomen on eight arched legs', beetle: 'wing cases over a domed back, six jointed legs', ant: 'three tagmata on six jointed legs, jaws first', centipede: d.diet === 'meat' || d.diet === 'carrion' ? 'a leg pair under every plate of its long back, poison claws under the head' : 'a long ringed body on many short legs' }[layoutOf(d)]
   },
   grow(b, parts, d, ctx) {
     const P = ctx.params, allo = ctx.allo ?? {}, g = ctx.g ?? (() => 1), rng = ctx.rng('arthropod'), asym = ctx.rng('arthropod/asym')
-    const lay = layoutOf(d), W = P.bulk * Math.sqrt(allo.bulk ?? 1) * g('body.bulk')
+    const lay = layoutOf(d), W = P.bulk * Math.sqrt(allo.bulk ?? 1) * g('body.bulk'), many = lay === 'centipede' ? manyOf(d, ctx.rng('arthropod/many')) : null
     const legL = (d.legLength ?? 0.5) / 0.48 * P.span * g('legs.length') * (allo.limbLength ?? 1)
-    const rf = 0.03 * (allo.limb ?? 1) * g('legs.thick') * (lay === 'centipede' ? 0.75 : lay === 'crab' ? 1.25 : lay === 'beetle' ? 1.1 : 1)
+    const rf = 0.03 * (allo.limb ?? 1) * g('legs.thick') * (many === 'millipede' ? 0.6 : many ? 0.75 : lay === 'crab' ? 1.25 : lay === 'beetle' ? 1.1 : 1)
     const hunter = d.diet === 'meat' || d.diet === 'omni' || d.limbs?.some(l => l.job === 'strike')
     const dark = d.life?.sense === 'touch' || d.life?.sense === 'smell'
     const pairs = Math.max(3, Math.round((d.legs ?? 6) / 2))
@@ -146,7 +170,7 @@ export default defineModule({
 
     // ---- trunk: tagmata along one spine, rump (t 0) to the front of the thorax (t 1)
     const L = { crab: [-0.42, 0.34], spider: [-0.5, 0.2], beetle: [-0.48, 0.3], ant: [-0.52, 0.28], centipede: [-0.5, 0.42] }[lay]
-    const y0 = lay === 'centipede' ? 0.07 + 0.03 * legL : (lay === 'crab' ? 0.3 : 0.26) * legL + 0.08
+    const y0 = many === 'millipede' ? 0.1 + 0.02 * legL : many ? 0.07 + 0.03 * legL : (lay === 'crab' ? 0.3 : 0.26) * legL + 0.08
     const nSpine = lay === 'centipede' ? 8 : 4
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: nSpine,
@@ -166,7 +190,13 @@ export default defineModule({
       tagmata.push({ z0: L[0] - 0.06, z1: -0.14, w: 0.26 * W, h: 0.23 * W, y: y0 + 0.06, plate: false })     // gaster
     } else {
       // centipede: a row of tergites, each a little wider than the gap between them
-      for (let i = 0; i < pairs; i++) { const z = lerp(L[0] + 0.04, L[1] - 0.04, i / (pairs - 1)), half = 0.5 * (L[1] - L[0]) / pairs; tagmata.push({ z0: z - half * 0.95, z1: z + half * 0.95, w: 0.13 * W, h: 0.06 * W, y: y0 + 0.012, plate: true, seg: i }) }
+      for (let i = 0; i < pairs; i++) {
+        const f = i / (pairs - 1), z = lerp(L[0] + 0.04, L[1] - 0.04, f), half = 0.5 * (L[1] - L[0]) / pairs
+        // an isopod is an oval, widest in the middle; a millipede a round tube; a centipede flat and even
+        const oval = many === 'isopod' ? 0.55 + 0.45 * Math.sin(Math.PI * lerp(0.08, 0.92, f)) : 1
+        const w = (many === 'isopod' ? 0.2 : many === 'millipede' ? 0.1 : 0.13) * W * oval, h = (many === 'millipede' ? 0.1 : many === 'isopod' ? 0.075 : 0.05) * W
+        tagmata.push({ z0: z - half * 0.95, z1: z + half * 0.95, w, h, y: y0 + 0.012, plate: true, seg: i })
+      }
     }
     const masses = []
     for (const m of tagmata) {
@@ -192,8 +222,12 @@ export default defineModule({
     })
     if (lay === 'centipede') masses.forEach((m, i) => {
       // tergites: thin overlapping plates, each with a keel and a lip that sits on the next
-      b.mass({ on: spine, at: [0, m.y + m.h * 0.55, m.c[2] + m.hz * 0.15], r: [m.w * 1.12, m.h * 0.75, m.hz * 1.05], blend: 0.006 })
-      b.mass({ on: spine, shape: 'wedge', at: [0, m.y + m.h * 0.9 + 0.012, m.c[2] - m.hz * 0.8], to: [0, m.y + m.h * 0.9 + 0.012, m.c[2] + m.hz * 0.9], r: [0.02, 0.012, 0.016, 0.01], round: 0.004, blend: 0.006 })
+      if (many === 'isopod') {
+        // side plates that roof the legs, each lapping the one behind
+        b.mass({ on: spine, shape: 'box', at: [0, m.y + m.h * 0.45, m.c[2] + m.hz * 0.2], r: [m.w * 1.4, m.h * 0.35, m.hz * 1.08], round: m.h * 0.2, blend: 0.006 })
+        b.mass({ on: spine, at: [0, m.y + m.h * 0.6, m.c[2] + m.hz * 0.15], r: [m.w * 1.05, m.h * 0.8, m.hz * 1.05], blend: 0.006 })
+      } else b.mass({ on: spine, at: [0, m.y + m.h * (many === 'millipede' ? 0.25 : 0.55), m.c[2] + m.hz * 0.15], r: [m.w * 1.12, m.h * (many === 'millipede' ? 1.05 : 0.75), m.hz * 1.05], blend: 0.006 })
+      if (many === 'centipede') b.mass({ on: spine, shape: 'wedge', at: [0, m.y + m.h * 0.9 + 0.012, m.c[2] - m.hz * 0.8], to: [0, m.y + m.h * 0.9 + 0.012, m.c[2] + m.hz * 0.9], r: [0.02, 0.012, 0.016, 0.01], round: 0.004, blend: 0.006 })
     })
     // wing cases on a beetle: two plates parted over the abdomen, veined wings showing in the gap
     if (lay === 'beetle' && shells[0]) {
@@ -244,7 +278,7 @@ export default defineModule({
     })
     // antennae on insects and centipedes, palps on the rest
     if (lay !== 'crab' && lay !== 'spider') b.pair((s, n) => {
-      const base = [s * hw * 0.5, visorY, face - HL * 0.15], dir = norm([s * 0.55, 0.55, 0.65]), AL = (lay === 'centipede' ? 0.5 : 0.38) * (dark ? 1.5 : 1)
+      const base = [s * hw * 0.5, visorY, face - HL * 0.15], dir = norm([s * 0.55, many === 'millipede' ? 0.1 : 0.55, 0.65]), AL = (many === 'centipede' ? 0.55 : many ? 0.24 : 0.38) * (dark ? 1.5 : 1)
       const pts = [base, mad(base, dir, AL * 0.4), mad(mad(base, dir, AL * 0.75), [s * 0.3, -0.2, 0.2], AL * 0.12), mad(mad(base, dir, AL), [s * 0.4, -0.5, 0.2], AL * 0.25)]
       b.chain({ name: 'antenna' + n, role: 'antenna', on: head, at: 1, joints: 3, points: pts, radius: [0.012, 0.009, 0.006, 0.003].map(r => r * Math.sqrt(W)), build: 'sweep', limits: [{ max: 0.5 }], style: { sides: 6 } })
     })
@@ -264,9 +298,9 @@ export default defineModule({
       const m = masses[0]
       return lay === 'crab' || lay === 'beetle' ? lerp(m.z1 - 0.12, m.z0 + 0.38 * (m.z1 - m.z0), i / (walk - 1)) : lerp(m.z1 - 0.05, m.z0 + 0.06, i / (walk - 1))
     }
-    const sideW = i => lay === 'centipede' ? masses[i].w * 0.85 : masses[0].w * (lay === 'crab' || lay === 'beetle' ? 0.6 : 0.8)
-    const reach = (lay === 'centipede' ? 0.36 : lay === 'spider' ? 1.15 : 0.95) * legL
-    const knee = lay === 'centipede' ? y0 + 0.05 * legL : y0 + (lay === 'crab' ? 0.5 : 0.42) * P.arch * legL
+    const sideW = i => lay === 'centipede' ? masses[i].w * (many === 'isopod' ? 0.75 : 0.85) : masses[0].w * (lay === 'crab' || lay === 'beetle' ? 0.6 : 0.8)
+    const reach = (many === 'centipede' ? 0.5 : many === 'millipede' ? 0.2 : many ? 0.3 : lay === 'spider' ? 1.15 : 0.95) * legL
+    const knee = many === 'centipede' ? y0 + 0.1 * legL : many ? y0 * 0.85 : y0 + (lay === 'crab' ? 0.5 : 0.42) * P.arch * legL
     for (let i = 0; i < walk; i++) b.pair((s, n) => {
       const yaw = yaws[i] + asym.range(-0.05, 0.05), out = [s * Math.cos(yaw), 0, Math.sin(yaw)], z = zRoot(i)
       const root = [s * sideW(i), y0 - 0.02, z], rr = reach * (i === 0 || i === walk - 1 ? 1.06 : 1) * asym.range(0.96, 1.04)
@@ -277,7 +311,7 @@ export default defineModule({
       limbs.push(leg)
     })
     // a hunter's front pair: one crusher, one picker; a centipede's poison claws under the head
-    if (lay === 'centipede') b.pair((s, n) => {
+    if (many === 'centipede') b.pair((s, n) => {
       const base = [s * hw * 0.6, front[1] - hw * 0.4, front[2] + 0.01]
       const fc = b.chain({ name: 'forcipule' + n, role: 'arm', on: head, at: 0.3, build: 'bones', points: [base, add(base, [s * hw * 0.5, -0.01, hw * 0.4])], limits: [{ max: 0.5 }] })
       b.part('claw', { on: fc, at: base, dir: norm([s * 0.6, -0.2, 0.8]), bend: [-s, 0, 0.3], length: hw * 1.1, radius: hw * 0.18, curve: 1.2, joint: fc.base })
@@ -297,7 +331,7 @@ export default defineModule({
       tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 5, points: pts, radius: [0.07, 0.055, 0.05, 0.045, 0.04].map(r => r * Math.sqrt(W)), square: 0.3, blend: 0.03, limits: [{ max: 0.35 }] })
       for (let i = 1; i < 6; i++) b.carve({ on: tail, shape: 'capsule', at: tail.skin(i / 6, 1.4, 1.05), to: tail.skin(i / 6, -1.4, 1.05), r: 0.008, blend: 0.003 })
       b.part('claw', { on: tail, at: tail.point(0.97), dir: norm(sub(tail.point(1), tail.point(0.9))), bend: [0, -1, 0], length: 0.14 * TL, radius: 0.03 * Math.sqrt(W), curve: 1.2 })
-    } else if (lay === 'centipede') b.pair((s, n) => {
+    } else if (many === 'centipede' || many === 'isopod') b.pair((s, n) => {
       const base = [s * 0.05 * W, y0 + 0.01, L[0] - 0.02]
       b.chain({ name: 'cercus' + n, role: 'antenna', on: spine, at: 0, joints: 2, points: [base, add(base, [s * 0.06, 0.01, -0.12]), add(base, [s * 0.1, 0.03, -0.22])], radius: [0.012, 0.008, 0.003], build: 'sweep', limits: [{ max: 0.4 }], style: { sides: 6 } })
     })
@@ -329,10 +363,10 @@ export default defineModule({
       neck: { pos: front, dir: [0, 0, 1], r: hw, t: 1 },
       tail: { pos: spine.point(0), dir: [0, 0, -1], r: 0.06, t: 0 }
     }
-    const warn = d.skin?.scheme === 'warning'
+    const warn = d.skin?.scheme === 'warning', roles = chitinRoles(d.skin?.scheme)
     return {
       body, head, tail, limbs, end: { ground: true }, fills: ['torso', 'limb', 'foot', 'neck', 'head', 'tail'], ornaments: 'own',
-      skin: { covering: 'chitin', pattern: warn ? 'bands' : d.life?.defend === 'camouflage' ? 'speckle' : 'none', reliefs: [{ map: 'facet', repeat: 3, depth: 0.5, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }] }
+      skin: { covering: 'chitin', ...(Object.keys(roles).length ? { palette: roles } : {}), pattern: warn ? 'bands' : d.life?.defend === 'camouflage' ? 'speckle' : 'none', reliefs: [{ map: 'facet', repeat: 3, depth: 0.5, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }] }
     }
   }
 })
