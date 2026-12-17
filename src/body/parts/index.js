@@ -40,8 +40,11 @@
 //
 // Channels written by parts (see src/body/sink.js):
 //   info    [chain, 0, 0, region]     chainT [t, theta, 0, 0] of the root, so collars paint like the body
-//   field   [ao, curvature, thickness 0..1 (membranes: light through), along 0 root..1 tip]
-//   uv      x across, y along (strands, fins, membranes, feathers); u round, v along (horns)
+//   field   [ao, wear, thickness 0..1 (membranes: light through), along 0 root..1 tip]
+//           wear (the curvature slot) is high where keratin is worn pale: horn tips, growth-ring crests,
+//           chips, plate rims and bevels; negative in recesses under plates
+//   uv      x across, y along (strands, fins, membranes, feathers). Horns, claws, tusks: u round in turns,
+//           v along in base circumferences, ready for a tiled growth relief (docs/SURFACE.md)
 // The face module adds its kinds through `KINDS` exported from eyes.js.
 
 import { add, sub, scale, mad, dot, cross, norm, perp, clamp, lerp, TAU } from '../../core/math.js'

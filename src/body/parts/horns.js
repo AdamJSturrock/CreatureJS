@@ -3,7 +3,7 @@
 
 import { add, sub, scale, mad, dot, cross, norm, perp, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
 import { SLOT } from '../sink.js'
-import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof } from './kit.js'
+import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof, bump } from './kit.js'
 
 /** Defaults per kind. Anything in the spec wins. */
 export const HORN_PRESETS = {
@@ -39,7 +39,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   const fork = o.fork ? clamp(o.forkAt ?? 0.6, 0.2, 0.9) : 1
   const line = curveLine(mad(a.pos, dir, -sink), dir, bend, L * fork + sink, { curve: (o.curve ?? 0) * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, steps: n })
   const flat = o.flat ?? 1, keel = o.keel ?? 0, ridge = o.ridge ?? 0, ridges = o.ridges ?? 6, face = o.ridgeFace ?? 0
-  const grooves = o.grooves ?? 0, flare = o.flare ?? 0, base = o.base ?? 0.15
+  const grooves = o.grooves ?? 0, flare = o.flare ?? 0, base = o.base ?? 0.15, fib = o.fibres !== false && sides >= 14 ? Math.floor(sides / 2) : 0
   const cap = t => t < 0.78 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.78) / 0.22) ** 2))
   /** Radii [in the curl plane, sideways] at t along the beam. */
   const radii = (t, ph = 0) => {
@@ -49,6 +49,8 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     else r *= taper(tt, o)
     if (ridge) r *= 1 + ridge * (saw(tt * ridges) - 0.4) * (1 - tt * 0.75) * lerp(1, Math.max(0, -cb) * 1.7, face)
     if (grooves) r *= 1 - 0.07 * (0.5 + 0.5 * Math.cos(ph * grooves)) * (1 - tt)
+    // fine keratin fibres where there are enough sides to show them
+    if (fib) r *= 1 - 0.022 * (0.5 + 0.5 * Math.cos(ph * fib)) * (1 - tt * 0.6)
     let rb = r, rs = r * flat
     if (flare) { rb = R * Math.max(0.3, 1 - 0.55 * smoothstep(0.1, 0.9, tt)) * cap(tt) * (1 + base * Math.exp(-tt * 14)); rs = r * flat }
     if (keel && cb > 0) rs *= 1 - keel * cb * cb
@@ -89,11 +91,23 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     }
   }
   const rows = T.length
+  // Keratin wear for the skin: field curvature is high on the worn tip, on each growth ring's crest and
+  // on a few chips. uv runs round the part (u) and along it in base circumferences (v), so a tiled
+  // growth relief keeps square cells from root to tip.
+  const cr = ctx.rng('chips'), chips = Array.from({ length: 2 + Math.floor(cr.next() * 3) }, () => [0.45 + cr.next() * 0.5, cr.next() * TAU, 0.3 + cr.next() * 0.5])
+  const circ = TAU * R, span = L * fork + sink
+  const wear = (t, ph) => {
+    const tt = t * fork
+    let w = smoothstep(0.72, 1, tt) * 0.7
+    if (ridge) { const f = tt * ridges - Math.floor(tt * ridges); w += 0.35 * smoothstep(0.6, 0.8, f) * (1 - smoothstep(0.8, 0.95, f)) }
+    for (const [ct, cp, cs] of chips) w += cs * bump(tt - ct, 0.06) * bump(Math.atan2(Math.sin(ph - cp), Math.cos(ph - cp)), 0.7)
+    return clamp(w)
+  }
   emitGrid(ctx.sink, P, rows, sides, {
     wrap: true, slot: SLOT[o.slot ?? 'hard'], skin: a.skin,
     meta: (i, k, j) => {
       const t = T[i], at = lerp(along0, along1, t * fork)
-      return { uv: [j / sides, t], info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [clamp(0.42 + t * 2.4), 0, clamp(radii(t)[0] / R), at] }
+      return { uv: [j / sides, t * span / circ], info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [clamp(0.42 + t * 2.4), wear(t, k / sides * TAU), clamp(radii(t)[0] / R), at] }
     }
   })
   if (dressed && o.collar !== false && ctx.detail >= 0.45) {
