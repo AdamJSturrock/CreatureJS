@@ -28,7 +28,7 @@ function curl(p, dir, axis, L, n, k0, k1, bias = 2.2) {
 }
 
 const LOOKS = {
-  turretlash: { scheme: 'dusk', patterns: [{ kind: 'marbling', size: 0.7, coverage: 0.55 }, { kind: 'bellyLine', coverage: 0.5 }],
+  turretlash: { scheme: 'dusk', patterns: [{ kind: 'rosettes', size: 0.8, coverage: 0.7 }, { kind: 'bellyLine', coverage: 0.5 }],
     reliefs: [{ map: 'wart', repeat: 4, depth: 0.5, mask: 0 }, { map: 'pore', repeat: 10, depth: 0.3, mask: 1 }, { map: 'fold', repeat: 3, depth: 0.4, mask: 2 }],
     palette: { dorsal: 0x4e3832, flank: 0x624838, ventral: 0xae9680, limb: 0x72563e, extremity: 0x4a3428, mark: 0x3a2c44, mark2: 0xb08a6a,
       accent: 0x9a2a3e, inner: 0x7a1430, membrane: 0x9a6a5a, iris: 0xa08a4a, sclera: 0x2a2018, hard: 0xb08a72, hardTip: 0xc89e86 } },
@@ -106,15 +106,15 @@ export default defineClade({
     // face under the rim: narrower, carrying the eyes, sinking into the arm crown
     b.mass({ on: head, at: [0, rimY - 0.2 * D, 0.06 * D], r: [0.4 * D, 0.3 * D, 0.44 * D], blend: 0.07 })
     // collar: a thin lip round the cap that overhangs the face and sides, undulating along its edge
-    b.mass({ on: head, at: [0, rimY - 0.02 * D, -0.1 * D], r: [0.56 * D, 0.045 * D, 0.5 * D], blend: 0.025 })
+    b.mass({ on: head, at: [0, rimY - 0.02 * D, -0.12 * D], r: [0.54 * D, 0.035 * D, 0.48 * D], blend: 0.04 })
     const lobes = 14
     for (let i = 0; i < lobes; i++) {
       const a = (i + 0.5) / lobes * TAU + asym.range(-0.08, 0.08), lift = (i % 2 ? 0.025 : -0.02) * D
       if (Math.cos(a) > 0.75) continue
       b.mass({ on: head, at: [Math.sin(a) * 0.53 * D, rimY - 0.03 * D + lift, Math.cos(a) * 0.52 * D], r: [0.1 * D, 0.045 * D, 0.1 * D], rot: qLook([Math.sin(a), 0, Math.cos(a)]), blend: 0.03 })
     }
-    // the cap is pinched in under the collar, so the rim casts a hard shadow
-    b.carve({ on: head, at: [0, rimY - 0.09 * D, -0.06 * D], r: [0.6 * D, 0.035 * D, 0.58 * D], blend: 0.04 })
+    // a soft hollow under the collar at the sides and back, so the rim casts a shadow without a seam
+    b.pair(s => b.carve({ on: head, shape: 'hollow', at: [s * 0.42 * D, rimY - 0.08 * D, -0.1 * D], r: [0.12 * D, 0.06 * D, 0.3 * D], depth: 0.025 * D }))
     const mantle = g('mantle.length')
     if (mantle > 0.4) b.mass({ on: head, at: [0, rimY + 0.05 * D, -capR[2] * (0.8 + mantle * 0.5)], r: [capR[0] * 0.7, capR[1] * 0.9, capR[2] * (0.6 + mantle * 0.5)], blend: 0.08 })
 
@@ -144,8 +144,8 @@ export default defineClade({
     if (crest > 0.15) {
       region(b, 'gill')
       const hit = (y, k) => skinHit(b, [head, body], [0, y, 0], [0, k, 1], D)
-      const spine = [hit(eyeY + 0.02 * D, 0), hit(rimY - 0.03 * D, 0.1), hit(rimY + 0.1 * D, 0.4), hit(rimY + (0.16 + 0.14 * crest) * D, 0.8)]
-      for (let i = 0; i < spine.length - 1; i++) b.carve({ on: head, shape: 'capsule', at: spine[i], to: spine[i + 1], r: [0.022 * D * (1 - i * 0.2), 0.022 * D * (1 - (i + 1) * 0.2)], region: 'gill', blend: 0.006 * D })
+      const spine = [hit(eyeY + 0.02 * D, 0), hit(rimY - 0.04 * D, 0.1), hit(rimY + 0.04 * D, 0.3), hit(rimY + (0.08 + 0.1 * crest) * D, 0.5)]
+      for (let i = 0; i < spine.length - 1; i++) b.carve({ on: head, shape: 'capsule', at: spine[i], to: spine[i + 1], r: [0.02 * D * (1 - i * 0.25), 0.02 * D * (1 - (i + 1) * 0.25)], region: 'gill', blend: 0.006 * D })
       const nv = Math.round(2 + crest * 3)
       for (let i = 0; i < nv; i++) {
         const f = (i + 0.6) / (nv + 0.6), p = mix(spine[1], spine[3], f)
