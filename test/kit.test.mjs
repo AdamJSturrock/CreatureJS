@@ -79,13 +79,15 @@ test('knees fold the way they are bent', () => {
   for (const l of [knee, hock]) assert.ok(l.max > -l.min)
 })
 
-test('thighs and shoulders start high on the body, not from the belly', () => {
+test('limbs hang from high on the trunk and carry no flesh above their root joint', () => {
   const { b, body, legs } = creature('cursorial')
+  // flesh above the pivot swings the opposite way to the leg and tears away from the trunk at every stride
+  const reach = m => Math.hypot(...[0, 1, 2].map(k => qRotate(m.rot, [+(k === 0), +(k === 1), +(k === 2)])[1] * m.r[k]))
   for (const leg of legs) {
-    // the highest point of each ellipsoid after its rotation
-    const reach = m => Math.hypot(...[0, 1, 2].map(k => qRotate(m.rot, [+(k === 0), +(k === 1), +(k === 2)])[1] * m.r[k]))
     const top = Math.max(...b.masses.filter(m => m.chain === leg.chain.id && m.shape === 'ellipsoid').map(m => m.c[1] + reach(m)))
-    assert.ok(top > leg.root.pos[1] + 0.03 * body.L, `${leg.chain.name}: muscle reaches above the joint`)
+    assert.ok(top < leg.root.pos[1] + 0.015 * body.L, `${leg.chain.name}: muscle stays below the joint (${(top - leg.root.pos[1]).toFixed(3)})`)
+    // and the joint itself is high: above the belly line and the brisket, not hanging from them
+    assert.ok(leg.root.pos[1] > (leg.where === 'fore' ? body.chestBottom : body.belly), `${leg.chain.name} hangs from high on the trunk`)
   }
 })
 

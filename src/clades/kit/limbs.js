@@ -259,9 +259,9 @@ function joints(b, o, ctx) {
   const r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
   b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.1), r: [r * 1.05, r * 0.86, r * 0.92], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
   // one fold across the inside of the bend: a roll with a groove on big animals, a crease on others
-  const angles = [-0.9, 0, 0.9], outs = angles.map(t => norm(add(scale(v, Math.cos(t)), scale(across, Math.sin(t))))), path = angles.map(() => P[i])
+  const angles = terrain > 0.5 ? [-0.9, 0, 0.9] : [-0.7, 0.7], outs = angles.map(t => norm(add(scale(v, Math.cos(t)), scale(across, Math.sin(t))))), path = angles.map(() => P[i])
   if (terrain > 0.5 && r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: mid })
-  else fold(b, chain, [chain], path, outs, { width: r * 0.24, depth: r * 0.08 })
+  else fold(b, chain, [chain], path, outs, { width: r * 0.3, depth: r * 0.08 })
 }
 
 // frame for a bone: z along it, y towards the front, x to the outside
@@ -272,9 +272,9 @@ function bone(o, i) {
 }
 
 const DRESS = {
-  // A few large, clear muscles per limb, each kept within the limb's own space: a mass that reached
-  // up into the croup or the shoulder blade would be skinned to the leg and tear away from the trunk
-  // when the leg swings. The trunk carries its own croup and blades.
+  // A few large, clear muscles per limb, each kept within the limb's own space and below its root
+  // joint: flesh above the pivot is skinned to the leg and swings the opposite way to it, tearing
+  // away from the trunk at every stride. The trunk carries its own croup and blades.
   mammal(b, body, o, m, ctx) {
     const { chain, L, R, s } = o, n = o.points.length - 1, B = [...Array(n).keys()].map(i => bone(o, i)), up = [0, 1, 0]
     if (o.where === 'hind') {
@@ -282,7 +282,7 @@ const DRESS = {
       // thigh: from just above the hip joint down to the stifle, deep front to back, flat across
       // with the hamstrings behind it, sloping back so they fill in behind the knee and the knee sits
       // near the front of the leg
-      slab(b, chain, mad(mad(hip, up, 0.02 * L), th.front, -0.03 * L), mad(mad(knee, th.d, -0.04 * th.l), sh.front, -0.03 * L), { wide: 0.13 * R * m, thick: 0.075 * R * m, face: [s, 0.1, 0], blend: 0.05 * L, extra: 1.1 })
+      slab(b, chain, mad(mad(hip, th.d, 0.12 * th.l), th.front, -0.03 * L), mad(mad(knee, th.d, -0.04 * th.l), sh.front, -0.03 * L), { wide: 0.13 * R * m, thick: 0.075 * R * m, face: [s, 0.1, 0], blend: 0.05 * L })
       // calf, high on the back of the shin
       belly(b, chain, mad(mix(knee, hock, 0.26), sh.front, -0.032 * R), sh.d, sh.front, [0.042 * R * m, 0.05 * R * m, sh.l * 0.28], 0.03 * L)
       // the groin, carved into the trunk in front of the thigh
@@ -292,12 +292,12 @@ const DRESS = {
       const [hu, fa] = B, sh = hu.a, elbow = hu.c, wrist = fa.c
       // the upper arm: deltoid over the point of the shoulder and triceps filling the angle behind,
       // one mass sloping back to the point of the elbow
-      slab(b, chain, mad(mad(sh, up, 0.025 * L), hu.front, -0.02 * L), mad(mad(elbow, hu.front, -0.04 * R), up, 0.01 * L), { wide: 0.08 * R * m, thick: 0.062 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
+      slab(b, chain, mad(mad(sh, hu.d, 0.12 * hu.l), hu.front, -0.02 * L), mad(mad(elbow, hu.front, -0.04 * R), up, 0.01 * L), { wide: 0.08 * R * m, thick: 0.062 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
       // forearm: muscle in the upper half, tapering to the wrist
       const fm = m * (LIMBS[o.type].forearm ?? 1)
       belly(b, chain, mad(mad(mix(elbow, wrist, 0.28), fa.front, 0.01 * R), fa.out, 0.008 * R * fm), fa.d, fa.front, [0.047 * R * fm, 0.05 * R * fm, fa.l * 0.32], 0.03 * L)
-      // the armpit, carved into the trunk behind the arm
-      hollow(b, body.spine, [body.spine], [0, elbow[1] + 0.1 * L, elbow[2] - 0.07 * L], [s, -0.2, -0.3], { r: [0.07 * L, 0.09 * L, 0.06 * L], along: [0, 1, 0], depth: 0.02 * L })
+      // the armpit, carved into the trunk behind the front arm
+      if (o.where === 'fore') hollow(b, body.spine, [body.spine], [0, elbow[1] + 0.1 * L, elbow[2] - 0.07 * L], [s, -0.2, -0.3], { r: [0.07 * L, 0.09 * L, 0.06 * L], along: [0, 1, 0], depth: 0.02 * L })
       o.marks = { shoulder: sh, elbow, wrist }
     }
   },

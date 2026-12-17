@@ -141,7 +141,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
     // geometry carries only the big folds; fine wrinkles are the skin's relief maps.
     // A long drape hangs along the lower flank from behind the elbow to the stifle.
     const r = (0.028 + 0.016 * p.folds + 0.01 * terrain) * L, low = yl - D * (drop + ry * 0.55)
-    const path = [0.1, -0.06, -0.22].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.1 - z) / 0.32), z * L]))
+    const path = [0.08, -0.2].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.08 - z) / 0.28), z * L]))
     ruck(b, spine, [spine], path, [s, -0.45, 0], { r, hang: [0, -1, 0] })
     ruck(b, spine, [spine], [side(s, [0, yw - D * 0.15, 0.16 * L]), side(s, [0, chestBottom + D * 0.2, 0.15 * L])], [[s, 0.3, 0], [s, -0.5, 0.2]], { r: r * 1.2, hang: [0, 0, -1] })
   })
