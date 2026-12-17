@@ -5,6 +5,7 @@
 //   node tools/survey.mjs --from 300 [--count 60] [--cols 10] [--tile 256x192] [--mode color|clay]
 //     [--view quarter] [--quality game] [--out file.png] [--report file.md] [--closeups]
 // --closeups also writes <out>-close.png: each creature's head in colour and flank in clay, as the checks saw them.
+// --quick checks geometry and paint only (no eye or close-up renders), for a fast sheet of 60.
 // Flags: GEO broken geometry (floating, unrooted or stabbing parts, holes, stray strands, feet off the
 // ground), EYE eyes hidden, missing or lost in the face, VAL flat or backdrop-coloured values,
 // DET missing middle and fine detail.
@@ -20,7 +21,7 @@ import { SLOT } from '../src/body/sink.js'
 import { norm, cross, sub } from '../src/core/math.js'
 
 /** Thresholds for the flags. Values are OKLab lightness; detail is mean high-pass energy per pixel. */
-export const LIMITS = { eyeOpen: 0.12, eyeContrast: 0.06, valueSpread: 0.12, paintSpread: 0.07, backdrop: 0.05, detailClay: 0.010, detailColor: 0.012, stray: 0.75, float: 0.03, sink: 0.06 }
+export const LIMITS = { eyeOpen: 0.12, eyeContrast: 0.06, valueSpread: 0.12, paintSpread: 0.07, backdrop: 0.05, fine: 0.008, middle: 0.012, stray: 0.75, float: 0.03, sink: 0.06 }
 
 const bgL = oklab(...BACKDROP.map(v => Math.round(v * 255)))[0]
 
@@ -61,26 +62,32 @@ function eyeShare(mesh, tris, centre, rad, dir) {
   return a / (Math.PI * 64)
 }
 
-// Mean high-pass energy of lightness inside a mask (eroded by 2 px): fine and middle detail.
+// Lightness detail inside a mask (eroded by 6 px) in two bands: fine (pixel-scale relief: scales, pores,
+// cracks) and middle (forms a few to a dozen pixels across: folds, tendons, muscle edges, plate lips).
 function detailOf(rgb, mask, W, H) {
   const L = new Float32Array(W * H)
   for (let i = 0; i < W * H; i++) L[i] = oklab(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2])[0]
-  let s = 0, n = 0
-  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-    const i = y * W + x
-    if (!mask[i] || !mask[i - 2] || !mask[i + 2] || !mask[i - 2 * W] || !mask[i + 2 * W]) continue
-    let m = 0
-    for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) m += L[i + j * W + k]
-    s += Math.abs(L[i] - m / 9); n++
+  const box = (src, r) => {
+    const a = new Float32Array(W * H), b = new Float32Array(W * H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const X = x + k; if (X >= 0 && X < W) { s += src[y * W + X]; n++ } } a[y * W + x] = s / n }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const Y = y + k; if (Y >= 0 && Y < H) { s += a[Y * W + x]; n++ } } b[y * W + x] = s / n }
+    return b
   }
-  return n ? s / n : 0
+  const b1 = box(L, 1), b2 = box(L, 2), b6 = box(L, 6)
+  let fine = 0, mid = 0, n = 0
+  for (let y = 6; y < H - 6; y++) for (let x = 6; x < W - 6; x++) {
+    const i = y * W + x
+    if (!mask[i] || !mask[i - 6] || !mask[i + 6] || !mask[i - 6 * W] || !mask[i + 6 * W]) continue
+    fine += Math.abs(L[i] - b1[i]); mid += Math.abs(b2[i] - b6[i]); n++
+  }
+  return n ? { fine: fine / n, middle: mid / n } : null
 }
 
 /**
  * Inspect one built and painted creature. Returns { flags: [...], words: [...], geometry, eyes, value, detail, tile }
  * where tile is the RGB of the requested view at tile size (so a survey renders each creature once).
  */
-export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode = 'color', validate } = {}) {
+export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode = 'color', validate, quick = false } = {}) {
   const flags = new Set(), words = [], L = plan.bodyLength ?? 1, P = mesh.position, n = P.length / 3
   // ---- geometry ----
   const geometry = { problems: {} }
@@ -110,7 +117,7 @@ export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode 
   const eyes = eyeTriangles(mesh), eyeReport = { count: eyes.size, visible: [], contrast: null }
   const sock = plan.sockets.eyes, head = plan.chains.find(c => c.role === 'head')
   const F = norm(sock?.dir ?? head?.dir(1) ?? [0, 0, 1]), mid = sock?.pos ?? head?.point(0.6) ?? [0, 0, 0]
-  for (const [, tris] of eyes) {
+  for (const [, tris] of quick ? [] : eyes) {
     const c = [0, 0, 0], vs = new Set()
     for (const t of tris) for (let k = 0; k < 3; k++) vs.add(mesh.index[t + k])
     for (const v of vs) for (let k = 0; k < 3; k++) c[k] += P[v * 3 + k] / vs.size
@@ -125,7 +132,7 @@ export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode 
   }
   if (!eyes.size && head) { flags.add('EYE'); words.push('a head with no eyes') }
   else if (!eyes.size) words.push('no head and no eyes')
-  else {
+  else if (!quick) {
     const best = Math.max(...eyeReport.visible)
     if (best < LIMITS.eyeOpen) { flags.add('EYE'); words.push(`eyes buried: the most open shows ${(best * 100).toFixed(0)}% of a disc its size`) }
   }
@@ -152,7 +159,7 @@ export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode 
   if (Math.abs(lit.p50 - bgL) < LIMITS.backdrop && lit.spread < LIMITS.valueSpread * 1.5) { flags.add('VAL'); words.push('body lost against the backdrop') }
   // ---- the face, close up: do the eyes read against the skin round them? ----
   let headImg = null
-  if (eyes.size && head) {
+  if (eyes.size && head && !quick) {
     const HW = 160, HH = 120, Hd = look(frameView(mesh, plan, 'head-quarter', HW / HH), HW, HH, ['color']), E = SLOT.eye + 1
     const eyeLs = [], ringLs = []
     let headN = 0
@@ -175,25 +182,32 @@ export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode 
     if (!eyeN) { flags.add('EYE'); words.push('no eye shows in a three-quarter close-up of the head') }
     else if (eyeReport.contrast < LIMITS.eyeContrast) { flags.add('EYE'); words.push(`eyes do not stand out from the face (contrast ${eyeReport.contrast})`) }
   }
-  // ---- the flank, close up: middle and fine detail ----
-  const spine = plan.chains.filter(c => c.role === 'spine' && c.build !== 'bones'), trunk = (spine.length ? spine : plan.chains).reduce((a, b) => b.radiusAt(0.5) > a.radiusAt(0.5) ? b : a)
-  // a tall body shows its flank, a flat one its back; fall back to the other when little body is in frame
-  const fr = trunk.frame(0.5), flat = trunk.widthAt(0.5) > trunk.heightAt(0.5) * 1.3, fh = Math.max(trunk.radiusAt(0.5) * 2.2, L * 0.25)
-  const flankAt = theta => {
-    const at = trunk.skin(0.5, theta), d = theta ? norm(fr.side) : norm(fr.up), out = theta ? norm([d[0] * 0.8 + fr.up[0] * 0.3, d[1] * 0.8 + fr.up[1] * 0.3, d[2] * 0.8 + fr.up[2] * 0.3]) : d
-    return look({ dir: out, target: at, height: fh, dist: fh * 4, shadow: L * 3 }, 128, 128, ['color', 'clay'])
+  let detail = null, Fl = { clay: null }
+  if (!quick) {
+    // ---- the flank, close up: middle and fine detail ----
+    const spine = plan.chains.filter(c => c.role === 'spine' && c.build !== 'bones'), trunk = (spine.length ? spine : plan.chains).reduce((a, b) => b.radiusAt(0.5) > a.radiusAt(0.5) ? b : a)
+    // a tall body shows its flank, a flat one its back; fall back to the other when little body is in frame
+    const fr = trunk.frame(0.5), flat = trunk.widthAt(0.5) > trunk.heightAt(0.5) * 1.3, fh = Math.max(trunk.radiusAt(0.5) * 2.2, L * 0.25)
+    const flankAt = theta => {
+      const at = trunk.skin(0.5, theta), d = theta ? norm(fr.side) : norm(fr.up), out = theta ? norm([d[0] * 0.8 + fr.up[0] * 0.3, d[1] * 0.8 + fr.up[1] * 0.3, d[2] * 0.8 + fr.up[2] * 0.3]) : d
+      return look({ dir: out, target: at, height: fh, dist: fh * 4, shadow: L * 3 }, 128, 128, ['color', 'clay'])
+    }
+    Fl = flankAt(flat ? 0 : Math.PI / 2)
+    const fill = m => m.reduce((a, b) => a + b, 0) / m.length
+    if (fill(Fl.mask) < 0.5) { const other = flankAt(flat ? Math.PI / 2 : 0); if (fill(other.mask) > fill(Fl.mask)) Fl = other }
+    const dc = detailOf(Fl.clay, Fl.mask, 128, 128), dp = detailOf(Fl.color, Fl.mask, 128, 128)
+    detail = dc ? { fine: +dc.fine.toFixed(4), middle: +dc.middle.toFixed(4), paintFine: +dp.fine.toFixed(4) } : null
+    if (!detail || fill(Fl.mask) < 0.25) words.push('no flank in view to judge detail')
+    else {
+      if (detail.middle < LIMITS.middle) { flags.add('DET'); words.push(`no middle-sized forms on the flank (folds, tendons, muscle edges): ${detail.middle}`) }
+      if (detail.fine < LIMITS.fine && detail.paintFine < LIMITS.fine * 1.2) { flags.add('DET'); words.push(`smooth skin: little fine relief or paint detail (${detail.fine}, ${detail.paintFine})`) }
+    }
   }
-  let Fl = flankAt(flat ? 0 : Math.PI / 2)
-  const fill = m => m.reduce((a, b) => a + b, 0) / m.length
-  if (fill(Fl.mask) < 0.5) { const other = flankAt(flat ? Math.PI / 2 : 0); if (fill(other.mask) > fill(Fl.mask)) Fl = other }
-  const detail = { clay: +detailOf(Fl.clay, Fl.mask, 128, 128).toFixed(4), color: +detailOf(Fl.color, Fl.mask, 128, 128).toFixed(4) }
-  if (fill(Fl.mask) < 0.25) { detail.clay = detail.color = null; words.push('no flank in view to judge detail') }
-  else if (detail.clay < LIMITS.detailClay && detail.color < LIMITS.detailColor) { flags.add('DET'); words.push(`flank close up shows little detail (clay ${detail.clay}, colour ${detail.color})`) }
   return { flags: [...flags], words, geometry, eyes: eyeReport, value, detail, tile: mode === 'clay' ? T.clay : T.color, close: { head: headImg, flank: Fl.clay } }
 }
 
 /** Survey count wild seeds from `from`. Returns { width, height, rgb, reports }. */
-export async function survey({ from = 1, count = 60, cols = 10, tile = [256, 192], view = 'quarter', mode = 'color', quality = 'game', closeups = false, log = () => {} } = {}) {
+export async function survey({ from = 1, count = 60, cols = 10, tile = [256, 192], view = 'quarter', mode = 'color', quality = 'game', closeups = false, quick = false, log = () => {} } = {}) {
   const invent = await loadWild()
   let validate = null
   try { validate = (await import('../src/body/validate.js')).validateBody } catch { validate = null }
@@ -205,7 +219,7 @@ export async function survey({ from = 1, count = 60, cols = 10, tile = [256, 192
     let rep
     try {
       const { plan, mesh, design } = wildCreature(seed, invent, quality)
-      rep = { seed, kind: `${design.plan} ${design.head?.family ?? ""} ${design.diet} ${design.size.toFixed(2)}m`, ...inspect(plan, mesh, { tile, view, mode, validate }) }
+      rep = { seed, kind: `${design.plan} ${design.head?.family ?? ""} ${design.diet} ${design.size.toFixed(2)}m`, ...inspect(plan, mesh, { tile, view, mode, validate, quick }) }
       for (let y = 0; y < TH; y++) rgb.set(rep.tile.subarray(y * TW * 3, (y + 1) * TW * 3), ((oy + y) * SW + ox) * 3)
       if (close) {
         const cx = (k % cols) * CW, cy = Math.floor(k / cols) * CH, put = (img, w, h, dx) => { if (img) for (let y = 0; y < h; y++) close.rgb.set(img.subarray(y * w * 3, (y + 1) * w * 3), ((cy + y) * close.width + cx + dx) * 3) }
@@ -230,8 +244,8 @@ export function markdown(reports, from) {
   const tally = {}
   for (const r of reports) for (const f of r.flags) tally[f] = (tally[f] ?? 0) + 1
   const lines = [`# Survey of wild seeds ${from} to ${from + reports.length - 1}`, '', `Flags: ${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} of ${reports.length}`, '',
-    '| seed | kind | flags | what | paint lightness p10-p90 | eyes open | detail clay/colour |', '|---|---|---|---|---|---|---|']
-  for (const r of reports) lines.push(`| ${r.seed} | ${r.kind} | ${r.flags.join(' ')} | ${r.words.join('; ')} | ${r.value ? `${r.value.paint.p10}-${r.value.paint.p90}` : ''} | ${r.eyes?.visible?.join(' ') ?? ''} | ${r.detail ? `${r.detail.clay}/${r.detail.color}` : ''} |`)
+    '| seed | kind | flags | what | paint lightness p10-p90 | eyes open | detail fine/middle |', '|---|---|---|---|---|---|---|']
+  for (const r of reports) lines.push(`| ${r.seed} | ${r.kind} | ${r.flags.join(' ')} | ${r.words.join('; ')} | ${r.value ? `${r.value.paint.p10}-${r.value.paint.p90}` : ''} | ${r.eyes?.visible?.join(' ') ?? ''} | ${r.detail ? `${r.detail.fine}/${r.detail.middle}` : ''} |`)
   return lines.join('\n') + '\n'
 }
 
@@ -239,7 +253,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = {}
   for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].replace(/^--/, ''); const v = process.argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++ } }
   const from = +(args.from ?? 1), count = +(args.count ?? 60), t0 = performance.now()
-  const s = await survey({ from, count, cols: +(args.cols ?? 10), tile: (args.tile ?? '256x192').split('x').map(Number), view: args.view ?? 'quarter', mode: args.mode ?? 'color', quality: args.quality ?? 'game', closeups: !!args.closeups, log: console.log })
+  const s = await survey({ from, count, cols: +(args.cols ?? 10), tile: (args.tile ?? '256x192').split('x').map(Number), view: args.view ?? 'quarter', mode: args.mode ?? 'color', quality: args.quality ?? 'game', closeups: !!args.closeups && !args.quick, quick: !!args.quick, log: console.log })
   const out = args.out ?? `${homedir()}/xeno/out/lookdev/survey-${from}.png`, md = args.report ?? out.replace(/\.png$/, '.md')
   mkdirSync(dirname(out), { recursive: true })
   png(out, s.width, s.height, s.rgb)
