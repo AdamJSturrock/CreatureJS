@@ -114,9 +114,9 @@ export class Footing {
         const now = cl / l.ik.reach, growing = f.since > dt * 1.5 && now > f.reach, reach = growing ? now + (now - f.reach) : now
         f.reach = now
         // how far the hip swings from its bind line to reach this foot
-        // fore-aft only: how far the chord leans forward or back of its bind lean, in the body frame
+        // fore-aft only: how far the chord leans forward or back of where it leans at rest, in the body frame
         const lc = qRotate(Qi, chord), lean = c => Math.atan2(c[2], Math.hypot(c[0], c[1]))
-        const swing = Math.abs(lean(lc) - lean(l.ik.u0))
+        const swing = Math.abs(lean(lc) - (l.restLean ??= lean([l.home[0] - (l.foot?.bind[0] ?? 0) - l.hip[0], l.stand * 0 - (l.hip[1] - (l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1])), l.home[2] - (l.foot?.bind[2] ?? 0) - l.hip[2]])))
         const behind = dot([f.station[0] - hipW[0], f.station[1] - hipW[1], f.station[2] - hipW[2]], st.vel) < 0
         const err = this.error(i)
         let crowd = false

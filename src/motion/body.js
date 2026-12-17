@@ -123,8 +123,9 @@ export class Body {
     const target = clamp(lift, -a.hip * 0.45, a.hip * 0.25)
     // the stride's bob goes straight on the body; the spring carries the slower lift and the footfall dips
     this.bob += (bob - this.bob) * k(30)
-    const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
-    this.vy += acc * dt; this.y += this.vy * dt
+    // implicit, so a tiny animal's stiff spring stays steady at any frame step
+    const w = this.omega, acc = w * w * (target - this.y) - 2 * this.zeta * w * this.vy
+    this.vy = (this.vy + dt * w * w * (target - this.y)) / (1 + 2 * this.zeta * w * dt + w * w * dt * dt); this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
     this.ay = dt > 0 ? acc : 0
     // hard ceiling: no planted leg is ever pulled past its reach by the spring
@@ -216,7 +217,7 @@ export class Body {
     for (let i = 0; i < P.length; i++) this.bends[i] += (this.bendTo[i] - this.bends[i]) * k(10)
     // the head nods after the body drops: a damped spring kicked by the body's vertical acceleration
     const w0 = this.omega * 0.8, kick = clamp((this.ay ?? 0) / m.gravity, -2, 2)
-    this.nodV += (-w0 * w0 * this.nod - 2 * 0.35 * w0 * this.nodV - kick * w0 * 0.08) * dt
+    this.nodV = (this.nodV + dt * (-w0 * w0 * this.nod - kick * w0 * 0.08)) / (1 + 2 * 0.35 * w0 * dt + w0 * w0 * dt * dt)
     this.nod = clamp(this.nod + this.nodV * dt, -0.25, 0.25)
     this.write(dt)
   }
@@ -272,7 +273,10 @@ export class Body {
         pen = Math.max(pen, (k ? under * 0.4 : under) - d)
       }
     }
+    // but never higher than the planted legs reach: a body cannot stand taller than its legs
+    if (Number.isFinite(this.ceil)) pen = Math.min(pen, Math.max(0, this.ceil - this.y - this.bob))
     this.raise = Math.max(pen, this.raise * (dt > 0 ? Math.exp(-dt * 3) : 1), 0)
+    if (Number.isFinite(this.ceil)) this.raise = Math.min(this.raise, Math.max(0, this.ceil - this.y - this.bob))
     if (this.raise > 1e-7) pose.move(j0, [0, this.raise, 0])
     // head steady in space: undo most of the body's pitch, roll and yaw wave through the neck
     if (this.head != null) {
