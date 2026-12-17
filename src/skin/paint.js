@@ -64,7 +64,7 @@ export function paint(plan, mesh, opts = {}) {
   const medium = skin.medium ?? CLADES.get(plan.clade)?.medium ?? 'land'
   // Animals nobody designed bring their way of life (home, covering, diet, defence, size): their colours are made by rule.
   const life = skin.life ?? skin.design ?? null
-  const pal = palette({ scheme: life && !skin.keepScheme ? undefined : skin.scheme, life: life ? { ...life, covering: skin.covering ?? life.skin?.covering } : null, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
+  const pal = palette({ scheme: life && !skin.keepScheme ? undefined : skin.scheme, life: life ? { ...life, covering: skin.covering ?? life.skin?.covering, strange: skin.strange ?? genome.strange ?? life.strange } : null, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
   // Coverings: one main, and for animals nobody designed up to three more placed by use (coverings.js layoutFor).
   const layout = skin.coverings ?? pal.layout ?? null, given = skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide')
   const cover = covering(layout ? (typeof given === 'object' && given.base === layout.main ? given : layout.main) : given, plan)

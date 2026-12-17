@@ -277,3 +277,30 @@ test('colour with purpose: about a third of animals are worth a second look, and
   const shows = st => { let k = 0; for (let s = 0; s < 200; s++) if (palette({ life: { home: 'forest', covering: 'fur', seed: s, strange: st } }).purpose === 'show') k++; return k }
   assert.ok(shows(1) > shows(0) + 20)
 })
+
+test('animals wear several coverings by use, with finish and coat channels', async () => {
+  const { layoutFor, ALL_COVERINGS, familyOf } = await import('../src/skin/coverings.js')
+  // A feathered animal has scaled legs and a bare face; armour sits on top of a hide.
+  const bird = layoutFor({ covering: 'feather', home: 'forest', size: 1 }, { strange: 0, seed: 3 })
+  assert.equal(familyOf(bird.main), 'feather')
+  assert.ok(bird.zones.some(z => z.zone === 'legs') && bird.zones.some(z => z.zone === 'face'))
+  const tank = layoutFor({ covering: 'hide', home: 'savanna', size: 5, defend: 'armour' }, { strange: 0, seed: 3 })
+  assert.ok(tank.zones.some(z => z.zone === 'back'))
+  // Strange worlds grow strange skins more often (control: strange 0 almost never).
+  const odd = st => { let k = 0; for (let s = 0; s < 200; s++) if (ALL_COVERINGS[layoutFor({ covering: 'hide', home: 'desert' }, { strange: st, seed: s }).main]?.family && ['glass', 'shell', 'metal'].includes(familyOf(layoutFor({ covering: 'hide', home: 'desert' }, { strange: st, seed: s }).main))) k++; return k }
+  assert.ok(odd(1) > 40 && odd(0) === 0, `strange 1: ${odd(1)}, strange 0: ${odd(0)}`)
+  // paint writes the channels for a mixed covering.
+  const p = paint(plan, game, { coverings: { main: 'fur', zones: [{ zone: 'face', kind: 'hide' }, { zone: 'back', kind: 'iron' }] }, covering: 'fur', pattern: 'none' })
+  assert.equal(p.finish.length, game.count * 4); assert.equal(p.coat.length, game.count * 2)
+  assert.deepEqual(p.coverings, ['fur', 'hide', 'iron'])
+  let metalBack = 0, metalBelly = 0, hairHead = 0, hairBody = 0, nb = 0, nl = 0, nh = 0, nt = 0
+  for (let v = 0; v < game.count; v++) {
+    if (game.part[v] >= 0) continue
+    const role = plan.chains[game.info[v * 4] | 0].role, ny = game.normal[v * 3 + 1]
+    if (role === 'spine' && ny > 0.85) { metalBack += p.finish[v * 4]; nb++ } else if (role === 'spine' && ny < -0.85) { metalBelly += p.finish[v * 4]; nl++ }
+    const tip = plan.chains[game.info[v * 4] | 0].point(1), d = Math.hypot(game.position[v * 3] - tip[0], game.position[v * 3 + 1] - tip[1], game.position[v * 3 + 2] - tip[2])
+    if (role === 'head' && d < 0.12 * plan.bodyLength) { hairHead += p.coat[v * 2]; nh++ } else if (role === 'spine' && Math.abs(ny) < 0.3) { hairBody += p.coat[v * 2]; nt++ }
+  }
+  assert.ok(metalBack / nb > 0.5 && metalBelly / nl < 0.1, `iron on the back ${(metalBack / nb).toFixed(2)}, belly ${(metalBelly / nl).toFixed(2)}`)
+  assert.ok(nh > 5 && hairBody / nt > hairHead / nh + 0.2, `hair on the flank ${(hairBody / nt).toFixed(2)}, muzzle ${(hairHead / nh).toFixed(2)}`)
+})
