@@ -8,7 +8,7 @@
 // veilwing part (see veilray.js); the tail fan is the 'casquefan' part defined here.
 
 import { defineClade, gene, count } from '../genome/genome.js'
-import { add, sub, scale, mad, mix, norm, cross, dot, perp, len, lerp, clamp, smoothstep, sampleList, qEuler, qAxis, TAU } from '../core/math.js'
+import { add, sub, scale, mad, mix, norm, cross, dot, perp, len, lerp, clamp, smoothstep, sampleList, sampleCurve, qEuler, qAxis, TAU } from '../core/math.js'
 import { definePart } from '../body/parts/index.js'
 import { rot, prof, bump, curveLine } from '../body/parts/kit.js'
 import { SLOT } from '../body/sink.js'
@@ -57,7 +57,7 @@ export default defineClade({
     'beak.teeth': count(0, 11, 8, { axes: { ornate: 0.5 } }),
     'casque.size': gene(0.55, 1.5, 1),
     'casque.sweep': gene(0, 1, 0.5, { axes: { ornate: 0.3 } }),
-    'casque.windows': count(2, 8, 6, { axes: { ornate: 0.7, mature: 0.4 } }),
+    'casque.windows': count(3, 11, 8, { axes: { ornate: 0.7, mature: 0.4 } }),
     'eyes.size': gene(0.8, 1.3, 1),
     'wings.span': gene(0.8, 1.3, 1),
     'wings.chord': gene(0.75, 1.3, 1),
@@ -74,15 +74,15 @@ export default defineClade({
   archetypes: [
     { name: 'helmkite', size: 1.6, genes: {},
       skin: { scheme: 'slate', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.1, color: 'mark2' }],
-        palette: { dorsal: '#33464f', flank: '#4E7275', ventral: '#a1998c', mark2: '#a69e90', limb: '#5C5149', extremity: '#3d3530', accent: '#D45B2A', hard: '#4f6a63', hardTip: '#D45B2A', membrane: '#a3acae', iris: '#5e3314', sclera: '#2a2622', inner: '#7a2c22' } } },
+        palette: { dorsal: '#2c3b41', flank: '#3d585b', ventral: '#968a74', mark2: '#9a8e78', limb: '#3b3532', extremity: '#1f1b19', accent: '#c4562a', hard: '#4f5e58', hardTip: '#b5532a', membrane: '#a9aea6', iris: '#6a3c16', sclera: '#211d1a', inner: '#6b2a22' } } },
     { name: 'sawbill', size: 1.2, genes: { 'snout.length': 1.38, 'beak.hook': 0.65, 'beak.teeth': 11, 'casque.size': 0.6, 'casque.windows': 3, 'wings.chord': 0.85, 'neck.length': 1.3, 'tail.length': 1.2, 'fan.size': 0.75 },
-      skin: { scheme: 'forest', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.4, color: 'mark2' }, { kind: 'stripes', coverage: 0.4 }], palette: { hard: '#8d8470', hardTip: '#c9a23a', membrane: '#c8cbbf', sclera: '#26241f' } } },
+      skin: { scheme: 'forest', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.4, color: 'mark2' }, { kind: 'stripes', coverage: 0.4 }], palette: { hard: '#4a4638', hardTip: '#a8842e', membrane: '#8e8f78', sclera: '#26241f', extremity: '#1f1d18' } } },
     { name: 'lanternhelm', size: 2.2, genes: { 'casque.size': 1.5, 'casque.windows': 8, 'casque.sweep': 0.9, 'snout.length': 0.8, 'beak.teeth': 5, 'body.bulk': 1.15, 'ruff.size': 1.5, 'fan.size': 1.35, 'hindwings.size': 1.1 },
-      skin: { scheme: 'dusk', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.4, color: 'mark2' }, { kind: 'mask', coverage: 0.3, color: 'accent' }], palette: { hard: '#b9ab94', hardTip: '#d0457a', membrane: '#cfc8d6', sclera: '#2a2430' } } },
+      skin: { scheme: 'rust', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.3, color: 'mark2' }, { kind: 'stripes', coverage: 0.35 }], palette: { hard: '#4d4038', hardTip: '#3f9a8c', membrane: '#8a7a6a', sclera: '#221c19', extremity: '#1d1916' } } },
     { name: 'needlewing', size: 0.55, genes: { 'body.bulk': 0.85, 'wings.span': 1.28, 'wings.chord': 0.78, 'hindwings.size': 1.1, 'casque.size': 0.75, 'tail.length': 0.75, 'fan.size': 0.7, 'snout.length': 1.1, 'ruff.size': 0.5, 'eyes.size': 1.25 },
-      skin: { scheme: 'oilslick', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.35, color: 'mark2' }], palette: { hard: '#56606a', hardTip: '#2fb59b', membrane: '#b8c4c8', sclera: '#1e2124' } } },
+      skin: { scheme: 'oilslick', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.35, color: 'mark2' }], palette: { hard: '#3a4048', hardTip: '#2f8f7f', membrane: '#7f8c90', sclera: '#1e2124', extremity: '#16181b' } } },
     { name: 'ashbaron', size: 4.2, genes: { 'body.bulk': 1.28, 'neck.length': 0.8, 'casque.size': 1.2, 'casque.windows': 4, 'snout.length': 0.9, 'beak.hook': 1.35, 'claws.size': 1.4, 'legs.length': 1.15, 'wings.chord': 1.25, 'ruff.size': 1.4 },
-      skin: { scheme: 'ash', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }, { kind: 'speckle', coverage: 0.4 }], palette: { hard: '#8f8a84', hardTip: '#b8322a', membrane: '#b9b7b2', sclera: '#211f1d' } } }
+      skin: { scheme: 'ash', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }, { kind: 'speckle', coverage: 0.4 }], palette: { hard: '#4a4744', hardTip: '#9e2f26', membrane: '#8f8d88', sclera: '#211f1d', extremity: '#1a1817' } } }
   ],
   temper: { bold: 0.65, calm: 0.4 },
 
@@ -94,12 +94,17 @@ export default defineClade({
     const lift = (p, k = 1) => { const a = (pitch - 0.45) * k, dy = p[1] - 1.0, dz = p[2]; return [p[0], 1.0 + dy * Math.cos(a) + dz * Math.sin(a), dz * Math.cos(a) - dy * Math.sin(a)] }
     const spine = b.chain({ name: 'spine', role: 'spine', joints: 5,
       points: [[0, 1.0, -0.06], [0, 1.17, 0.32], [0, 1.33, 0.64], [0, 1.46, 0.84]].map(p => lift(p)),
-      radius: [0.14, 0.23, 0.25, 0.19].map(r => r * bulk), width: [0.92, 0.94, 0.9, 0.9], height: [1, 1.04, 1.06, 1.05] })
+      radius: [0.13, 0.215, 0.24, 0.18].map(r => r * bulk), width: [0.9, 0.9, 0.88, 0.88], height: [1, 1.05, 1.08, 1.05] })
     const R = qEuler(-pitch, 0, 0)
     // Breast and keel, belly, rump: a plump bird, not a tube.
-    b.mass({ on: spine, at: lift([0, 1.26, 0.8]), r: [0.21 * bulk, 0.23 * bulk, 0.2], rot: R, blend: 0.12 })
-    b.mass({ on: spine, at: lift([0, 1.06, 0.4]), r: [0.17 * bulk, 0.15 * bulk, 0.24], rot: R, blend: 0.12 })
+    b.mass({ on: spine, at: lift([0, 1.27, 0.8]), r: [0.2 * bulk, 0.23 * bulk, 0.19], rot: R, blend: 0.1 })
+    b.mass({ on: spine, at: lift([0, 1.08, 0.4]), r: [0.13 * bulk, 0.12 * bulk, 0.2], rot: R, blend: 0.1 })
     b.mass({ on: spine, at: lift([0, 1.0, 0.04]), r: [0.13 * bulk, 0.13 * bulk, 0.15], blend: 0.08 })
+    // Hollows: a tucked waist behind the breast and a pit under each wing root, so the body is carved, not inflated.
+    b.pair(sd => {
+      b.carve({ on: spine, at: lift([sd * 0.19 * bulk, 1.06, 0.5]), r: [0.06, 0.12, 0.2], rot: R, blend: 0.07 })
+      b.carve({ on: spine, at: lift([sd * 0.2 * bulk, 1.36, 0.5]), r: [0.05, 0.06, 0.12], rot: R, blend: 0.05 })
+    })
     // Flight muscle over the shoulders where the wings hinge.
     b.pair(sd => b.mass({ on: spine, at: lift([sd * 0.11, 1.48, 0.62]), r: [0.12, 0.08, 0.17], rot: qEuler(-pitch, 0, sd * 0.3), blend: 0.08 }))
 
@@ -107,11 +112,11 @@ export default defineClade({
     const NL = g('neck.length') * (allo.neck ?? 1)
     const n0 = spine.point(1)
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 3,
-      points: [n0, add(n0, [0, 0.14 * NL, 0.06]), add(n0, [0, 0.27 * NL, 0.06]), add(n0, [0, 0.36 * NL, 0.08])],
-      radius: [0.17 * bulk, 0.13, 0.115, 0.115], height: 1.1, width: 0.92, blend: 0.1, limits: [{ max: 0.6 }] })
+      points: [n0, add(n0, [0, 0.1 * NL, 0.06]), add(n0, [0, 0.19 * NL, 0.07]), add(n0, [0, 0.25 * NL, 0.1])],
+      radius: [0.17 * bulk, 0.14, 0.125, 0.12], height: 1.1, width: 0.95, blend: 0.1, limits: [{ max: 0.6 }] })
 
     // Head: cranium on the end of the neck, beak sheathing its front.
-    const HS = 1.12 * g('head.size') * (allo.head ?? 1) ** 0.5, SN = g('snout.length'), hook = g('beak.hook')
+    const HS = 1.3 * g('head.size') * (allo.head ?? 1) ** 0.5, SN = g('snout.length'), hook = g('beak.hook')
     const O = add(neck.point(1), [0, 0.0, -0.02]), L = 0.46 * HS
     const P = (x, y, z) => [x * L, O[1] + y * L, O[2] + z * L], V = (x, y, z) => norm([x, y, z])
     const head = b.chain({ name: 'head', role: 'head', on: neck, at: 1, joints: 2,
@@ -119,16 +124,18 @@ export default defineClade({
       radius: [0.14, 0.15, 0.12, 0.075].map(r => r * HS), width: [0.92, 0.88, 0.82, 0.86], height: 1, square: 0.15, blend: 0.08,
       limits: [{ max: 0.7, twist: 0.6 }] })
     // Supraorbital brow: a dark shelf over each eye.
-    const er = 0.088 * g('eyes.size') * (allo.eye ?? 1) ** 0.5, eyeAt = [0.245, -0.05, 0.6], gaze = [0.5, 0.04, 0.86]
-    b.pair(sd => b.mass({ on: head, shape: 'capsule', at: P(sd * 0.16, eyeAt[1] + er * 1.15, eyeAt[2] + er * 1.4), to: P(sd * (eyeAt[0] + 0.02), eyeAt[1] + er * 1.05, eyeAt[2] - er * 1.2), r: [er * 0.42 * L, er * 0.5 * L], blend: er * 0.35 * L }))
+    const er = 0.07 * g('eyes.size') * (allo.eye ?? 1) ** 0.5, eyeAt = [0.235, -0.01, 0.6], gaze = [0.48, 0.02, 0.88]
+    b.pair(sd => b.mass({ on: head, shape: 'capsule', at: P(sd * 0.15, eyeAt[1] + er * 1.25, eyeAt[2] + er * 1.6), to: P(sd * (eyeAt[0] + 0.03), eyeAt[1] + er * 1.2, eyeAt[2] - er * 1.4), r: [er * 0.55 * L, er * 0.62 * L], blend: er * 0.3 * L }))
+    // Temporal hollow behind the eye.
+    b.pair(sd => b.carve({ on: head, at: P(sd * 0.25, eyeAt[1] + 0.02, eyeAt[2] - er * 2.6), r: [0.04 * L, 0.07 * L, 0.09 * L], blend: 0.03 * L }))
     // Cheeks and jaw muscle behind the gape.
     b.pair(sd => b.mass({ on: head, at: P(sd * 0.19, -0.19, 0.42), r: [0.08 * L, 0.11 * L, 0.16 * L], blend: 0.05 * L }))
-    const c = { b, P, V, L, head, temper: { ...TEMPERS.menacing, cover: 0.32, lower: 0.8, tilt: -0.08, arch: 0.6 } }
+    const c = { b, P, V, L, head, recess: 0.45, temper: { ...TEMPERS.menacing, cover: 0.36, lower: 0.8, tilt: -0.1, arch: 0.55 } }
     const eyes = b.pair((sd, n) => cameraEye(c, sd, n, eyeAt, gaze, er, 'round', true))
 
     // Beak: upper half hooked down over a lower half modelled 16 degrees open.
     const bl = 0.62 * SN / L, open = 16 * D
-    b.part('beak', { on: head, t: 0.8, length: 0.62 * SN, dir: V(0, -0.22, 1), hook: 1.0 * hook, serrate: 0, width: 0.07 * HS, depth: 0.085 * HS, ridge: 0.18, slot: 'hard', joint: head.tip })
+    b.part('beak', { on: head, t: 0.8, length: 0.62 * SN, dir: V(0, -0.22, 1), hook: 1.0 * hook, serrate: 0, width: 0.08 * HS, depth: 0.105 * HS, ridge: 0.2, slot: 'hard', joint: head.tip })
     void 0
     const hinge = P(0, -0.2, 0.46), sw = (p, a) => { const dy = p[1] - hinge[1], dz = p[2] - hinge[2], co = Math.cos(a), si = Math.sin(a); return [p[0], hinge[1] + dy * co - dz * si, hinge[2] + dy * si + dz * co] }
     const jaw = b.chain({ name: 'jaw', role: 'jaw', on: head, at: 0.5, points: [hinge, sw(P(0, -0.24, 0.74), open), sw(P(0, -0.27, 0.95), open)],
@@ -139,7 +146,7 @@ export default defineClade({
     b.carve({ on: head, all: true, at: P(0, -0.2, 0.75), r: [0.05 * L, 0.04 * L, 0.16 * L], region: 'mouth', blend: 0.02 * L })
     // Serrations: backward-raked bony teeth along both cutting edges, on the beak's own edge line.
     const nT = g('beak.teeth')
-    const upperSpec = { t: 0.8, length: 0.62 * SN, dir: V(0, -0.22, 1), hook: 1.0 * hook, width: 0.07 * HS, depth: 0.085 * HS }
+    const upperSpec = { t: 0.8, length: 0.62 * SN, dir: V(0, -0.22, 1), hook: 1.0 * hook, width: 0.08 * HS, depth: 0.105 * HS }
     const lowerSpec = { t: 0.75, lower: true, length: 0.5 * SN, dir: norm(sub(sw(P(0, -0.42, 1.6), open), sw(P(0, -0.27, 0.95), open))), hook: 0.55 * hook, width: 0.06 * HS, depth: 0.06 * HS }
     b.pair(sd => {
       for (let i = 0; i < nT; i++) {
@@ -152,24 +159,28 @@ export default defineClade({
 
     // Casque: a hollow helm of bone over the skull, pierced by windows, swept back to a horn.
     const CS = g('casque.size') * orn ** 0.6 * (1 - young * 0.4), sweep = g('casque.sweep')
-    const cH = 0.42 * CS, cBack = 0.12 + 0.22 * sweep * CS
-    const hk = 0.55 + 0.45 * CS, horn = [0, 0.98 * hk, -0.12 - 0.34 * sweep * CS]
-    const base = [[0, 0.14, 0.98], [0, 0.26, 0.72], [0, 0.3, 0.42], [0, 0.24, 0.12], [0, 0.46 * hk, -0.06], horn].map(([x, y, z]) => P(x, y, z))
-    const rim = [[0, 0.2, 1.02], [0, 0.72 * hk, 0.88], [0, 1.04 * hk, 0.52], [0, 1.1 * hk, 0.22], [0, 1.06 * hk, 0.02], horn].map(([x, y, z]) => P(x, y, z))
-    const wins = [], nW = Math.round(g('casque.windows') * (1 - young * 0.5))
-    const slots = [[0.33, 0.5, 1.1], [0.58, 0.55, 1.25], [0.8, 0.5, 0.8], [0.46, 0.18, 0.5], [0.69, 0.2, 0.5], [0.16, 0.42, 0.6], [0.92, 0.66, 0.42], [0.45, 0.84, 0.45]]
-    for (let i = 0; i < Math.min(nW, slots.length); i++) {
-      const [s, v, k] = slots[i], r = 0.1 * L * CS * k * (1 + rng.range(-0.08, 0.08)) / L
-      wins.push([s + rng.range(-0.02, 0.02), v, r * 1.15 * L, r * L])
+    const hk = 0.55 + 0.45 * CS, horn = [0, 0.95 * hk, -0.4 - 0.4 * sweep * CS]
+    const base = [[0, 0.14, 0.98], [0, 0.27, 0.72], [0, 0.31, 0.42], [0, 0.26, 0.12], [0, 0.42 * hk, -0.14], horn].map(([x, y, z]) => P(x, y, z))
+    const rim = [[0, 0.22, 1.0], [0, 0.66 * hk, 0.8], [0, 0.98 * hk, 0.46], [0, 1.08 * hk, 0.1], [0, 1.03 * hk, -0.22], horn].map(([x, y, z]) => P(x, y, z))
+    // Windows in a honeycomb of three staggered rows, largest in the middle, leaving thin bony struts between.
+    let arc = 0
+    for (let i = 1; i <= 20; i++) arc += len(sub(sampleCurve(base, i / 20), sampleCurve(base, (i - 1) / 20)))
+    const cells = []
+    for (const [v, k, n, off] of [[0.52, 1, 4, 0.3], [0.26, 0.7, 4, 0.6], [0.78, 0.62, 3, 0.45]]) for (let j = 0; j < n; j++) {
+      const sw = lerp(0.14, 0.86, (j + off) / n), h = len(sub(sampleCurve(rim, sw), sampleCurve(base, sw)))
+      const bb = Math.min(h * 0.13 * k, arc * 0.3 / n), aa = Math.min(bb * 1.25, arc * 0.34 / n)
+      cells.push({ w: [sw + rng.range(-0.015, 0.015), v + rng.range(-0.02, 0.02), aa * (1 + rng.range(-0.1, 0.1)), bb], k: k * (1 - Math.abs(sw - 0.5)) })
     }
+    const nW = Math.round(g('casque.windows') * (1 - young * 0.5))
+    const wins = cells.sort((x, y) => y.k - x.k).slice(0, nW).map(c => c.w)
     b.part('veilwing', { on: head, at: base[0], o: base[0], le: base, te: rim, t: [0.95, 0.7, 0.4, 0.1, 0, 0], spar: [0.07, 0.125, 0.135, 0.12, 0.075, 0.015].map(r => r * HS),
-      helm: { edge: 0.025 * HS, dome: 2.2 }, skin: 0.03, camber: 0, windows: wins, rim: 0.014 * HS, slot: 'hard', along: [0.14, 0.62], rows: 30, cols: 14, veinShade: 0 })
+      helm: { edge: 0.022 * HS, dome: 2.2 }, skin: 0.03, camber: 0, windows: wins, rim: 0.012 * HS, slot: 'hard', along: [0.12, 0.42], rows: 34, cols: 16, veinShade: 0 })
 
     // Wings: four clear veined blades, the fore pair raised, the hind pair level.
-    const span = g('wings.span') * (1 - young * 0.15), chordK = g('wings.chord'), raise = g('wings.raise'), HW = g('hindwings.size')
+    const span = 1.15 * g('wings.span') * (1 - young * 0.15), chordK = g('wings.chord'), raise = g('wings.raise'), HW = g('hindwings.size')
     const wingSet = [
-      { name: 'forewing', at: 0.86, root: [0.16, 1.5, 0.68], mid: [1.0, 1.66 + 0.32 * raise, 0.46], tip: [1.85, 1.82 + 0.64 * raise, 0.18], chord: [0.1, 0.3, 0.44, 0.43, 0.3, 0].map(x => x * chordK), k: span, tilt: 0.9 },
-      { name: 'hindwing', at: 0.74, root: [0.16, 1.38, 0.56], mid: [0.84, 1.36 + 0.02 * raise, 0.34], tip: [1.4, 1.3 + 0.04 * raise, 0.1], chord: [0.09, 0.24, 0.32, 0.31, 0.22, 0].map(x => x * chordK), k: span * HW, tilt: 0.55 }
+      { name: 'forewing', at: 0.86, root: [0.16, 1.5, 0.68], mid: [0.92, 1.76 + 0.5 * raise, 0.4], tip: [1.62, 1.95 + 1.15 * raise, 0.02], chord: [0.12, 0.34, 0.5, 0.5, 0.36, 0].map(x => x * chordK), k: span, tilt: 2.2 },
+      { name: 'hindwing', at: 0.74, root: [0.16, 1.38, 0.56], mid: [0.84, 1.36 + 0.02 * raise, 0.34], tip: [1.4, 1.3 + 0.04 * raise, 0.1], chord: [0.1, 0.27, 0.36, 0.35, 0.25, 0].map(x => x * chordK), k: span * HW, tilt: 1.1 }
     ]
     const wings = []
     for (const W of wingSet) b.pair((sd, n) => {
@@ -185,25 +196,25 @@ export default defineClade({
         return mad(mad(le[i], back, W.chord[i] * W.k), d, -0.04 * W.chord[i] * Math.sin(Math.PI * s))
       })
       b.part('veilwing', { on: wing, at: le[0], o: le[0], le, te, t: ST, spar: ST.map(s => lerp(0.014, 0.004, s)), skin: 0.003, camber: 0.025,
-        ribEvery: 3, crossEvery: 3, ribH: 0.003, veinShade: 0.42, sparSlot: 'flesh', rows: 40, cols: 19, taper: 2.5,
+        ribEvery: 2, crossEvery: 2, ribH: 0.002, veinShade: 0.22, sparSlot: 'flesh', rows: 40, cols: 19, taper: 2.5,
         body: spine.id, bodyT: [0.9, 0.8], bodyMix: [0.7, 0, 0, 0, 0, 0] })
       // The wing base: a knob of hard hinge muscle where the blade meets the back.
       b.mass({ on: spine, at: mad(root, [0, -0.02, 0], 1), r: [0.06, 0.05, 0.07], blend: 0.05 })
     })
 
     // Tail: a feathered rod falling back from the rump to a broad vertical fan.
-    const TL = g('tail.length') * (1 - young * 0.2), fanK = g('fan.size') * (1 - young * 0.3)
-    const tp = [[0, 1.0, -0.04], [0, 0.9, -0.32], [0, 0.78, -0.62], [0, 0.69, -0.88], [0, 0.65, -1.02]].map(([x, y, z]) => lift([x, 1.0 + (y - 1.0) * TL, z * TL], 0.3))
+    const TL = 1.12 * g('tail.length') * (1 - young * 0.2), fanK = g('fan.size') * (1 - young * 0.3)
+    const tp = [[0, 1.0, -0.04], [0, 0.86, -0.38], [0, 0.71, -0.76], [0, 0.63, -1.12], [0, 0.68, -1.42]].map(([x, y, z]) => lift([x * 0, 1.0 + (y - 1.0) * TL, z * TL], 0.3)).map((p, i) => [0.025 * Math.sin(i * 1.3), p[1], p[2]])
     const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: tp, radius: [0.13, 0.08, 0.064, 0.055, 0.045].map(r => r * bulk ** 0.5), height: 1.1, width: 0.9, blend: 0.1,
       limits: [{ max: 0.45 }], style: { spring: { hz: 1.6, zeta: 0.5, sag: 0.05 } } })
-    b.part('casquefan', { on: tail, t: 1, dir: norm(sub(tp[4], tp[3])), plane: [0, 1, 0], length: 0.6 * fanK, spread: 1.55, rays: 9, scallop: 0.07, cup: 0.12, slot: 'hard' })
+    b.part('casquefan', { on: tail, t: 1, dir: norm(sub(tp[4], tp[3])), plane: [0, 1, 0], length: 0.92 * fanK, spread: 1.6, rays: 12, scallop: 0.1, cup: 0.12, slot: 'hard' })
 
     // Legs: feathered thighs, scaly shanks, dangling raptor feet.
     const LG = g('legs.length') * (allo.limbLength ?? 1), CL = g('claws.size'), lr = allo.limb ?? 1
     let low = Infinity
     const legs = b.pair((sd, n) => {
-      const hip = [sd * 0.13, 1.02, 0.24], pts = [hip, [sd * 0.15, 1.02 - 0.14 * LG, 0.42], [sd * 0.17, 1.02 - 0.28 * LG, 0.2], [sd * 0.18, 1.02 - 0.52 * LG, 0.34]]
-      const leg = b.chain({ name: 'leg' + n, role: 'leg', on: spine, at: 0.22, points: pts, radius: [0.11, 0.07, 0.04, 0.034].map(r => r * lr), width: [1, 0.95, 0.85, 0.9], height: [1.05, 1.1, 1.15, 1], blend: 0.07,
+      const hip = [sd * 0.11, 1.08, 0.3], pts = [hip, [sd * 0.13, 1.0, 0.46], [sd * 0.16, 1.02 - 0.36 * LG, 0.26], [sd * 0.18, 1.02 - 0.66 * LG, 0.36]]
+      const leg = b.chain({ name: 'leg' + n, role: 'leg', on: spine, at: 0.22, points: pts, radius: [0.1, 0.06, 0.036, 0.03].map(r => r * lr), width: [1, 0.9, 0.85, 0.9], height: [1.05, 1.15, 1.15, 1], blend: 0.09,
         limits: [{ max: 0.9, twist: 0.3 }, { axis: [1, 0, 0], min: -1.2, max: 0.7 }, { axis: [1, 0, 0], min: -0.6, max: 1.6 }, { max: 0.9 }] })
       // Feathered trousers over the thigh, and the heel knob.
       b.mass({ on: leg, at: mix(pts[0], pts[1], 0.35), r: [0.11 * lr, 0.15, 0.13], blend: 0.1 })
@@ -225,21 +236,23 @@ export default defineClade({
 
     // Plumage: a shaggy ruff at the nape and cheek tufts behind the eyes.
     const ruff = g('ruff.size') * orn ** 0.5
-    if (ruff > 0.05) b.part('tuft', { on: neck, from: 0.15, to: 0.85, theta: 0, spread: 3.6, count: Math.round(26 * ruff), length: [0.1, 0.16, 0.12].map(x => x * ruff), width: 0.04, lift: 0.5, droop: 0.2, curl: 0.3, clump: 0.5 })
+    if (ruff > 0.05) b.part('tuft', { on: neck, from: 0.15, to: 0.85, theta: 0, spread: 3.6, count: Math.round(50 * ruff), length: [0.16, 0.26, 0.18].map(x => x * ruff), width: 0.05, lift: 0.7, droop: 0.2, curl: 0.3, clump: 0.5 })
     const tuft = g('tuft.size') * orn ** 0.5
     if (tuft > 0.05) b.pair(sd => b.part('tuft', { on: head, from: 0.1, to: 0.3, theta: sd * 1.9, spread: 0.7, count: Math.round(9 * tuft), length: [0.08, 0.12, 0.09].map(x => x * tuft), width: 0.03, lift: 0.7, droop: 0.05, curl: 0.4, clump: 0.6 }))
-    // Cheek flash: a fan of stiff quills behind each eye, dark at the root and burning orange at the tips.
+    const nf = g('feathers.count')
+    b.part('tuft', { on: spine, from: 0.35, to: 0.95, theta: 0, spread: 2.6, count: Math.round(nf * 0.45), length: [0.08, 0.11, 0.09], width: 0.04, lift: 0.3, droop: 0.15, curl: 0.2, clump: 0.45 })
+    b.part('tuft', { on: spine, from: 0.3, to: 0.98, theta: Math.PI, spread: 2.4, count: Math.round(nf * 0.5), length: [0.07, 0.1, 0.08], width: 0.045, lift: 0.4, droop: 0.35, curl: 0.15, clump: 0.3 })
+    b.part('tuft', { on: tail, from: 0.08, to: 0.92, theta: 0, spread: 3.4, count: Math.round(nf * 0.4), length: [0.09, 0.07, 0.05], width: 0.035, lift: 0.18, droop: 0.05, curl: 0.1, clump: 0.3 })
+    for (const leg of legs) b.part('tuft', { on: leg, from: 0.02, to: 0.42, theta: 0, spread: TAU, count: Math.round(nf * 0.22), length: [0.08, 0.1, 0.07], width: 0.04, lift: 0.25, droop: 0.55, curl: 0.1, clump: 0.4 })
+    // Cheek flash: a fan of stiff quills behind each eye, slate at the root and burnt orange at the tips.
     const flash = g('tuft.size') * orn ** 0.5
     if (flash > 0.05) b.pair(sd => {
       const n = Math.round(4 + 3 * flash)
       for (let i = 0; i < n; i++) {
-        const f = i / Math.max(1, n - 1), a = lerp(-0.5, 0.9, f)
-        b.part('spine', { on: head, at: P(sd * 0.25, -0.02 + 0.07 * f, 0.36), dir: norm([sd * 0.35, Math.sin(a) * 0.8, -1]), length: 0.1 * flash * (1 - 0.35 * Math.abs(f - 0.45)), radius: 0.012, flat: 0.35, curve: 0.35, bend: [0, -1, 0], slot: 'hard', joint: head.base, sides: 5, rings: 4 })
+        const f = i / Math.max(1, n - 1), a = lerp(-0.4, 0.9, f)
+        b.part('spine', { on: head, t: 0.3 + 0.06 * f, theta: sd * lerp(2.0, 1.2, f), dir: norm([sd * 0.45, Math.sin(a) * 0.7, -1]), length: 0.12 * flash * (1 - 0.35 * Math.abs(f - 0.45)), radius: 0.013, flat: 0.35, curve: 0.4, bend: [0, -1, 0], slot: 'hard', joint: head.base, sides: 5, rings: 4 })
       }
     })
-    const nf = g('feathers.count')
-    b.part('feather', { on: spine, from: 0.3, to: 0.95, theta: 0, spread: 2.2, count: Math.round(nf * 0.6), length: 0.12, lift: 0.12 })
-
     b.focus(P(0, 0.1, 0.6), 0.9 * L, 2)
     b.socket('mouth', { on: jaw, at: P(0, -0.3, 1.0 + bl * 0.4), dir: V(0, -0.5, 1) })
     b.socket('strike', { on: head, at: beakEdge(head, upperSpec, 0.98, 0).at, dir: V(0, -0.7, 0.7) })
