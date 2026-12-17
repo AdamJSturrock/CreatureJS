@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Tune a clade's shape genes so its outline matches its concept painting, and print the better values.
 //   node tools/fit.mjs --clade sicklecrest [--archetype a] [--seed 1] [--genes tail.length,neck.length]
-//     [--starts 3] [--budget 160] [--keep 0.03] [--yaw deg] [--paint file.png] [--out file.png]
+//     [--starts 3] [--budget 160] [--keep 0.01] [--yaw deg] [--paint file.png] [--out file.png]
 // --keep pulls genes towards the archetype (score minus keep times the squared change per gene).
 // The camera keeps the painting's known yaw (PAINTING_VIEW in match.mjs); pitch, field of view and roll
 // are solved once for the starting genome and then held, so only the body can change to fit. Each
@@ -30,7 +30,7 @@ export function shapeGenes(clade, only) {
  * Search gene values for the best outline match. Returns { base, best, angles, history }.
  * evaluate(genes) -> score is built here from the painting mask M (W x H) and fixed camera angles.
  */
-export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed = 1, keep = 0.03, gain = 0.002, log = () => {} }) {
+export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed = 1, keep = 0.01, gain = 0.001, log = () => {} }) {
   const base = resolveGenome(genome), cache = new Map()
   let evals = 0
   const model0 = prepare(base, OUTLINE)
@@ -59,11 +59,16 @@ export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed 
       const order = shuffle(rng.fork(`order${k}:${step}`), ids)
       for (const id of order) {
         if (evals >= budget) break
+        // try both ways; keep walking the way that helps while it still helps
         for (const sgn of [1, -1]) {
-          const v = Math.min(1, Math.max(0, cur.genes[id] + sgn * step))
-          if (Math.abs(v - cur.genes[id]) < 1e-4) continue
-          const g = { ...cur.genes, [id]: v }, s = score(g)
-          if (s > cur.score + gain) { cur = { genes: g, score: s }; break }
+          let moved = false
+          while (evals < budget) {
+            const v = Math.min(1, Math.max(0, cur.genes[id] + sgn * step))
+            if (Math.abs(v - cur.genes[id]) < 1e-4) break
+            const g = { ...cur.genes, [id]: v }, s = score(g)
+            if (s > cur.score + gain) { cur = { genes: g, score: s }; moved = true } else break
+          }
+          if (moved) break
         }
       }
       log(`start ${k + 1}, step ${step}: score ${cur.score.toFixed(3)} after ${evals} builds`)
@@ -85,7 +90,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const ids = shapeGenes(clade, args.genes?.split(','))
   const base = resolveGenome(genome)
   console.log(`${clade}/${base.archetype} seed ${base.seed}: tuning ${ids.length} genes (${ids.join(', ')})`)
-  const r = fitGenes({ genome: { ...genome, archetype: base.archetype }, M, W, H, ids, starts: +(args.starts ?? 3), budget: +(args.budget ?? 160), keep: +(args.keep ?? 0.03), log: s => console.log('  ' + s) })
+  const r = fitGenes({ genome: { ...genome, archetype: base.archetype }, M, W, H, ids, starts: +(args.starts ?? 3), budget: +(args.budget ?? 160), keep: +(args.keep ?? 0.01), log: s => console.log('  ' + s) })
   const defs = CLADES.get(clade).genes, deg = 180 / Math.PI, a = r.angles
   console.log(`camera held at yaw ${(a.yaw * deg).toFixed(0)}, pitch ${(a.pitch * deg).toFixed(0)}, fov ${(a.fov * deg).toFixed(0)}, roll ${(a.roll * deg).toFixed(0)}`)
   // Final scores and pictures at a finer size.

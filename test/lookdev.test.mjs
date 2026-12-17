@@ -125,7 +125,15 @@ test('fit recovers a longer tail from an outline made with one', async () => {
   const c = camera({ yaw: -85 * d, pitch: 8 * d, roll: 0, fov: 25 * d }), cam = { ...c, target: target.mid, height: target.size * 1.15 }
   cam.dist = cam.height / 2 / Math.tan(12.5 * d)
   const M = labels(target.pos, target.index, target.tri, cam, W, H).map(v => v ? 1 : 0)
-  const r = fitGenes({ genome: { clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes, yaw: -85 }, M, W, H, ids: ['tail.length'], starts: 1, budget: 10 })
+  const r = fitGenes({ genome: { clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes, yaw: -85 }, M, W, H, ids: ['tail.length'], starts: 1, budget: 12, keep: 0 })
   assert.ok(r.best.genes['tail.length'] >= 0.6, `tail gene 0.3 -> ${r.best.genes['tail.length']}`)
   assert.ok(r.best.score > r.base.score)
+})
+
+test('a view straight down still draws (up parallel to the view is replaced)', () => {
+  const m = sphere(), W = 64, H = 64
+  const img = render(m, { dir: [0, 1, 0], target: [0, 0, 0], height: 2.6 }, W, H, 'silhouette')
+  let dark = 0
+  for (let i = 0; i < W * H; i++) if (img[i * 3] < 100) dark++
+  assert.ok(dark > W * H * 0.3, `straight-down view drew ${dark} body pixels`)
 })

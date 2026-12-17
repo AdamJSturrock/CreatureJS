@@ -210,7 +210,9 @@ function ggx(nl, nv, nh, vh, rough, f0) {
  */
 export function render(mesh, view, W, H, mode = 'color') {
   const S = 2, w = W * S, h = H * S, N = w * h, n = mesh.position.length / 3, POS = mesh.position, index = mesh.index
-  const f = norm(view.dir), r = norm(cross(view.up ?? [0, 1, 0], f)), u = cross(f, r), k = h / view.height, D = view.dist ?? view.height * 2.6, tg = view.target
+  // an up parallel to the view (looking straight down) would leave no frame: take another
+  const f = norm(view.dir), up0 = view.up ?? [0, 1, 0], par = Math.abs(f[0] * up0[0] + f[1] * up0[1] + f[2] * up0[2]) / (Math.hypot(...up0) || 1) > 0.999
+  const r = norm(cross(par ? (Math.abs(f[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]) : up0, f)), u = cross(f, r), k = h / view.height, D = view.dist ?? view.height * 2.6, tg = view.target
   const P = new Float32Array(n * 3)
   for (let i = 0; i < n; i++) {
     const x = POS[i * 3] - tg[0], y = POS[i * 3 + 1] - tg[1], z = POS[i * 3 + 2] - tg[2]
@@ -577,25 +579,67 @@ export const VIEWS = {
   side: [1, 0.08, 0], front: [0, 0.1, 1], back: [0, 0.25, -1], top: [0.001, 1, 0], quarter: [0.75, 0.32, 0.85], rear: [0.8, 0.4, -0.8], low: [0.6, -0.12, 0.9]
 }
 
+/**
+ * Frame a view of a mesh for a tile of the given aspect, as the sheets do. view is a name from VIEWS,
+ * or 'head' / 'head-<name>' for a close-up. Returns a view for render(): { dir, target, height, dist, shadow, ground }.
+ */
+export function frameView(mesh, plan, view, aspect = 4 / 3) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], P = mesh.position
+  for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i] }
+  const ext = sub(hi, lo), mid = lo.map((v, i) => (v + hi[i]) / 2)
+  const head = view.startsWith('head'), dir = VIEWS[head ? view.slice(5) || 'quarter' : view] ?? VIEWS.quarter
+  const f = norm(dir), r = norm(cross([0, 1, 0], f)), u = cross(f, r)
+  const across = Math.abs(r[0]) * ext[0] + Math.abs(r[2]) * ext[2] + Math.abs(r[1]) * ext[1], tall = Math.abs(u[0]) * ext[0] + Math.abs(u[1]) * ext[1] + Math.abs(u[2]) * ext[2]
+  let target = mid, height = Math.max(tall, across / aspect) * 1.14
+  if (head) {
+    const c = plan.chains.find(c => c.role === 'head') ?? plan.chains[0]
+    const a = c.point(0), b = c.point(1), R = Math.max(c.radiusAt(0), c.radiusAt(0.5), c.radiusAt(1))
+    target = a.map((v, i) => (v + b[i]) / 2); height = (Math.hypot(...sub(a, b)) + R * 2) * 1.35
+  }
+  return { dir, target, height, dist: height * 2.6, shadow: Math.max(...ext) * 1.9, ground: plan?.grounded ? 0 : undefined }
+}
+
 /** Draw several views of one mesh into a sheet. Each view is a name, or 'head' for a close-up. */
 export function sheet(items, { tile = [480, 380], columns = 3 } = {}) {
   const rows = Math.ceil(items.length / columns), W = tile[0] * columns, H = tile[1] * rows, out = new Uint8Array(W * H * 3).fill(30)
   items.forEach(({ mesh, plan, view, mode }, n) => {
-    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], P = mesh.position
-    for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i] }
-    const ext = sub(hi, lo), mid = lo.map((v, i) => (v + hi[i]) / 2), aspect = tile[0] / tile[1]
-    const head = view.startsWith('head'), dir = VIEWS[head ? view.slice(5) || 'quarter' : view] ?? VIEWS.quarter
-    const f = norm(dir), r = norm(cross([0, 1, 0], f)), u = cross(f, r)
-    const across = Math.abs(r[0]) * ext[0] + Math.abs(r[2]) * ext[2] + Math.abs(r[1]) * ext[1], tall = Math.abs(u[0]) * ext[0] + Math.abs(u[1]) * ext[1] + Math.abs(u[2]) * ext[2]
-    let target = mid, height = Math.max(tall, across / aspect) * 1.14, shadow = Math.max(...ext) * 1.9
-    if (head) {
-      const c = plan.chains.find(c => c.role === 'head') ?? plan.chains[0]
-      const a = c.point(0), b = c.point(1), R = Math.max(c.radiusAt(0), c.radiusAt(0.5), c.radiusAt(1))
-      target = a.map((v, i) => (v + b[i]) / 2); height = (Math.hypot(...sub(a, b)) + R * 2) * 1.35
-    }
-    const img = render(mesh, { dir, target, height, shadow, ground: plan?.grounded ? 0 : undefined }, tile[0], tile[1], mode)
+    const img = render(mesh, frameView(mesh, plan, view, tile[0] / tile[1]), tile[0], tile[1], mode)
     const ox = n % columns * tile[0], oy = Math.floor(n / columns) * tile[1]
     for (let y = 0; y < tile[1]; y++) out.set(img.subarray(y * tile[0] * 3, (y + 1) * tile[0] * 3), ((oy + y) * W + ox) * 3)
   })
   return { width: W, height: H, rgb: out }
+}
+
+// ---- labels -------------------------------------------------------------------------------------
+// A 5 x 7 pixel font for seed numbers and flags on sheets.
+const GLYPHS = {
+  '0': '.###.#...##..###.#.###..##...#.###.', '1': '..#...##....#....#....#....#...###.', '2': '.###.#...#....#...#...#...#...#####', '3': '####.....#....#.###.....#....#####.',
+  '4': '...#...##..#.#.#..#.#####...#....#.', '5': '######....####.....#....##...#.###.', '6': '..##..#...#....####.#...##...#.###.', '7': '#####....#...#...#...#....#....#...',
+  '8': '.###.#...##...#.###.#...##...#.###.', '9': '.###.#...##...#.####....#...#..##..',
+  A: '.###.#...##...#######...##...##...#', B: '####.#...##...#####.#...##...#####.', C: '.###.#...##....#....#....#...#.###.', D: '####.#...##...##...##...##...#####.',
+  E: '######....#....####.#....#....#####', F: '######....#....####.#....#....#....', G: '.###.#...##....#.####...##...#.####', H: '#...##...##...#######...##...##...#',
+  I: '.###...#....#....#....#....#...###.', J: '..###...#....#....#....#.#..#..##..', K: '#...##..#.#.#..##...#.#..#..#.#...#', L: '#....#....#....#....#....#....#####',
+  M: '#...###.###.#.##...##...##...##...#', N: '#...###..##.#.##..###...##...##...#', O: '.###.#...##...##...##...##...#.###.', P: '####.#...##...#####.#....#....#....',
+  Q: '.###.#...##...##...##.#.##..#..##.#', R: '####.#...##...#####.#.#..#..#.#...#', S: '.####.....#.....###.....#....#####.', T: '#####..#....#....#....#....#....#..',
+  U: '#...##...##...##...##...##...#.###.', V: '#...##...##...##...##...#.#.#...#..', W: '#...##...##...##.#.##.#.##.#.#.#.#.', X: '#...##...#.#.#...#...#.#.#...##...#',
+  Y: '#...##...#.#.#...#....#....#....#..', Z: '#####....#...#...#...#...#....#####',
+  ' ': '.'.repeat(35), '.': '.'.repeat(30) + '..#..', '-': '.'.repeat(15) + '#####' + '.'.repeat(15), ':': '.....'.repeat(1) + '..#..' + '.....' + '.....' + '..#..' + '.....' + '.....',
+  '/': '....#....#...#...#...#...#....#....', '%': '##..###..#...#...#...#...#..###..##', '+': '.......#....#..#####..#....#.......'
+}
+
+/**
+ * Draw text into an RGB byte image at (x, y), top left, with a dark shadow so it reads on any tile.
+ * scale multiplies the 5 x 7 glyphs. Unknown characters draw as blanks; letters are upper-cased.
+ */
+export function text(rgb, W, H, x, y, str, color = [235, 235, 235], scale = 2) {
+  const plot = (px, py, c) => { if (px >= 0 && py >= 0 && px < W && py < H) { const o = (py * W + px) * 3; rgb[o] = c[0]; rgb[o + 1] = c[1]; rgb[o + 2] = c[2] } }
+  let cx = x
+  for (const ch of String(str).toUpperCase()) {
+    const g = GLYPHS[ch] ?? GLYPHS[' ']
+    for (const [dx, dy, c] of [[1, 1, [16, 16, 16]], [0, 0, color]])
+      for (let r = 0; r < 7; r++) for (let q = 0; q < 5; q++) if (g[r * 5 + q] === '#')
+        for (let j = 0; j < scale; j++) for (let i = 0; i < scale; i++) plot(cx + (q * scale) + i + dx, y + r * scale + j + dy, c)
+    cx += 6 * scale
+  }
+  return cx
 }
