@@ -1,48 +1,99 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
+// Body: shapes, field, mesher, sweeps, and every clade meshed sound.
 import { PlanBuilder } from '../src/core/plan.js'
 import { Field } from '../src/body/field.js'
+import { meshProblems } from '../src/body/check.js'
 
-// A plain rod along +Z with one primitive on it, at unit scale.
-function rod(add) {
-  const b = new PlanBuilder()
-  const c = b.chain({ name: 'body', points: [[0, 0, -1], [0, 0, 1]], radius: 0.2 })
-  add(b, c)
-  return b.finish({ size: 2.4, measure: 'length', ground: false })
+{
+  const { default: test } = await import('node:test')
+  const { default: assert } = await import('node:assert/strict')
+
+  // A plain rod along +Z with one primitive on it, at unit scale.
+  const rod = add => {
+    const b = new PlanBuilder()
+    const c = b.chain({ name: 'body', points: [[0, 0, -1], [0, 0, 1]], radius: 0.2 })
+    add(b, c)
+    return b.finish({ size: 2.4, measure: 'length', ground: false })
+  }
+
+  test('box mass is flat sided with rounded edges', () => {
+    const plan = rod((b, on) => b.mass({ on, shape: 'box', at: [0, 0, 0], r: [0.5, 0.3, 0.3], round: 0.05, blend: 0.001 }))
+    const f = new Field(plan), u = plan.unit
+    assert.ok(Math.abs(f.eval(0.5 * u, 0, 0)) < 1e-3)
+    assert.ok(Math.abs(f.eval(0.5 * u, 0.2 * u, 0.2 * u)) < 1e-3)
+    // The sharp corner is outside by about round * (sqrt(3) - 1).
+    const corner = f.eval(0.5 * u, 0.3 * u, 0.3 * u)
+    assert.ok(corner > 0.02 * u && corner < 0.05 * u, `corner ${corner}`)
+  })
+
+  test('capsule mass tapers between its two radii', () => {
+    const plan = rod((b, on) => b.mass({ on, shape: 'capsule', at: [0.2, 0, -0.5], to: [0.2, 0, 0.5], r: [0.3, 0.1], blend: 0.001 }))
+    const f = new Field(plan), u = plan.unit
+    assert.ok(Math.abs(f.eval(0.5 * u, 0, -0.5 * u)) < 2e-3)
+    assert.ok(Math.abs(f.eval(0.3 * u, 0, 0.5 * u)) < 2e-3)
+    assert.throws(() => rod((b, on) => b.mass({ on, shape: 'capsule', at: [0, 0, 0], r: 0.1 })), /needs `to`/)
+  })
+
+  test('crease cuts a shallow groove that fades at its ends', () => {
+    const depth = 0.03, plain = new Field(rod(() => {}))
+    const plan = rod((b, on) => b.mass({ on, shape: 'crease', at: [0, 0.2, -0.6], to: [0, 0.2, 0.6], r: 0.05, depth }))
+    const f = new Field(plan), u = plan.unit
+    assert.equal(plan.masses.length, 0)
+    assert.equal(plan.carves.length, 1)
+    const cut = f.eval(0, 0.2 * u, 0) - plain.eval(0, 0.2 * u, 0)
+    assert.ok(Math.abs(cut - depth * u) < 1e-4, `cut ${cut}`)
+    assert.ok(Math.abs(f.eval(0.1 * u, 0.2 * u, 0) - plain.eval(0.1 * u, 0.2 * u, 0)) < 1e-9)
+    assert.ok(Math.abs(f.eval(0, 0.2 * u, 0.6 * u) - plain.eval(0, 0.2 * u, 0.6 * u)) < 1e-9)
+  })
+
+  test('unknown shapes throw', () => {
+    assert.throws(() => rod((b, on) => b.mass({ on, shape: 'blob', at: [0, 0, 0], r: 0.1 })), /Unknown shape/)
+  })
+
+  test('a tapered chain has no ring where its segments meet', () => {
+    // Radius falls steeply then levels off: the old union of round-ended segments bulged at every joint.
+    const b = new PlanBuilder()
+    b.chain({ name: 'body', joints: 6, points: [[0, 0, -1], [0, 0.05, -0.3], [0, 0, 0.3], [0, 0.05, 1]], radius: [0.4, 0.15, 0.14, 0.05] })
+    const plan = b.finish({ size: 2, ground: false }), f = new Field(plan), c = plan.chains[0]
+    // March the silhouette: radius along the chain should be smooth, so its second difference stays small.
+    const R = []
+    for (let i = 0; i <= 200; i++) {
+      const t = 0.02 + 0.96 * i / 200, p = c.point(t), up = c.frame(t).up
+      let lo = 0, hi = c.radiusAt(t) * 3
+      for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (f.eval(p[0] + up[0] * m, p[1] + up[1] * m, p[2] + up[2] * m) > 0) hi = m; else lo = m }
+      R.push(lo)
+    }
+    // The old union of round-ended segments is rough at about 40 of these samples. A bend still
+    // leaves a small flat where the joint is round, so allow a few.
+    let rough = 0
+    for (let i = 1; i < R.length - 1; i++) if (Math.abs(R[i - 1] - 2 * R[i] + R[i + 1]) > 2e-4 * plan.size) rough++
+    assert.ok(rough <= 10, `${rough} rough samples`)
+  })
+
+  test('the mesh checker catches holes and flipped faces', () => {
+    // A closed tetrahedron, then the same with one face removed and with one face reversed.
+    const tet = { count: 4, position: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]), part: new Int16Array(4).fill(-1),
+      skinIndex: new Float32Array(16), skinWeight: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]) }
+    tet.normal = new Float32Array([-1, -1, -1, 1, 0, 0, 0, 1, 0, 0, 0, 1].map((x, i, a) => x / Math.hypot(a[i - i % 3], a[i - i % 3 + 1], a[i - i % 3 + 2])))
+    const faces = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3], make = f => ({ ...tet, index: new Uint16Array(f), groups: [{ slot: 0, start: 0, count: f.length }] })
+    assert.deepEqual(meshProblems(make(faces), 1), [])
+    assert.match(meshProblems(make(faces.slice(3)), 1).join(), /open edges/)
+    assert.match(meshProblems(make([0, 1, 2, ...faces.slice(3)]), 1).join(), /used twice|face against/)
+  })
+
+  // Every clade, a few seeds, each seed at one quality in turn: fast enough to run often.
+  test('every clade meshes watertight, outward and well weighted', { timeout: 120000 }, async () => {
+    const { CLADES, resolveGenome, grow } = await import('../src/genome/genome.js')
+    await import('../src/clades/index.js')
+    const { buildBody } = await import('../src/body/build.js')
+    const seeds = +(process.env.BODY_SEEDS ?? 2), bad = []
+    let n = 0
+    for (const clade of CLADES.keys()) for (let seed = 1; seed <= seeds; seed++) {
+      const quality = ['far', 'herd', 'game', 'hero'][(seed + n++) % 3]
+      try {
+        const plan = grow(resolveGenome({ clade, seed })), mesh = buildBody(plan, quality), problems = meshProblems(mesh, plan.joints.length)
+        if (problems.length) bad.push(`${clade} ${seed} ${quality}: ${problems.join('; ')}`)
+      } catch (e) { bad.push(`${clade} ${seed} ${quality}: threw ${e.message}`) }
+    }
+    assert.deepEqual(bad, [])
+  })
 }
-
-test('box mass is flat sided with rounded edges', () => {
-  const plan = rod((b, on) => b.mass({ on, shape: 'box', at: [0, 0, 0], r: [0.5, 0.3, 0.3], round: 0.05, blend: 0.001 }))
-  const f = new Field(plan), u = plan.unit
-  // Flat face: the same distance across most of the face.
-  assert.ok(Math.abs(f.eval(0.5 * u, 0, 0)) < 1e-3)
-  assert.ok(Math.abs(f.eval(0.5 * u, 0.2 * u, 0.2 * u)) < 1e-3)
-  // Rounded corner: the sharp corner is outside by about round * (sqrt(3) - 1).
-  const corner = f.eval(0.5 * u, 0.3 * u, 0.3 * u)
-  assert.ok(corner > 0.02 * u && corner < 0.05 * u, `corner ${corner}`)
-})
-
-test('capsule mass tapers between its two radii', () => {
-  const plan = rod((b, on) => b.mass({ on, shape: 'capsule', at: [0.2, 0, -0.5], to: [0.2, 0, 0.5], r: [0.3, 0.1], blend: 0.001 }))
-  const f = new Field(plan), u = plan.unit
-  assert.ok(Math.abs(f.eval(0.5 * u, 0, -0.5 * u)) < 2e-3)
-  assert.ok(Math.abs(f.eval(0.3 * u, 0, 0.5 * u)) < 2e-3)
-  assert.throws(() => rod((b, on) => b.mass({ on, shape: 'capsule', at: [0, 0, 0], r: 0.1 })), /needs `to`/)
-})
-
-test('crease cuts a shallow groove that fades at its ends', () => {
-  const depth = 0.03, plain = new Field(rod(() => {}))
-  const plan = rod((b, on) => b.mass({ on, shape: 'crease', at: [0, 0.2, -0.6], to: [0, 0.2, 0.6], r: 0.05, depth }))
-  const f = new Field(plan), u = plan.unit
-  assert.equal(plan.masses.length, 0)
-  assert.equal(plan.carves.length, 1)
-  const cut = f.eval(0, 0.2 * u, 0) - plain.eval(0, 0.2 * u, 0)
-  assert.ok(Math.abs(cut - depth * u) < 1e-4, `cut ${cut}`)
-  // Nothing beyond its width, nothing at its ends.
-  assert.ok(Math.abs(f.eval(0.1 * u, 0.2 * u, 0) - plain.eval(0.1 * u, 0.2 * u, 0)) < 1e-9)
-  assert.ok(Math.abs(f.eval(0, 0.2 * u, 0.6 * u) - plain.eval(0, 0.2 * u, 0.6 * u)) < 1e-9)
-})
-
-test('unknown shapes throw', () => {
-  assert.throws(() => rod((b, on) => b.mass({ on, shape: 'blob', at: [0, 0, 0], r: 0.1 })), /Unknown shape/)
-})

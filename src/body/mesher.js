@@ -1,37 +1,170 @@
 // Surface nets on a graded rectilinear grid. Cells are fine across the head
 // and feet and coarse across the trunk, yet the result is one watertight mesh.
+// The field is only sampled near the surface: space is culled in blocks, down
+// to leaves of 4 cells, and each block hands its children a shorter list of the
+// primitives that can reach it.
 
-import { clamp, smooth } from '../core/math.js'
+import { clamp, smooth, norm, sub, perp, cross, dot } from '../core/math.js'
 import { SLOT } from './sink.js'
 
-const B = 8 // samples per block edge
+const LEAF = 2, TOP = 32
 
-/** Grid lines along one axis. Spacing shrinks inside focus intervals. */
-function axis(lo, hi, h, focus, k) {
-  const spacing = x => {
-    let s = h
-    for (const f of focus) {
-      const d = Math.abs(x - f.at[k]) - f.radius
-      s = Math.min(s, h * (1 / f.detail + (1 - 1 / f.detail) * smooth(d / (f.radius * 0.8 + h * 4))))
-    }
-    return s
+/** Local grid spacing along axis k at coordinate x, for base cell h. Spacing shrinks inside focus intervals. */
+function spacing(h, focus, k, x) {
+  let s = h
+  for (const f of focus) {
+    const d = Math.abs(x - f.at[k]) - f.radius
+    s = Math.min(s, h * (1 / f.detail + (1 - 1 / f.detail) * smooth(d / (f.radius * 0.8 + h * 4))))
   }
+  return s
+}
+
+/** The coarsest grid spacing at point p, for base cell h. */
+export const cellAt = (plan, h, p) => Math.max(spacing(h, plan.focuses, 0, p[0]), spacing(h, plan.focuses, 1, p[1]), spacing(h, plan.focuses, 2, p[2]))
+
+/** Grid lines along one axis. */
+function axis(lo, hi, h, focus, k) {
   const lines = [lo]
   let x = lo
-  while (x < hi && lines.length < 1024) { x += spacing(x + spacing(x) * 0.5); lines.push(x) }
-  while ((lines.length - 1) % B) { x += h; lines.push(x) }
+  while (x < hi && lines.length < 2048) { x += spacing(h, focus, k, x + spacing(h, focus, k, x) * 0.5); lines.push(x) }
   return new Float64Array(lines)
 }
 
-export function fleshArea(plan) {
+/** Rough area of the field flesh, from the chains alone. Only a first guess for the cell size. */
+export function fleshArea(plan, upto = null) {
   let area = 0
   for (const c of plan.chains) if (c.build === 'field') {
+    const end = upto?.[c.id] ?? 1
     for (let i = 0; i < 12; i++) {
-      const a = c.point(i / 12), b = c.point((i + 1) / 12), t = (i + 0.5) / 12
+      const t0 = i / 12 * end, t1 = (i + 1) / 12 * end, a = c.point(t0), b = c.point(t1), t = (t0 + t1) / 2
       area += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 2 * Math.PI * c.radiusAt(t) * (c.widthAt(t) + c.heightAt(t)) / 2
     }
   }
+  for (const m of plan.masses) if (!m.shape || m.shape === 'ellipsoid') area += 4 * Math.PI * ((m.r[0] * m.r[1]) ** 1.6 / 3 + (m.r[0] * m.r[2]) ** 1.6 / 3 + (m.r[1] * m.r[2]) ** 1.6 / 3) ** (1 / 1.6) * 0.35
   return area
+}
+
+/** Bounds of the field flesh. */
+function fleshBounds(plan, field) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]
+  const grow = (p, r) => { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - r); hi[k] = Math.max(hi[k], p[k] + r) } }
+  for (const c of plan.chains) if (field.segsOf[c.id].length) {
+    const end = field.upto[c.id]
+    for (let i = 0; i <= 24; i++) { const t = i / 24 * end; grow(c.point(t), c.radiusAt(t) * Math.max(1, c.widthAt(t), c.heightAt(t))) }
+  }
+  for (const m of plan.masses) if (field.segsOf[m.chain].length) { grow(m.c, Math.max(...m.r) * (m.shape === 'box' ? 1.75 : 1)); if (m.to) grow(m.to, Math.max(...m.r)) }
+  return { lo, hi }
+}
+
+/**
+ * Sample the field on a rectilinear grid, finely only near the surface.
+ * Returns D (values, exact near the surface, sign-correct elsewhere) and the live leaves with their working sets.
+ */
+function sampleGrid(field, X, Y, Z, band, wide = 0, keep = 0) {
+  const nx = X.length, ny = Y.length, nz = Z.length, D = new Float32Array(nx * ny * nz)
+  const lx = Math.ceil(nx / LEAF), ly = Math.ceil(ny / LEAF), lz = Math.ceil(nz / LEAF)
+  const leaves = new Array(lx * ly * lz).fill(null), live = []
+  let evals = 0
+  const at = (i, j, k) => (k * ny + j) * nx + i
+  const fill = (i0, j0, k0, size, v) => {
+    for (let k = k0; k < Math.min(nz, k0 + size); k++) for (let j = j0; j < Math.min(ny, j0 + size); j++) D.fill(v, at(i0, j, k), at(Math.min(nx, i0 + size) - 1, j, k) + 1)
+  }
+  const box = (i0, j0, k0, size) => {
+    const i1 = Math.min(nx - 1, i0 + size), j1 = Math.min(ny - 1, j0 + size), k1 = Math.min(nz - 1, k0 + size)
+    const cx = (X[i0] + X[i1]) / 2, cy = (Y[j0] + Y[j1]) / 2, cz = (Z[k0] + Z[k1]) / 2
+    return { cx, cy, cz, r: Math.hypot(X[i1] - X[i0], Y[j1] - Y[j0], Z[k1] - Z[k0]) / 2 }
+  }
+  const leaf = (i0, j0, k0, work, top) => {
+    for (let k = k0; k < Math.min(nz, k0 + LEAF); k++) for (let j = j0; j < Math.min(ny, j0 + LEAF); j++) {
+      let o = at(i0, j, k)
+      const y = Y[j], z = Z[k]
+      for (let i = i0; i < Math.min(nx, i0 + LEAF); i++) D[o++] = field.eval(X[i], y, z, work)
+    }
+    evals += LEAF ** 3
+    const id = ((k0 / LEAF) * ly + j0 / LEAF) * lx + i0 / LEAF
+    leaves[id] = { i0, j0, k0, work, top }
+    live.push(id)
+  }
+  const visit = (i0, j0, k0, size, parent, top) => {
+    const { cx, cy, cz, r } = box(i0, j0, k0, size)
+    const d = parent.groups.length ? field.eval(cx, cy, cz, parent) : 1e9
+    evals++
+    // Tight on purpose: a leaf the surface reaches after all is woken when the cells are extracted.
+    if (Math.abs(d) > r * 1.25 + keep) return fill(i0, j0, k0, size, d > 0 ? Math.max(d - r, band * 0.1) : Math.min(d + r, -band * 0.1))
+    const work = field.near(cx, cy, cz, r + band + (size === TOP ? wide : 0), parent)
+    if (size === TOP) top = work
+    if (size === LEAF) return leaf(i0, j0, k0, work, top)
+    const s = size / 2
+    for (let k = k0; k < Math.min(nz, k0 + size); k += s) for (let j = j0; j < Math.min(ny, j0 + size); j += s) for (let i = i0; i < Math.min(nx, i0 + size); i += s) visit(i, j, k, s, work, top)
+  }
+  for (let k = 0; k < nz; k += TOP) for (let j = 0; j < ny; j += TOP) for (let i = 0; i < nx; i += TOP) visit(i, j, k, TOP, field.all, null)
+  /** Evaluate a culled leaf after all, when the surface turned out to reach it. */
+  const wake = id => {
+    if (leaves[id]) return false
+    const i0 = id % lx * LEAF, j0 = Math.floor(id / lx) % ly * LEAF, k0 = Math.floor(id / (lx * ly)) * LEAF
+    const { cx, cy, cz, r } = box(i0, j0, k0, LEAF)
+    const top = field.near(cx, cy, cz, r + band + wide)
+    leaf(i0, j0, k0, field.near(cx, cy, cz, r + band, top), top)
+    return true
+  }
+  return { D, X, Y, Z, nx, ny, nz, lx, ly, leaves, live, wake, get evals() { return evals } }
+}
+
+/**
+ * The base cell size that gives about `triangles` flesh triangles, counting focus regions.
+ * Measured on a coarse grid: each grid edge crossing the surface stands for a patch whose
+ * fine cell count is known from the local spacing.
+ */
+export function cellSize(plan, field, triangles) {
+  const { lo, hi } = fleshBounds(plan, field)
+  if (lo[0] > hi[0]) return { h: 0 }
+  const area = fleshArea(plan, field.upto)
+  let h = Math.sqrt(3 * area / triangles)
+  // The coarse grid is kept exact out to the occlusion reach, so the mesher can read occlusion from it.
+  const H = h * 2.5, pad = H * 1.5 + aoReach(area, h) * 2.2
+  const L = [0, 1, 2].map(k => { const n = Math.ceil((hi[k] - lo[k] + 2 * pad) / H); return Float64Array.from({ length: n + 1 }, (_, i) => lo[k] - pad + i * H) })
+  const g = sampleGrid(field, L[0], L[1], L[2], H * 1.5, 0, aoReach(area, h) * 2.2)
+  const { D, nx, ny } = g, crossings = [[], [], []]
+  for (const id of g.live) {
+    const { i0, j0, k0 } = g.leaves[id]
+    for (let k = k0; k < Math.min(L[2].length, k0 + LEAF); k++) for (let j = j0; j < Math.min(ny, j0 + LEAF); j++) for (let i = i0; i < Math.min(nx, i0 + LEAF); i++) {
+      const o = (k * ny + j) * nx + i, a = D[o], p = [L[0][i], L[1][j], L[2][k]]
+      const step = [1, nx, nx * ny], n = [nx, ny, L[2].length], idx = [i, j, k]
+      for (let e = 0; e < 3; e++) {
+        if (idx[e] + 1 >= n[e]) continue
+        const b = D[o + step[e]]
+        if ((a < 0) === (b < 0)) continue
+        const q = p.slice(); q[e] += H * clamp(a / (a - b))
+        crossings[e].push(q)
+      }
+    }
+  }
+  // T(h) = 2 * sum over crossings of H^2 / (s_a s_b), s the fine spacing across the crossing edge.
+  for (let it = 0; it < 3; it++) {
+    let sum = 0
+    for (let e = 0; e < 3; e++) {
+      const a = (e + 1) % 3, b = (e + 2) % 3
+      for (const q of crossings[e]) sum += h * h / (spacing(h, plan.focuses, a, q[a]) * spacing(h, plan.focuses, b, q[b]))
+    }
+    if (!sum) break
+    h *= Math.sqrt(2 * H * H / (h * h) * sum / triangles)
+  }
+  return { h, evals: g.evals, grid: g }
+}
+
+const aoReach = (area, h) => Math.sqrt(area) * 0.035 + h
+
+/** Trilinear value of a uniform sampled grid, far outside it. */
+export function lookup(g, x, y, z) {
+  const { X, Y, Z, D, nx, ny, nz } = g, H = X[1] - X[0]
+  const fx = (x - X[0]) / H, fy = (y - Y[0]) / H, fz = (z - Z[0]) / H
+  if (fx < 0 || fy < 0 || fz < 0 || fx >= nx - 1 || fy >= ny - 1 || fz >= nz - 1) return 1e3
+  const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz), u = fx - i, v = fy - j, w = fz - k
+  const o = (k * ny + j) * nx + i, a = nx, b = nx * ny
+  const c00 = D[o] + (D[o + 1] - D[o]) * u, c10 = D[o + a] + (D[o + a + 1] - D[o + a]) * u
+  const c01 = D[o + b] + (D[o + b + 1] - D[o + b]) * u, c11 = D[o + b + a] + (D[o + b + a + 1] - D[o + b + a]) * u
+  const c0 = c00 + (c10 - c00) * v, c1 = c01 + (c11 - c01) * v
+  return c0 + (c1 - c0) * w
 }
 
 /** Skin weights from where a point lies on its chain and the neighbouring chain. */
@@ -67,60 +200,35 @@ export function chainMix(plan, loc) {
 }
 
 /**
- * Mesh every field chain of `plan` into `sink`.
- * triangles is the target for the flesh alone.
+ * Mesh the field flesh of `plan` into `sink`.
+ * h is the base cell size (see cellSize). relax smooths the vertex spacing.
  */
-export function meshField(plan, field, sink, { triangles = 12000, relax = 1 } = {}) {
-  const flesh = plan.chains.filter(c => c.build === 'field')
-  if (!flesh.length) return { h: 0 }
-  // Focused regions take more than their share, so widen the base cell for them.
-  const area = fleshArea(plan), extra = 1 + plan.focuses.length * 0.22
-  const h = Math.sqrt(2 * area * extra / triangles)
-  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]
-  const grow = (p, r) => { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - r); hi[k] = Math.max(hi[k], p[k] + r) } }
-  for (const c of flesh) for (let i = 0; i <= 24; i++) { const t = i / 24; grow(c.point(t), c.radiusAt(t) * Math.max(1, c.widthAt(t), c.heightAt(t))) }
-  for (const m of plan.masses) { grow(m.c, Math.max(...m.r) * (m.shape === "box" ? 1.75 : 1)); if (m.to) grow(m.to, Math.max(...m.r)) }
+export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles = 12000 } = {}) {
+  const T0 = performance.now(), time = {}
+  if (!h) ({ h, grid: coarse } = cellSize(plan, field, triangles))
+  if (!h) return { h: 0, vertices: 0 }
+  const { lo, hi } = fleshBounds(plan, field)
+  const area = fleshArea(plan, field.upto), reach = aoReach(area, h)
   const pad = h * 2.5 + field.kmax * 0.25
-  const L = [0, 1, 2].map(k => axis(lo[k] - pad, hi[k] + pad, h, plan.focuses, k))
-  const [X, Y, Z] = L, nx = X.length, ny = Y.length, nz = Z.length
-  if (nx * ny * nz > 2.4e7) throw new RangeError(`Grid too large: ${nx}x${ny}x${nz}`)
-  const D = new Float32Array(nx * ny * nz), at = (i, j, k) => (k * ny + j) * nx + i
-  const bx = Math.ceil(nx / B), by = Math.ceil(ny / B), bz = Math.ceil(nz / B), live = [], works = new Map()
+  const [X, Y, Z] = [0, 1, 2].map(k => axis(lo[k] - pad, hi[k] + pad, h, plan.focuses, k))
+  const nx = X.length, ny = Y.length, nz = Z.length
+  if (nx * ny * nz > 3e7) throw new RangeError(`Grid too large: ${nx}x${ny}x${nz}`)
+  const g = sampleGrid(field, X, Y, Z, h * 1.5, coarse ? 0 : reach * 2.2), D = g.D
+  time.sample = performance.now() - T0
 
-  const visit = (i0, j0, k0, size, parent) => {
-    // Cull recursively: 4-block cubes first, then single blocks.
-    const i1 = Math.min(nx - 1, i0 + size), j1 = Math.min(ny - 1, j0 + size), k1 = Math.min(nz - 1, k0 + size)
-    const cx = (X[i0] + X[i1]) / 2, cy = (Y[j0] + Y[j1]) / 2, cz = (Z[k0] + Z[k1]) / 2
-    const r = Math.hypot(X[i1] - X[i0], Y[j1] - Y[j0], Z[k1] - Z[k0]) / 2 * 1.35
-    const d = parent.length ? field.eval(cx, cy, cz, parent) : 1e9
-    if (Math.abs(d) > r + field.kmax * 0.3) {
-      const v = d > 0 ? 1e3 : -1e3
-      for (let k = k0; k < Math.min(nz, k0 + size); k++) for (let j = j0; j < Math.min(ny, j0 + size); j++) D.fill(v, at(i0, j, k), at(Math.min(nx - 1, i0 + size - 1), j, k) + 1)
-      return
-    }
-    const work = field.near(cx, cy, cz, r + field.kmax + h)
-    if (size > B) {
-      const s = size / 2
-      for (let k = k0; k < Math.min(nz, k0 + size); k += s) for (let j = j0; j < Math.min(ny, j0 + size); j += s) for (let i = i0; i < Math.min(nx, i0 + size); i += s) visit(i, j, k, s, work)
-      return
-    }
-    for (let k = k0; k < Math.min(nz, k0 + B); k++) for (let j = j0; j < Math.min(ny, j0 + B); j++) {
-      let o = at(i0, j, k)
-      for (let i = i0; i < Math.min(nx, i0 + B); i++) D[o++] = work.length ? field.eval(X[i], Y[j], Z[k], work) : 1e3
-    }
-    const id = (Math.floor(k0 / B) * by + Math.floor(j0 / B)) * bx + Math.floor(i0 / B)
-    live.push([i0, j0, k0, id]); works.set(id, work)
-  }
-  const top = B * 4
-  for (let k = 0; k < nz; k += top) for (let j = 0; j < ny; j += top) for (let i = 0; i < nx; i += top) visit(i, j, k, top, field.all)
-
-  // One vertex per crossing cell, at the mean of its edge crossings.
-  const V = new Map(), cells = [], P = []
+  // One vertex per crossing cell, at the mean of its edge crossings. Leaves that the surface
+  // reaches after all are evaluated, and they and their neighbours extracted again.
   const off = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1]
   const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], d = new Float64Array(8)
-  for (const [i0, j0, k0, id] of live) {
-    for (let k = k0; k < Math.min(nz - 1, k0 + B); k++) for (let j = j0; j < Math.min(ny - 1, j0 + B); j++) for (let i = i0; i < Math.min(nx - 1, i0 + B); i++) {
-      const o = at(i, j, k)
+  const found = new Map(), byLeaf = new Map()
+  const leafOf = (i, j, k) => (Math.floor(k / LEAF) * g.ly + Math.floor(j / LEAF)) * g.lx + Math.floor(i / LEAF)
+  const extract = id => {
+    for (const o of byLeaf.get(id) ?? []) found.delete(o)
+    const L = g.leaves[id], mine = []
+    if (!L) return mine
+    const { i0, j0, k0 } = L
+    for (let k = k0; k < Math.min(nz - 1, k0 + LEAF); k++) for (let j = j0; j < Math.min(ny - 1, j0 + LEAF); j++) for (let i = i0; i < Math.min(nx - 1, i0 + LEAF); i++) {
+      const o = (k * ny + j) * nx + i
       let mask = 0
       for (let q = 0; q < 8; q++) { d[q] = D[o + off[q]]; if (d[q] < 0) mask |= 1 << q }
       if (!mask || mask === 255) continue
@@ -133,75 +241,232 @@ export function meshField(plan, field, sink, { triangles = 12000, relax = 1 } = 
         z += (a >> 2) + ((b >> 2) - (a >> 2)) * t
         n++
       }
-      V.set(o, cells.length)
-      cells.push({ o, i, j, k, id })
-      P.push(X[i] + (X[i + 1] - X[i]) * x / n, Y[j] + (Y[j + 1] - Y[j]) * y / n, Z[k] + (Z[k + 1] - Z[k]) * z / n)
+      found.set(o, { o, i, j, k, id, p: [X[i] + (X[i + 1] - X[i]) * x / n, Y[j] + (Y[j + 1] - Y[j]) * y / n, Z[k] + (Z[k + 1] - Z[k]) * z / n] })
+      mine.push(o)
     }
+    byLeaf.set(id, mine)
+    return mine
   }
+  let check = []
+  for (const id of g.live) check.push(...extract(id))
+  // Every crossing edge needs its four cells. Wake the leaves that are missing one, until none are.
+  for (let pass = 0; check.length && pass < 400; pass++) {
+    const woke = new Set()
+    const need = (i, j, k) => { if (i >= 0 && j >= 0 && k >= 0 && !found.has((k * ny + j) * nx + i)) { const id = leafOf(i, j, k); if (g.wake(id)) woke.add(id) } }
+    for (const o of check) {
+      const c = found.get(o)
+      if (!c) continue
+      const { i, j, k } = c, s0 = D[o] < 0
+      if ((D[o + 1] < 0) !== s0) { need(i, j - 1, k - 1); need(i, j, k - 1); need(i, j - 1, k) }
+      if ((D[o + nx] < 0) !== s0) { need(i - 1, j, k - 1); need(i, j, k - 1); need(i - 1, j, k) }
+      if ((D[o + nx * ny] < 0) !== s0) { need(i - 1, j - 1, k); need(i, j - 1, k); need(i - 1, j, k) }
+    }
+    check = []
+    const again = new Set()
+    for (const id of woke) {
+      const i = id % g.lx, j = Math.floor(id / g.lx) % g.ly, k = Math.floor(id / (g.lx * g.ly))
+      for (let c = 0; c < 8; c++) { const a = i - (c & 1), b = j - (c >> 1 & 1), e = k - (c >> 2); if (a >= 0 && b >= 0 && e >= 0) again.add((e * g.ly + b) * g.lx + a) }
+    }
+    for (const id of again) check.push(...extract(id))
+  }
+  const cells = [...found.values()], VI = new Int32Array(nx * ny * nz).fill(-1), P = []
+  cells.forEach((c, v) => { VI[c.o] = v; P.push(c.p[0], c.p[1], c.p[2]) })
   const quads = []
+  const face = (a, b, c, e, flip) => {
+    if (a < 0 || b < 0 || c < 0 || e < 0) return
+    if (flip) quads.push(a, b, c, e); else quads.push(a, e, c, b)
+  }
   for (const c of cells) {
     const { o, i, j, k } = c, s0 = D[o] < 0
     // For each axis, the four cells round the edge leaving this corner.
-    if (j && k && (D[o + 1] < 0) !== s0) face(V.get(o - nx - nx * ny), V.get(o - nx * ny), V.get(o), V.get(o - nx), s0)
-    if (i && k && (D[o + nx] < 0) !== s0) face(V.get(o - 1 - nx * ny), V.get(o - 1), V.get(o), V.get(o - nx * ny), s0)
-    if (i && j && (D[o + nx * ny] < 0) !== s0) face(V.get(o - 1 - nx), V.get(o - nx), V.get(o), V.get(o - 1), s0)
+    if (j && k && (D[o + 1] < 0) !== s0) face(VI[o - nx - nx * ny], VI[o - nx * ny], VI[o], VI[o - nx], s0)
+    if (i && k && (D[o + nx] < 0) !== s0) face(VI[o - 1 - nx * ny], VI[o - 1], VI[o], VI[o - nx * ny], s0)
+    if (i && j && (D[o + nx * ny] < 0) !== s0) face(VI[o - 1 - nx], VI[o - nx], VI[o], VI[o - 1], s0)
   }
-  function face(a, b, c, e, flip) {
-    if (a === undefined || b === undefined || c === undefined || e === undefined) return
-    if (flip) quads.push(a, b, c, e); else quads.push(a, e, c, b)
-  }
+  time.extract = performance.now() - T0 - time.sample
 
-  // Slide vertices towards their neighbours' centre, then back on to the surface.
-  const n = cells.length, N = new Float64Array(n * 3), g = [0, 0, 0], eps = h * 0.3
-  const project = (v, steps) => {
-    const work = works.get(cells[v].id), o = v * 3
-    for (let s = 0; s < steps; s++) {
-      const e = field.eval(P[o], P[o + 1], P[o + 2], work)
-      field.normal(P[o], P[o + 1], P[o + 2], eps, work, g)
-      const m = clamp(e / Math.max(0.35, g.slope), -h, h)
-      P[o] -= g[0] * m; P[o + 1] -= g[1] * m; P[o + 2] -= g[2] * m
-    }
-    N[o] = g[0]; N[o + 1] = g[1]; N[o + 2] = g[2]
+  // Slide vertices on to the surface, even out their spacing, and slide again.
+  const n = cells.length, N = new Float64Array(n * 3), grad = [0, 0, 0], eps = h * 0.25
+  const project = v => {
+    const work = g.leaves[cells[v].id].work, o = v * 3
+    field.normal(P[o], P[o + 1], P[o + 2], eps, work, grad)
+    const m = clamp(grad.value / Math.max(0.35, grad.slope), -h, h)
+    P[o] -= grad[0] * m; P[o + 1] -= grad[1] * m; P[o + 2] -= grad[2] * m
+    N[o] = grad[0]; N[o + 1] = grad[1]; N[o + 2] = grad[2]
   }
-  for (let v = 0; v < n; v++) project(v, 1)
-  for (let r = 0; r < relax; r++) {
-    const S = new Float64Array(n * 3), K = new Uint8Array(n)
-    for (let q = 0; q < quads.length; q += 4) for (let e = 0; e < 4; e++) {
-      const a = quads[q + e], b = quads[q + (e + 1) % 4]
-      for (let k = 0; k < 3; k++) { S[a * 3 + k] += P[b * 3 + k]; S[b * 3 + k] += P[a * 3 + k] }
-      K[a]++; K[b]++
-    }
-    for (let v = 0; v < n; v++) if (K[v]) {
-      const o = v * 3, dx = S[o] / K[v] - P[o], dy = S[o + 1] / K[v] - P[o + 1], dz = S[o + 2] / K[v] - P[o + 2]
-      const u = dx * N[o] + dy * N[o + 1] + dz * N[o + 2]
-      P[o] += (dx - N[o] * u) * 0.5; P[o + 1] += (dy - N[o + 1] * u) * 0.5; P[o + 2] += (dz - N[o + 2] * u) * 0.5
-    }
-    for (let v = 0; v < n; v++) project(v, r === relax - 1 ? 2 : 1)
-  }
-
-  // Occlusion, thickness and curvature come straight from the field.
-  const base = sink.count, skin = { joints: [], weights: [] }, reach = Math.sqrt(area) * 0.035 + h
+  // First step: direction from the cell's corners, one evaluation.
   for (let v = 0; v < n; v++) {
-    const o = v * 3, x = P[o], y = P[o + 1], z = P[o + 2], a = N[o], b = N[o + 1], c = N[o + 2], work = works.get(cells[v].id)
-    let occ = 0, w = 0.5
-    for (let s = 1; s <= 4; s++) { const q = reach * s / 2; occ += w * Math.max(0, q - field.eval(x + a * q, y + b * q, z + c * q, work)) / q; w *= 0.62 }
-    const inside = -field.eval(x - a * reach, y - b * reach, z - c * reach, work)
-    const e = h * 1.2, bend = (field.eval(x + a * e, y + b * e, z + c * e, work) - e) / e
-    const loc = field.locate(x, y, z, work)
+    const { o: c, i, j, k, id } = cells[v], o = v * 3
+    for (let q = 0; q < 8; q++) d[q] = D[c + off[q]]
+    let gx = (d[1] - d[0] + d[3] - d[2] + d[5] - d[4] + d[7] - d[6]) / (4 * (X[i + 1] - X[i]))
+    let gy = (d[2] - d[0] + d[3] - d[1] + d[6] - d[4] + d[7] - d[5]) / (4 * (Y[j + 1] - Y[j]))
+    let gz = (d[4] - d[0] + d[5] - d[1] + d[6] - d[2] + d[7] - d[3]) / (4 * (Z[k + 1] - Z[k]))
+    const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1
+    gx /= l; gy /= l; gz /= l
+    const m = clamp(field.eval(P[o], P[o + 1], P[o + 2], g.leaves[id].work) / Math.max(0.35, l), -h, h)
+    P[o] -= gx * m; P[o + 1] -= gy * m; P[o + 2] -= gz * m
+    N[o] = gx; N[o + 1] = gy; N[o + 2] = gz
+  }
+  const nbr = neighbours(n, quads)
+  for (let r = 0; r < relax; r++) {
+    const S = new Float64Array(n * 3)
+    for (let v = 0; v < n; v++) {
+      const o = v * 3, a = nbr.start[v], b = nbr.start[v + 1]
+      if (a === b) continue
+      let x = 0, y = 0, z = 0
+      for (let q = a; q < b; q++) { const u = nbr.list[q] * 3; x += P[u]; y += P[u + 1]; z += P[u + 2] }
+      const dx = x / (b - a) - P[o], dy = y / (b - a) - P[o + 1], dz = z / (b - a) - P[o + 2]
+      const u = dx * N[o] + dy * N[o + 1] + dz * N[o + 2]
+      S[o] = (dx - N[o] * u) * 0.5; S[o + 1] = (dy - N[o + 1] * u) * 0.5; S[o + 2] = (dz - N[o + 2] * u) * 0.5
+    }
+    for (let i = 0; i < n * 3; i++) P[i] += S[i]
+  }
+  const locs = new Array(n)
+  for (let v = 0; v < n; v++) {
+    project(v)
+    const o = v * 3
+    locs[v] = field.locate(P[o], P[o + 1], P[o + 2], g.leaves[cells[v].id].work, false)
+  }
+  time.project = performance.now() - T0 - time.sample - time.extract
+
+  // Mean curvature from the normals of neighbours, scaled to the body.
+  const curve = new Float64Array(n), scaleK = Math.sqrt(area) * 0.02
+  for (let v = 0; v < n; v++) {
+    const o = v * 3, a = nbr.start[v], b = nbr.start[v + 1]
+    let s = 0
+    for (let q = a; q < b; q++) {
+      const u = nbr.list[q] * 3, dx = P[u] - P[o], dy = P[u + 1] - P[o + 1], dz = P[u + 2] - P[o + 2]
+      s += ((N[u] - N[o]) * dx + (N[u + 1] - N[o + 1]) * dy + (N[u + 2] - N[o + 2]) * dz) / Math.max(1e-12, dx * dx + dy * dy + dz * dz)
+    }
+    curve[v] = b > a ? s / (b - a) : 0
+  }
+
+  // Occlusion and thickness come from the field round each vertex.
+  const base = sink.count, skin = { joints: [], weights: [] }, wide = new Map()
+  const wideOf = id => {
+    let w = wide.get(id)
+    if (!w) {
+      const L = g.leaves[id], i1 = Math.min(nx - 1, L.i0 + LEAF), j1 = Math.min(ny - 1, L.j0 + LEAF), k1 = Math.min(nz - 1, L.k0 + LEAF)
+      const r = Math.hypot(X[i1] - X[L.i0], Y[j1] - Y[L.j0], Z[k1] - Z[L.k0]) / 2
+      w = field.near((X[L.i0] + X[i1]) / 2, (Y[L.j0] + Y[j1]) / 2, (Z[L.k0] + Z[k1]) / 2, r + h * 2 + reach * 2.2, L.top)
+      wide.set(id, w)
+    }
+    return w
+  }
+  // Quads to triangles along the shorter diagonal, then split vertices where two sheets of skin meet.
+  const tris = []
+  for (let q = 0; q < quads.length; q += 4) {
+    const a = quads[q], b = quads[q + 1], c = quads[q + 2], e = quads[q + 3]
+    const q2 = (u, v) => (P[u * 3] - P[v * 3]) ** 2 + (P[u * 3 + 1] - P[v * 3 + 1]) ** 2 + (P[u * 3 + 2] - P[v * 3 + 2]) ** 2
+    if (q2(a, c) <= q2(b, e)) tris.push(a, b, c, a, c, e); else tris.push(a, b, e, b, c, e)
+  }
+  const copies = unpinch(tris, n, P)
+  for (let v = 0; v < n + copies.length; v++) {
+    const src = v < n ? v : copies[v - n].of, o = src * 3, a = N[o], b = N[o + 1], c = N[o + 2], id = cells[src].id, work = g.leaves[id].work
+    const x = v < n ? P[o] : copies[v - n].p[0], y = v < n ? P[o + 1] : copies[v - n].p[1], z = v < n ? P[o + 2] : copies[v - n].p[2]
+    const value = coarse ? (x, y, z) => lookup(coarse, x, y, z) : (x, y, z) => field.eval(x, y, z, wideOf(id))
+    let occ = 0
+    for (const [s, w] of AO) { const q = reach * s; occ += w * Math.max(0, q - value(x + a * q, y + b * q, z + c * q)) / q }
+    const inside = -value(x - a * reach, y - b * reach, z - c * reach)
+    const loc = locs[src]
     loc.mix = chainMix(plan, loc)
     let region = 0, rd = h * 0.75
-    for (const g of work) for (const i of g.k) { const q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd) { rd = q; region = plan.carves[i].region } }
+    for (const gr of work.groups) for (const k of gr.k) { const i = k / field.stride, q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd) { rd = q; region = plan.carves[i].region } }
     weigh(plan, loc, skin)
     sink.vert([x, y, z], [a, b, c], skin, {
       chainT: [loc.A.t, loc.A.theta, loc.B?.t ?? 0, loc.B?.theta ?? 0], info: [loc.a, Math.max(0, loc.b), loc.mix, region],
-      field: [clamp(1 - occ), clamp(bend * 3, -1, 1), clamp(inside / reach), 0]
+      field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0]
     })
   }
-  for (let q = 0; q < quads.length; q += 4) {
-    const [a, b, c, e] = [quads[q], quads[q + 1], quads[q + 2], quads[q + 3]]
-    const q2 = (u, v) => (P[u * 3] - P[v * 3]) ** 2 + (P[u * 3 + 1] - P[v * 3 + 1]) ** 2 + (P[u * 3 + 2] - P[v * 3 + 2]) ** 2
-    if (q2(a, c) <= q2(b, e)) { sink.tri(base + a, base + b, base + c, SLOT.flesh); sink.tri(base + a, base + c, base + e, SLOT.flesh) }
-    else { sink.tri(base + a, base + b, base + e, SLOT.flesh); sink.tri(base + b, base + c, base + e, SLOT.flesh) }
+  for (let t = 0; t < tris.length; t += 3) sink.tri(base + tris[t], base + tris[t + 1], base + tris[t + 2], SLOT.flesh)
+  time.vertices = performance.now() - T0 - time.sample - time.extract - time.project
+  for (const k in time) time[k] = Math.round(time[k] * 10) / 10
+  return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, evals: g.evals, time }
+}
+
+/**
+ * Where a gap is about one cell wide, surface nets lets two sheets of skin share a vertex.
+ * Give each fan of triangles round such a vertex its own copy, nudged towards its fan,
+ * so every edge has exactly two triangles. Rewrites `tris`, returns the copies.
+ */
+function unpinch(tris, n, P) {
+  const count = new Map(), key = (a, b) => a < b ? a * n + b : b * n + a
+  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) { const k = key(tris[t + e], tris[t + (e + 1) % 3]); count.set(k, (count.get(k) ?? 0) + 1) }
+  const bad = new Set(), pinched = []
+  for (const [k, c] of count) if (c > 2) { bad.add(Math.floor(k / n)); bad.add(k % n); pinched.push(k) }
+  if (!bad.size) return []
+  // At a pinched edge, a triangle's partner is the next one met when turning from it into the solid.
+  const onEdge = new Map(pinched.map(k => [k, []]))
+  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) { const l = onEdge.get(key(tris[t + e], tris[t + (e + 1) % 3])); if (l) l.push(t) }
+  const pairs = []
+  for (const [k, list] of onEdge) {
+    const v = Math.floor(k / n), w = k % n, at = i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]
+    const pv = at(v), ax = norm(sub(at(w), pv)), e1 = perp(ax[0] < 0.9 ? [1, 0, 0] : [0, 1, 0], ax), e2 = cross(ax, e1)
+    const items = list.map(t => {
+      const third = [0, 1, 2].map(e => tris[t + e]).find(u => u !== v && u !== w), d = sub(at(third), pv)
+      const e = [0, 1, 2].find(e => tris[t + e] === v), forward = tris[t + (e + 1) % 3] === w
+      return { t, forward, angle: Math.atan2(dot(d, e2), dot(d, e1)) }
+    }).sort((a, b) => a.angle - b.angle)
+    items.forEach((it, i) => {
+      if (!it.forward) return
+      const next = items[(i - 1 + items.length) % items.length]
+      if (!next.forward) pairs.push([it.t, next.t])
+    })
   }
-  return { h, grid: [nx, ny, nz], blocks: live.length, vertices: n }
+  const around = new Map()
+  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) { const v = tris[t + e]; if (bad.has(v)) { if (!around.has(v)) around.set(v, []); around.get(v).push(t) } }
+  const copies = [], orig = tris.slice()
+  for (const [v, list] of around) {
+    // Join triangles round v that share a clean edge.
+    const root = list.map((_, i) => i), find = i => root[i] === i ? i : (root[i] = find(root[i]))
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const A = orig.slice(list[i], list[i] + 3), B = orig.slice(list[j], list[j] + 3)
+      for (const w of A) if (w !== v && B.includes(w) && count.get(key(v, w)) === 2) root[find(i)] = find(j)
+    }
+    const slot = new Map(list.map((t, i) => [t, i]))
+    for (const [a, b] of pairs) if (slot.has(a) && slot.has(b)) root[find(slot.get(a))] = find(slot.get(b))
+    const groups = new Map()
+    list.forEach((t, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t) })
+    if (groups.size < 2) continue
+    let first = true
+    for (const fan of groups.values()) {
+      let cx = 0, cy = 0, cz = 0
+      for (const t of fan) for (let e = 0; e < 3; e++) { const u = orig[t + e] * 3; cx += P[u]; cy += P[u + 1]; cz += P[u + 2] }
+      const m = fan.length * 3, o = v * 3, p = [P[o] + (cx / m - P[o]) * 0.2, P[o + 1] + (cy / m - P[o + 1]) * 0.2, P[o + 2] + (cz / m - P[o + 2]) * 0.2]
+      if (first) { first = false; continue }
+      const id = n + copies.length
+      copies.push({ of: v, p })
+      for (const t of fan) for (let e = 0; e < 3; e++) if (orig[t + e] === v) tris[t + e] = id
+    }
+  }
+  return copies
+}
+
+// Occlusion samples: distance along the normal in units of `reach`, and weight.
+const AO = [[0.5, 0.5], [1, 0.31], [2, 0.19]]
+
+/** Vertex neighbours from quads, as a compact list. */
+function neighbours(n, quads) {
+  const count = new Int32Array(n + 1)
+  for (let q = 0; q < quads.length; q++) count[quads[q]] += 2
+  const start = new Int32Array(n + 1)
+  for (let v = 0; v < n; v++) start[v + 1] = start[v] + count[v]
+  const fillAt = start.slice(0, n), list = new Int32Array(start[n])
+  for (let q = 0; q < quads.length; q += 4) for (let e = 0; e < 4; e++) {
+    const a = quads[q + e], b = quads[q + (e + 1) % 4]
+    list[fillAt[a]++] = b; list[fillAt[b]++] = a
+  }
+  // Each edge is shared by two quads, so every neighbour appears twice. Keep one.
+  const out = new Int32Array(list.length), s2 = new Int32Array(n + 1)
+  let m = 0
+  for (let v = 0; v < n; v++) {
+    s2[v] = m
+    for (let q = start[v]; q < start[v + 1]; q++) {
+      let dup = false
+      for (let r = s2[v]; r < m; r++) if (out[r] === list[q]) { dup = true; break }
+      if (!dup) out[m++] = list[q]
+    }
+  }
+  s2[n] = m
+  return { start: s2, list: out }
 }

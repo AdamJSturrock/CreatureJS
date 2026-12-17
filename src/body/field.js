@@ -1,10 +1,14 @@
-// Flesh as a signed distance field. Each chain is a group of tapered, flattened
-// segments plus muscles and carves. A chain melts into its parent but never
-// into its neighbours, so two thighs stay two thighs.
+// Flesh as a signed distance field. Each chain is a tube round its centre line
+// plus muscles and carves. A chain melts into its parent but never into its
+// neighbours, so two thighs stay two thighs.
+//
+// A tube is the union of its segments. Radius, width and height are cubic
+// within each segment, and a segment's end inside the chain follows the taper
+// on, so tapers meet without a ring at every joint.
 
 import { sub, dot, cross, scale, norm, perp, qRotate } from '../core/math.js'
 
-const SEG = 24, MASS = 24
+const SEG = 63, MASS = 24
 const SHAPE = { ellipsoid: 0, box: 1, capsule: 2, crease: 3 }
 
 function smin(a, b, k) {
@@ -16,26 +20,103 @@ function smax(a, b, k) {
   return (a > b ? a : b) + (h > 0 ? h * h / (4 * k) : 0)
 }
 
-/** Distance to a tapered elliptical segment. Writes the segment parameter to `hit[0]`. */
-function segment(S, o, x, y, z, hit) {
-  let px = x - S[o], py = y - S[o + 1], pz = z - S[o + 2]
-  const dx = S[o + 3], dy = S[o + 4], dz = S[o + 5]
-  let t = (px * dx + py * dy + pz * dz) * S[o + 6]
-  t = t < 0 ? 0 : t > 1 ? 1 : t
-  hit[0] = t
-  px -= dx * t; py -= dy * t; pz -= dz * t
-  const r = S[o + 7] + (S[o + 8] - S[o + 7]) * t
-  if (S[o + 23] === 0) return Math.sqrt(px * px + py * py + pz * pz) - r
-  const w = S[o + 9] + (S[o + 10] - S[o + 9]) * t, h = S[o + 11] + (S[o + 12] - S[o + 11]) * t
-  const a = (px * S[o + 13] + py * S[o + 14] + pz * S[o + 15]) / w
-  const b = (px * S[o + 16] + py * S[o + 17] + pz * S[o + 18]) / h
-  const c2 = Math.max(0, px * px + py * py + pz * pz - a * a * w * w - b * b * h * h)
+// Segment record, SEG numbers:
+//  0 start   3 axis   6 1/|axis|^2   7 |axis|
+//  8 r0 r1 m0 m1   12 w0 w1 m0 m1   16 h0 h1 m0 m1   (cubic Hermite: values, then slopes per segment)
+// 20 side   23 up   26 square   27 chain   28 t0   29 t1   30 elliptical   31 largest radius
+// 32 lower bound factor   33 joint normal at the start   36 joint normal at the end (zero at the chain's ends)
+// 39 blend reach: how far beyond its flesh this segment can still change the surface   40 cone factor
+// 41 side and up at the start, 47 side and up at the end: shared with the neighbour where there is one
+// 53 the next segment's radius cubic and length, 58 the previous segment's
+const HIT = [0, 0]
+let U = new Float64Array(256), Q = new Float64Array(256)
+
+/** Distance to a chain's tube. `list` holds segment offsets. Writes the winning segment and its parameter to HIT. */
+function tube(S, list, x, y, z) {
+  const n = list.length
+  if (n > U.length) { U = new Float64Array(n * 2); Q = new Float64Array(n * 2) }
+  let near = Infinity, first = 0
+  for (let i = 0; i < n; i++) {
+    const s = list[i], px = x - S[s], py = y - S[s + 1], pz = z - S[s + 2], dx = S[s + 3], dy = S[s + 4], dz = S[s + 5]
+    let u = (px * dx + py * dy + pz * dz) * S[s + 6]
+    u = u < 0 ? 0 : u > 1 ? 1 : u
+    const qx = px - dx * u, qy = py - dy * u, qz = pz - dz * u, q2 = qx * qx + qy * qy + qz * qz
+    U[i] = u; Q[i] = q2
+    if (q2 < near) { near = q2; first = i }
+  }
+  // The segment nearest the axis first, then only those whose lower bound can beat it.
+  let best = piece(S, list[first], U[first], x, y, z, Q[first]), o = list[first], t = U[first]
+  for (let i = 0; i < n; i++) {
+    if (i === first) continue
+    // Outside, a segment's value is at least (axis distance - largest radius) * cone factor.
+    // Inside, only segments that are surely outside can be skipped.
+    const s = list[i], lim = best > 0 ? best / S[s + 32] + S[s + 31] : S[s + 31]
+    if (Q[i] >= lim * lim) continue
+    const d = piece(S, s, U[i], x, y, z, Q[i])
+    if (d < best) { best = d; o = s; t = U[i] }
+  }
+  HIT[0] = o; HIT[1] = t
+  return best
+}
+
+// One segment. At a joint inside the chain its round end follows the taper on, so it stays
+// inside the neighbour on a straight run instead of bulging past it.
+function piece(S, o, t, x, y, z, q2) {
+  return section(S, o, t, x, y, z, q2)
+}
+
+const hermite = (S, o, t, t2, t3) => (2 * t3 - 3 * t2 + 1) * S[o] + (3 * t2 - 2 * t3) * S[o + 1] + (t3 - 2 * t2 + t) * S[o + 2] + (t3 - t2) * S[o + 3]
+
+// Signed distance across the cross-section at parameter t of segment o.
+function section(S, o, t, x, y, z, q2) {
+  // k, one per segment, turns radial distance on a steep taper into true distance, and is
+  // constant so that it never steepens the field away from the surface.
+  const t2 = t * t, t3 = t2 * t, k = S[o + 40]
+  let r = hermite(S, o + 8, t, t2, t3)
+  if (t === 0 || t === 1) {
+    const L = S[o + 7], e = ((x - S[o] - S[o + 3] * t) * S[o + 3] + (y - S[o + 1] - S[o + 4] * t) * S[o + 4] + (z - S[o + 2] - S[o + 5] * t) * S[o + 5]) / L
+    if (t === 0 ? S[o + 33] + S[o + 34] + S[o + 35] !== 0 : S[o + 36] + S[o + 37] + S[o + 38] !== 0) {
+      // Past a joint, follow the neighbour's own radius where it is thinner, so this end
+      // never stands proud of the neighbour, straight or bent.
+      const n = t === 1 ? o + 53 : o + 58
+      let u = t === 1 ? e / S[n + 4] : 1 + e / S[n + 4]
+      u = u < 0 ? 0 : u > 1 ? 1 : u
+      const rn = hermite(S, n, u, u * u, u * u * u)
+      if (rn < r) r = rn
+    } else {
+      // The chain's own end: a sphere tangent to the taper, so a steep end has no crease.
+      let sg = (t === 0 ? -S[o + 10] : S[o + 11]) / L
+      sg = sg > 1.5 ? 1.5 : sg < -1.5 ? -1.5 : sg
+      const out = t === 0 ? -e : e, c = out - sg * r
+      q2 += c * c - out * out
+      r *= Math.sqrt(1 + sg * sg)
+    }
+  }
+  if (S[o + 30] === 0) return (Math.sqrt(q2) - r) * k
+  const w = hermite(S, o + 12, t, t2, t3), h = hermite(S, o + 16, t, t2, t3)
+  const px = x - S[o] - S[o + 3] * t, py = y - S[o + 1] - S[o + 4] * t, pz = z - S[o + 2] - S[o + 5] * t
+  // Round ends use the frame shared with the neighbouring segment, so both agree across the joint.
+  const fr = t === 0 ? o + 41 : t === 1 ? o + 47 : o + 20
+  const a = (px * S[fr] + py * S[fr + 1] + pz * S[fr + 2]) / w
+  const b = (px * S[fr + 3] + py * S[fr + 4] + pz * S[fr + 5]) / h
+  const c2 = Math.max(0, q2 - a * a * w * w - b * b * h * h)
   let l = Math.sqrt(a * a + b * b + c2)
   const g = Math.sqrt(a * a / (w * w) + b * b / (h * h) + c2)
-  const sq = S[o + 19]
+  const sq = S[o + 26]
   if (sq > 0) { const a2 = a * a, b2 = b * b; l += (Math.sqrt(Math.sqrt(a2 * a2 + b2 * b2 + c2 * c2)) - l) * sq }
   if (g < 1e-9) return -r * Math.min(w, h)
-  return (l - r) * Math.min(1.6, Math.max(l, r * 0.5) / g)
+  const f = Math.max(l, r * 0.5) / g
+  // Inside, scaling by the narrower axis keeps the field from steepening on flat sections.
+  return (l - r) * (l < r ? Math.min(1, w, h) : Math.min(1.6, f)) * k
+}
+
+// Distance from a point to a segment's centre line, less its largest radius. A lower bound for culling.
+function axisGap(S, o, x, y, z) {
+  const px = x - S[o], py = y - S[o + 1], pz = z - S[o + 2], dx = S[o + 3], dy = S[o + 4], dz = S[o + 5]
+  let u = (px * dx + py * dy + pz * dz) * S[o + 6]
+  u = u < 0 ? 0 : u > 1 ? 1 : u
+  const qx = px - dx * u, qy = py - dy * u, qz = pz - dz * u
+  return (Math.sqrt(qx * qx + qy * qy + qz * qz) - S[o + 31]) * S[o + 32]
 }
 
 function ellipsoid(M, o, x, y, z) {
@@ -84,32 +165,48 @@ function crease(M, o, x, y, z) {
   return M[o + 21] * u * u * fade
 }
 
+const cut = (C, o, d, x, y, z) => C[o + 14] === 3 ? d + crease(C, o, x, y, z) : smax(d, -prim(C, o, x, y, z), C[o + 13])
+
+// Where a chain's segments start and end: every control point and every knot of its radius,
+// width and height lists, and more where a curved centre line turns.
+function breaks(c, upto) {
+  const spans = c.points.length - 1, set = new Set()
+  const add = t => { if (t <= upto + 1e-9) set.add(Math.round(t * 1e7) / 1e7) }
+  for (let i = 0; i <= spans; i++) add(i / spans)
+  for (const list of [c.radius, c.width, c.height]) if (Array.isArray(list) && list.length > 2) for (let i = 1; i < list.length - 1; i++) add(i / (list.length - 1))
+  if (upto < 1) add(upto)
+  const ts = [...set].sort((a, b) => a - b)
+  if (c.hinge) return ts
+  const out = [ts[0]]
+  for (let i = 1; i < ts.length; i++) {
+    const a = ts[i - 1], b = ts[i]
+    let turn = 0, prev = c.dir(a)
+    for (let k = 1; k <= 8; k++) { const d = c.dir(a + (b - a) * k / 8); turn += Math.acos(Math.min(1, dot(prev, d))); prev = d }
+    const n = Math.min(16, Math.max(2, Math.ceil(turn / 0.07)))
+    for (let k = 1; k <= n; k++) out.push(a + (b - a) * k / n)
+  }
+  return out
+}
+
 export class Field {
-  constructor(plan) {
+  /**
+   * plan   a finished BodyPlan
+   * opts.upto   per chain id, where its flesh ends (0..1). Chains swept from some t on are cut there; 0 leaves them out.
+   * opts.skip   a Set of mass indices to leave out
+   */
+  constructor(plan, { upto = null, skip = null } = {}) {
     this.plan = plan
+    /** Numbers per packed mass or carve: work lists hold offsets, offset / stride is the index. */
+    this.stride = MASS
     const chains = plan.chains, n = chains.length
     this.n = n
-    this.kids = chains.map(() => [])
+    this.upto = chains.map(c => c.build !== 'field' ? 0 : upto?.[c.id] ?? 1)
     this.blend = chains.map(c => Math.max(1e-5, c.blend))
-    const flesh = c => c.build === 'field'
-    for (const c of chains) if (c.parent >= 0) this.kids[c.parent].push(c.id)
     const segs = []
-    this.segsOf = chains.map(() => []); this.massesOf = chains.map(() => []); this.carvesOf = chains.map(() => [])
-    for (const c of chains) if (flesh(c)) {
-      const spans = c.points.length - 1, per = c.hinge ? 5 : Math.max(3, Math.ceil(18 / spans)), total = spans * per
-      let up = null
-      for (let i = 0; i < total; i++) {
-        const t0 = i / total, t1 = (i + 1) / total, a = c.point(t0), b = c.point(t1), d = sub(b, a), L2 = dot(d, d)
-        if (L2 < 1e-16) continue
-        const dir = norm(d)
-        up = perp(up ?? c.up, dir)
-        const side = c.frame((t0 + t1) / 2).side, w0 = c.widthAt(t0), w1 = c.widthAt(t1), h0 = c.heightAt(t0), h1 = c.heightAt(t1)
-        const u = norm(cross(dir, side)), uu = dot(u, up) < 0 ? scale(u, -1) : u
-        const aspect = c.square > 0 || Math.abs(w0 - 1) + Math.abs(w1 - 1) + Math.abs(h0 - 1) + Math.abs(h1 - 1) > 1e-4
-        this.segsOf[c.id].push(segs.length / SEG)
-        segs.push(...a, ...d, 1 / L2, c.radiusAt(t0), c.radiusAt(t1), w0, w1, h0, h1, ...side, ...uu, c.square, c.id, t0, t1, aspect ? 1 : 0)
-      }
-    }
+    this.segsOf = chains.map(() => [])
+    for (const c of chains) if (this.upto[c.id] > 0) this.chainSegments(c, segs, this.upto[c.id], this.segsOf[c.id])
+    // Chains that are not flesh all the way still need along() over their whole length.
+    this.alongOf = chains.map(c => this.upto[c.id] < 1 ? this.chainSegments(c, segs, 1, []) : this.segsOf[c.id])
     this.S = new Float64Array(segs)
     const pack = list => {
       const out = new Float64Array(list.length * MASS)
@@ -132,98 +229,184 @@ export class Field {
       return out
     }
     this.M = pack(plan.masses); this.C = pack(plan.carves)
-    plan.masses.forEach((m, i) => this.massesOf[m.chain].push(i))
-    plan.carves.forEach((m, i) => this.carvesOf[m.chain].push(i))
+    // Masses and carves of a chain that is not flesh here have nothing to shape.
+    this.massesOf = chains.map(() => []); this.carvesOf = chains.map(() => [])
+    plan.masses.forEach((m, i) => { if (this.segsOf[m.chain].length && !skip?.has(i)) this.massesOf[m.chain].push(i * MASS) })
+    plan.carves.forEach((m, i) => { if (!m.all && this.segsOf[m.chain].length) this.carvesOf[m.chain].push(i * MASS) })
+    this.globalCarves = plan.carves.map((c, i) => c.all ? i * MASS : -1).filter(i => i >= 0)
+    this.reaches()
     this.kmax = Math.max(1e-5, ...this.blend, ...plan.masses.map(m => m.k), ...plan.carves.map(m => m.k))
-    this.val = new Float64Array(n); this.self = new Float64Array(n); this.hit = [0]
-    // global carves act on the finished union
-    this.globalCarves = plan.carves.map((c, i) => c.all ? i : -1).filter(i => i >= 0)
+    this.val = new Float64Array(n); this.self = new Float64Array(n).fill(1e9)
     this.all = this.near(0, 0, 0, Infinity)
   }
 
-  /** Primitives within `reach` of a point: the working set for a block of space. */
-  near(x, y, z, reach) {
-    const { S, M, C, hit } = this, list = []
-    for (let c = 0; c < this.n; c++) {
-      const s = [], m = [], k = []
-      for (const i of this.segsOf[c]) if (reach === Infinity || segment(S, i * SEG, x, y, z, hit) < reach) s.push(i)
-      for (const i of this.massesOf[c]) if (reach === Infinity || prim(M, i * MASS, x, y, z) < reach) m.push(i)
-      for (const i of this.carvesOf[c]) if (reach === Infinity || prim(C, i * MASS, x, y, z) < reach) k.push(i)
-      if (s.length || m.length) list.push({ c, s, m, k })
+  chainSegments(c, segs, upto, list) {
+    const ts = breaks(c, upto)
+    // Slopes of a list at t, measured inside the segment so knots use the correct side.
+    const slope = (f, t, toward) => { const e = 1e-5 * Math.sign(toward - t); return (f(t + e) - f(t)) / e }
+    const R = t => c.radiusAt(t), W = t => c.widthAt(t), H = t => c.heightAt(t)
+    const round = c.square === 0 && [c.width, c.height].every(v => typeof v === 'number' && v === 1) &&
+      ts.every(t => Math.abs(c.widthAt(t) - 1) + Math.abs(c.heightAt(t) - 1) < 1e-4)
+    let up = null, prev = -1
+    for (let i = 1; i < ts.length; i++) {
+      const t0 = ts[i - 1], t1 = ts[i], a = c.point(t0), b = c.point(t1), d = sub(b, a), L2 = dot(d, d)
+      if (L2 < 1e-16) continue
+      const dir = norm(d), dt = t1 - t0, L = Math.sqrt(L2)
+      up = perp(up ?? c.up, dir)
+      const side = c.frame((t0 + t1) / 2).side, u = norm(cross(dir, side)), uu = dot(u, up) < 0 ? scale(u, -1) : u
+      const cubic = f => [f(t0), f(t1), slope(f, t0, t1) * dt, slope(f, t1, t0) * dt]
+      const r = cubic(R), w = cubic(W), h = cubic(H)
+      const big = Math.max(r[0], r[1]) * Math.max(1, w[0], w[1], h[0], h[1]) * (1 + 1.5 * Math.max(Math.abs(r[2]), Math.abs(r[3])) / L) * 1.15
+      let steep = 0
+      for (let k = 0; k <= 8; k++) { const q = t0 + dt * k / 8; steep = Math.max(steep, Math.abs(slope(R, Math.min(q, 1 - 1e-4), 1)) / (L / dt)) }
+      const o = segs.length
+      list.push(o)
+      segs.push(...a, ...d, 1 / L2, L, ...r, ...w, ...h, ...side, ...uu, c.square, c.id, t0, t1, round ? 0 : 1, big, 0.9 * Math.min(1, w[0], w[1], h[0], h[1]) / Math.sqrt(1 + steep * steep), 0, 0, 0, 0, 0, 0, this.blend[c.id], 1 / Math.sqrt(1 + steep * steep), ...side, ...uu, ...side, ...uu, ...r, L, ...r, L)
+      if (prev >= 0) {
+        const m = norm([segs[prev + 3] / segs[prev + 7] + dir[0], segs[prev + 4] / segs[prev + 7] + dir[1], segs[prev + 5] / segs[prev + 7] + dir[2]])
+        for (let k = 0; k < 3; k++) { segs[prev + 36 + k] = m[k]; segs[o + 33 + k] = m[k] }
+        const js = norm([0, 1, 2].map(k => segs[prev + 20 + k] + side[k])), ju = perp([0, 1, 2].map(k => segs[prev + 23 + k] + uu[k]), js)
+        for (let k = 0; k < 3; k++) { segs[prev + 47 + k] = segs[o + 41 + k] = js[k]; segs[prev + 50 + k] = segs[o + 44 + k] = ju[k] }
+        for (let k = 0; k < 5; k++) { segs[prev + 53 + k] = segs[o + 8 + k] ?? 0; segs[o + 58 + k] = segs[prev + 8 + k] }
+        segs[prev + 57] = L; segs[o + 62] = segs[prev + 7]
+      }
+      prev = o
     }
     return list
   }
 
+  // A segment or mass only needs a blend's reach where the flesh it blends with is close.
+  reaches() {
+    const { S, M, plan } = this, chains = plan.chains
+    const value = (q, x, y, z) => {
+      let d = this.segsOf[q].length ? tube(S, this.segsOf[q], x, y, z) : 1e9
+      for (const o of this.massesOf[q]) d = Math.min(d, prim(M, o, x, y, z))
+      return d
+    }
+    const related = c => [...(chains[c].parent >= 0 ? [[chains[c].parent, this.blend[c]]] : []), ...chains.filter(q => q.parent === c).map(q => [q.id, this.blend[q.id]])]
+    for (let c = 0; c < this.n; c++) {
+      if (!this.segsOf[c].length) continue
+      const rel = related(c).filter(([q]) => this.segsOf[q].length)
+      for (const o of this.segsOf[c]) {
+        let wide = 0
+        for (let k = 0; k <= 4; k++) {
+          const u = k / 4, x = S[o] + S[o + 3] * u, y = S[o + 1] + S[o + 4] * u, z = S[o + 2] + S[o + 5] * u, r = S[o + 31]
+          for (const [q, b] of rel) if (value(q, x, y, z) - r < b * 1.25) wide = Math.max(wide, b)
+          for (const m of this.massesOf[c]) if (prim(M, m, x, y, z) - r < M[m + 13] * 1.25) wide = Math.max(wide, M[m + 13])
+        }
+        S[o + 39] = wide
+      }
+      for (const m of this.massesOf[c]) {
+        let wide = M[m + 13]
+        const r = Math.max(M[m + 12], M[m + 19] || 0, M[m + 20] || 0) * 2, x = M[m], y = M[m + 1], z = M[m + 2]
+        for (const [q, b] of rel) if (value(q, x, y, z) - r < b * 1.25) wide = Math.max(wide, b)
+        if (tube(S, this.segsOf[c], x, y, z) - r < this.blend[c] * 1.25 && chains[c].parent >= 0) wide = Math.max(wide, this.blend[c])
+        M[m + 22] = wide
+      }
+    }
+  }
+
+  /**
+   * Primitives that can change the surface within `reach` of a point: the working set for a block of space.
+   * Filters `from`, which must have been made for a region that holds this one.
+   */
+  near(x, y, z, reach, from = this.all) {
+    const { S, M, C, blend } = this, groups = [], chains = this.plan.chains
+    if (reach === Infinity) {
+      for (let c = 0; c < this.n; c++) if (this.segsOf[c].length) groups.push({ c, s: this.segsOf[c], m: this.massesOf[c], k: this.carvesOf[c], kids: [], b: blend[c] })
+    } else {
+      for (const g of from.groups) {
+        const s = [], m = []
+        for (const o of g.s) if (axisGap(S, o, x, y, z) < reach + S[o + 39]) s.push(o)
+        for (const o of g.m) if (prim(M, o, x, y, z) * 0.8 < reach + M[o + 22]) m.push(o)
+        if (!s.length && !m.length) continue
+        const k = []
+        for (const o of g.k) if (prim(C, o, x, y, z) * 0.8 < reach + C[o + 13]) k.push(o)
+        groups.push({ c: g.c, s, m, k, kids: [], b: g.b })
+      }
+    }
+    const slot = new Map()
+    groups.forEach((g, i) => slot.set(g.c, i))
+    groups.forEach((g, i) => { const p = slot.get(chains[g.c].parent); if (p !== undefined) groups[p].kids.push(i) })
+    const glob = reach === Infinity ? this.globalCarves : from.glob.filter(o => prim(C, o, x, y, z) * 0.8 < reach + C[o + 13])
+    return { groups, glob, gv: new Float64Array(groups.length) }
+  }
+
   /** Signed distance, negative inside. `work` comes from near(). */
   eval(x, y, z, work = this.all) {
-    const { S, M, C, val, self, hit, blend } = this
+    const { S, M, C, self } = this, G = work.groups, gv = work.gv
     let best = 1e9
-    for (let w = work.length - 1; w >= 0; w--) {
-      const { c, s, m, k } = work[w]
-      let d = 1e9
-      for (let i = 0; i < s.length; i++) { const e = segment(S, s[i] * SEG, x, y, z, hit); if (e < d) d = e }
-      for (let i = 0; i < m.length; i++) { const o = m[i] * MASS; d = smin(d, prim(M, o, x, y, z), M[o + 13]) }
-      for (let i = 0; i < k.length; i++) { const o = k[i] * MASS; if (this.plan.carves[k[i]].all) continue; d = C[o + 14] === 3 ? d + crease(C, o, x, y, z) : smax(d, -prim(C, o, x, y, z), C[o + 13]) }
-      self[c] = d
+    for (let w = G.length - 1; w >= 0; w--) {
+      const g = G[w], m = g.m, k = g.k, kids = g.kids
+      let d = g.s.length ? tube(S, g.s, x, y, z) : 1e9
+      for (let i = 0; i < m.length; i++) { const o = m[i]; d = smin(d, prim(M, o, x, y, z), M[o + 13]) }
+      for (let i = 0; i < k.length; i++) d = cut(C, k[i], d, x, y, z)
+      self[g.c] = d
       let v = d
-      // children were evaluated first, because a child always has a higher id
-      for (let j = w + 1; j < work.length; j++) {
-        const q = work[j].c
-        if (this.plan.chains[q].parent === c) { const e = smin(d, val[q], blend[q]); if (e < v) v = e }
-      }
-      val[c] = v
+      // children come later in the list, so they are done
+      for (let i = 0; i < kids.length; i++) { const q = kids[i], e = smin(d, gv[q], G[q].b); if (e < v) v = e }
+      gv[w] = v
+      if (v < best) best = v
     }
-    for (let w = 0; w < work.length; w++) if (val[work[w].c] < best) best = val[work[w].c]
-    for (const i of this.globalCarves) { const o = i * MASS; best = C[o + 14] === 3 ? best + crease(C, o, x, y, z) : smax(best, -prim(C, o, x, y, z), C[o + 13]) }
+    const glob = work.glob
+    for (let i = 0; i < glob.length; i++) best = cut(C, glob[i], best, x, y, z)
     return best
   }
 
-  /** Unit gradient by a tetrahedral stencil. */
-  normal(x, y, z, e, work, out = [0, 0, 0]) {
+  /** Unit gradient by a tetrahedral stencil. Also sets out.value (the mean of the four samples) and out.slope. */
+  normal(x, y, z, e, work = this.all, out = [0, 0, 0]) {
     const a = this.eval(x + e, y - e, z - e, work), b = this.eval(x - e, y - e, z + e, work)
     const c = this.eval(x - e, y + e, z - e, work), d = this.eval(x + e, y + e, z + e, work)
     const nx = a - b - c + d, ny = -a - b + c + d, nz = -a + b - c + d, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
     out[0] = nx / l; out[1] = ny / l; out[2] = nz / l
     out.slope = l / (4 * e)
+    out.value = (a + b + c + d) / 4
     return out
   }
 
-  /** Which chain owns a point and where along and round it the point lies. */
-  locate(x, y, z, work = this.all) {
-    this.eval(x, y, z, work)
+  /** Which chain owns a point and where along and round it the point lies. fresh = false reuses the last eval nearby. */
+  locate(x, y, z, work = this.all, fresh = true) {
+    if (fresh) this.eval(x, y, z, work)
+    const G = work.groups, chains = this.plan.chains
     let a = -1, da = 1e9
-    for (const w of work) if (this.self[w.c] < da) { da = this.self[w.c]; a = w.c }
+    for (const g of G) if (this.self[g.c] < da) { da = this.self[g.c]; a = g.c }
     let b = -1, db = 1e9
-    for (const w of work) if (w.c !== a && this.self[w.c] < db && (this.plan.chains[w.c].parent === a || this.plan.chains[a].parent === w.c)) { db = this.self[w.c]; b = w.c }
+    if (a >= 0) for (const g of G) if (g.c !== a && this.self[g.c] < db && (chains[g.c].parent === a || chains[a].parent === g.c)) { db = this.self[g.c]; b = g.c }
     return { a, da, b, db, A: a >= 0 ? this.along(a, x, y, z) : null, B: b >= 0 ? this.along(b, x, y, z) : null }
   }
 
   /** Parameter t and angle theta of a point on one chain. */
   along(c, x, y, z) {
-    const { S, hit } = this
-    let best = 1e9, o = -1, t = 0
-    for (const i of this.segsOf[c]) { const d = segment(S, i * SEG, x, y, z, hit); if (d < best) { best = d; o = i * SEG; t = hit[0] } }
-    if (o < 0) return { t: 0, theta: 0 }
-    const px = x - S[o] - S[o + 3] * t, py = y - S[o + 1] - S[o + 4] * t, pz = z - S[o + 2] - S[o + 5] * t
-    const a = px * S[o + 13] + py * S[o + 14] + pz * S[o + 15], b = px * S[o + 16] + py * S[o + 17] + pz * S[o + 18]
-    return { t: S[o + 21] + (S[o + 22] - S[o + 21]) * t, theta: Math.atan2(a, b) }
+    const S = this.S, list = this.alongOf[c]
+    if (!list.length) return { t: 0, theta: 0 }
+    tube(S, list, x, y, z)
+    const o = HIT[0], u = HIT[1]
+    const px = x - S[o] - S[o + 3] * u, py = y - S[o + 1] - S[o + 4] * u, pz = z - S[o + 2] - S[o + 5] * u
+    const a = px * S[o + 20] + py * S[o + 21] + pz * S[o + 22], b = px * S[o + 23] + py * S[o + 24] + pz * S[o + 25]
+    return { t: S[o + 28] + (S[o + 29] - S[o + 28]) * u, theta: Math.atan2(a, b) }
   }
 
   /** March from the centre line outwards to the finished surface. */
   surface(chain, t, theta) {
     const f = chain.frame(t), c = Math.cos(theta), s = Math.sin(theta)
     const d = norm([0, 1, 2].map(k => f.up[k] * c * chain.heightAt(t) + f.side[k] * s * chain.widthAt(t)))
+    const R = chain.radiusAt(t), joint = chain.boneAt(t)
+    if (t > this.upto[chain.id] + 1e-6) {
+      const pos = chain.skin(t, theta), along = perp(f.dir, d)
+      return { pos, normal: d, along, side: cross(d, along), joint }
+    }
     let r = 0, inner = 0
-    const p = k => [f.pos[0] + d[0] * k, f.pos[1] + d[1] * k, f.pos[2] + d[2] * k], R = chain.radiusAt(t)
+    const p = k => [f.pos[0] + d[0] * k, f.pos[1] + d[1] * k, f.pos[2] + d[2] * k]
+    const work = this.near(f.pos[0], f.pos[1], f.pos[2], R * Math.max(2, chain.widthAt(t), chain.heightAt(t)) * 2 + this.kmax)
     for (let i = 0; i < 48; i++) {
-      const q = p(r), e = this.eval(q[0], q[1], q[2])
+      const q = p(r), e = this.eval(q[0], q[1], q[2], work)
       if (e > 0) break
       inner = r; r += Math.max(-e * 0.6, R * 0.02)
     }
-    for (let i = 0; i < 12; i++) { const m = (inner + r) / 2, q = p(m); if (this.eval(q[0], q[1], q[2]) > 0) r = m; else inner = m }
-    const pos = p(r), normal = this.normal(pos[0], pos[1], pos[2], R * 0.04, this.all)
+    for (let i = 0; i < 12; i++) { const m = (inner + r) / 2, q = p(m); if (this.eval(q[0], q[1], q[2], work) > 0) r = m; else inner = m }
+    const pos = p(r), normal = this.normal(pos[0], pos[1], pos[2], R * 0.04, work)
     const along = perp(f.dir, normal)
-    return { pos, normal: [normal[0], normal[1], normal[2]], along, side: cross(normal, along), joint: chain.boneAt(t) }
+    return { pos, normal: [normal[0], normal[1], normal[2]], along, side: cross(normal, along), joint }
   }
   carveAt(i, x, y, z) { return prim(this.C, i * MASS, x, y, z) }
 }

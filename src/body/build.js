@@ -1,26 +1,81 @@
 // BodyPlan in, one skinned mesh out. No three.js here: it runs in workers and node.
 import { Field } from './field.js'
-import { meshField } from './mesher.js'
+import { meshField, cellSize, cellAt, lookup } from './mesher.js'
 import { sweepChain } from './sweep.js'
 import { buildParts } from './parts/index.js'
 import { Sink } from './sink.js'
 
-/** triangles is for the flesh. detail scales tubes and parts. */
+/**
+ * triangles is for the flesh. detail scales tubes and parts. inflate swells tubes thinner
+ * than that share of a flesh cell, so they stay visible far away.
+ */
 export const QUALITY = {
-  hero: { triangles: 44000, detail: 1.6, relax: 1 },
-  game: { triangles: 14000, detail: 1, relax: 1 },
-  herd: { triangles: 3600, detail: 0.6, relax: 1 },
-  far: { triangles: 900, detail: 0.35, relax: 0 }
+  hero: { triangles: 44000, detail: 1.6, relax: 1, inflate: 0 },
+  game: { triangles: 14000, detail: 1, relax: 1, inflate: 0 },
+  herd: { triangles: 3600, detail: 0.6, relax: 1, inflate: 0.18 },
+  far: { triangles: 900, detail: 0.35, relax: 0, inflate: 0.3 }
 }
 
+/** Field chains thinner than this many cells become tubes from that point on. */
+const THIN = 1.2
+
+/**
+ * Where each field chain must stop being flesh at cell size h: a map from chain id to t.
+ * 0 sweeps the whole chain. Chains that stay thick enough are left out.
+ */
+export function thinChains(plan, h) {
+  const upto = {}
+  for (const c of plan.chains) {
+    if (c.build !== 'field') continue
+    let cut = -1
+    for (let i = 0; i <= 48 && cut < 0; i++) {
+      const t = i / 48, r = c.radiusAt(t) * Math.min(c.widthAt(t), c.heightAt(t))
+      if (r < THIN * cellAt(plan, h, c.point(t))) cut = t
+    }
+    if (cut >= 0) upto[c.id] = cut < 0.12 ? 0 : cut
+  }
+  return upto
+}
+
+/** Small masses on the swept part of a chain would float as beads. Leave them out. */
+function strays(plan, upto, h) {
+  const out = new Set()
+  plan.masses.forEach((m, i) => {
+    const end = upto[m.chain]
+    if (end === undefined || Math.min(...m.r) > THIN * 1.25 * cellAt(plan, h, m.c)) return
+    const c = plan.chains[m.chain]
+    let best = 1e9, t = 0
+    for (let k = 0; k <= 32; k++) { const p = c.point(k / 32), d = Math.hypot(p[0] - m.c[0], p[1] - m.c[1], p[2] - m.c[2]); if (d < best) { best = d; t = k / 32 } }
+    if (t > end) out.add(i)
+  })
+  return out
+}
+
+/** Build the mesh. stats holds the cell size, counts and milliseconds per stage. */
 export function buildBody(plan, quality = 'game') {
   const q = typeof quality === 'string' ? QUALITY[quality] : quality
   if (!q) throw new RangeError(`Unknown quality "${quality}"`)
-  const field = new Field(plan), sink = new Sink(q.triangles)
-  const stats = meshField(plan, field, sink, q)
-  for (const c of plan.chains) if (c.build === 'sweep') sweepChain(plan, c, sink, q)
+  const t0 = performance.now(), sink = new Sink(q.triangles)
+  let field = new Field(plan), size = cellSize(plan, field, q.triangles)
+  const upto = size.h ? thinChains(plan, size.h) : {}
+  if (Object.keys(upto).length) {
+    field = new Field(plan, { upto, skip: strays(plan, upto, size.h) })
+    size = cellSize(plan, field, q.triangles)
+  }
+  const t1 = performance.now()
+  const stats = meshField(plan, field, sink, { ...q, h: size.h, coarse: size.grid })
+  const t2 = performance.now()
+  // Without flesh, tubes still need a sense of scale for swelling.
+  const cell = size.h || plan.size * 0.012 * Math.sqrt(14000 / q.triangles)
+  const value = size.grid ? (x, y, z) => lookup(size.grid, x, y, z) : null
+  for (const c of plan.chains) {
+    if (c.build === 'sweep') sweepChain(plan, c, sink, q, { cell, inflate: q.inflate, value })
+    else if (upto[c.id] !== undefined) sweepChain(plan, c, sink, q, { from: upto[c.id], cell, inflate: q.inflate, value })
+  }
+  const t3 = performance.now()
   buildParts(plan, field, sink, q)
-  const mesh = sink.finish()
-  mesh.stats = stats
+  const mesh = sink.finish(), t4 = performance.now()
+  const ms = x => Math.round(x * 10) / 10
+  mesh.stats = { ...stats, swept: Object.keys(upto).map(Number), time: { ...stats.time, size: ms(t1 - t0), flesh: ms(t2 - t1), sweeps: ms(t3 - t2), parts: ms(t4 - t3), total: ms(t4 - t0) } }
   return mesh
 }

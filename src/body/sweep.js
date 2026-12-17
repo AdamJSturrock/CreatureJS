@@ -1,40 +1,134 @@
-// Clean tubes along a chain: thin legs, tentacles, antennae, streamers.
+// Clean tubes along a chain: thin legs, tentacles, antennae, streamers, and the
+// thin ends of field chains at low detail.
+//
+// Rings go where the tube turns or changes radius, so a swollen joint keeps its
+// shape with few rings. Both ends close with a cap that meets the taper without
+// a crease, and the base reaches back into the parent so it never floats.
 import { add, scale, mad, sub, dot, cross, norm, perp, clamp, TAU } from '../core/math.js'
 import { weigh } from './mesher.js'
 import { SLOT } from './sink.js'
 
-/** detail scales ring and side counts. style.slot may name another material slot. */
-export function sweepChain(plan, chain, sink, { detail = 1 } = {}) {
-  const spans = chain.points.length - 1
-  const rings = Math.max(3, Math.round((chain.hinge ? spans * 5 : Math.max(8, (chain.joints.length - 1) * 2.5)) * detail)), sides = Math.max(5, Math.round((chain.style.sides ?? 10) * detail))
-  const slot = SLOT[chain.style.slot ?? 'flesh'], rows = [], unit = chain.radiusAt(0)
-  let up = perp(chain.up, chain.dir(0))
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings, p = chain.point(t), dir = chain.dir(t)
-    up = perp(up, dir)
-    let side = cross(up, dir)
-    if (dot(side, chain.frame(t).side) < 0) side = scale(side, -1)
-    rows.push({ t, p, dir, up, side, r: chain.radiusAt(t), w: chain.widthAt(t), h: chain.heightAt(t) })
+/**
+ * Sweep `chain` into `sink`.
+ * q        quality: detail scales ring and side counts
+ * from     start here (0..1) instead of the base, for chains that are flesh up to that point
+ * cell     the flesh cell size at this quality. Tubes thinner than `inflate * cell` swell to it
+ * inflate  0 keeps the true radius. Low detail uses a little, so thin parts do not vanish
+ * value    optional signed distance to the flesh (x, y, z) => d, for occlusion near the body
+ * style.slot may name another material slot, style.sides sets the side count at detail 1.
+ */
+export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, inflate = 0, value = null } = {}) {
+  const detail = q.detail ?? 1, slot = SLOT[chain.style.slot ?? 'flesh'], spans = chain.points.length - 1
+  const swell = r => inflate > 0 && cell > 0 ? Math.sqrt(r * r + (inflate * cell) ** 2) : r
+  // Direction of travel. A hinged chain is straight between its points, so it has corners.
+  const dir = (t, side = 0) => {
+    if (!chain.hinge) return chain.dir(t)
+    const x = clamp(t) * spans, i = clamp(side < 0 ? Math.ceil(x) - 1 : Math.floor(x), 0, spans - 1)
+    return norm(sub(chain.points[i + 1], chain.points[i]))
   }
-  const start = sink.count, skin = { joints: [], weights: [] }
-  for (let i = 0; i <= rings; i++) {
-    const R = rows[i], a = rows[Math.max(0, i - 1)], b = rows[Math.min(rings, i + 1)]
-    const slope = (b.r - a.r) / Math.max(1e-9, Math.sqrt(dot(sub(b.p, a.p), sub(b.p, a.p))))
-    weigh(plan, { a: chain.id, A: { t: R.t }, mix: 0 }, skin)
+  const radius = t => swell(chain.radiusAt(t))
+
+  // Dense samples, then rings where turning, radius change and length add up.
+  const N = 96, ts = [], cost = [0]
+  for (let i = 0; i <= N; i++) ts.push(from + (1 - from) * i / N)
+  const corners = chain.hinge ? chain.points.slice(1, -1).map((_, i) => (i + 1) / spans).filter(t => t > from + 1e-3 && t < 1 - 1e-3) : []
+  for (let i = 1; i <= N; i++) {
+    const a = ts[i - 1], b = ts[i], pa = chain.point(a), pb = chain.point(b), len = Math.hypot(...sub(pb, pa))
+    const ra = radius(a), rb = radius(b), r = Math.max(1e-6, (ra + rb) / 2)
+    const turn = chain.hinge ? 0 : Math.acos(clamp(dot(dir(a), dir(b)), -1, 1))
+    cost.push(cost[i - 1] + (turn / 0.22 + Math.abs(rb - ra) / (r * 0.16) + len / (r * 5)) * detail)
+  }
+  const want = Math.max(2, Math.min(Math.round(72 * detail), Math.ceil(cost[N])))
+  const rings = new Set([from, 1, ...corners])
+  for (let k = 1; k < want; k++) {
+    const c = cost[N] * k / want
+    let i = 1
+    while (i < N && cost[i] < c) i++
+    const f = (c - cost[i - 1]) / Math.max(1e-9, cost[i] - cost[i - 1])
+    rings.add(ts[i - 1] + (ts[i] - ts[i - 1]) * f)
+  }
+  // Near a corner, a ring closer than r * tan(half the bend) would fold over the mitre ring on the inside.
+  const clear = corners.map(t => {
+    const half = Math.acos(clamp(dot(dir(t, -1), dir(t, 1)), -1, 1)) / 2
+    return { t, p: chain.point(t), d: radius(t) * Math.tan(Math.min(1.2, half)) * 1.3 + radius(t) * 0.1 }
+  })
+  const order = [...rings].filter(t => t >= from - 1e-9 && t <= 1 + 1e-9).sort((a, b) => a - b)
+    .filter((t, i, a) => !i || t - a[i - 1] > 1e-5)
+    .filter(t => t === from || t === 1 || clear.every(c => Math.abs(c.t - t) < 1e-9 || Math.hypot(...sub(chain.point(t), c.p)) > c.d))
+
+  // Frames carried along without twist.
+  let up = perp(chain.up, dir(from, 1))
+  const rows = order.map(t => {
+    const corner = corners.some(c => Math.abs(c - t) < 1e-6)
+    const d = corner ? norm(add(dir(t, -1), dir(t, 1))) : dir(t, t >= 1 ? -1 : 1)
+    up = perp(up, d)
+    let side = cross(up, d)
+    if (dot(side, chain.frame(clamp(t)).side) < 0) side = scale(side, -1)
+    // A corner ring is a mitre: wider so both bones keep their thickness.
+    const mitre = corner ? 1 / Math.max(0.5, Math.sqrt((1 + dot(dir(t, -1), dir(t, 1))) / 2)) : 1
+    const e = 0.002, a = clamp(t - e, from, 1), b = clamp(t + e, from, 1)
+    const slope = corner ? 0 : (radius(b) - radius(a)) / Math.max(1e-9, Math.hypot(...sub(chain.point(b), chain.point(a))))
+    return { t, p: chain.point(t), dir: d, up, side, r: radius(t) * mitre, w: chain.widthAt(t), h: chain.heightAt(t), slope }
+  })
+
+  // The base reaches back into whatever it grows from.
+  const first = rows[0], parent = chain.parent >= 0 ? plan.chains[chain.parent] : null
+  if (from > 0 || (parent && parent.build !== 'bones')) first.p = mad(first.p, first.dir, -first.r * (from > 0 ? 1.5 : 0.9))
+
+  const start = sink.count, skin = { joints: [], weights: [] }, sides = Math.max(5, Math.round((chain.style.sides ?? 10) * Math.sqrt(detail)))
+  const reach = Math.max(first.r * 4, cell * 1.5)
+  const occlusion = (p, n) => {
+    if (!value) return 1
+    let occ = 0
+    for (const [s, w] of [[0.5, 0.55], [1, 0.3], [2, 0.15]]) { const q = reach * s; occ += w * Math.max(0, q - value(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q)) / q }
+    return clamp(1 - occ)
+  }
+  const ring = (R, centre, radial, t, cap) => {
+    weigh(plan, { a: chain.id, A: { t: clamp(t) }, mix: 0 }, skin)
     for (let k = 0; k <= sides; k++) {
       const th = k / sides * TAU, c = Math.cos(th), s = Math.sin(th)
-      const p = mad(mad(R.p, R.up, c * R.r * R.h), R.side, s * R.r * R.w)
-      const n = norm(mad(add(scale(R.up, c / R.h), scale(R.side, s / R.w)), R.dir, -slope))
+      const p = mad(mad(centre, R.up, c * radial * R.h), R.side, s * radial * R.w)
+      const out = norm(add(scale(R.up, c / R.h), scale(R.side, s / R.w)))
+      const n = norm(mad(scale(out, cap.c), R.dir, cap.s))
       const theta = th > Math.PI ? th - TAU : th
-      sink.vert(p, n, skin, { uv: [k / sides, R.t], chainT: [R.t, theta, 0, 0], info: [chain.id, 0, 0, 0], field: [clamp(0.55 + R.t * 3 * (R.r / unit + 0.2)), 0, 0.3, R.t] })
+      sink.vert(p, n, skin, { uv: [k / sides, t], chainT: [clamp(t), theta, 0, 0], info: [chain.id, 0, 0, 0], field: [occlusion(p, n), 0, clamp(radial / reach), clamp(t)] })
     }
   }
-  // A tube's winding depends on the sign of its local axes.
-  const flip = dot(cross(rows[0].up, rows[0].side), rows[0].dir) < 0, row = sides + 1
-  for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) {
-    const a = start + i * row + k, b = a + 1, c = b + row, d = a + row
-    if (flip) sink.quad(a, b, c, d, slot); else sink.quad(a, d, c, b, slot)
+  // Caps are round cones: a sphere tangent to the taper, so the shading runs on without a ring.
+  const capRings = Math.max(2, Math.round(3 * Math.sqrt(detail)))
+  const cap = (R, sign) => {
+    const phi0 = Math.atan(-R.slope * sign), rs = R.r / Math.cos(phi0), c = mad(R.p, R.dir, -sign * R.r * Math.tan(phi0)), out = []
+    for (let k = 1; k < capRings; k++) {
+      const phi = phi0 + (Math.PI / 2 - phi0) * k / capRings
+      out.push({ centre: mad(c, R.dir, sign * rs * Math.sin(phi)), radial: rs * Math.cos(phi), cs: { c: Math.cos(phi), s: sign * Math.sin(phi) } })
+    }
+    return { rings: out, tip: mad(c, R.dir, sign * rs) }
   }
-  const end = rows[rings], tip = sink.vert(mad(end.p, end.dir, end.r * 0.6), end.dir, skin, { uv: [0.5, 1], chainT: [1, 0, 0, 0], info: [chain.id, 0, 0, 0], field: [1, 0, 0.3, 1] })
-  for (let k = 0; k < sides; k++) { const a = start + rings * row + k; if (flip) sink.tri(a, a + 1, tip, slot); else sink.tri(a, tip, a + 1, slot) }
+  const base = cap(first, -1), tip = cap(rows[rows.length - 1], 1)
+  for (const k of base.rings.reverse()) ring(first, k.centre, k.radial, first.t, k.cs)
+  for (const R of rows) {
+    const s = R.slope, l = Math.sqrt(1 + s * s)
+    ring(R, R.p, R.r, R.t, { c: 1 / l, s: -s / l })
+  }
+  const last = rows[rows.length - 1]
+  for (const k of tip.rings) ring(last, k.centre, k.radial, 1, k.cs)
+  const row = sides + 1, count = base.rings.length + rows.length + tip.rings.length
+  // A tube's winding depends on the sign of its local axes.
+  const flip = dot(cross(first.up, first.side), first.dir) < 0
+  for (let i = 0; i < count - 1; i++) for (let k = 0; k < sides; k++) {
+    const a = start + i * row + k, b = a + 1, c = b + row, d = a + row
+    if (flip) sink.quad(a, d, c, b, slot); else sink.quad(a, b, c, d, slot)
+  }
+  // Close both ends on a single point, and weld the seam where k = 0 meets k = sides.
+  const end = (R, p, n, t, ringStart, outward) => {
+    weigh(plan, { a: chain.id, A: { t }, mix: 0 }, skin)
+    const v = sink.vert(p, n, skin, { uv: [0.5, t], chainT: [t, 0, 0, 0], info: [chain.id, 0, 0, 0], field: [occlusion(p, n), 0, 0, t] })
+    for (let k = 0; k < sides; k++) {
+      const a = ringStart + k
+      if (flip === outward) sink.tri(a, v, a + 1, slot); else sink.tri(a, a + 1, v, slot)
+    }
+  }
+  end(first, base.tip, scale(first.dir, -1), clamp(first.t), start, false)
+  end(last, tip.tip, last.dir, 1, start + (count - 1) * row, true)
+  return { rings: count, sides, vertices: sink.count - start }
 }
