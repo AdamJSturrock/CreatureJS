@@ -77,7 +77,7 @@ export default defineClade({
     const { allo } = ctx, rng = ctx.rng('bell')
     const orn = allo.ornament, eyeK = (allo.eye / REF.eye) ** 0.3 * g('eyes.size')
     const BH = g('bell.height'), BB = g('body.bulk'), flare = g('bell.flare')
-    const rim = 0.86, R = 0.5 * BB, top = rim + 0.38 * BH
+    const rim = 0.86, R = 0.5 * BB, top = rim + 0.42 * BH
     // Outer profile of the bell, radius at height y: a broad cap, shoulders, a lip that flares out.
     const profile = y => {
       const f = clamp((y - rim) / (top - rim))
