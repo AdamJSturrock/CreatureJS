@@ -18,7 +18,12 @@ export function lift(plan, dy) {
   for (const j of plan.joints) up(j.pos)
   for (const c of plan.chains) c.points.forEach(up)
   for (const m of [...plan.masses, ...plan.carves]) up(m.c)
-  for (const p of plan.parts) if (p.at) up(p.at)
+  // parts may keep points of their own (edges, spars): shift every [x, y, z] they hold
+  const isP = v => Array.isArray(v) && v.length === 3 && v.every(x => typeof x === 'number')
+  for (const p of plan.parts) for (const [k, v] of Object.entries(p)) {
+    if (k === 'dir' || k === 'bend' || !Array.isArray(v)) continue
+    if (isP(v)) up(v); else if (v.every(isP)) v.forEach(up)
+  }
   for (const k in plan.sockets) up(plan.sockets[k].pos)
   up(plan.bounds.min); up(plan.bounds.max)
   return plan

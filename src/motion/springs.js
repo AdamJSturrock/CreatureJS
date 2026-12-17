@@ -2,10 +2,12 @@
 // follow through, sag and settle as spring-damper chains. Also the small shared
 // helpers the legless drives use (body axis, chain aiming, noise, claims).
 //
-// Each particle springs towards where the earlier layers put its joint. The
-// spring is integrated in closed form relative to that moving goal, so only the
-// goal's acceleration drives it, it is stable at any time step, and a teleport
-// just resets it. Lengths are kept by following the leader from the base.
+// Each particle springs towards where the earlier layers put its bone, hung off
+// the particle before it, so a goal is always reachable and only the motion of
+// the body drives the chain. Substeps are sized to the stiffest particle, lengths
+// are kept by following the leader from the base, and velocities are taken from
+// what actually happened, so constraints only ever remove energy: stable at any
+// step up to 0.1 s. A teleport just resets the chain.
 
 import { qMul, qInv, qRotate, qFromTo, qSlerp, clamp } from '../core/math.js'
 import { hash } from '../core/rng.js'
@@ -39,7 +41,7 @@ const CLAIMS = new WeakMap()
 
 /**
  * A drive tells the springs what it does with a chain.
- * opts: { weight 0..1 (0 = springs leave it alone), hz (frequency scale), zeta, sag, drag }
+ * opts: { weight 0..1 (0 = springs leave it alone), hz (frequency scale), zeta, sag, stream, drag }
  * Stored on the motion, so drives created before the springs layer are seen by it.
  */
 export function claim(motion, chain, opts = {}) {
@@ -196,32 +198,43 @@ export function fitAxis(pose, ax, T, B = [0, 0, 0, 1], { weight = 1 } = {}) {
 
 // ---------------------------------------------------------------- springs
 
-const PRESET = {
-  tail: { hz: 1.9, zeta: 0.4, sag: 0.12, fall: 0.45 },
-  ear: { hz: 3.2, zeta: 0.32, sag: 0.04 },
-  antenna: { hz: 2.6, zeta: 0.22, sag: 0.06 },
-  tentacle: { hz: 0.9, zeta: 0.75, sag: 0.55 },
-  frill: { hz: 2.4, zeta: 0.4, sag: 0.08 },
-  trunk: { hz: 1.2, zeta: 0.55, sag: 0.4 },
-  stalk: { hz: 2.2, zeta: 0.28, sag: 0.04 },
-  jowl: { hz: 2.8, zeta: 0.35, sag: 0.3 }
+/** World frames of a run of joints (each the parent of the next) from its parent's current world frame. */
+export function chainFK(pose, J) {
+  const a = pose.plan.joints[J[0]].parent, Pq = a < 0 ? pose.root.q : null, Pp = a < 0 ? pose.root.pos : null
+  const W = pose.Q, X = pose.P, q = pose.q, off = pose.offset, dp = pose.p
+  let qx, qy, qz, qw, px, py, pz
+  if (a < 0) { [qx, qy, qz, qw] = Pq; [px, py, pz] = Pp } else { const o = a * 4; qx = W[o]; qy = W[o + 1]; qz = W[o + 2]; qw = W[o + 3]; px = X[a * 3]; py = X[a * 3 + 1]; pz = X[a * 3 + 2] }
+  for (const j of J) {
+    const o3 = j * 3, o4 = j * 4, ox = off[o3] + dp[o3], oy = off[o3 + 1] + dp[o3 + 1], oz = off[o3 + 2] + dp[o3 + 2]
+    const tx = 2 * (qy * oz - qz * oy), ty = 2 * (qz * ox - qx * oz), tz = 2 * (qx * oy - qy * ox)
+    px += ox + qw * tx + qy * tz - qz * ty; py += oy + qw * ty + qz * tx - qx * tz; pz += oz + qw * tz + qx * ty - qy * tx
+    X[o3] = px; X[o3 + 1] = py; X[o3 + 2] = pz
+    const lx = q[o4], ly = q[o4 + 1], lz = q[o4 + 2], lw = q[o4 + 3]
+    const nx = qw * lx + qx * lw + qy * lz - qz * ly, ny = qw * ly - qx * lz + qy * lw + qz * lx, nz = qw * lz + qx * ly - qy * lx + qz * lw, nw = qw * lw - qx * lx - qy * ly - qz * lz
+    qx = nx; qy = ny; qz = nz; qw = nw
+    W[o4] = qx; W[o4 + 1] = qy; W[o4 + 2] = qz; W[o4 + 3] = qw
+  }
 }
-/** Roles the springs layer moves. A chain may also opt in with style.spring = { hz, zeta, sag }. */
-export const SPRING_ROLES = Object.keys(PRESET)
 
-// Closed-form step of e'' + 2 zeta w e' + w^2 e = 0 over dt, as a 2x2 matrix.
-function stepMatrix(w, z, dt) {
-  const E = Math.exp(-z * w * dt)
-  if (Math.abs(z - 1) < 0.02) {
-    return [E * (1 + w * dt), E * dt, -E * w * w * dt, E * (1 - w * dt)]
-  }
-  if (z < 1) {
-    const wd = w * Math.sqrt(1 - z * z), C = Math.cos(wd * dt), S = Math.sin(wd * dt)
-    return [E * (C + z * w * S / wd), E * S / wd, -E * w * w * S / wd, E * (C - z * w * S / wd)]
-  }
-  const q = Math.sqrt(z * z - 1), r1 = -w * (z - q), r2 = -w * (z + q), e1 = Math.exp(r1 * dt), e2 = Math.exp(r2 * dt), d = r1 - r2
-  return [(-r2 * e1 + r1 * e2) / d, (e1 - e2) / d, (-r1 * r2 * e1 + r1 * r2 * e2) / d, (r1 * e1 - r2 * e2) / d]
+const PRESET = {
+  tail: { hz: 1.9, zeta: 0.4, sag: 0.12, fall: 0.45, stream: 0.12, drag: 0.3 },
+  ear: { hz: 3.2, zeta: 0.32, sag: 0.04, stream: 0.05, drag: 0.3 },
+  antenna: { hz: 2.6, zeta: 0.22, sag: 0.06, stream: 0.12, drag: 0.6 },
+  tentacle: { hz: 0.9, zeta: 0.75, sag: 0.55, stream: 0.4, drag: 2 },
+  frill: { hz: 2.4, zeta: 0.4, sag: 0.08, stream: 0.2, drag: 1.5 },
+  trunk: { hz: 1.2, zeta: 0.55, sag: 0.4, stream: 0.08, drag: 0.3 },
+  stalk: { hz: 2.2, zeta: 0.28, sag: 0.04, stream: 0.08, drag: 0.4 },
+  jowl: { hz: 2.8, zeta: 0.35, sag: 0.3, stream: 0, drag: 0 }
 }
+// Thin chains with no flesh of their own (streamers, ribbons, whips) stream like cloth.
+const STREAMER = { hz: 1.4, zeta: 0.6, sag: 0.05, fall: 0.5, stream: 0.5, drag: 3 }
+/**
+ * Roles the springs layer moves. A chain may also opt in with style.spring = { hz, zeta, sag, fall, stream }:
+ * hz frequency at the base, zeta damping ratio, sag share of gravity, fall loss of stiffness at the tip,
+ * stream how far the flow of air or water bends it back when the body moves (0..1),
+ * drag how fast the air or water stops it, per second (three times more under water).
+ */
+export const SPRING_ROLES = Object.keys(PRESET)
 
 /**
  * Springs layer. Every chain with a spring role (or style.spring) follows through.
@@ -232,7 +245,9 @@ export function createSprings(motion) {
   const size = plan.size ?? len3(sub3(plan.bounds?.max ?? [1, 1, 1], plan.bounds?.min ?? [0, 0, 0]))
   const items = []
   for (const c of plan.chains) {
-    const base = c.style?.spring ?? PRESET[c.role]
+    const preset = c.build === 'bones' && PRESET[c.role] && c.role !== 'jowl' ? STREAMER : PRESET[c.role]
+    // a chain's own style.spring tunes the role's preset field by field
+    const base = c.style?.spring ? { ...(preset ?? PRESET.jowl), ...c.style.spring } : preset
     if (!base || c.joints.length < 2) continue
     const n = c.joints.length - 1, len = [], t = [], r = []
     let total = 0
@@ -246,22 +261,23 @@ export function createSprings(motion) {
   if (!items.length) return null
   const g = motion.gravity ?? 9.81
 
-  function setup(it, dt) {
+  function setup(it) {
     const cl = claimOf(motion, it.c) ?? {}, b = it.base
     it.weight = cl.weight ?? 1
     it.sag = cl.sag ?? b.sag
-    const key = dt + ':' + cl.hz + ':' + cl.zeta + ':' + cl.drag
+    it.stream = cl.stream ?? b.stream ?? 0
+    it.drag = (cl.drag ?? b.drag ?? 0) * (1 + 2 * (motion.state.submerged ?? 0))
+    const key = cl.hz + ':' + cl.zeta
     if (key === it.key) return
     it.key = key
     const hz = (cl.hz ?? 1) * b.hz / lag, zeta = clamp((cl.zeta ?? b.zeta) * Math.pow(lag, -0.15), 0.12, 3)
-    it.M = []; it.w = []
+    it.w = []; it.z = []
     for (let k = 1; k <= it.n; k++) {
       // stiffness falls towards the tip
-      const w = Math.PI * 2 * hz * (1 - (b.fall ?? 0.55) * it.t[k])
-      it.w[k] = w
-      it.M[k] = stepMatrix(w, zeta * (1 + (cl.drag ?? 0) * it.t[k]), dt)
+      it.w[k] = Math.PI * 2 * hz * (1 - (b.fall ?? 0.55) * it.t[k])
+      it.z[k] = zeta
     }
-    it.dt = dt
+    it.wmax = Math.max(...it.w.slice(1))
   }
 
   return {
@@ -271,57 +287,73 @@ export function createSprings(motion) {
       for (const it of items) {
         if (claimOf(motion, it.c)?.weight === 0) { it.ready = false; continue }
         const { c, n, x, v, a, len } = it, J = c.joints
-        // goals: where earlier layers put each joint
+        // goals: where earlier layers put each joint, after any spring chain it hangs from has moved
+        chainFK(pose, J)
         const P = pose.P
         const jump = it.ready ? Math.hypot(P[J[0] * 3] - a[0], P[J[0] * 3 + 1] - a[1], P[J[0] * 3 + 2] - a[2]) : Infinity
         if (!it.ready || jump > Math.max(size * 2, it.total * 3) + 60 * dt * size) {
           for (let k = 0; k <= n; k++) for (let i = 0; i < 3; i++) { x[k * 3 + i] = a[k * 3 + i] = P[J[k] * 3 + i]; v[k * 3 + i] = 0 }
+          it.bv = null
           it.ready = true
           continue
         }
         if (dt <= 0) {
-          // hold the current offsets
-          for (let k = 0; k <= n; k++) for (let i = 0; i < 3; i++) { const d = P[J[k] * 3 + i] - a[k * 3 + i]; a[k * 3 + i] += d; x[k * 3 + i] += d }
+          // no time passed: carry the particles with the base
+          for (let i = 0; i < 3; i++) { const d = P[J[0] * 3 + i] - a[i]; a[i] += d; for (let k = 0; k <= n; k++) x[k * 3 + i] += d }
         } else {
-          setup(it, dt)
+          setup(it)
           const gs = g * it.sag * (1 - 0.85 * sub)
+          // the flow past a moving body leans the chain back along its path, more towards the tip
+          const bv = it.bv ?? (it.bv = [0, 0, 0]), kb = 1 - Math.exp(-dt / 0.15)
+          bv[0] += ((P[J[0] * 3] - a[0]) / dt - bv[0]) * kb; bv[1] += ((P[J[0] * 3 + 1] - a[1]) / dt - bv[1]) * kb; bv[2] += ((P[J[0] * 3 + 2] - a[2]) / dt - bv[2]) * kb
+          const bx0 = bv[0], by0 = bv[1], bz0 = bv[2]
+          const bs = Math.sqrt(bx0 * bx0 + by0 * by0 + bz0 * bz0), flow = bs > 1e-6 ? it.stream * Math.min(1, bs / (0.8 * size)) / bs : 0
           // far above the ground nothing can touch it
           const clearance = P[J[0] * 3 + 1] - motion.sample(P[J[0] * 3], P[J[0] * 3 + 2]).height > it.total * 1.05
-          let px = P[J[0] * 3], py = P[J[0] * 3 + 1], pz = P[J[0] * 3 + 2], arc = 0
-          const ox = x[0], oy = x[1], oz = x[2]
-          x[0] = px; x[1] = py; x[2] = pz
-          v[0] = (px - ox) / dt; v[1] = (py - oy) / dt; v[2] = (pz - oz) / dt
-          a[0] = px; a[1] = py; a[2] = pz
-          for (let k = 1; k <= n; k++) {
-            const o = k * 3, M = it.M[k], w = it.w[k]
-            arc += len[k]
-            const sagY = -Math.min(gs / (w * w), arc * 0.6)
-            const gx = P[J[k] * 3], gy = P[J[k] * 3 + 1] + sagY, gz = P[J[k] * 3 + 2]
-            const ux = (gx - a[o]) / dt, uy = (gy - a[o + 1]) / dt, uz = (gz - a[o + 2]) / dt
-            let ex = x[o] - a[o], ey = x[o + 1] - a[o + 1], ez = x[o + 2] - a[o + 2]
-            let dx = v[o] - ux, dy = v[o + 1] - uy, dz = v[o + 2] - uz
-            // bound the energy a violent jerk can put in
-            const el = Math.hypot(ex, ey, ez), emax = arc * 0.9
-            if (el > emax) { const s = emax / el; ex *= s; ey *= s; ez *= s }
-            const dl = Math.hypot(dx, dy, dz), dmax = emax * w * 1.5
-            if (dl > dmax) { const s = dmax / dl; dx *= s; dy *= s; dz *= s }
-            const ox = x[o], oy = x[o + 1], oz = x[o + 2]
-            let nx = gx + M[0] * ex + M[1] * dx, ny = gy + M[0] * ey + M[1] * dy, nz = gz + M[0] * ez + M[1] * dz
-            a[o] = gx; a[o + 1] = gy; a[o + 2] = gz
-            // keep the bone length, following the leader
-            let bx = nx - px, by = ny - py, bz = nz - pz, bl = Math.hypot(bx, by, bz) || 1
-            nx = px + bx / bl * len[k]; ny = py + by / bl * len[k]; nz = pz + bz / bl * len[k]
-            // rest gently on the ground
-            const floor = clearance ? -Infinity : motion.sample(nx, nz).height + it.r[k] * 0.8
-            if (ny < floor) {
-              ny += (floor - ny) * 0.85
-              bx = nx - px; by = ny - py; bz = nz - pz; bl = Math.hypot(bx, by, bz) || 1
-              nx = px + bx / bl * len[k]; ny = py + by / bl * len[k]; nz = pz + bz / bl * len[k]
+          // substeps short enough for the stiffest particle; the base moves linearly across them
+          const steps = Math.min(8, Math.ceil(dt * it.wmax / 0.5)), h = dt / steps
+          const b0x = a[0], b0y = a[1], b0z = a[2], b1x = P[J[0] * 3], b1y = P[J[0] * 3 + 1], b1z = P[J[0] * 3 + 2]
+          v[0] = (b1x - b0x) / dt; v[1] = (b1y - b0y) / dt; v[2] = (b1z - b0z) / dt
+          for (let st = 1; st <= steps; st++) {
+            const f = st / steps
+            let px = b0x + (b1x - b0x) * f, py = b0y + (b1y - b0y) * f, pz = b0z + (b1z - b0z) * f
+            x[0] = px; x[1] = py; x[2] = pz
+            for (let k = 1; k <= n; k++) {
+              const o = k * 3, w = it.w[k], z = it.z[k], L = len[k]
+              // the goal hangs off the simulated parent by the animated bone, so it is always reachable;
+              // gravity and the flow bend each bone a little, and the bends add up towards the tip
+              const sagY = -Math.min(gs / (w * w), L * 0.6), lean = flow * L
+              const j0 = J[k - 1] * 3, j1 = J[k] * 3
+              const gx = px + P[j1] - P[j0] - bx0 * lean, gy = py + P[j1 + 1] - P[j0 + 1] + sagY - by0 * lean, gz = pz + P[j1 + 2] - P[j0 + 2] - bz0 * lean
+              const ox = x[o], oy = x[o + 1], oz = x[o + 2], q = (k - 1) * 3
+              // spring towards the goal, damped against the parent's motion (symplectic Euler)
+              v[o] += (-w * w * (ox - gx) - 2 * z * w * (v[o] - v[q])) * h
+              v[o + 1] += (-w * w * (oy - gy) - 2 * z * w * (v[o + 1] - v[q + 1])) * h
+              v[o + 2] += (-w * w * (oz - gz) - 2 * z * w * (v[o + 2] - v[q + 2])) * h
+              // the medium holds it back, more towards the light tip
+              const dg = Math.exp(-it.drag * (0.5 + it.t[k]) * h)
+              v[o] *= dg; v[o + 1] *= dg; v[o + 2] *= dg
+              let nx = ox + v[o] * h, ny = oy + v[o + 1] * h, nz = oz + v[o + 2] * h
+              // keep the bone length, following the leader
+              let bx = nx - px, by = ny - py, bz = nz - pz, bl = Math.sqrt(bx * bx + by * by + bz * bz) || 1
+              nx = px + bx / bl * L; ny = py + by / bl * L; nz = pz + bz / bl * L
+              // rest gently on the ground
+              const floor = clearance ? -Infinity : motion.sample(nx, nz).height + it.r[k] * 0.8
+              if (ny < floor) {
+                ny += (floor - ny) * 0.85
+                bx = nx - px; by = ny - py; bz = nz - pz; bl = Math.sqrt(bx * bx + by * by + bz * bz) || 1
+                nx = px + bx / bl * L; ny = py + by / bl * L; nz = pz + bz / bl * L
+              }
+              x[o] = nx; x[o + 1] = ny; x[o + 2] = nz
+              // the velocity is what actually happened, so the constraint can only take energy out
+              v[o] = (nx - ox) / h; v[o + 1] = (ny - oy) / h; v[o + 2] = (nz - oz) / h
+              // bound what a violent jerk can put in
+              const vl = Math.sqrt(v[o] * v[o] + v[o + 1] * v[o + 1] + v[o + 2] * v[o + 2]), vmax = it.total * w * 2 + bs * 2
+              if (vl > vmax) { const sc = vmax / vl; v[o] *= sc; v[o + 1] *= sc; v[o + 2] *= sc }
+              px = nx; py = ny; pz = nz
             }
-            x[o] = nx; x[o + 1] = ny; x[o + 2] = nz
-            v[o] = (nx - ox) / dt; v[o + 1] = (ny - oy) / dt; v[o + 2] = (nz - oz) / dt
-            px = nx; py = ny; pz = nz
           }
+          a[0] = b1x; a[1] = b1y; a[2] = b1z
         }
         // turn the joints to the particles
         const targets = it.targets ?? (it.targets = Array.from({ length: n + 1 }, () => [0, 0, 0]))
