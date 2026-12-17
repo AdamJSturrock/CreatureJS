@@ -153,6 +153,10 @@ export function limb(b, body, o = {}, ctx = {}) {
   const knobs = fit('knobs', o.knobs) ?? spec.knobs ?? 0, rj = [...segs.map(g => g.r * R), endR]
   // the root is buried in the girdle, so it can be thick; that keeps the mesher from turning a
   // muscled limb into a bare tube at coarse detail
+  // weight: under a heavy trunk the lower bones thicken towards a column, most at the foot, so a
+  // barrel never stands on a horse's shins
+  const heavy = spec.dress === 'mammal' && type !== 'pillar' ? clamp((bulk * thick - 1.1) / 0.7) : 0
+  for (let i = 1; i < rj.length; i++) rj[i] *= 1 + heavy * 0.65 * (i / (rj.length - 1))
   const natural0 = rj[0]
   if (['mammal', 'reptile'].includes(spec.dress)) rj[0] = Math.max(rj[0], 0.085 * R)
   let radius = rj
