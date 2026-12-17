@@ -131,12 +131,22 @@ export function glowSpill(plan, mesh, surface, pattern, patternGlow) {
     c.x += P[v * 3] * g; c.y += P[v * 3 + 1] * g; c.z += P[v * 3 + 2] * g; c.w += g
   }
   if (!cells.size) return out
-  const list = [...cells.values()].map(c => ({ x: c.x / c.w, y: c.y / c.w, z: c.z / c.w, w: Math.min(c.w, 40) / 40 }))
+  // Light cells bucketed by reach, so each vertex looks only at its 27 neighbouring buckets.
+  const near = new Map(), key = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
+  for (const c of cells.values()) {
+    const l = { x: c.x / c.w, y: c.y / c.w, z: c.z / c.w, w: Math.min(c.w, 40) / 40 }
+    const k = key(Math.floor(l.x / reach), Math.floor(l.y / reach), Math.floor(l.z / reach))
+    ;(near.get(k) ?? near.set(k, []).get(k)).push(l)
+  }
   for (let v = 0; v < n; v++) {
+    const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2], bx = Math.floor(px / reach), by = Math.floor(py / reach), bz = Math.floor(pz / reach)
     let s = 0
-    for (const c of list) {
-      const d = Math.hypot(P[v * 3] - c.x, P[v * 3 + 1] - c.y, P[v * 3 + 2] - c.z)
-      if (d < reach) { const f = 1 - d / reach; s += c.w * f * f }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const list = near.get(key(bx + i, by + j, bz + k))
+      if (list) for (const c of list) {
+        const d = Math.hypot(px - c.x, py - c.y, pz - c.z)
+        if (d < reach) { const f = 1 - d / reach; s += c.w * f * f }
+      }
     }
     out[v] = 1 - Math.exp(-s * 1.5)
   }
