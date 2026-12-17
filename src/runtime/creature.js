@@ -7,44 +7,53 @@ import { resolveGenome, grow } from '../genome/genome.js'
 import '../clades/index.js'
 import { buildBody } from '../body/build.js'
 import { SLOT } from '../body/sink.js'
-import { paint } from '../skin/paint.js'
+import * as skinPaint from '../skin/paint.js'
 import { Motion } from '../motion/index.js'
 import { qInv, qRotate, qLook } from '../core/math.js'
 import { DRAWS, stockMaterials } from '../materials/stock.js'
 import { resolveLook } from '../materials/look.js'
 import { glslMaterials } from '../materials/glsl.js'
 
+const { paint, bakeColor } = skinPaint
+
 const toArray = v => v == null ? v : Array.isArray(v) ? v : [v.x, v.y, v.z]
 
 /**
  * Turn a plan and a quality into a BufferGeometry with draw groups in DRAWS order.
- * Attributes: position, normal, uv, skinIndex, skinWeight, color, surface, field, and pattern / patternColor when paint gives them.
+ * Attributes: position, normal, uv, skinIndex, skinWeight, field, chainT (from the mesh);
+ * color (pattern baked in, for stock materials and glTF), groundColor, patternColor, pattern,
+ * patternGlow and surface (from paint, for the GLSL and TSL materials).
+ * geometry.userData.painted keeps paint's palette and material hints.
  * @param {object} plan
  * @param {string|object} quality  'hero' | 'game' | 'herd' | 'far' or a QUALITY entry
  */
 export function buildGeometry(plan, quality = 'game') {
-  const mesh = buildBody(plan, quality), skin = paint(plan, mesh), g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(mesh.position, 3))
-  g.setAttribute('normal', new BufferAttribute(mesh.normal, 3))
-  g.setAttribute('uv', new BufferAttribute(mesh.uv, 2))
-  g.setAttribute('skinIndex', new BufferAttribute(Uint16Array.from(mesh.skinIndex), 4))
-  g.setAttribute('skinWeight', new BufferAttribute(mesh.skinWeight, 4))
-  g.setAttribute('color', new BufferAttribute(skin.bake ?? skin.color, 3))
-  g.setAttribute('surface', new BufferAttribute(skin.surface, 4))
-  g.setAttribute('field', new BufferAttribute(mesh.field, 4))
-  if (skin.pattern) g.setAttribute('pattern', new BufferAttribute(skin.pattern, 1))
-  if (skin.patternColor) g.setAttribute('patternColor', new BufferAttribute(skin.patternColor, 3))
+  const mesh = buildBody(plan, quality), skin = paint(plan, mesh), g = new BufferGeometry(), n = mesh.count
+  const attr = (name, array, size) => g.setAttribute(name, new BufferAttribute(array, size))
+  attr('position', mesh.position, 3)
+  attr('normal', mesh.normal, 3)
+  attr('uv', mesh.uv, 2)
+  attr('skinIndex', Uint16Array.from(mesh.skinIndex), 4)
+  attr('skinWeight', mesh.skinWeight, 4)
+  attr('field', mesh.field, 4)
+  attr('chainT', mesh.chainT, 4)
+  attr('groundColor', skin.color, 3)
+  attr('color', skin.pattern && bakeColor ? bakeColor(skin) : skin.color, 3)
+  attr('patternColor', skin.patternColor ?? skin.color, 3)
+  attr('pattern', skin.pattern ?? new Float32Array(n).fill(1), 1)
+  attr('patternGlow', skin.patternGlow ?? new Float32Array(n), 1)
+  attr('surface', skin.surface, 4)
   // Reorder triangles so merged slots sit together, one group per draw.
   const bySlot = new Map(mesh.groups.map(gr => [gr.slot, mesh.index.subarray(gr.start, gr.start + gr.count)]))
-  const index = new (mesh.count > 65535 ? Uint32Array : Uint16Array)(mesh.index.length)
+  const index = new (n > 65535 ? Uint32Array : Uint16Array)(mesh.index.length)
   let o = 0
   DRAWS.forEach((d, m) => {
     const start = o
     for (const s of d.slots) { const part = bySlot.get(SLOT[s]); if (part) { index.set(part, o); o += part.length } }
     if (o > start) g.addGroup(start, o - start, m)
   })
-  g.setIndex(mesh.count > 65535 ? new Uint32BufferAttribute(index, 1) : new Uint16BufferAttribute(index, 1))
-  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality }
+  g.setIndex(n > 65535 ? new Uint32BufferAttribute(index, 1) : new Uint16BufferAttribute(index, 1))
+  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality, painted: { material: skin.material, palette: skin.palette, covering: skin.covering } }
   return g
 }
 
@@ -83,13 +92,13 @@ export class Creature extends Group {
     this.genome = genome
     this.options = options
     this.plan = grow(genome)
-    this.look = resolveLook(this.plan)
     this.motion = new Motion(this.plan, { ground: options.ground, water: options.water })
-    this.uniforms = { time: { value: 0 }, glow: { value: 0 }, blink: { value: 0 }, flush: { value: 0 }, breath: { value: 0 } }
+    this.uniforms = { time: { value: 0 }, glow: { value: 0 }, glowDriven: { value: 0 }, blink: { value: 0 }, flush: { value: 0 }, breath: { value: 0 } }
     this.quality = options.quality ?? 'game'
     this.materialKind = null
     this._makeSkeleton()
     const geometry = buildGeometry(this.plan, this.quality)
+    this.look = resolveLook(this.plan, geometry.userData.painted)
     this.mesh = new SkinnedMesh(geometry, stockMaterials(this.look))
     this.mesh.name = this.name + '.mesh'
     this.mesh.castShadow = this.mesh.receiveShadow = options.shadows ?? true
@@ -192,7 +201,7 @@ export class Creature extends Group {
     this._root.copy(this.position)
     this.syncPose()
     const u = this.uniforms
-    u.time.value = m.time; u.glow.value = pose.glow; u.blink.value = pose.blink; u.flush.value = pose.flush; u.breath.value = pose.breath
+    u.time.value = m.time; u.glow.value = pose.glow; if (pose.glow > 0) u.glowDriven.value = 1; u.blink.value = pose.blink; u.flush.value = pose.flush; u.breath.value = pose.breath
     return this
   }
 
