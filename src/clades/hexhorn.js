@@ -66,7 +66,7 @@ export default defineClade({
     const lift = (legL - 1) * 0.3 + 0.05
     const zs = [-0.16, 0.03, 0.27, 0.49, 0.7, 0.88].map(z => z * BL)
     const tilt = [-0.25, -0.2, 0, 0.3, 0.5, 0.45]
-    const top = [0.5, 0.54, 0.62, 0.71, 0.8, 0.76].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.02, 0.07, 0.05][i] * hump)
+    const top = [0.5, 0.54, 0.62, 0.72, 0.83, 0.78].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.03, 0.09, 0.06][i] * hump)
     const bot = [0.3, 0.32, 0.31, 0.3, 0.33, 0.38].map((y, i) => y + lift + slope * Math.min(0, tilt[i]) * 0.8 - (bulk - 1) * [0.1, 0.15, 0.3, 0.3, 0.2, 0.15][i])
     const hw = [0.13, 0.16, 0.195, 0.22, 0.24, 0.2].map(w => w * bulk)
     const cy = top.map((t, i) => (t + bot[i]) / 2), hh = top.map((t, i) => (t - bot[i]) / 2)
@@ -273,7 +273,7 @@ export default defineClade({
     b.part('horn', { on: head, at: add(root, [0, 0.02 * L, 0.0]), dir: norm([0, -1, 0.7]), bend: [0, 0, 1], length: 0.3 * L * Math.sqrt(hs), radius: 0.2 * L * Math.sqrt(hs),
       curve: 0.4, flat: 1.25, blunt: 0.35, keel: 0.3, grooves: 3, ridge: 0, fork: 1, forkAt: 0.8, forkSpread: 0.22, base: 0.3, collar: false })
     // the skull shield, and angular plates over and under each eye
-    b.part('plate', { on: head, t: 0.32, theta: 0, length: 0.5 * L, width: 0.4 * L, thickness: 0.022 * L, dome: 0.15, keel: 2, tilt: 0.15, lift: 0, point: 0.35, square: 3, scallop: 0.22, scallops: 3, cells: 4 })
+    b.part('plate', { on: head, t: 0.36, theta: 0, length: 0.62 * L, width: 0.3 * L, thickness: 0.02 * L, dome: 0.1, keel: 2.4, tilt: 0.12, lift: 0, point: 0.45, square: 3, scallop: 0.22, scallops: 3, cells: 4 })
     if (form === 'trident') b.part('horn', { on: head, at: P(0, 0.1, 0.92), dir: norm([0, 0.7, 1]), bend: [0, 1, 0], length: 0.55 * L * hs, radius: 0.08 * L, curve: 0.6, flat: 0.5, keel: 0.4, ridge: 0.05 })
 
     // ---- tail -----------------------------------------------------------------
@@ -300,7 +300,7 @@ export default defineClade({
     for (let i = 1, p = spine.point(0); i <= 16; i++) { const q = spine.point(i / 16); sLen += Math.hypot(...sub(q, p)); p = q }
     // a glowing seam: short straight pieces laid tangent to the skin under a free edge
     const seam = (on, t, th, w, rad) => b.part('tusk', { on, t: clamp(t), theta: th, dir: [Math.cos(th), -Math.sin(th), 0], length: w, radius: rad,
-      sink: w * 0.5 / rad, curve: 0, flat: 0.6, blunt: 0.9, ridge: 0, slot: 'gel', collar: false, sides: 4, rings: 2 })
+      sink: w * 0.5 / rad - 0.6, curve: 0, flat: 0.6, blunt: 0.9, ridge: 0, slot: 'gel', collar: false, sides: 4, rings: 2 })
     const seamR = (0.009 + 0.013 * glow) * psz
     const plate = (on, t, theta, spec) => b.part('plate', { on, t: clamp(t), theta, dome: 0.25, tilt: 0.2, lift: 0.008, square: 2.4, lip: 0.6, scallop: 0.26, scallops: 3, ...spec })
     for (let i = 0; i < nP; i++) {
@@ -315,7 +315,7 @@ export default defineClade({
         // a little natural unevenness from plate to plate
         const j = Math.sin(i * 12.9898 + C.th * 78.233) * 0.06
         plate(spine, tc, C.th + (side ? j * 0.3 : 0), { length: L2 * (1 + j), width: w, thickness: T * (side ? 0.85 : 1), keel: side ? 0.6 : 1.6 + keel, point: side ? 0.15 : 0.3, cells: side ? 4 : 5 })
-        if (glow > 0.05) for (const h of [-0.5, 0.5]) seam(spine, tc - dt * C.k * 0.88, C.th + h * C.half * 0.95, w * 0.42, seamR * (side ? 0.7 : 1))
+        if (glow > 0.05) for (const h of [-0.5, 0.5]) seam(spine, tc - dt * C.k * 0.95, C.th + h * C.half * 0.95, w * 0.42, seamR * (side ? 0.8 : 1.15))
       }
       const rise = T * (2 + 1.7 * 0.2), hr = 0.026 * psz
       if (keel > 0.05) b.part('horn', { on: spine, t: clamp(t - dt * 0.72), theta: 0, dir: norm([0, 1, -1.05]), bend: [0, -0.5, -1], length: (0.03 + 0.09 * f * f) * keel * psz + rise, radius: hr * (1 + 0.5 * f),
@@ -363,7 +363,7 @@ export default defineClade({
 
 // One look per sub-species: where it lives shows in its hide. Muted, with chroma kept for the glow.
 const SKINS = {
-  ploughback: { scheme: 'volcanic', palette: { dorsal: 0x564d45, flank: 0x60574e, ventral: 0x8c8274, limb: 0x5c534a, extremity: 0x463f38, accent: 0xff7b1c, hard: 0x3a3028, hardTip: 0x6a5a48, glow: 0xe0520c, iris: 0xd98a2a } },
+  ploughback: { scheme: 'volcanic', palette: { dorsal: 0x564d45, flank: 0x60574e, ventral: 0x8c8274, limb: 0x5c534a, extremity: 0x463f38, accent: 0xff7b1c, hard: 0x3a3028, hardTip: 0x6a5a48, glow: 0xff8a24, iris: 0xd98a2a } },
   basaltbull: { scheme: 'volcanic', covering: 'stone', pattern: { kind: 'reticulated', coverage: 0.3, size: 1.3 }, palette: { dorsal: 0x2a2624, flank: 0x34302d, ventral: 0x5a544e, hard: 0x1c1816, hardTip: 0x3e3833, glow: 0xff5a12 } },
   saltrunner: { scheme: 'desert', pattern: { kind: 'saddle', coverage: 0.35 }, palette: { dorsal: 0x6b5843, flank: 0x7d6a52, ventral: 0xa89880, limb: 0x6a5845, extremity: 0x3e3226, hard: 0x3a3027, hardTip: 0x7a6a56, glow: 0xffb347 } },
   cinderhorn: { scheme: 'ash', pattern: { kind: 'speckle', coverage: 0.35 }, palette: { dorsal: 0x2e2b29, flank: 0x3b3735, ventral: 0x5e5955, hard: 0x1a1716, hardTip: 0x3e3832, glow: 0xff6a1a, accent: 0xff6a1a } },
