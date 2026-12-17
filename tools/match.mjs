@@ -2,18 +2,23 @@
 // Compare a creature with its concept painting: find the painting's camera, then
 // measure outline overlap, per-region proportions, colour and surface detail.
 //   node tools/match.mjs --clade sicklecrest [--archetype a] [--seed 2] [--paint file.png]
-//     [--out sheet.png] [--json] [--quality herd]
+//     [--out sheet.png] [--json] [--quality far] [--behind: the painting may look from behind]
+//     [--yaw deg] [--pitch deg] [--fov deg]  pin what the outline cannot settle (yaw 0 = face on, -90 = head to the right)
 // The painting needs a plain grey backdrop. Limbs are scored apart from the trunk,
 // head and tail, because poses differ in the legs.
 import { readPng, png, render } from './raster.mjs'
 import { resolveGenome, grow } from '../src/genome/genome.js'
-import '../src/clades/index.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { norm, cross, dot, sub } from '../src/core/math.js'
 import { homedir } from 'node:os'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+
+/** Load one clade module (so a broken neighbour cannot stop the tool), or all of them. */
+export async function loadClade(name) {
+  try { await import(`../src/clades/${name}.js`) } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; await import('../src/clades/index.js') }
+}
 
 export const REGIONS = ['trunk', 'neck', 'head', 'tail', 'limbs', 'wings', 'fins', 'crest', 'other']
 const ROLE = { spine: 'trunk', shell: 'trunk', bell: 'trunk', neck: 'neck', head: 'head', jaw: 'head', lid: 'head', ear: 'head', antenna: 'head', stalk: 'head', trunk: 'head',
@@ -288,25 +293,27 @@ function trial(model, a, target, W, H, M) {
 }
 
 /** Search yaw, pitch, field of view and roll for the best outline overlap. */
-export function solveCamera(model, M, W, H) {
+export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
   const deg = Math.PI / 180, w = W >> 1, h = H >> 1, Mh = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Mh[y * w + x] = M[(y * 2) * W + x * 2] | M[(y * 2 + 1) * W + x * 2 + 1]
-  const th = moments(Mh, w), target = moments(M, W), prior = a => 0.02 * (a.pitch / (30 * deg)) ** 2
+  const th = moments(Mh, w), target = moments(M, W), prior = a => 0.02 * (a.pitch / (30 * deg)) ** 2 + 0.03 * Math.max(0, (Math.abs(a.yaw) - 95 * deg) / (30 * deg))
   const coarse = []
-  for (let yaw = -180; yaw < 180; yaw += 20) for (const pitch of [0, 12, 28]) for (const fov of [20, 45]) {
+  const yaws = pin.yaw !== undefined ? [pin.yaw] : Array.from({ length: 18 }, (_, i) => -180 + i * 20).filter(y => behind || Math.abs(y) <= 100)
+  for (const yaw of yaws) for (const pitch of pin.pitch !== undefined ? [pin.pitch] : [0, 12, 28]) for (const fov of pin.fov !== undefined ? [pin.fov] : [20, 45]) {
     const a = { yaw: yaw * deg, pitch: pitch * deg, roll: 0, fov: fov * deg }, r = trial(model, a, th, w, h, Mh)
     coarse.push({ ...r, score: r.score - prior(a) })
   }
   coarse.sort((p, q) => q.score - p.score)
   let best = null
-  for (const start of coarse.slice(0, 3)) {
+  for (const start of coarse.slice(0, 2)) {
     let cur = trial(model, start.angles, target, W, H, M)
     cur.score -= prior(cur.angles)
     const step = { yaw: 10 * deg, pitch: 7 * deg, roll: 3 * deg, fov: 10 * deg }
     for (let it = 0; it < 3; it++) {
       for (const key of ['yaw', 'pitch', 'fov', 'roll']) for (const sgn of [-1, 1]) {
+        if (pin[key] !== undefined) continue
         const a = { ...cur.angles, [key]: cur.angles[key] + sgn * step[key] }
-        if (a.fov < 10 * deg || a.fov > 60 * deg || Math.abs(a.pitch) > 60 * deg || Math.abs(a.roll) > 8 * deg) continue
+        if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < 10 * deg || a.fov > 60 * deg || Math.abs(a.pitch) > 60 * deg || Math.abs(a.roll) > 8 * deg) continue
         const r = trial(model, a, target, W, H, M)
         r.score -= prior(a)
         if (r.score > cur.score) cur = r
@@ -314,6 +321,14 @@ export function solveCamera(model, M, W, H) {
       for (const k in step) step[k] /= 2
     }
     if (!best || cur.score > best.score) best = cur
+  }
+  // Seen from front-left above and back-left below, a bilateral body casts nearly the same outline.
+  // Paintings look from level or above and at the face, which the prior prefers; check the twin.
+  const a = best.angles, twin = { ...a, yaw: Math.sign(a.yaw || 1) * Math.PI - a.yaw, pitch: -a.pitch }
+  if ((behind || Math.abs(twin.yaw) <= 105 * deg) && pin.yaw === undefined && pin.pitch === undefined) {
+    const r = trial(model, twin, target, W, H, M)
+    r.score -= prior(twin)
+    if (r.score > best.score) best = r
   }
   return best
 }
@@ -420,12 +435,11 @@ export function prepare(genome, quality = 'herd') {
 }
 
 /** Full comparison. Returns numbers and an RGB sheet: painting, ours from its camera, overlay. */
-export function match({ genome, paintPath, W = 384, H = 288, quality = 'herd', finalQuality = 'game' }) {
+export function match({ genome, paintPath, W = 384, H = 288, quality = 'far', finalQuality = 'game', behind = false, pin = {} }) {
   const t0 = performance.now(), pimg = readPng(paintPath)
   const Ms = cutout(pimg, 192, 144)
   const model = prepare(genome, quality)
-  const best = solveCamera(model, Ms, 192, 144)
-  const t1 = performance.now()
+  const t1 = performance.now(), best = solveCamera(model, Ms, 192, 144, { behind, pin }), t2 = performance.now()
   // final pass at full working size
   const big = shrink(pimg, W, H), M = cutout(pimg, W, H), target = moments(M, W)
   const fin = fit(model, best.angles, target, W, H, M, { ...best.adj, dx: best.adj.dx * W / 192, dy: best.adj.dy * H / 144 })
@@ -461,7 +475,7 @@ export function match({ genome, paintPath, W = 384, H = 288, quality = 'herd', f
   return {
     camera: { yaw: best.angles.yaw * deg, pitch: best.angles.pitch * deg, roll: best.angles.roll * deg, fov: best.angles.fov * deg, distance: cam.dist, target: cam.target, facing: fwd > 0 ? 'right' : 'left' },
     iou: { all: iouAll, core: iouCore, limbs: iouLimbs }, regions, colour,
-    ms: { search: t1 - t0, total: performance.now() - t0 },
+    ms: { build: t1 - t0, search: t2 - t1, total: performance.now() - t0 },
     sheet: { width: W * 3, height: H, rgb: out }
   }
 }
@@ -477,7 +491,7 @@ export function describe(r) {
   lines.push(`value: ours mean ${f(k.ours.value.mean)} vs ${f(k.painting.value.mean)} (${k.valueShift > 0 ? 'lighter' : 'darker'} by ${f(Math.abs(k.valueShift))}), spread p10-p90 ${f(k.ours.value.p10)}-${f(k.ours.value.p90)} vs ${f(k.painting.value.p10)}-${f(k.painting.value.p90)}`)
   lines.push(`chroma: ours mean ${k.ours.chroma.mean.toFixed(3)} vs ${k.painting.chroma.mean.toFixed(3)} (${p(k.chromaRatio)} of painting), p90 ${k.ours.chroma.p90.toFixed(3)} vs ${k.painting.chroma.p90.toFixed(3)}`)
   lines.push(`surface detail (edge density inside the outline): ours ${p(k.detail)} of painting`)
-  lines.push(`took ${(r.ms.total / 1000).toFixed(1)} s`)
+  lines.push(`took ${(r.ms.total / 1000).toFixed(1)} s (build ${(r.ms.build / 1000).toFixed(1)}, camera ${(r.ms.search / 1000).toFixed(1)})`)
   return lines.join('\n')
 }
 
@@ -485,9 +499,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = {}
   for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].replace(/^--/, ''); const v = process.argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++ } }
   const clade = args.clade ?? 'sicklecrest'
+  await loadClade(clade)
   const genome = resolveGenome({ clade, archetype: args.archetype, seed: +(args.seed ?? 1) })
   const paintPath = args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`
-  const r = match({ genome, paintPath, quality: args.quality ?? 'herd' })
+  const r = match({ genome, paintPath, quality: args.quality ?? 'far', behind: !!args.behind, pin: Object.fromEntries(['yaw', 'pitch', 'fov'].filter(k => args[k] !== undefined).map(k => [k, +args[k]])) })
   const out = args.out ?? `${homedir()}/xeno/out/lookdev/match-${clade}.png`
   mkdirSync(dirname(out), { recursive: true })
   png(out, r.sheet.width, r.sheet.height, r.sheet.rgb)

@@ -6,12 +6,14 @@
 //   --archetype name       --genes '{"legs.length":0.9}'   --age 0.1
 import { sheet, png } from './raster.mjs'
 import { resolveGenome, grow, CLADES } from '../src/genome/genome.js'
-import '../src/clades/index.js'
+import { loadClade } from './match.mjs'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 
 const args = {}
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1]
+if (args.clade) await loadClade(args.clade)
+else await import('../src/clades/index.js')
 const base = { clade: args.clade ?? [...CLADES.keys()][0], archetype: args.archetype }
 if (args.size) base.size = +args.size
 if (args.age) base.age = +args.age
