@@ -60,7 +60,7 @@ export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, infl
 
   // Frames carried along without twist.
   let up = perp(chain.up, dir(from, 1)), hand = 0
-  const rows = order.map(t => {
+  let rows = order.map(t => {
     const corner = corners.some(c => Math.abs(c - t) < 1e-6)
     const d = corner ? norm(add(dir(t, -1), dir(t, 1))) : dir(t, t >= 1 ? -1 : 1)
     up = perp(up, d)
@@ -74,6 +74,24 @@ export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, infl
     const slope = corner ? 0 : (radius(b) - radius(a)) / Math.max(1e-9, Math.hypot(...sub(chain.point(b), chain.point(a))))
     return { t, p: chain.point(t), dir: d, up, side, r: radius(t) * mitre, w: chain.widthAt(t), h: chain.heightAt(t), slope }
   })
+
+  // Where the chain bends tighter than the tube is thick, rings would cross on the inside and fold.
+  // Drop a ring close behind its neighbour whose rim reaches back past it, unless it is an end or a corner.
+  const behind = (A, B) => {
+    for (let k = 0; k < 8; k++) {
+      const th = k / 8 * TAU, p = mad(mad(B.p, B.up, Math.cos(th) * B.r * B.h), B.side, Math.sin(th) * B.r * B.w)
+      if (dot(sub(p, A.p), A.dir) < 0) return true
+      const q = mad(mad(A.p, A.up, Math.cos(th) * A.r * A.h), A.side, Math.sin(th) * A.r * A.w)
+      if (dot(sub(q, B.p), B.dir) > 0) return true
+    }
+    return false
+  }
+  const fixed = R => R.t === from || R.t === 1 || corners.some(c => Math.abs(c - R.t) < 1e-6)
+  const close = (A, B) => Math.hypot(...sub(B.p, A.p)) < 2 * Math.max(A.r, B.r)
+  for (let i = 1; i < rows.length; i++) if (close(rows[i - 1], rows[i]) && behind(rows[i - 1], rows[i])) {
+    if (!fixed(rows[i])) rows.splice(i--, 1)
+    else if (i > 1 && !fixed(rows[i - 1])) { rows.splice(i - 1, 1); i -= 2 }
+  }
 
   // The base reaches back into whatever it grows from.
   const first = rows[0], parent = chain.parent >= 0 ? plan.chains[chain.parent] : null

@@ -54,6 +54,13 @@ export function validateBody(plan, mesh, opts = {}) {
   if (zero > tri * 0.01) add('sheet', `${zero} flesh triangles of ${tri} have no area`, { count: zero })
 
   const field = opts.field ?? new Field(plan, { tubes: true }), tol = L * 0.01
+  // Tubes are meshed on their own, so carves on the whole body never cut them: count them after.
+  const tube = new Set(plan.chains.filter(c => c.build === 'sweep').map(c => c.id))
+  const value = (x, y, z, w = field.all) => {
+    let d = field.eval(x, y, z, w)
+    if (tube.size) for (const g of w.groups) if (tube.has(g.c) && field.self[g.c] < d) d = field.self[g.c]
+    return d
+  }
   const name = p => p >= 0 ? `part ${p} (${plan.parts[p]?.kind})` : 'flesh'
   let biggest = null
   for (const p of pieces.values()) if (p.part < 0 && (!biggest || p.area > biggest.area)) biggest = p
@@ -76,8 +83,8 @@ export function validateBody(plan, mesh, opts = {}) {
     if (size > L * 0.02 && p.area < size * size * 1e-3) add('sheet', `${name(p.part)} has collapsed to ${p.area.toExponential(1)} m2 over ${size.toFixed(3)} m`, { part: p.part })
     let near = p === biggest ? -1 : Infinity
     const w = workOf(p)
-    for (const v of p.verts) { if (near < tol) break; near = Math.min(near, field.eval(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], w)) }
-    if (near >= 1e8) for (const v of p.verts.slice(0, 32)) near = Math.min(near, field.eval(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]))
+    for (const v of p.verts) { if (near < tol) break; near = Math.min(near, value(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], w)) }
+    if (near >= 1e8) for (const v of p.verts.slice(0, 32)) near = Math.min(near, value(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]))
     p.near = near
     if (near < tol) hold(p); else loose.push(p)
   }
@@ -102,7 +109,7 @@ export function validateBody(plan, mesh, opts = {}) {
       if (along <= 0.001) s.base.push(v)
       else if (along > 0.5) {
         s.tips++
-        if (s.tips % 3 === 0 || s.tips < 12) { s.far++; if (field.eval(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], workOf(pieces.get(find(id[v])))) < -tol * 0.5) s.deep++ }
+        if (s.tips % 3 === 0 || s.tips < 12) { s.far++; if (value(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], workOf(pieces.get(find(id[v])))) < -tol * 0.5) s.deep++ }
       }
     }
     // Eyes use the channel for radius on the ball, so they have no base to test.
@@ -114,8 +121,14 @@ export function validateBody(plan, mesh, opts = {}) {
         cx /= s.base.length; cy /= s.base.length; cz /= s.base.length
         for (const v of s.base) ring += Math.hypot(P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz)
         ring /= s.base.length
-        let d = field.eval(cx, cy, cz, workOf(pieces.get(find(id[s.base[0]]))))
-        if (d >= 1e8) d = field.eval(cx, cy, cz)
+        // The base is in if its centre is, or if most base vertices are (a fin along a curved chain).
+        const w = workOf(pieces.get(find(id[s.base[0]])))
+        let d = value(cx, cy, cz, w)
+        if (d >= 1e8) d = value(cx, cy, cz)
+        const step = Math.max(1, Math.floor(s.base.length / 24)), each = []
+        for (let i = 0; i < s.base.length; i += step) { const v = s.base[i]; each.push(value(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], w)) }
+        each.sort((a, b) => a - b)
+        d = Math.min(d, each[each.length >> 1])
         if (d > Math.max(ring * 0.35, L * 0.002) && !touches({ root: find(id[s.base[0]]) }, cx, cy, cz)) add('root', `${name(p)} stands ${d.toFixed(3)} m off the flesh at its base`, { part: p })
       }
       if (s.far >= 6 && s.deep > s.far * 0.6) add('stab', `${name(p)} runs back into the body (${s.deep} of ${s.far} far vertices inside)`, { part: p })
