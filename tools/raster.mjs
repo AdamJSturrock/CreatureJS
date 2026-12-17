@@ -121,7 +121,7 @@ function sample(levels, lod, u, v, out) {
 
 /** Backdrop and floor grey of the concept paintings, display values. */
 export const BACKDROP = [0.392, 0.388, 0.384]
-const KEY = [3.0, 2.72, 2.35], RIM = [0.8, 1.0, 1.4], SKY = [0.44, 0.47, 0.53], BOUNCE = [0.22, 0.2, 0.18]
+const KEY_SIZE = 0.11, FILL = [0.2, 0.2, 0.21], KEY = [3.0, 2.72, 2.35], RIM = [0.8, 1.0, 1.4], SKY = [0.44, 0.47, 0.53], BOUNCE = [0.22, 0.2, 0.18]
 const SLOT = { flesh: 0, hard: 1, membrane: 2, eye: 3, gel: 4, strand: 5 }
 
 // Gentle filmic curve: extended Reinhard with a white point at 4, a little S, then sRGB.
@@ -245,6 +245,8 @@ export function render(mesh, view, W, H, mode = 'color') {
   const eye = [tg[0] + f[0] * D, tg[1] + f[1] * D, tg[2] + f[2] * D]
   const key = norm(view.sun ?? [-0.5 * r[0] + 1.0 * u[0] + 0.55 * f[0], -0.5 * r[1] + 1.0 * u[1] + 0.55 * f[1], -0.5 * r[2] + 1.0 * u[2] + 0.55 * f[2]])
   const rim = norm([0.7 * r[0] + 0.3 * u[0] - 0.75 * f[0], 0.7 * r[1] + 0.3 * u[1] - 0.75 * f[1], 0.7 * r[2] + 0.3 * u[2] - 0.75 * f[2]])
+  // a soft fill from beside the camera, slightly above: little light, but the catchlight in an eye shaded by its brow
+  const fillL = norm([f[0] + 0.12 * r[0] + 0.3 * u[0], f[1] + 0.12 * r[1] + 0.3 * u[1], f[2] + 0.12 * r[2] + 0.3 * u[2]])
   const ext = view.shadow ?? view.height * 2.2, SM = shadowMap(POS, index, key, tg, ext, 1024), texel = ext / 1024
   const ground = view.ground, FM = ground !== undefined ? floorMaps(POS, index, key, tg, ground, ext * 1.4, view.size ?? ext / 1.9) : null
 
@@ -467,9 +469,20 @@ export function render(mesh, view, W, H, mode = 'color') {
       let hx = key[0] + vx, hy = key[1] + vy, hz = key[2] + vz
       const hl = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz); hx *= hl; hy *= hl; hz *= hl
       const nh = Math.max(0, nx * hx + ny * hy + nz * hz), vh = Math.max(0, vx * hx + vy * hy + vz * hz)
-      spec = ggx(kl, nv, nh, vh, rough, f0) * sh
-      if (wet > 0.01) spec += ggx(kl, nv, nh, vh, 0.1 + fine * 0.12, 0.04) * sh * wet * 0.6
-      if (slot === SLOT.eye) spec += ggx(kl, nv, nh, vh, 0.06, 0.04) * sh
+      // the key is a softbox, not a point: its size widens the sharpest highlights (KEY_SIZE as a roughness floor),
+      // so a wet eye shows a catchlight as it would in a studio
+      spec = ggx(kl, nv, nh, vh, Math.max(rough, KEY_SIZE), f0) * sh
+      if (wet > 0.01) spec += ggx(kl, nv, nh, vh, Math.max(0.1 + fine * 0.12, KEY_SIZE), 0.04) * sh * wet * 0.6
+      if (slot === SLOT.eye) spec += ggx(kl, nv, nh, vh, KEY_SIZE * 1.2, 0.04) * sh * 1.5
+    }
+    // fill: unshadowed, dimmed by occlusion; its highlight is what a wet eye reflects
+    const fl = nx * fillL[0] + ny * fillL[1] + nz * fillL[2]
+    let fdiff = 0, fspec = 0
+    if (fl > 0) {
+      let hx = fillL[0] + vx, hy = fillL[1] + vy, hz = fillL[2] + vz
+      const hl = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz); hx *= hl; hy *= hl; hz *= hl
+      fdiff = fl * ind
+      fspec = ggx(fl, nv, Math.max(0, nx * hx + ny * hy + nz * hz), Math.max(0, vx * hx + vy * hy + vz * hz), Math.max(rough, KEY_SIZE * 0.8), f0) * ind * (slot === SLOT.eye ? 1 : 0.35)
     }
     // rim light from behind: diffuse, a highlight and the edge it carves
     const rl = nx * rim[0] + ny * rim[1] + nz * rim[2]
@@ -499,7 +512,7 @@ export function render(mesh, view, W, H, mode = 'color') {
     for (let j = 0; j < 3; j++) {
       const base = col[j], amb = (BOUNCE[j] + (SKY[j] - BOUNCE[j]) * sky) * ind
       const scat = Math.sqrt(base) * 0.6 + inner[j] * 0.4
-      let v = base * (KEY[j] * diff + amb + RIM[j] * rdiff * 0.5) + KEY[j] * spec + RIM[j] * rspec * 0.8 + scat * (back * KEY[j] * 0.35 + backR * RIM[j] * 0.5)
+      let v = base * (KEY[j] * diff + amb + RIM[j] * rdiff * 0.5 + FILL[j] * fdiff) + KEY[j] * spec + RIM[j] * rspec * 0.8 + FILL[j] * fspec * 2.5 + scat * (back * KEY[j] * 0.35 + backR * RIM[j] * 0.5)
       v += envk * (BOUNCE[j] + (SKY[j] * 1.6 - BOUNCE[j]) * env) + sheenK * base * (KEY[j] * Math.max(0, kl) * sh + amb * 2)
       const g = clay ? 0 : glow + pg
       if (g > 0.001) { const e = (glowColor ? glowColor[j] : base) * g * 2.2; v += e; EM[o * 3 + j] += e }

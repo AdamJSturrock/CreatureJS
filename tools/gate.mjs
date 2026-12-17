@@ -3,6 +3,7 @@
 // per gait). Prints pass or fail per animal with the reason and the owning area, and draws each failure
 // in the pose where it fails.
 //   node tools/gate.mjs [--from 900] [--count 24] [--families] [--only 1,2,5] [--out file.png] [--history file.md]
+// Reference runs (every gate, the families or 50+ seeds) go to ~/xeno/out/gate/history.md, others to runs.log.
 // Gates:
 //   1 flesh is one piece with no tunnel                         mesher, wild
 //   2 walk and run: under 0.1% of edges past double, none past triple   mesher (weights), legs
@@ -155,12 +156,42 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
       const v = frameView(mesh, plan, hasHead ? 'head-quarter' : 'quarter', W / H), f = norm(v.dir), r = norm(cross([0, 1, 0], f))
       const L2 = labels(mesh.position, mesh.index, lab, { ...v, dir: f, right: r, up: cross(f, r) }, W, H)
       Object.assign(mesh, paint(plan, mesh))
-      const img = render(mesh, v, W, H, 'color'), seen = new Map()
-      for (let i = 0; i < W * H; i++) if (L2[i] > 2) { const k = L2[i], l = oklab(img[i * 3], img[i * 3 + 1], img[i * 3 + 2])[0], s = seen.get(k) ?? { n: 0, max: 0, sum: 0 }; s.n++; s.max = Math.max(s.max, l); s.sum += l; seen.set(k, s) }
-      const found = [...seen.values()].filter(s => s.n >= 2), lit = found.filter(s => s.max - s.sum / s.n > 0.08 || s.max > 0.8)
-      num.eyes = { parts: parts.length, found: found.length, lit: lit.length }
+      const seen = new Map()
+      for (let i = 0; i < W * H; i++) if (L2[i] > 2) seen.set(L2[i], (seen.get(L2[i]) ?? 0) + 1)
+      // labels: other flesh 2, eye part k is k + 3 (pm is 1-based, labels() adds one)
+      const found = [...seen.entries()].filter(([, n]) => n >= 2).map(([k]) => parts[k - 3])
+      // each eye found is judged at its own scale: its size against the skull (ART.md: 6 to 10% of skull
+      // length, under 4% only when colossal) and a highlight in a close-up from the same side
+      const hc = plan.chains.find(c => c.role === 'head'), skull = hc ? Math.hypot(...[0, 1, 2].map(i => hc.point(1)[i] - hc.point(0)[i])) + hc.radiusAt(1) : L * 0.25
+      let lit = 0, biggest = 0, judged = 0
+      for (const p of found) {
+        const vs = new Set()
+        for (let t = 0; t < eyeTri.length; t++) if (eyeTri[t] === p) for (let k = 0; k < 3; k++) vs.add(mesh.index[t * 3 + k])
+        const c = [0, 0, 0], P = mesh.position
+        for (const x of vs) for (let k = 0; k < 3; k++) c[k] += P[x * 3 + k] / vs.size
+        let rad = 0
+        for (const x of vs) rad = Math.max(rad, Math.hypot(P[x * 3] - c[0], P[x * 3 + 1] - c[1], P[x * 3 + 2] - c[2]))
+        biggest = Math.max(biggest, 2 * rad / skull)
+        // only an eye well in view can show a catchlight; one peeking over the snout is found, not judged.
+        // A seated eye shows about a quarter of a disc its size at best (survey calibration), so 12% is "in view"
+        const disc = Math.PI * (rad * H / v.height) ** 2
+        if ((seen.get(parts.indexOf(p) + 3) ?? 0) < disc * 0.12) continue
+        judged++
+        const one = new Uint8Array(eyeTri.length)
+        for (let t = 0; t < one.length; t++) one[t] = eyeTri[t] === p ? 1 : 0
+        // the shadow map follows the close-up, so brow and lids shade the eye at its own scale and a coarse map cannot
+        const ev = { dir: f, up: cross(f, r), target: c, height: rad * 5, dist: rad * 60 }
+        const EL = labels(P, mesh.index, one, { ...ev, right: r }, 64, 64), img = render(mesh, ev, 64, 64, 'color'), Ls = []
+        for (let i = 0; i < 64 * 64; i++) if (EL[i] === 2) Ls.push(oklab(img[i * 3], img[i * 3 + 1], img[i * 3 + 2])[0])
+        Ls.sort((x, y) => x - y)
+        if (Ls.length && (Ls[Ls.length - 1] - Ls[Ls.length >> 1] > 0.12 || Ls[Ls.length - 1] > 0.85)) lit++
+      }
+      num.eyes = { parts: parts.length, found: found.length, judged, lit, size: +biggest.toFixed(3) }
+      const colossal = (plan.genome?.size ?? plan.size ?? 1) > 6
       if (found.length < Math.min(2, parts.length)) fail(3, `${found.length} of ${parts.length} eyes show from the quarter view`)
-      else if (lit.length < Math.min(2, found.length)) fail(3, `${found.length - lit.length} of the eyes in view catch no light`)
+      if (found.length && biggest < (colossal ? 0.02 : 0.035)) fail(3, `eyes too small to find: the largest is ${(biggest * 100).toFixed(1)}% of the skull's length (art guide: 6 to 10%${colossal ? ', colossal under 4%' : ''})`)
+      else if (found.length && !judged) fail(3, 'no eye shows enough of itself from the quarter view to catch light')
+      else if (lit < judged) fail(3, `${judged - lit} of the ${judged} eyes in full view catch no light, even close up`)
     } else if (plan.chains.some(c => c.role === 'head')) fail(3, 'a head with no eyes')
     // the main jaw is modelled open and must be closed at rest; mandibles and chelicerae are not
     for (const j of plan.chains.filter(c => c.role === 'jaw' && /^jaw/.test(c.name))) if (!(plan.rest ?? plan.restPose)?.[j.joints[0]]) { fail(3, `mouth ${j.name} is never closed at rest`); break }
@@ -314,7 +345,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`failures drawn in ${out}`)
   }
   writeFileSync(out.replace(/\.png$/, '.json'), JSON.stringify(results, null, 1))
-  const hist = args.history ?? `${dir}/history.md`
-  if (!existsSync(hist)) writeFileSync(hist, '# Gate history\n\nOne line per run: animals passing, and failures per gate.\n\n')
-  appendFileSync(hist, `- ${new Date().toISOString().slice(0, 16).replace('T', ' ')} ${summary}\n`)
+  // the history keeps reference runs only (every gate, the families or 50 seeds and more); the rest go to runs.log
+  const line = `- ${new Date().toISOString().slice(0, 16).replace('T', ' ')} ${summary}\n`, reference = !only && (args.families || wildN >= 50)
+  const hist = args.history ?? (reference ? `${dir}/history.md` : `${dir}/runs.log`)
+  if (!existsSync(hist)) writeFileSync(hist, reference ? '# Gate history\n\nReference runs: every gate on the families or on 50 fresh seeds or more. Smaller and partial runs are in runs.log.\n\n' : '')
+  appendFileSync(hist, line)
 }
