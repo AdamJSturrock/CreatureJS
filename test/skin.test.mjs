@@ -225,3 +225,23 @@ test('spots turn into rings as a part narrows, never the reverse', () => {
   assert.ok(tip > 0.42 && tip > trunk + 0.15, `tail tip slices ${tip.toFixed(2)} marked, trunk ${trunk.toFixed(2)}`)
   assert.ok(trunk < 0.35, `trunk slices ${trunk.toFixed(2)} marked (control: spots, not rings)`)
 })
+
+test('colours made by rule from a way of life land in the hand-made range', () => {
+  const homes = ['forest', 'jungle', 'savanna', 'desert', 'canyon', 'steppe', 'tundra', 'volcanic', 'marsh', 'cave', 'reef', 'ocean', 'abyss', 'sky']
+  const covers = ['fur', 'hide', 'scale', 'plate', 'feather', 'slick', 'chitin', 'gel']
+  let n = 0
+  for (const home of homes) for (const covering of covers) for (const seed of [1, 2]) {
+    const p = palette({ life: { home, covering, diet: seed === 1 ? 'meat' : 'plant', size: seed * 3 }, seed })
+    assert.equal(p.scheme, 'living'); n++
+    assert.ok(Object.keys(p.roles).length >= 12)
+    const [dL, dC] = p.lch.dorsal, [vL] = p.lch.ventral, [mL] = p.lch.mark, [fL] = p.lch.flank
+    assert.ok(dL >= 0.18 && dL <= 0.5 && dC <= 0.04, `${home}/${covering} back ${dL.toFixed(2)}/${dC.toFixed(3)}`)
+    if (home !== 'abyss') assert.ok(vL >= dL + 0.14 && vL <= 0.78, `${home}/${covering} belly ${vL.toFixed(2)}`)
+    assert.ok(Math.abs(mL - fL) >= 0.1, `${home}/${covering} mark reads`)
+    assert.ok(p.lch.accent[1] >= 0.11)
+  }
+  // Control: a different home gives a different animal.
+  assert.notEqual(palette({ life: { home: 'desert', covering: 'fur' }, seed: 1 }).roles.dorsal, palette({ life: { home: 'jungle', covering: 'fur' }, seed: 1 }).roles.dorsal)
+  assert.equal(palette({ life: { home: 'warning' }, seed: 1, scheme: 'forest' }).scheme, 'forest', 'a scheme still wins when given')
+  assert.ok(n > 200)
+})

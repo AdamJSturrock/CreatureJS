@@ -3,7 +3,7 @@
 // Most of the body is low in chroma; one small accent carries the saturation.
 
 import { Rng } from '../core/rng.js'
-import { clamp, lerp } from '../core/math.js'
+import { clamp, lerp, smoothstep } from '../core/math.js'
 import { oklch, toHex, toOklch, linear, hueDelta, mixLab } from './color.js'
 
 /** Every colour role a palette fills. */
@@ -167,10 +167,12 @@ const starOf = planet => planet?.light?.star ?? planet?.star ?? planet?.world?.l
  * Build a palette.
  * opts: scheme (name, or omitted for a seeded pick), hueShift (degrees), planet (a planet record from
  *       src/genome/planet.js: ancestry.blood, glow and soil hues, mods.dark; or simply { blood, star }),
- *       seed (number or string), medium, niche, vary (0 no seeded variation, 1 default), roles (hex overrides).
+ *       seed (number or string), medium, niche, vary (0 no seeded variation, 1 default), roles (hex overrides),
+ *       life (a way of life, see livingPalette: with no scheme the colours are made by rule from it).
  * Returns { scheme, about, patterns, lch, roles (hex), linear (linear rgb), flags }.
  */
 export function palette(opts = {}) {
+  if (opts.life && !opts.scheme) return livingPalette(opts.life, opts)
   const rng = new Rng(opts.seed ?? 1).fork('palette'), vary = opts.vary ?? 1
   const names = schemesFor(opts.medium)
   const scheme = opts.scheme && SCHEMES[opts.scheme] ? opts.scheme : rng.fork('scheme').pick(names.length ? names : Object.keys(SCHEMES))
@@ -282,3 +284,68 @@ export function govern(lch, S = {}) {
   lch.gill[0] = clamp(lch.gill[0], 0.32, 0.56)
   return lch
 }
+
+/*
+ * Palettes made by rule for animals nobody designed: from home, covering, blood and way of life, in the
+ * value and chroma range of hand-made palettes (backs L 0.24 to 0.45 at chroma about 0.02, bellies near
+ * 0.64, marks darker than the flank, one accent near chroma 0.15).
+ */
+const HOME_TONES = {
+  forest: { hues: [95, 60, 120], L: 0.33, soil: 60 }, jungle: { hues: [135, 55, 160], L: 0.3, soil: 50 },
+  savanna: { hues: [72, 60, 85], L: 0.42, soil: 70 }, desert: { hues: [75, 60, 85], L: 0.45, soil: 75 },
+  canyon: { hues: [45, 55, 35], L: 0.38, soil: 45 }, steppe: { hues: [65, 250, 40], L: 0.36, soil: 65 },
+  tundra: { hues: [240, 80, 60], L: 0.44, soil: 70 }, volcanic: { hues: [40, 260, 60], L: 0.27, soil: 40, ember: true },
+  marsh: { hues: [100, 60, 80], L: 0.32, soil: 70 }, cave: { hues: [30, 60, 20], L: 0.42, soil: 60, dark: true },
+  reef: { hues: [230, 200, 60], L: 0.34, soil: 80 }, ocean: { hues: [240, 220, 250], L: 0.32, soil: 80 },
+  abyss: { hues: [20, 290, 10], L: 0.24, soil: 30, flat: true, dark: true }, sky: { hues: [230, 60, 30], L: 0.36, soil: 70 }
+}
+const COVER_CHROMA = { fur: 0.026, hide: 0.016, scale: 0.03, plate: 0.022, feather: 0.032, slick: 0.034, chitin: 0.032, gel: 0.02, stone: 0.01 }
+const PREY = new Set(['plant', 'filter', 'grazer', 'browser'])
+
+/**
+ * Colour roles chosen by rule. life: { home, covering, diet, defend, size, active, seed } (a wild design works as is).
+ * opts: { planet, seed, hueShift }. Returns the same shape as palette(): { scheme: 'living', roles, lch, linear, patterns, flags }.
+ */
+export function livingPalette(life = {}, opts = {}) {
+  const r = new Rng(opts.seed ?? life.seed ?? 1).fork('living'), T = HOME_TONES[life.home] ?? HOME_TONES.forest
+  const cover = typeof life.covering === 'object' ? life.covering?.base : life.covering ?? life.skin?.covering ?? 'hide'
+  const size = life.size ?? 1, big = smoothstep(3, 20, size), warning = life.defend === 'warning'
+  const blood = bloodHue(opts.planet), shift = (opts.hueShift ?? 0) + r.bell() * 4
+  const H = wrap(r.pick(T.hues) + shift), Lb = clamp(T.L + r.bell() * 0.025 - big * 0.02, 0.22, 0.48)
+  const C = (COVER_CHROMA[cover] ?? 0.02) * (0.8 + r.next() * 0.45) * (1 - big * 0.3) * (T.dark ? 0.7 : 1)
+  const lch = {}
+  lch.dorsal = warning ? [0.22, 0.012, H] : [Lb, C, H]
+  lch.flank = warning ? [0.27, 0.014, H] : [Lb + 0.08, C * 1.1, wrap(H + 8)]
+  const vh = T.flat ? H : cover === 'slick' ? wrap(75 + hueDelta(75, blood) * 0.25) : wrap(72 + r.bell() * 5)
+  lch.ventral = T.flat ? [Lb + 0.07, C, H] : [clamp(Lb + 0.28, 0.56, 0.74), 0.024, vh]
+  lch.limb = [lch.dorsal[0] + 0.02, lch.dorsal[1] * 0.9, H]
+  lch.extremity = [lch.dorsal[0] - 0.05, lch.dorsal[1] * 0.6, wrap(H - 8)]
+  // Warning animals wear one loud colour; everyone else marks in a darker, warmer shade of their own.
+  lch.mark = warning ? [0.72, 0.15, r.pick([92, 60, 30])] : [clamp(Lb - 0.1, 0.14, 0.4), C * 1.4, wrap(H + 12)]
+  lch.mark2 = [clamp(lch.ventral[0] - 0.06, 0.5, 0.7), 0.03, vh]
+  const accentHue = T.hues[0] > 90 && T.hues[0] < 200 ? r.pick([30, 45, blood]) : T.hues[0] >= 200 ? r.pick([60, 45, 85]) : r.pick([215, 190, blood])
+  lch.accent = [0.55, 0.15, accentHue]
+  lch.inner = [0.42, 0.12, blood]
+  lch.socket = [Math.max(0.1, Lb * 0.45), 0.015, H]
+  lch.hard = cover === 'chitin' ? [clamp(Lb - 0.08, 0.14, 0.4), C * 1.2, H] : cover === 'scale' ? [0.28, 0.02, H] : [0.3, 0.02, 60]
+  lch.hardTip = cover === 'chitin' ? [clamp(Lb + 0.18, 0.4, 0.7), C, H] : [0.74, 0.03, 80]
+  lch.tooth = [0.84, 0.025, 85]
+  lch.iris = T.dark ? [0.58, 0.03, 60] : PREY.has(life.diet) ? [0.33, 0.04, 50] : [0.55, 0.085, r.pick([80, 95, 60])]
+  lch.sclera = [0.2, 0.015, H]
+  lch.glow = [0.82, 0.13, opts.planet?.glow ?? (life.home === 'abyss' ? 195 : life.home === 'cave' ? 140 : life.home === 'reef' ? 180 : 60)]
+  lch.dust = [0.55, 0.03, opts.planet?.soil ?? T.soil]
+  lch.callus = [clamp(lch.flank[0] + 0.15), 0.012, lch.flank[2]]
+  lch.gill = [0.44, 0.16, blood]
+  const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
+  lch.membrane = viaLab([clamp(lch.flank[0] * 0.9 + 0.05, 0.3, 0.55), lch.flank[1] * 0.8, lch.flank[2]], [0.45, 0.1, blood], 0.15)
+  const S = { flat: !!T.flat || warning, bold: warning }
+  govern(lch, S)
+  const lin = {}, roles = {}
+  for (const k of ROLES) { lin[k] = oklch(...lch[k]); roles[k] = toHex(lin[k]) }
+  for (const k in opts.roles ?? {}) if (ROLES.includes(k)) { lin[k] = linear(opts.roles[k]); roles[k] = toHex(lin[k]); lch[k] = toOklch(lin[k]) }
+  const patterns = life.defend === 'camouflage' ? ['marbling', 'speckle', 'reticulated'] : warning ? ['bands', 'spots', 'tailRings'] : ['speckle', 'stripes', 'spots', 'saddle']
+  return { scheme: 'living', about: `made from ${life.home ?? 'its home'}, ${cover} and its blood`, patterns, lch, roles, linear: lin, flags: { flat: S.flat, bold: warning, markGlow: T.ember && !warning ? 0.5 : 0, sheen: null } }
+}
+
+/** Just the roles of livingPalette, as hex numbers, for a genome's skin.palette. */
+export const livingRoles = (life, opts) => livingPalette(life, opts).roles

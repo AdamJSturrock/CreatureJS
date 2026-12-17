@@ -61,7 +61,9 @@ export function paint(plan, mesh, opts = {}) {
   if ('pattern' in opts && !('patterns' in opts)) delete skin.patterns
   const seed = hash(`${genome.seed ?? 1}:${plan.clade ?? ''}:skin`)
   const medium = skin.medium ?? CLADES.get(plan.clade)?.medium ?? 'land'
-  const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
+  // Animals nobody designed bring their way of life (home, covering, diet, defence, size): their colours are made by rule.
+  const life = skin.life ?? skin.design ?? null
+  const pal = palette({ scheme: life && !skin.keepScheme ? undefined : skin.scheme, life: life ? { ...life, covering: skin.covering ?? life.skin?.covering } : null, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
   const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
   const layers = chooseLayers(skin, pal, seed)
   // Huge animals (over 8 m) carry fine mottling, stains and scars, never large blotches (a layer may insist with keep: true).
@@ -247,14 +249,15 @@ export function paint(plan, mesh, opts = {}) {
       }
       detail *= lerp(1, 0.55, ventralW) * (1 - smoothstep(0.85, 1, ext) * 0.3)
       // Where each relief layer shows (docs/SURFACE.md): folds, belly scutes, plated shins, finer face.
-      const fz = N[v3 + 2], shin = limb * smoothstep(0.45, 0.62, ext) * (1 - smoothstep(0.93, 1, ext)) * smoothstep(-0.1, 0.5, fz)
-      const belly = (1 - limb) * smoothstep(-0.3, -0.62, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
+      // Borders between coverings are clean, slightly ragged lines, as on a real animal, not wide blends of two textures.
+      const fz = N[v3 + 2], shin = limb * smoothstep(0.5, 0.56, ext) * (1 - smoothstep(0.93, 0.97, ext)) * smoothstep(0.12, 0.24, fz)
+      const belly = (1 - limb) * smoothstep(-0.44, -0.5, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
       const neckRing = role === 'neck' ? 0.12 + 0.88 * smoothstep(0.35, -0.5, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
       const root = limb > 0 ? smoothstep(0.3, 0.05, coords.chB[v] >= 0 ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
       const ankle = limb * smoothstep(0.68, 0.84, ext) * (1 - smoothstep(0.94, 1, ext)) * 0.8
       const folds = clamp(Math.max(jc.ring, neckRing, root, ankle, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
-      const head = role === 'head' || role === 'jaw' ? 1 : role === 'neck' ? smoothstep(0.5, 1, coords.tA[v]) : 0
+      const head = role === 'head' || role === 'jaw' ? 1 : role === 'neck' ? smoothstep(0.74, 0.8, coords.tA[v] + rag * 0.3) : 0
       for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face, head)
       wet = Math.max(wet, home === 'sea' ? 0.6 : 0)
     } else if (slot === SLOT.hard) {
