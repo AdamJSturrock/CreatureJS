@@ -4,7 +4,7 @@
 
 import { add, sub, mad, dot, norm, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
 import { SLOT } from '../sink.js'
-import { gridNormals, emitGrid, collar, prof, bump } from './kit.js'
+import { gridNormals, emitGrid, collar, prof, bump, wobble } from './kit.js'
 
 // Profile round the rim: [radius share, height in thicknesses]. The first row is the edge of the top.
 // The third value is how much of the lift a row takes: the underside slopes from a raised rim back to the skin.
@@ -21,7 +21,7 @@ const disc = (u, v) => [u * Math.sqrt(1 - v * v / 2), v * Math.sqrt(1 - u * u / 
  * outline(phi)  radius share of the rim at angle phi (0 points at the free edge)
  * n             grid cells across the top
  */
-function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () => 1, n = 4, skin, slot = SLOT.hard, dress = true, lip = 0 }) {
+function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () => 1, n = 4, skin, slot = SLOT.hard, dress = true, lip = 0, glow = false }) {
   const cache = new Map()
   const point = (dx, dy, h, isTop, share = 1) => {
     const key = Math.round(dx * 1e5) * 1e6 + Math.round(dy * 1e5)
@@ -32,7 +32,8 @@ function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () =>
     }
     return { p: mad(g.pos, g.normal, T * (h + (isTop ? top(g.x, g.y, g.r) : 0)) + lift(g.x, g.y) * share), g }
   }
-  const meta = (r, isTop, uv) => ({ uv, info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [isTop ? clamp(0.75 + r * 0.25) : 0.35, isTop ? 0 : -0.4, 1, r] })
+  // curvature marks wear: the bevel and rim are worn pale, the underside is a dark recess
+  const meta = (r, isTop, uv, edge = 0) => ({ uv, info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [isTop ? clamp(0.75 + r * 0.25) : 0.35, edge ? 0.8 : isTop ? 0.1 * r : -0.4, 1, r] })
   // the top
   const P = [], G = [], m = n + 1
   for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) {
@@ -58,24 +59,30 @@ function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () =>
   loop.forEach(([k, i], j) => { NR[j] = flipT ? NT[i * m + k].map(v => -v) : NT[i * m + k] })
   const e = 2 * cols, out = sub(Q[e], mad(RG[e].pos, RG[e].normal, 0)), flipR = dot(NR[e + 1 * 0], out) < 0
   if (flipR) for (let j = 0; j < cols; j++) NR[j] = NR[j].map(v => -v)
-  emitGrid(ctx.sink, Q, R, cols, { wrap: true, normals: NR, flip: flipR, slot, skin, meta: (i, k, j) => meta(rim[i][0], i < 2, [j / cols, i / (R - 1)]) })
+  emitGrid(ctx.sink, Q, R, cols, { wrap: true, normals: NR, flip: flipR, slot, skin, meta: (i, k, j) => meta(rim[i][0], i < 2, [j / cols, i / (R - 1)], i >= 1 && i <= 2) })
   if (dress && ctx.detail >= 0.45) {
     // the welt grows from the underside: the last three rim rows, deepest first
     const W = []
     for (let i = R - 1; i >= R - 3; i--) for (let k = 0; k < cols; k++) W.push(Q[i * cols + k])
-    collar(ctx, { ...a, normal: G[c].normal }, W, 3, cols, { width: T * 1.6, height: T * 0.35, steps: ctx.detail > 1.2 ? 4 : 3 })
+    // a glowing seam is the same welt, recessed under the rim, in the glow slot
+    collar(ctx, { ...a, normal: G[c].normal }, W, 3, cols, { width: T * (glow ? 1.1 : 1.6), height: T * (glow ? 0.2 : 0.35), steps: ctx.detail > 1.2 ? 4 : 3, slot: glow ? SLOT.gel : SLOT.flesh })
   }
   return { P, Q }
 }
 
-const outlineOf = spec => {
-  const e = spec.square ?? 2.4, sc = spec.scallop ?? 0, n = spec.scallops ?? 3, point = spec.point ?? 0
+const outlineOf = (spec, r, n) => {
+  const e = spec.square ?? 2.4, sc = spec.scallop ?? 0, k = spec.scallops ?? 3, point = spec.point ?? 0, wear = spec.wear ?? 0.5
+  // worn plates: a slightly uneven rim and a few chipped notches in the free edge
+  const wob = r ? wobble(r, 7) : () => 0, notches = r && wear ? Array.from({ length: 1 + Math.floor(r.next() * 2.5) }, () => [(r.next() - 0.5) * 2.2, (0.08 + r.next() * 0.1) * wear]) : []
+  const w = Math.max(0.28, 2.4 / Math.max(1, n))
   return ph => {
     const c = Math.cos(ph), s = Math.sin(ph)
-    let r = 1 / (Math.abs(c) ** e + Math.abs(s) ** e) ** (1 / e)
-    if (point) r *= 1 + point * Math.max(0, c) ** 6
-    if (sc && c > 0) { const f = ((ph + Math.PI / 2) / Math.PI * n) % 1; r *= 1 - sc * (1 - (2 * f - 1) ** 2) * Math.min(1, c * 3) }
-    return r
+    let q = 1 / (Math.abs(c) ** e + Math.abs(s) ** e) ** (1 / e)
+    if (point) q *= 1 + point * Math.max(0, c) ** 6
+    if (sc && c > 0) { const f = ((ph + Math.PI / 2) / Math.PI * k) % 1; q *= 1 - sc * (1 - (2 * f - 1) ** 2) * Math.min(1, c * 3) }
+    q *= 1 + 0.05 * wear * wob(ph / TAU)
+    for (const [at, depth] of notches) q *= 1 - depth * bump(Math.atan2(Math.sin(ph - at), Math.cos(ph - at)), w) * Math.max(0, c)
+    return q
   }
 }
 
@@ -92,7 +99,7 @@ const shedOf = (chain, t, spec) => spec.shed ?? (dot(chain.dir(clamp(t)), [0, -0
 function plateAt(ctx, spec, a, { t, length, width, T, shed, skin }) {
   const chain = ctx.plan.chains[spec.chain], u = ctx.plan.unit
   const n = Math.max(ctx.lod(spec.cells ?? 3, 2, 12), spec.scallop ? Math.ceil((spec.scallops ?? 3) * 1.5) : 0)
-  const keel = spec.keel ?? 0, crown = spec.dome ?? 0.6, tilt = spec.tilt ?? 0.6, rest = spec.lift ?? 0
+  const keel = spec.keel ?? 0, crown = spec.dome ?? 0.35, tilt = spec.tilt ?? 0.45, rest = spec.lift ?? 0
   let place
   if (spec.at) place = (x, y) => ctx.ground(add(add(a.pos, mad([0, 0, 0], a.along, x * length / 2)), mad([0, 0, 0], a.side, y * width / 2)), a.normal, a)
   else {
@@ -100,8 +107,8 @@ function plateAt(ctx, spec, a, { t, length, width, T, shed, skin }) {
     place = chainPlace(ctx, chain, t, a.theta, length / 2 / chainLen(chain), width / 2 / rs, shed)
   }
   return dome(ctx, a, {
-    place, T, skin, n, lip: spec.lip ?? 0.5,
-    outline: outlineOf(spec),
+    place, T, skin, n, lip: spec.lip ?? 0.5, glow: !!spec.glow,
+    outline: outlineOf(spec, ctx.rng(`plate:${t.toFixed(4)}:${a.theta.toFixed(3)}`), n),
     // the free edge rides up over its neighbour; the rooted edge tucks under the one before
     lift: x => T * (tilt * (x + 1) * 0.9 + rest * (x + 1) * 2 - 0.25 * Math.max(0, -x)),
     top: (x, y, r) => crown * (1 - r * r) + keel * bump(y, 0.22) * (0.6 + 0.4 * x) * (1 - r * 0.6)
@@ -115,14 +122,23 @@ export function plate(ctx, spec) {
   plateAt(ctx, spec, a, { t: a.t, length, width, T, shed: shedOf(chain, a.t, spec), skin: a.skin })
 }
 
-/** Plates overlapping along a chain like shingles. length, width and thickness may be profiles over the row. */
+/**
+ * Plates overlapping along a chain like shingles. length, width and thickness may be profiles over the row.
+ * Lengths follow the profile and are scaled so the row fills from..to with each plate covering `overlap`
+ * (default 0.3) of the next.
+ */
 export function plateRow(ctx, spec) {
   const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain], n = spec.count ?? 6
-  const from = spec.from ?? 0.1, to = spec.to ?? 0.9, L = chainLen(chain) * Math.abs(to - from), overlap = spec.overlap ?? 0.3
+  const from = spec.from ?? 0.1, to = spec.to ?? 0.9, cl = chainLen(chain), L = cl * Math.abs(to - from), overlap = clamp(spec.overlap ?? 0.3, 0, 0.6)
+  const raw = Array.from({ length: n }, (_, i) => spec.length !== undefined ? prof(spec.length, n > 1 ? i / (n - 1) : 0.5) : 1)
+  // the run covered by the row: each plate adds its length less the part hidden under the next
+  const run = raw.reduce((s, l, i) => s + l * (i < n - 1 ? 1 - overlap : 1), 0), k = L / Math.max(1e-9, run)
+  let x = 0
   for (let i = 0; i < n; i++) {
-    const f = n > 1 ? i / (n - 1) : 0.5, t = lerp(from, to, (i + 0.5) / n), a = ctx.anchor({ chain: spec.chain, t, theta: spec.theta ?? 0, joint: spec.joint })
-    const length = (spec.length !== undefined ? prof(spec.length, f) * u : L / n) * (1 + overlap)
-    const width = prof(spec.width, f, length / u) * u, T = prof(spec.thickness, f, length / u * 0.1) * u
+    const f = n > 1 ? i / (n - 1) : 0.5, length = raw[i] * k, t = lerp(from, to, (x + length / 2) / L)
+    x += length * (1 - overlap)
+    const a = ctx.anchor({ chain: spec.chain, t, theta: spec.theta ?? 0, joint: spec.joint })
+    const width = prof(spec.width, f, length / u) * u, T = prof(spec.thickness, f, length / u * 0.13) * u
     plateAt(ctx, spec, a, { t, length, width, T, shed: shedOf(chain, t, spec), skin: a.skin })
   }
 }
