@@ -97,7 +97,7 @@ uniform sampler2D uBreakMap;
 varying vec3 xGround; varying vec3 xMark; varying vec4 xSurface; varying vec4 xField;
 varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind;
 vec3 xDN = vec3(0.0);
-float xRough = 0.0, xShade = 1.0, xTint = 1.0, xTrans = 0.0, xThin = 0.0, xWet = 0.0, xFine = 0.0, xAO = 1.0;
+float xRough = 0.0, xVar = 0.0, xShade = 1.0, xTint = 1.0, xTrans = 0.0, xThin = 0.0, xWet = 0.0, xFine = 0.0, xAO = 1.0;
 ${NOISE}
 // Cotangent frame of a chart at this pixel, in view space.
 void xFrame(vec3 dp1, vec3 dp2, vec2 c, vec3 N, out vec3 T, out vec3 B) {
@@ -123,7 +123,9 @@ void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, floa
   vec4 n = mix(na, nb, m), e = mix(ea, eb, m);
   xShade *= mix(1.0, 0.3 + 0.7 * n.w, amt);
   xTint *= 1.0 + (e.g - 0.5) * 0.6 * amt;
-  xRough += (e.r - 0.5) * 0.5 * amt + amt * (1.0 - keep) * 0.2;
+  xRough += (e.r - 0.5) * 0.5 * amt;
+  // The slope variance the pixel no longer resolves widens the highlight (on alpha = roughness squared).
+  xVar += amt * (1.0 - keep) * 0.06;
   xTrans += e.a * amt;
   xFine += amt * keep;
 }
@@ -173,7 +175,7 @@ const FRAG_COLOR = /* glsl */`
     vec3 gv = (viewMatrix * vec4(g, 0.0)).xyz;
     xDN -= (gv - N0 * dot(gv, N0)) * 0.05 * fade * xSurface.z;
     xShade *= mix(1.0, 0.7 + 0.3 * h0, fade * xSurface.z);
-    xRough += (1.0 - fade) * 0.1;
+    xVar += (1.0 - fade) * xSurface.z * 0.02;
   }
 #endif
   // Pattern: the smooth field moved by the break-up map, then its edge found per pixel.
@@ -202,6 +204,7 @@ const FRAG_COLOR = /* glsl */`
 const FRAG_ROUGH = /* glsl */`
 roughnessFactor = clamp(xSurface.x + xRough, 0.03, 1.0);
 roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, xWet);
+roughnessFactor = min(1.0, pow(pow(roughnessFactor, 4.0) + xVar, 0.25));
 `
 
 const FRAG_NORMAL = /* glsl */`

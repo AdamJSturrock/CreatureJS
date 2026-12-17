@@ -63,7 +63,7 @@ function surfaceNodes(mat, look, u, kind) {
   const pb = varying(positionGeometry), share = xtra.z, wet = relief.w
   const N0 = normalViewGeometry.normalize().mul(faceDirection).toVar('xN0')
   const layers = kind === 'hard' ? [] : look.reliefs.map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
-  let dn = vec3(0), shade = float(1), tint = float(1), rough = float(0), trans = float(0), fine = float(0)
+  let dn = vec3(0), shade = float(1), tint = float(1), rough = float(0), vari = float(0), trans = float(0), fine = float(0)
   if (layers.length) {
     const [TA, BA] = chartFrame(chart.xy, N0), [TB, BB] = chartFrame(chart.zw, N0)
     for (const l of layers) {
@@ -77,7 +77,9 @@ function surfaceNodes(mat, look, u, kind) {
       const n = mix(na, nb, share), e = mix(ea, eb, share)
       shade = shade.mul(mix(float(1), n.w.mul(0.7).add(0.3), amt))
       tint = tint.mul(e.y.sub(0.5).mul(0.6).mul(amt).add(1))
-      rough = rough.add(e.x.sub(0.5).mul(0.5).mul(amt)).add(amt.mul(float(1).sub(keep)).mul(0.2))
+      rough = rough.add(e.x.sub(0.5).mul(0.5).mul(amt))
+      // The slope variance the pixel no longer resolves widens the highlight (on alpha = roughness squared).
+      vari = vari.add(amt.mul(float(1).sub(keep)).mul(0.06))
       trans = trans.add(e.w.mul(amt))
       fine = fine.add(amt.mul(keep))
     }
@@ -91,7 +93,7 @@ function surfaceNodes(mat, look, u, kind) {
     const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView)), R1 = cross(sY, N0), R2 = cross(N0, sX)
     dn = dHx.mul(R1).add(dHy.mul(R2)).negate().mul(dot(sX, R1).mul(faceDirection).sign())
     shade = mix(float(1), h0.mul(0.3).add(0.7), fade)
-    rough = float(1).sub(fade).mul(0.1)
+    vari = smoothstep(0.25, 0.7, length(fwidth(q))).mul(surface.z).mul(0.02)
   }
   shade = shade.toVar('xShade'); rough = rough.toVar('xRough'); fine = fine.toVar('xFine')
 
@@ -114,7 +116,8 @@ function surfaceNodes(mat, look, u, kind) {
   mat.colorNode = color
   // Roughness and occlusion: the same formulas as glsl.js.
   const r0 = surface.x.add(rough).clamp(0.03, 1)
-  mat.roughnessNode = mix(r0, r0.mul(0.55), wet)
+  const r1 = mix(r0, r0.mul(0.55), wet)
+  mat.roughnessNode = min(r1.pow(4).add(vari).pow(0.25), 1)
   mat.aoNode = mix(float(0.45), float(1), smoothstep(0.1, 0.85, field.x)).mul(mix(float(0.7), float(1), shade))
   mat.normalNode = normalize(N0.add(dn))
   if (kind !== 'hard' && mat.clearcoat > 0) {
