@@ -62,7 +62,7 @@ export default defineClade({
     'gills.spread': gene(0.6, 1.3, 1),
     'tail.length': gene(0.75, 1.3, 1),
     'tail.height': gene(0.6, 1.45, 1, 'Paddle depth'),
-    'tail.lift': gene(0.35, 1.25, 1, 'Tail sweep'),
+    'tail.lift': gene(0.65, 1.25, 1, 'Tail sweep'),
     'warts.size': gene(0, 1.6, 1, 'Dorsal warts'),
     'horns.size': gene(0, 1, 0, 'Nasal keel')
   },
@@ -70,15 +70,15 @@ export default defineClade({
     { name: 'mire', genes: {}, skin: { scheme: 'marsh' } },
     { name: 'ventcrown', size: 2.6, axes: { ornate: 0.6 },
       genes: { 'gills.length': 1.5, 'gills.count': 7, 'gills.spread': 1.2, 'eyes.size': 0.8, 'tail.height': 0.8, 'warts.size': 1.5, 'body.bulk': 0.92, 'feet.web': 0.45 },
-      skin: { scheme: 'volcanic' } },
+      skin: { scheme: 'volcanic', palette: { membrane: '#b81f2e', ventral: '#5d554d' } } },
     { name: 'spadehead', size: 5.5, axes: { robust: 0.6 },
       genes: { 'head.width': 1.32, 'head.size': 1.22, 'body.bulk': 1.25, 'legs.bulk': 1.25, 'jaw.depth': 1.3, 'tail.length': 0.82, 'gills.length': 0.7, 'horns.size': 0.8, 'body.sag': 1.3 },
-      skin: { scheme: 'canyon' } },
+      skin: { scheme: 'rust', palette: { membrane: '#a3322a', ventral: '#8a7462' } } },
     { name: 'reedlash', size: 2.2, axes: { robust: -0.6 },
       genes: { 'body.length': 1.2, 'body.bulk': 0.85, 'legs.length': 1.18, 'legs.bulk': 0.85, 'head.width': 0.82, 'snout.length': 1.2, 'tail.length': 1.28, 'tail.height': 0.75, 'gills.count': 4, 'body.sag': 0.5 },
-      skin: { scheme: 'lichen' } },
+      skin: { scheme: 'jungle', palette: { membrane: '#931f3a', ventral: '#8f8f74' } } },
     { name: 'rafter', size: 4, genes: { 'tail.height': 1.42, 'tail.lift': 1.2, 'feet.web': 1, 'feet.size': 1.3, 'gills.count': 4, 'gills.length': 0.8, 'warts.size': 0.4 },
-      skin: { scheme: 'pelagic' } }
+      skin: { scheme: 'slate', palette: { membrane: '#c23a3a', ventral: '#74766f' } } }
   ],
 
   grow(b, g, ctx) {
@@ -204,8 +204,8 @@ export default defineClade({
         const Lg = (0.3 + 0.1 * Math.sin(f * Math.PI) + 0.06 * f) * GLn * HS
         // each frond curls up and back towards its tip
         const p1 = mad(root, out, Lg * 0.34), p2 = mad(mad(root, out, Lg * 0.66), [0, 1, -0.3], Lg * 0.12), tip = mad(mad(root, out, Lg * 0.86), [0, 1, -0.45], Lg * 0.36)
-        const stalk = b.chain({ name: `gill${i}${n}`, role: 'frill', on: head, at: 0.1, build: 'sweep', points: [root, p1, p2, tip],
-          radius: [0.02, 0.016, 0.011, 0.004].map(r => r * HS), blend: 0.02, limits: [{ max: 0.6 }, { max: 0.4 }, { max: 0.4 }], style: { slot: 'membrane', sides: 6 } })
+        const stalk = b.chain({ name: `gill${i}${n}`, role: 'frill', on: head, at: 0.1, build: 'sweep', joints: 1, points: [root, p1, p2, tip],
+          radius: [0.02, 0.016, 0.011, 0.004].map(r => r * HS), blend: 0.02, limits: [{ max: 0.6 }], style: { slot: 'membrane', sides: 6 } })
         // the feathery filaments: two rows of fine barbs along the stalk, longest at mid length
         b.part('quills', { on: stalk, from: 0.06, to: 0.99, rows: 3, spread: Math.PI * 0.9, theta: Math.PI / 2, count: Math.round(22 + 10 * GLn), slot: 'membrane',
           length: [0.1, 0.16, 0.17, 0.13, 0.06].map(l => l * HS * GLn ** 0.5), radius: 0.005 * HS, lean: -0.6, curve: 0.8, jitter: 0.4, fan: 0.9, collar: false, sides: 4, rings: 4 })
@@ -263,14 +263,19 @@ export default defineClade({
     b.drive('undulate', { chains: ['spine', 'tail'], amplitude: 0.18, wavelength: 1.4, sprawl: 1 })
     b.drive('row', { chain: 'tail', stroke: 'side', amplitude: 0.35, medium: 'water' })
     b.info.gait = { style: 'sprawl' }
-    b.info.signature = { action: 'gape', jaws: jaws.map(j => j.name), frills: 'gill', about: 'The jaw splits in two and the gills flare' }
+    // the display: head up, gills flared, the split jaw gaping wide while the throat swells
+    b.info.signature = { phases: [
+      { name: 'rise', dur: 0.6, f: 1.2, z: 1, goal: { rear: 0.12, neck: -0.2, head: -0.15, frill: 0.6, puff: 0.4, alert: 1 } },
+      { name: 'gape', dur: 1.2, f: 2.2, z: 0.6, goal: { rear: 0.12, neck: -0.25, head: -0.25, jaw: 1, frill: 1, puff: 1, flush: 0.6 }, wobble: { frill: [0.15, 3] }, emit: 'voice' },
+      { name: 'settle', dur: 0.9, f: 1, z: 1, goal: { frill: 0.3, puff: 0.2 } }
+    ] }
     void eyes; void cross; void add; void scale; void qLook; void count
   },
 
   skin(g, ctx) {
     // The archetype's own scheme wins; the painted look is the mire's.
     const wet = { base: 'slick', roughness: 0.36, clearcoat: 0.6 }
-    if (ctx.genome.archetype !== 'mire') return { covering: wet, patterns: [{ kind: 'marbling', size: 1, coverage: 0.5 }, { kind: 'speckle', size: 0.7, coverage: 0.3 }] }
+    if (ctx.genome.archetype !== 'mire') return { covering: wet, patterns: [{ kind: 'marbling', size: 0.8, coverage: 0.42 }, { kind: 'speckle', size: 0.7, coverage: 0.3 }] }
     return {
       scheme: 'marsh', covering: wet,
       palette: {

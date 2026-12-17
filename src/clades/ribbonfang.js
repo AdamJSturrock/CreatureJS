@@ -79,7 +79,7 @@ export default defineClade({
     })
 
     // --- raised forebody: an S that leaves the ground forward, swings back, then carries the head forward
-    const H = 0.86 * NR * NL, n = [[0, lie, 0], [0, lie + 0.06 * H, 0.1], [0, 0.36 * H, 0.17], [0, 0.6 * H, 0.08], [0, 0.8 * H, -0.03], [0, 0.94 * H, 0.02], [0, H, 0.1]]
+    const H = 0.86 * NR * NL, n = [[0, lie, 0], [0, lie + 0.02 * H, 0.1], [0, 0.34 * H, 0.18], [0, 0.6 * H, 0.08], [0, 0.8 * H, -0.03], [0, 0.94 * H, 0.02], [0, H, 0.1]]
     const neck = b.chain({
       name: 'neck', role: 'neck', on: spine, at: 1, joints: 10, points: n.map(p => [p[0], p[1], p[2] * NL]),
       radius: [0.9, 0.86, 0.8, 0.74, 0.68, 0.64, 0.6].map(r => r * R), width: [1.18, 1.22, 1.3, 1.35, 1.35, 1.3, 1.2], height: 0.82,
@@ -148,10 +148,10 @@ export default defineClade({
     b.part('fin', { on: spine, from: 0, to: 1, theta: 0, height: [0.16, 0.2, 0.19, 0.15].map(v => v * FH), lean: 0.3, pleats: Math.round(22 * PL), pleat: 0.1, scallop: 0.12 })
     b.part('fin', { on: tail, from: 0, to: 0.82, theta: 0, height: [0.15, 0.12, 0.07, 0.02].map(v => v * FH), lean: 0.4, pleats: Math.round(16 * PL), pleat: 0.08, scallop: 0.1 })
     if (FL > 0.05) {
-      b.part('fin', { on: neck, from: 0.04, to: 0.72, theta: Math.PI, height: [0.14, 0.18, 0.15, 0.06].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.1, scallop: 0.12 })
+      b.part('fin', { on: neck, from: 0.3, to: 0.78, theta: Math.PI, height: [0.12, 0.17, 0.14, 0.05].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.1, scallop: 0.12 })
       for (const s of [1, -1]) {
-        b.part('fin', { on: spine, from: 0, to: 0.96, theta: s * 2.3, height: [0.13, 0.17, 0.15, 0.1].map(v => v * FL), lean: 0.35, pleats: Math.round(20 * PL), pleat: 0.09, scallop: 0.12, cup: -0.7 * s })
-        b.part('fin', { on: tail, from: 0, to: 0.6, theta: s * 2.3, height: [0.09, 0.06, 0.02].map(v => v * FL), lean: 0.4, pleats: Math.round(10 * PL), pleat: 0.08, scallop: 0.1, cup: -0.7 * s })
+        b.part('fin', { on: spine, from: 0, to: 0.96, theta: s * 1.58, height: [0.13, 0.17, 0.15, 0.1].map(v => v * FL), lean: 0.35, pleats: Math.round(20 * PL), pleat: 0.09, scallop: 0.12 })
+        b.part('fin', { on: tail, from: 0, to: 0.5, theta: s * 1.75, height: [0.08, 0.05, 0.015].map(v => v * FL), lean: 0.4, pleats: Math.round(9 * PL), pleat: 0.08, scallop: 0.1 })
       }
     }
 
