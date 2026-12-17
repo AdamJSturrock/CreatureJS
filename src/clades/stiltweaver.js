@@ -135,7 +135,7 @@ export default defineClade({
       for (const [where, zr, zf, f1, f2, xr] of [['fore', 0.72, 1.16, 0.22, 0.78, 0.2], ['hind', 0.02, -0.74, 0.43, 0.82, 0.17]]) {
         const reach = (zf - zr) * LL * lerp(0.85, 1.25, (SP - 0.7) / 0.75)
         const root = [s * xr * BS * BK, Y(-0.03), Z(zr)], fz = root[2] + reach
-        const foot = [s * (0.44 + 0.2 * (SP - 1)) * LL, 0.035 * LT, fz]
+        const foot = [s * (0.58 + 0.25 * (SP - 1)) * LL, 0.035 * LT, fz]
         const k1 = [lerp(root[0], foot[0], 0.42) + s * 0.03, 0.73 * H, lerp(root[2], fz, f1)]
         const k2 = [lerp(root[0], foot[0], 0.86), 0.35 * H, lerp(root[2], fz, f2)]
         const pts = [root, k1, k2, foot]
@@ -167,7 +167,7 @@ export default defineClade({
     })
 
     // ---- head: a small skull with a hard brow, the spear beak turned down
-    const HL = 0.22 * g('head.size') * Math.sqrt(allo.head / REF.head), BL = g('snout.length'), DR = g('beak.droop')
+    const HL = 0.26 * g('head.size') * Math.sqrt(allo.head / REF.head), BL = g('snout.length'), DR = g('beak.droop')
     const fr = headFrame(neck, { at: 1, length: HL, pitch: 0.25 })
     const P = fr.P, V = fr.V
     const head = b.chain({
@@ -185,21 +185,22 @@ export default defineClade({
     const drop = 1.32 * DR, bd = norm(V(0, -Math.sin(drop), Math.cos(drop))), broot = P(0, 0.06, 1.0)
     // upper and lower halves of keratin, each dressed with a band of skin at the root
     b.part('horn', { on: head, at: broot, dir: bd, bend: V(0, 0, -1), length: 1.55 * HL * BL, radius: 0.105 * HL, flat: 0.62, keel: 0.35, curve: 0.08, thin: 0.15, base: 0.08, ridge: 0.03, ridges: 9,
-      sides: 10, rings: 12, collar: { width: 0.5, height: 0.25 } })
+      sides: 10, rings: 12, collar: false })
+    b.mass({ on: head, at: mad(broot, bd, 0.04 * HL), r: [0.1 * HL, 0.12 * HL, 0.14 * HL], rot: qLook(bd), blend: 0.05 * HL })
     const jroot = mad(P(0, -0.06, 0.9), bd, 0.04 * HL), open = 0.08
     const jdir = norm(add(scale(bd, Math.cos(open)), scale(norm(cross([1, 0, 0], bd)), -Math.sin(open))))
     const jaw = b.chain({ name: 'jaw', role: 'jaw', on: head, at: 0.7, build: 'bones', points: [jroot, mad(jroot, jdir, 1.3 * HL * BL)],
       style: { open }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.45 }] })
     b.rest(jaw.base, [-open, 0, 0])
     b.part('horn', { on: head, at: mad(jroot, jdir, -0.02 * HL), dir: jdir, bend: V(0, 0, -1), length: 1.32 * HL * BL, radius: 0.075 * HL, flat: 0.62, curve: 0.04, thin: 0.15, base: 0.05,
-      sides: 8, rings: 10, joint: jaw.base, collar: { width: 0.4, height: 0.2 } })
+      sides: 8, rings: 10, joint: jaw.base, collar: false })
 
     // crown plumes: hair-fine filaments sweeping up and back
     const PL = g('plumes.length') * allo.ornament, PC = g('plumes.count')
     if (PL > 0.08) for (let i = 0; i < PC; i++) {
       const f = PC > 1 ? i / (PC - 1) - 0.5 : 0, root = P(f * 0.16, 0.36, 0.3 - Math.abs(f) * 0.1), L = 0.44 * PL * (1 - Math.abs(f) * 0.4)
-      const up = V(f * 0.5, 1, -0.25), back = V(f * 0.6, 0.2, -1)
-      const pts = [root, mad(root, up, L * 0.35), mad(mad(root, up, L * 0.55), back, L * 0.3), mad(mad(root, up, L * 0.6), back, L * 0.75)]
+      const up = V(f * 0.5, 1, -0.45), back = V(f * 0.7, 0.05, -1)
+      const pts = [root, mad(root, up, L * 0.3), mad(mad(root, up, L * 0.45), back, L * 0.35), mad(mad(root, up, L * 0.42), back, L * 0.8)]
       b.chain({ name: `plume${i}`, role: 'antenna', on: head, at: 0.3, joints: 2, points: pts, radius: [0.0026, 0.002, 0.0015, 0.0007], build: 'sweep', blend: 0.01, style: { sides: 4, ignoreSize: true, slot: 'membrane' }, limits: [{ max: 0.5 }] })
     }
 
@@ -209,11 +210,11 @@ export default defineClade({
     for (let i = 0; i < BC; i++) {
       const f = BC > 1 ? i / (BC - 1) - 0.5 : 0, r = rng.fork('thread' + i)
       const L = 1.1 * BRL * (0.65 + 0.35 * Math.cos(f * Math.PI)) * (0.85 + r.next() * 0.3)
-      const root = add(top, [f * 0.1, r.range(-0.02, 0.02), r.range(-0.03, 0.03)])
+      const root = add(top, [f * 0.07, r.range(-0.02, 0.02), r.range(-0.025, 0.025)])
       const pts = [root]
       for (let k = 1; k <= 4; k++) {
-        const q = k / 4, wob = Math.sin(q * 5 + r.next() * 6) * 0.025
-        pts.push([root[0] + f * 0.12 * q + wob, root[1] - L * q, root[2] + 0.04 * q + Math.cos(q * 4 + i) * 0.02])
+        const q = k / 4, wob = Math.sin(q * 6 + r.next() * 6) * 0.035 * q
+        pts.push([root[0] + f * 0.3 * q ** 1.3 + wob, root[1] - L * q, root[2] + 0.05 * q + Math.cos(q * 5 + i * 1.7) * 0.03 * q])
       }
       const c = b.chain({ name: `thread${i}`, role: 'tentacle', on: head, at: 0.75, joints: 2, points: pts, radius: [0.004, 0.0032, 0.0028, 0.0024, 0.0015], build: 'sweep', blend: 0.01,
         style: { sides: 4, ignoreSize: true, slot: 'membrane', spring: { hz: 0.45, zeta: 0.35, sag: 0 } }, limits: [{ max: 0.6 }] })
@@ -235,7 +236,7 @@ export default defineClade({
     const BD = g('beads.size')
     if (BD > 0.1) for (let i = 0; i < 14; i++) {
       const z = Z(lerp(0.0, 0.78, i / 13)), y = skinHit(b, [spine], [0, Y(0), z], [0, 1, 0], 1)
-      const r = 0.014 * BD * BS * (1 - Math.abs(i / 13 - 0.4) * 0.6)
+      const r = 0.02 * BD * BS * (1 - Math.abs(i / 13 - 0.4) * 0.6)
       b.mass({ on: spine, at: mad(y, [0, 1, 0], r * 0.2), r: [r, r * 0.7, r * 1.2], blend: r * 0.5 })
     }
     // stretched skin: shallow ribs of folds on the flanks
@@ -267,7 +268,7 @@ export default defineClade({
 // Painted schemes per archetype. The veilstrider matches the reference painting.
 const SKINS = {
   veilstrider: { glow: 0xd8561c, pattern: 'none',
-    palette: { dorsal: '#382d25', flank: '#4f433a', ventral: '#62574d', limb: '#6e5f51', extremity: '#4a3e35', socket: '#43372f', hard: '#4a3f37', hardTip: '#6a5c50', inner: '#8a4a3a', membrane: '#e8c48a', callus: '#8a7b6c', iris: '#b86a22', sclera: '#2a221c', dust: '#5e554c', mark: '#3a2f28', mark2: '#a08a70' } },
+    palette: { dorsal: '#2e251f', flank: '#45392f', ventral: '#5a4e44', limb: '#7a6b5c', extremity: '#4e4238', socket: '#3c3129', hard: '#4a3f37', hardTip: '#6a5c50', inner: '#8a4a3a', membrane: '#e8c48a', callus: '#8a7b6c', iris: '#b86a22', sclera: '#2a221c', dust: '#5e554c', mark: '#3a2f28', mark2: '#a08a70' } },
   saltmast: { glow: 0x2a9a8a, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
     palette: { socket: '#8a8276', dorsal: '#a39a8e', flank: '#b4aca0', ventral: '#c8c0b4', limb: '#a8a094', extremity: '#7a7268', hard: '#5c544a', hardTip: '#8a8276', inner: '#9a6458', membrane: '#cfe0d8', callus: '#cac2b6', iris: '#3a7a76', sclera: '#4a443e', dust: '#8a8278', mark: '#827a70', mark2: '#c4bcb0' } },
   mirelamp: { glow: 0x6a9a1a, pattern: { kind: 'marbling', coverage: 0.35, size: 0.8, color: 'mark' },

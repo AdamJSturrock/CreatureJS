@@ -49,7 +49,7 @@ export default defineClade({
     'eyes.size': gene(0.8, 1.25, 1),
     'snout.length': gene(0.55, 1.8, 1),
     'snout.flare': gene(0.6, 1.5, 1),
-    'domes.count': count(2, 6, 4),
+    'domes.count': count(2, 6, 4, { axes: { ornate: 0.35, mature: 0.1 } }),
     'domes.size': gene(0.6, 1.45, 1),
     'domes.glow': gene(0.35, 1, 0.75),
     'dewlap.size': gene(0.5, 1.5, 1),
@@ -174,12 +174,12 @@ export default defineClade({
 
     // trunk: short, thick and ringed, flaring into a trumpet
     const TL = g('snout.length'), FL = g('snout.flare')
-    const tp = [[0, -0.14, 0.88], [0, -0.24 - 0.04 * TL, 1.04 + 0.14 * TL], [0, -0.4 - 0.14 * TL, 1.12 + 0.26 * TL], [0, -0.48 - 0.22 * TL, 1.2 + 0.42 * TL]].map(q => P(...q))
+    const tp = [[0, -0.14, 0.88], [0, -0.22 - 0.05 * TL, 1.06 + 0.2 * TL], [0, -0.38 - 0.16 * TL, 1.14 + 0.38 * TL], [0, -0.44 - 0.24 * TL, 1.24 + 0.56 * TL]].map(q => P(...q))
     const trunk = b.chain({ name: 'trunk', role: 'trunk', on: head, at: 1, joints: 5, points: tp, radius: [0.22 * HL, 0.17 * HL, 0.145 * HL, 0.135 * HL], width: 1.05, height: 0.95, blend: 0.12 * HL,
       limits: [{ max: 0.45 }], style: { ignoreSize: true } })
     const tipDir = norm(sub(tp[3], tp[2])), tipAt = mad(tp[3], tipDir, 0.02 * HL)
-    b.mass({ on: trunk, at: tipAt, r: [0.23 * HL * FL, 0.22 * HL * FL, 0.1 * HL], rot: qLook(tipDir), blend: 0.1 * HL })
-    b.carve({ on: trunk, at: mad(tipAt, tipDir, 0.1 * HL), r: [0.16 * HL * FL, 0.15 * HL * FL, 0.1 * HL], rot: qLook(tipDir), region: 'mouth', blend: 0.04 * HL })
+    b.mass({ on: trunk, at: tipAt, r: [0.27 * HL * FL, 0.26 * HL * FL, 0.1 * HL], rot: qLook(tipDir), blend: 0.1 * HL })
+    b.carve({ on: trunk, at: mad(tipAt, tipDir, 0.1 * HL), r: [0.2 * HL * FL, 0.19 * HL * FL, 0.11 * HL], rot: qLook(tipDir), region: 'mouth', blend: 0.04 * HL })
     b.carve({ on: trunk, at: tipAt, r: [0.07 * HL, 0.07 * HL, 0.14 * HL], rot: qLook(tipDir), region: 'nostril', blend: 0.02 * HL })
     for (let i = 1; i < 10; i++) {
       const t = 0.08 + i * 0.075, c = trunk.frame(t), r = trunk.radiusAt(t) * 1.02
@@ -206,6 +206,17 @@ export default defineClade({
         if (i) b.carve({ on: neck, shape: 'crease', at: [x - 0.026 * B, throatTop, z - 0.01], to: [x - 0.026 * B, low + 0.05, z + 0.04], r: 0.022, depth: 0.02 * FD })
       }
     }
+
+    // drapes down the sides of the neck and chest, the bellows that give the animal its name
+    b.pair(s => {
+      const n = 4
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1), z = sk[2] - 0.2 + f * 0.16, x = s * (0.21 + f * 0.02) * B
+        const top = sk[1] + 0.12 - f * 0.08, low = Y(0.3 + f * 0.06) - DW * 0.05
+        b.mass({ on: neck, shape: 'capsule', at: [x, top, z], to: [x * 1.12, low, z + 0.03], r: [0.035, 0.05 * Math.sqrt(DW)], blend: 0.03 })
+        b.carve({ on: neck, shape: 'crease', at: [x * 1.05, top, z - 0.045], to: [x * 1.2, low + 0.04, z - 0.02], r: 0.022, depth: 0.018 * FD })
+      }
+    })
 
     // ---- legs: columns under the mass, elbows and stifles out, pads with nails
     const thick = TK, foreZ = 0.72 * SL, hindZ = 0.0
@@ -257,8 +268,8 @@ export default defineClade({
     // ---- tail: short and heavy, clubbed in some lines
     const TLen = g('tail.length'), CL = g('tail.club')
     const t0 = [0, Y(0.5), -0.2 * SL]
-    const tailPts = [t0, [0, Y(0.42), -0.33 * SL], [0, Y(0.35 - TLen * 0.05), -0.2 * SL - 0.22 * TLen], [0, Y(0.28 - TLen * 0.08), -0.2 * SL - 0.32 * TLen]]
-    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: tailPts, radius: [0.14 * B, 0.105, 0.07, 0.04 + CL * 0.03], width: [1.1, 1, 0.95, 1], height: [1.1, 1, 1, 1], blend: 0.1,
+    const tailPts = [t0, [0, Y(0.44), -0.32 * SL], [0, Y(0.33 - TLen * 0.06), -0.2 * SL - 0.2 * TLen], [0, Y(0.22 - TLen * 0.1), -0.2 * SL - 0.27 * TLen]]
+    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: tailPts, radius: [0.15 * B, 0.115, 0.08, 0.05 + CL * 0.03], width: [1.1, 1, 0.95, 1], height: [1.1, 1, 1, 1], blend: 0.1,
       limits: [{ max: 0.35, twist: 0.1 }], style: { ignoreSize: true } })
     if (CL > 0.08) {
       const e = tailPts[3], d = norm(sub(tailPts[3], tailPts[2]))
@@ -324,14 +335,14 @@ export default defineClade({
 const SKINS = {
   stonebellow: { glow: 0xa85418, pattern: { kind: 'reticulated', coverage: 0.25, size: 0.55, color: 'mark2', invert: true },
     palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#5e5244', hardTip: '#8f7d62', inner: '#a85a4c', mark: '#2c2723', mark2: '#7b7166', callus: '#776d62', iris: '#b8702a', sclera: '#2e2622', membrane: '#b88a52', dust: '#5c554d' } },
-  emberback: { glow: 0xb8380c, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.6, color: 'mark' },
-    palette: { dorsal: '#2a2624', flank: '#36302c', ventral: '#6e625a', limb: '#2c2725', extremity: '#1f1b19', hard: '#4a3f38', hardTip: '#a8907a', inner: '#9a3b2c', mark: '#5a3424', mark2: '#4a413b', callus: '#5d544e', iris: '#e08a2a', sclera: '#2a201c' } },
-  saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.35, size: 0.7, color: 'mark' },
-    palette: { dorsal: '#a49a8c', flank: '#b5ab9d', ventral: '#d3cbbf', limb: '#968c7f', extremity: '#6f665c', hard: '#6b5f52', hardTip: '#e2d6c0', inner: '#a8665a', mark: '#7d7366', mark2: '#c6bdb0', callus: '#c9c0b4', iris: '#5a8a8a', sclera: '#5a524a' } },
-  mirewallow: { glow: 0x6a8a1c, pattern: { kind: 'marbling', coverage: 0.4, size: 0.9, color: 'mark' },
-    palette: { dorsal: '#3d4232', flank: '#4f5440', ventral: '#8f8f74', limb: '#3f4434', extremity: '#2e3226', hard: '#5c5440', hardTip: '#bdb08a', inner: '#a0584a', mark: '#2c3024', mark2: '#6a6c52', callus: '#77775f', iris: '#b08a2a', sclera: '#2e2a20' } },
-  tuskwarden: { glow: 0x4a62a8, pattern: { kind: 'reticulated', coverage: 0.2, size: 0.4, color: 'mark2' },
-    palette: { dorsal: '#3e4044', flank: '#505257', ventral: '#9a9893', limb: '#45474b', extremity: '#33353a', hard: '#9a8b74', hardTip: '#e4d8c0', inner: '#a05a55', mark: '#2e3034', mark2: '#7c7d80', callus: '#85857f', iris: '#7a8fc0', sclera: '#2c2c30' } }
+  emberback: { glow: 0xb8380c, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.5, color: 'mark', invert: true },
+    palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#3a322c', hardTip: '#7a6a5a', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#9a5a36', dust: '#3a3430' } },
+  saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
+    palette: { dorsal: '#6f675d', flank: '#81786c', ventral: '#9a9184', limb: '#6a6258', extremity: '#4e4740', hard: '#5a5045', hardTip: '#a09276', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#9cbab2', dust: '#7a7266' } },
+  mirewallow: { glow: 0x6a8a1c, pattern: { kind: 'marbling', coverage: 0.35, size: 0.9, color: 'mark' },
+    palette: { dorsal: '#2c3024', flank: '#3a3e2f', ventral: '#666650', limb: '#33372a', extremity: '#25281e', hard: '#4e4838', hardTip: '#8a8064', inner: '#94564a', mark: '#22251c', mark2: '#52543f', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#a2aa6c', dust: '#45473a' } },
+  tuskwarden: { glow: 0x4a62a8, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.5, color: 'mark2', invert: true },
+    palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#6e624f', hardTip: '#ad9e82', inner: '#94544e', mark: '#26272a', mark2: '#66686c', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#8e9cc4', dust: '#4e4e4c' } }
 }
 
 // An elephantine foot: a broad flat cushion, toes round the front of the rim, a domed nail on each.
