@@ -72,7 +72,8 @@ function jointReach(plan, g) {
 /**
  * A grown, moving creature. Add it to a scene and call update(dt, input) every frame.
  * By default the creature moves itself from input.velocity: its position and rotation
- * follow the motion root. Move it yourself (set position) and it teleports there.
+ * follow the motion root. Move it yourself (set position or rotation) and it teleports there;
+ * creature.motion is then a new Motion that keeps the listeners and input.
  */
 export class Creature extends Group {
   /**
