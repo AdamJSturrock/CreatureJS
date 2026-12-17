@@ -168,7 +168,10 @@ export function lookup(g, x, y, z) {
   return c0 + (c1 - c0) * w
 }
 
-/** Skin weights from where a point lies on its chain and the neighbouring chain. */
+/**
+ * Skin weights from where a point lies on its chain and the neighbouring chain, or from
+ * loc.mixes = [[chain, t, share], ...] when several chains share the point.
+ */
 export function weigh(plan, loc, out = { joints: [], weights: [] }) {
   const J = out.joints, W = out.weights
   J.length = W.length = 0
@@ -181,14 +184,45 @@ export function weigh(plan, loc, out = { joints: [], weights: [] }) {
     const before = j > 0 ? 0.5 * (1 - smooth(f / s)) : 0, after = j < n - 1 ? 0.5 * (1 - smooth((1 - f) / s)) : 0
     push(c.joints[j], w * (1 - before - after)); push(c.joints[Math.max(0, j - 1)], w * before); push(c.joints[Math.min(n - 1, j + 1)], w * after)
   }
-  const mixB = loc.mix
-  chain(loc.a, loc.A.t, 1 - mixB)
-  if (mixB > 0) chain(loc.b, loc.B.t, mixB)
+  if (loc.mixes) for (const [c, t, w] of loc.mixes) chain(c, t, w)
+  else {
+    const mixB = loc.mix
+    chain(loc.a, loc.A.t, 1 - mixB)
+    if (mixB > 0) chain(loc.b, loc.B.t, mixB)
+  }
   while (J.length > 4) { let k = 0; for (let i = 1; i < W.length; i++) if (W[i] < W[k]) k = i; J.splice(k, 1); W.splice(k, 1) }
   let s = 0
   for (const w of W) s += w
   for (let i = 0; i < W.length; i++) W[i] /= s
   return out
+}
+
+/**
+ * Shares of the chains round a located point, for skinning: its own chain, its parent and its
+ * nearest child, each up to half where their flesh meets. Where it meets a sibling (a leg and the
+ * neck, two thighs) the parent takes the share instead, so the seam moves with the bone both
+ * hang from and never tears. Reads field.self as left by the last evaluation at the point.
+ */
+export function skinMix(plan, field, loc, x, y, z, work) {
+  const a = loc.a, A = plan.chains[a], p = A.parent, self = field.self
+  const k = c => { const ch = plan.chains[c], t = c === a ? loc.A.t : 0; return Math.max(ch.blend, ch.radiusAt(clamp(t)) * 0.8) }
+  const share = (d, kk) => 0.5 * (1 - smooth((d - loc.da) / kk))
+  let mp = 0, ms = 0, best = -1, mc = 0
+  for (const g of work.groups) {
+    const c = g.c
+    if (c === a) continue
+    if (c === p) mp = Math.max(mp, share(self[c], k(a)))
+    else if (plan.chains[c].parent === a) { const m = share(self[c], k(c)); if (m > mc) { mc = m; best = c } }
+    else if (p >= 0 && plan.chains[c].parent === p) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > ms) ms = m }
+  }
+  if (p < 0) mp = ms = 0
+  if (mp + mc > 0.75) { const f = 0.75 / (mp + mc); mp *= f; mc *= f }
+  // On a seam with a sibling both sides belong wholly to the parent, so they move as one.
+  if (ms > mp) { mp = ms; mc = Math.min(mc, 1 - mp) }
+  const mixes = [[a, loc.A.t, Math.max(0, 1 - mp - mc)]]
+  if (mp > 1e-3) mixes.push([p, field.along(p, x, y, z, work.groups.find(g => g.c === p)?.s).t, mp])
+  if (mc > 1e-3) mixes.push([best, field.along(best, x, y, z, work.groups.find(g => g.c === best)?.s).t, mc])
+  return mixes
 }
 
 /** Share of the neighbouring chain at a located point, 0 to 0.5. Wider than the visible blend so shoulders roll. */
@@ -330,7 +364,9 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   for (let v = 0; v < n; v++) {
     project(v)
     const o = v * 3
-    locs[v] = field.locate(P[o], P[o + 1], P[o + 2], g.leaves[cells[v].id].work, false)
+    const work = g.leaves[cells[v].id].work
+    locs[v] = field.locate(P[o], P[o + 1], P[o + 2], work, false)
+    if (locs[v].a >= 0) locs[v].mixes = skinMix(plan, field, locs[v], P[o], P[o + 1], P[o + 2], work)
   }
   time.project = performance.now() - T0 - time.sample - time.extract
 

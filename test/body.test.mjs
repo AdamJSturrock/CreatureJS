@@ -126,6 +126,58 @@ import { meshProblems } from '../src/body/check.js'
     assert.ok(buried.includes('stab'), buried.join())
   })
 
+  test('skin bends without tearing: every joint at 60% of its limit', async () => {
+    const { resolveGenome, grow } = await import('../src/genome/genome.js')
+    await import('../src/clades/index.js')
+    const { buildBody } = await import('../src/body/build.js')
+    const { Pose, skinMesh } = await import('../src/motion/pose.js')
+    const { qAxis, norm, perp, sub, cross } = await import('../src/core/math.js')
+    const stress = plan => {
+      const pose = new Pose(plan)
+      for (const j of plan.joints) {
+        const next = plan.joints.find(k => k.parent === j.id)?.pos, bone = next ? norm(sub(next, j.pos)) : [0, 0, 1]
+        const L = j.limit, axis = L?.axis ? norm(L.axis) : perp(j.id % 2 ? [1, 0, 0] : [0, 1, 0], bone)
+        const angle = L ? (L.axis ? (Math.abs(L.max ?? 0) > Math.abs(L.min ?? 0) ? L.max : L.min) : L.max) * 0.6 : 0.5
+        if (angle) pose.turn(j.id, qAxis(axis, angle))
+      }
+      return pose.fk()
+    }
+    // Edge stretch at the 99th percentile, and faces that turn against their own skinned normals.
+    const measure = (mesh, posed) => {
+      const P = mesh.position, Q = posed.position, N = posed.normal, I = mesh.index, g = mesh.groups.find(g => g.slot === 0), r = []
+      let flips = 0, faces = 0
+      for (let t = g.start; t < g.start + g.count; t += 3) {
+        const v = [I[t], I[t + 1], I[t + 2]]
+        if (mesh.part[v[0]] >= 0) continue
+        faces++
+        for (let e = 0; e < 3; e++) {
+          const a = v[e] * 3, b = v[(e + 1) % 3] * 3, l0 = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2])
+          if (l0 > 1e-6) r.push(Math.hypot(Q[a] - Q[b], Q[a + 1] - Q[b + 1], Q[a + 2] - Q[b + 2]) / l0)
+        }
+        const f = i => [Q[v[i] * 3], Q[v[i] * 3 + 1], Q[v[i] * 3 + 2]], n = cross(sub(f(1), f(0)), sub(f(2), f(0)))
+        let m = 0
+        for (const i of v) m += n[0] * N[i * 3] + n[1] * N[i * 3 + 1] + n[2] * N[i * 3 + 2]
+        if (m < 0) flips++
+      }
+      r.sort((a, b) => a - b)
+      return { p99: r[Math.floor(r.length * 0.99)], flips: flips / faces }
+    }
+    for (const clade of ['stalker', 'bellowsback', 'sicklecrest']) {
+      const plan = grow(resolveGenome({ clade, seed: 1 })), mesh = buildBody(plan, 'herd'), pose = stress(plan)
+      const soft = measure(mesh, skinMesh(plan, pose, mesh))
+      assert.ok(soft.p99 < 2.6 && soft.flips < 0.03, `${clade}: p99 stretch ${soft.p99.toFixed(2)}, flips ${(soft.flips * 100).toFixed(1)}%`)
+      // Positive control: each vertex wholly on its strongest joint tears far more.
+      const hard = { ...mesh, skinWeight: mesh.skinWeight.slice() }
+      for (let v = 0; v < mesh.count; v++) {
+        let k = 0
+        for (let i = 1; i < 4; i++) if (hard.skinWeight[v * 4 + i] > hard.skinWeight[v * 4 + k]) k = i
+        for (let i = 0; i < 4; i++) hard.skinWeight[v * 4 + i] = i === k ? 1 : 0
+      }
+      const torn = measure(mesh, skinMesh(plan, pose, hard))
+      assert.ok(torn.p99 > soft.p99 * 1.15 || torn.flips > soft.flips * 1.5, `${clade}: hard weights ${torn.p99.toFixed(2)} ${torn.flips.toFixed(3)} vs ${soft.p99.toFixed(2)} ${soft.flips.toFixed(3)}`)
+    }
+  })
+
   // Every clade, a few seeds, each seed at one quality in turn: fast enough to run often.
   test('every clade meshes watertight, outward and well weighted', { timeout: 120000 }, async () => {
     const { CLADES, resolveGenome, grow } = await import('../src/genome/genome.js')
