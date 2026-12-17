@@ -57,6 +57,18 @@ export function hopper(size = 0.5) {
   b.info.gait = { style: 'biped', hop: true }
   return b.finish({ size })
 }
+export function knuckler(size = 1.6) {
+  const b = new PlanBuilder({}), spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, 0.75, -0.3], [0, 0.95, 0], [0, 1.1, 0.3]], radius: 0.18 })
+  const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, 1.1, 0.3], [0, 1.15, 0.45]], radius: 0.08 })
+  b.chain({ name: 'head', role: 'head', on: neck, at: 1, points: [[0, 1.15, 0.45], [0, 1.12, 0.62]], radius: 0.09 })
+  b.pair((s, n) => {
+    hindLeg(b, spine, s, n, 0.05, 0.14, -0.28, 0.74, 'leg')
+    const points = [[s * 0.22, 1.05, 0.28], [s * 0.3, 0.62, 0.18], [s * 0.3, 0.16, 0.36], [s * 0.3, 0.04, 0.42]]
+    const arm = b.chain({ name: 'arm' + n, role: 'arm', on: spine, at: 0.95, radius: 0.06, points, limits: hinges(points) })
+    b.foot(arm, { radius: 0.03, kind: 'knuckle' })
+  })
+  return b.finish({ size })
+}
 export function sprawler(size = 1.5) {
   const b = new PlanBuilder({}), spine = trunk(b, 0.35, 1)
   b.pair((s, n) => {
@@ -122,6 +134,7 @@ test('the style comes from the body, not a name', () => {
   assert.equal(analyse(quadruped()).style, 'cursorial')
   assert.equal(analyse(sprawler()).style, 'sprawl')
   assert.equal(analyse(octopod()).style, 'many')
+  assert.equal(analyse(knuckler()).style, 'knuckle')
   assert.equal(analyse(stilt()).style, 'cursorial')
   const h = analyse(hopper())
   assert.ok(h.hop)
@@ -138,7 +151,7 @@ test('gaits climb with speed: walk, trot, canter, gallop', () => {
 })
 
 test('planted feet hold their stations: under 2 mm per metre of leg', () => {
-  for (const [name, plan] of [['biped', biped()], ['quadruped', quadruped()], ['sprawler', sprawler()], ['octopod', octopod()], ['stilt', stilt()]]) {
+  for (const [name, plan] of [['biped', biped()], ['quadruped', quadruped()], ['knuckler', knuckler()], ['sprawler', sprawler()], ['octopod', octopod()], ['stilt', stilt()], ['hopper', hopper()]]) {
     for (const speed of ['walk', 'trot']) {
       const d = drift(plan, { speed, seconds: 5 })
       assert.ok(d < 0.002, `${name} ${speed}: ${(d * 1000).toFixed(2)} mm/m`)

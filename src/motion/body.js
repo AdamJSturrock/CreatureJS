@@ -77,19 +77,19 @@ export class Body {
     const air = feet.every(f => !f.stance) ? 1 : 0
     const amp = a.hip * clamp(0.012 + 0.02 * clamp(clock.froude) + 0.045 * clock.run, 0, 0.08) * (1 - this.heavy * 0.6)
     const bob = clock.moving ? lerp(amp * 0.6 * (load - 0.6), -amp * load + amp * 0.5 * air, clock.run) : 0
-    // fit height and pitch through the pairs
-    let hy, slope = 0
-    const P = this.pairs
-    if (P.length === 1) hy = want[0]
+    // fit the change of height and pitch through the pairs: how far each hip should move from bind
+    let lift, slope = 0
+    const P = this.pairs, off = P.map((p, i) => want[i] - root[1] - p.y)
+    if (P.length === 1) lift = off[0]
     else {
       let sz = 0, sy = 0, szz = 0, szy = 0
-      P.forEach((p, i) => { sz += p.z; sy += want[i]; szz += p.z * p.z; szy += p.z * want[i] })
+      P.forEach((p, i) => { const z = p.z - this.pivot[2]; sz += z; sy += off[i]; szz += z * z; szy += z * off[i] })
       const n = P.length, d = n * szz - sz * sz
       slope = d > 1e-9 ? (n * szy - sz * sy) / d : 0
-      hy = (sy - slope * sz) / n + slope * this.pivot[2]
+      lift = (sy - slope * sz) / n
     }
-    // the pivot's height above the root, as a spring that carries the footfall dips
-    const target = hy + bob - root[1] - this.pivot[1]
+    // the pivot's lift from bind, as a spring that carries the footfall dips
+    const target = lift + bob
     const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
     this.vy += acc * dt; this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
