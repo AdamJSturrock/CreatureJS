@@ -11,9 +11,10 @@ const missing = files => {
   const out = []
   for (const f of files) {
     if (!/^(src|studio|tools|examples)\/.*\.m?js$/.test(f) || !existsSync(join(root, f))) continue
-    for (const m of readFileSync(join(root, f), 'utf8').matchAll(/(?:^|[\s;])(?:import|export)\s[^'"`]*?['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]/gm)) {
+    const code = readFileSync(join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    for (const m of code.matchAll(/(?:^|[\s;])(?:import|export)\s[^'"`]*?['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]/gm)) {
       const to = normalize(join(dirname(f), m[1] ?? m[2]))
-      if (!tracked.has(to)) out.push(`${f} imports ${to}`)
+      if (/\.m?js$/.test(to) && !tracked.has(to)) out.push(`${f} imports ${to}`)
     }
   }
   return out
