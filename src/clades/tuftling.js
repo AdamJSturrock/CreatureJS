@@ -153,12 +153,9 @@ export default defineClade({
 
     // whiskers: a drooping fan from each side of the muzzle
     const WL = g('whiskers.length') * ORN ** 0.5
-    if (WL > 0.1) b.pair(s => {
-      for (let i = 0; i < 7; i++) {
-        const f = i / 6, at = P(s * 0.12, -0.04 - f * 0.07, 0.86 - f * 0.05)
-        b.part('spine', { on: head, at, dir: V(s * (0.75 + f * 0.2), 0.1 - f * 0.45, 0.6 - f * 0.3), bend: V(0, -1, -0.3), length: (0.3 - f * 0.08) * WL * HL / 0.42, radius: 0.0022, flat: 1, curve: 0.5, thin: 0.6, sides: 3, rings: 5, collar: false })
-      }
-    })
+    if (WL > 0.1) for (const th of [Math.PI / 2, -Math.PI / 2]) {
+      b.part('tendril', { on: head, t: 0.82, theta: th, spread: 0.8, count: 8, length: [0.32 * WL * HL, 0.26 * WL * HL], radius: 0.0018, droop: 0.35, lift: 0.25, curl: 0.25, vary: 0.25, slot: 'hard' })
+    }
 
     // --- ears: one or two pairs of leaf pinnae from the back of the crown
     const ES = g('ears.size') * APP * (1 - young * 0.15), EW = g('ears.width'), lift = g('ears.lift'), pairs = g('ears.pairs')
@@ -217,20 +214,14 @@ export default defineClade({
       points: [t0, tp(t0[2] - 0.22 * TL, 0.52), tp(t0[2] - 0.5 * TL, 0.44), tp(t0[2] - 0.76 * TL, 0.46 + 0.04 * TC), tp(t0[2] - 0.92 * TL, 0.52 + 0.18 * TC), tp(t0[2] - 0.92 * TL + 0.02, 0.6 + 0.34 * TC), tp(t0[2] - 0.88 * TL + 0.02, 0.62 + 0.42 * TC)],
       radius: [0.045, 0.024, 0.02, 0.017, 0.015, 0.013, 0.012], style: { sides: 8, ignoreSize: true },
       limits: [{ max: 0.45, twist: 0.1 }] })
-    // the seed head: glowing filaments in a wide fan, half of them blunt and bright at the tip
+    // the seed head
     const TS = g('tuft.size') * ORN, glow = g('glow.strength'), tip = tail.point(1), td = tail.dir(1)
-    const side = norm(cross(td, [1, 0, 0])), n = Math.round(56 + 40 * TS), slot = glow > 0.15 ? 'gel' : 'strand'
-    for (let i = 0; i < n; i++) {
-      const u = rng.next(), a = (u - 0.5) * 3.8, ring = rng.next() * 2 * Math.PI, k = 0.35 + 0.65 * rng.next()
-      const d = norm(add(add(scale(td, Math.cos(a)), scale(side, Math.sin(a) * Math.cos(ring))), [Math.sin(a) * Math.sin(ring) * 0.8, 0, 0]))
-      const len = 0.36 * TS * k
-      // every other filament ends in a blunt bright head rather than a point
-      const bead = i % 2 === 0
-      b.part('spine', { on: tail, at: tip, dir: d, bend: [0, -1, 0], length: len, radius: bead ? 0.006 : 0.0055, flat: 1, curve: 0.25 * rng.next(), thin: bead ? -0.6 : 0.3, blunt: bead ? 0.6 : 0, sides: 3, rings: 4, slot, collar: false, joint: tail.tip })
-    }
+    const slot = glow > 0.15 ? 'gel' : 'strand'
+    // filaments that spray from the tip, droop a little and end in bright beads; a shorter inner ring fills the core
+    b.part('tendril', { on: tail, t: 0.95, theta: 0, spread: 6.2, count: Math.round(50 + 40 * TS), length: [0.2 * TS, 0.36 * TS, 0.2 * TS], radius: 0.0045, droop: 0.15, curl: 0.5, lift: 1.1, vary: 0.65, glow: false, slot })
     b.mass({ on: tail, at: tip, r: 0.024 * Math.sqrt(TS), blend: 0.012 })
     // the soft core of the seed head: glowing locks that spray out of the tip
-    b.part('tuft', { on: tail, from: 0.9, to: 1, theta: 0, spread: 3.1, length: [0.1 * TS, 0.2 * TS], width: 0.012, lift: 0.9, spray: 0.85, droop: 0.05, curl: 0.4, clump: 0.3, count: 60, slot })
+    b.part('tuft', { on: tail, from: 0.9, to: 1, theta: 0, spread: 3.1, length: [0.1 * TS, 0.2 * TS], width: 0.012, lift: 0.9, spray: 0.85, droop: 0.05, curl: 0.4, clump: 0.3, count: 50, slot })
 
     // --- fur: a soft bib on the chest and ruffs on the cheeks break the outline; the back and haunches are shaggy
     b.part('tuft', { on: spine, from: 0.05, to: 0.95, theta: 0, spread: 2.2, length: [0.035 * FUR, 0.05 * FUR, 0.04 * FUR], width: 0.014, lift: 0.3, droop: 0.25, clump: 0.65, jitter: 0.6, count: 90 })

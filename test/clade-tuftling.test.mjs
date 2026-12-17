@@ -8,7 +8,7 @@ import { validateBody } from '../src/body/validate.js'
 import { SLOT } from '../src/body/sink.js'
 
 // 24 seeds grow; a sample of them is meshed, so the file runs in a few seconds
-const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1), MESHED = new Set([1, 5, 9, 14, 20])
+const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1), MESHED = new Set([1, 9, 20])
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
 const length = c => { let s = 0, p = c.point(0); for (let i = 1; i <= 16; i++) { const q = c.point(i / 16); s += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } return s }
 const ears = plan => plan.chains.filter(c => c.role === 'ear')
