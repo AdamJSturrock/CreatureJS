@@ -27,7 +27,7 @@ export async function loadClade(name) {
  * turn the camera to hide a proportion error. Pitch is only a starting guess.
  */
 export const PAINTING_VIEW = {
-  sicklecrest: { yaw: -85 }, stiltweaver: { yaw: -80 }, ribbonfang: { yaw: -70 }, casquewing: { yaw: -70 }, tuftling: { yaw: -65 },
+  sicklecrest: { yaw: -85 }, stiltweaver: { yaw: -45 }, ribbonfang: { yaw: -70 }, casquewing: { yaw: -70 }, tuftling: { yaw: -65 },
   bellowsback: { yaw: -60 }, veilray: { yaw: -50, pitch: -20 }, hexhorn: { yaw: -45 }, vaultknuckle: { yaw: -40 }, shellwright: { yaw: -25 },
   lashwalker: { yaw: 0 }, lanternbell: { yaw: 0 }, gillmaw: { yaw: 45 }, abyssarch: { yaw: 70 }
 }
@@ -36,8 +36,11 @@ export const PAINTING_VIEW = {
 export function viewLimits(known, free = false) {
   if (free || !known) return {}
   const p = known.pitch ?? 8
-  return { pitches: [p - 8, p, p + 8], pitchRange: [p - 12, p + 12] }
+  return { pitches: [p - 8, p, p + 8], pitchRange: [p - 12, p + 12], fovRange: [15, 45] }
 }
+
+/** Weight of limb pixels in the outline score; paintings pose legs differently. */
+export const LIMB_WEIGHT = 0.4
 
 /** Mesh settings for outlines: fine enough for thin limbs, no inflation of thin parts. */
 export const OUTLINE = { triangles: 2400, detail: 0.5, relax: 0, inflate: 0 }
@@ -71,9 +74,11 @@ export function camera({ yaw, pitch, roll = 0, fov }) {
 /** Rasterise triangles into a label image (0 = empty, else region + 1), nearest first. */
 export function labels(pos, index, triLabel, cam, W, H) {
   const n = pos.length / 3, k = H / cam.height, D = cam.dist, P = new Float32Array(n * 3), t = cam.target
+  let near = Infinity
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3] - t[0], y = pos[i * 3 + 1] - t[1], z = pos[i * 3 + 2] - t[2]
     const d = x * cam.dir[0] + y * cam.dir[1] + z * cam.dir[2], q = D / Math.max(1e-6, D - d)
+    if (D - d < near) near = D - d
     P[i * 3] = W / 2 + (x * cam.right[0] + y * cam.right[1] + z * cam.right[2]) * k * q
     P[i * 3 + 1] = H / 2 - (x * cam.up[0] + y * cam.up[1] + z * cam.up[2]) * k * q
     P[i * 3 + 2] = d
@@ -95,6 +100,7 @@ export function labels(pos, index, triLabel, cam, W, H) {
       if (z > zb[o]) { zb[o] = z; img[o] = L }
     }
   }
+  img.near = near / D
   return img
 }
 
@@ -274,7 +280,7 @@ function fit(model, angles, target, W, H, M, adj = { s: 1, dx: 0, dy: 0 }, passe
     if (p === 0) target = { ...target, n: target.n * adj.s * adj.s }
   }
   // a camera inside or touching the creature is not a painting's camera
-  const ok = cam.dist > model.size * 0.8
+  const ok = img.near > 0.3
   return { cam, img, score: ok ? iou(img, M) : 0, ok }
 }
 
@@ -319,27 +325,35 @@ function paintingOf(M, W, H) {
 // Best 2D scale and shift of our outline (already centred on the painting's centroid). The score is
 // overlap minus the mean distance between the two outlines, so a fat body cannot win by swelling
 // over a slim painting, nor a slim one by shrinking inside it.
-function align(img, M, W, H, c) {
+function align(img, M, W, H, c, limbWeight = LIMB_WEIGHT) {
   const P = paintingOf(M, W, H), ours = outline(img, W, H, 2), dto = distanceTo(outline(img, W, H), W, H)
+  // Limbs count for less: the paintings pose their legs differently. Each pixel takes the weight of
+  // the nearest region of ours.
+  const near = limbWeight < 1 ? voronoi(img, W, H) : null, LIMB = REGIONS.indexOf('limbs') + 1
+  const wAt = q => near && near[q] === LIMB ? limbWeight : 1
   const at = (s, dx, dy) => {
     let i = 0, u = 0
     for (let y = 0; y < H; y++) {
       const sy = Math.floor(c.y + (y + 0.5 - c.y - dy) / s)
       for (let x = 0; x < W; x++) {
-        const sx = Math.floor(c.x + (x + 0.5 - c.x - dx) / s), a = sx >= 0 && sy >= 0 && sx < W && sy < H && img[sy * W + sx] > 0, b = M[y * W + x] > 0
-        if (a && b) i++; if (a || b) u++
+        const sx = Math.floor(c.x + (x + 0.5 - c.x - dx) / s), inside = sx >= 0 && sy >= 0 && sx < W && sy < H, q = sy * W + sx
+        const a = inside && img[q] > 0, b = M[y * W + x] > 0
+        if (!a && !b) continue
+        const w = inside ? wAt(q) : 1
+        if (a && b) i += w; u += w
       }
     }
-    let A = 0, B = 0
+    let A = 0, B = 0, nA = 0, nB = 0
     for (let k = 0; k < ours.length; k += 2) {
-      const X = Math.floor(c.x + (ours[k] + 0.5 - c.x) * s + dx), Y = Math.floor(c.y + (ours[k + 1] + 0.5 - c.y) * s + dy)
-      A += X >= 0 && Y >= 0 && X < W && Y < H ? P.dt[Y * W + X] : P.scale
+      const X = Math.floor(c.x + (ours[k] + 0.5 - c.x) * s + dx), Y = Math.floor(c.y + (ours[k + 1] + 0.5 - c.y) * s + dy), w = wAt(ours[k + 1] * W + ours[k])
+      A += (X >= 0 && Y >= 0 && X < W && Y < H ? P.dt[Y * W + X] : P.scale) * w; nA += w
     }
     for (let k = 0; k < P.o.length; k += 2) {
-      const x = Math.floor(c.x + (P.o[k] + 0.5 - c.x - dx) / s), y = Math.floor(c.y + (P.o[k + 1] + 0.5 - c.y - dy) / s)
-      B += (x >= 0 && y >= 0 && x < W && y < H ? dto[y * W + x] : P.scale) * s
+      const x = Math.floor(c.x + (P.o[k] + 0.5 - c.x - dx) / s), y = Math.floor(c.y + (P.o[k + 1] + 0.5 - c.y - dy) / s), inside = x >= 0 && y >= 0 && x < W && y < H
+      const w = inside ? wAt(y * W + x) : 1
+      B += (inside ? dto[y * W + x] : P.scale) * s * w; nB += w
     }
-    const chamfer = (A / Math.max(1, ours.length / 2) + B / Math.max(1, P.o.length / 2)) / 2
+    const chamfer = (A / Math.max(1, nA) + B / Math.max(1, nB)) / 2
     return (u ? i / u : 0) - chamfer / P.scale
   }
   let best = { s: 1, dx: 0, dy: 0, score: at(1, 0, 0) }, step = { s: 0.12, dx: W * 0.06, dy: H * 0.06 }
@@ -361,7 +375,8 @@ function align(img, M, W, H, c) {
 
 function trial(model, a, target, W, H, M) {
   const r0 = fit(model, a, target, W, H, M), adj = align(r0.img, M, W, H, target)
-  const far = r0.cam.dist / adj.s > model.size * 0.8
+  // the shift and scale must not bring the camera close to the body either
+  const far = 1 - (1 - r0.img.near) * adj.s > 0.3
   return { adj, angles: a, score: r0.ok && far ? adj.score : 0 }
 }
 
@@ -376,7 +391,7 @@ export function scoreView(model, angles, M, W, H) {
 }
 
 /** Search yaw, pitch, field of view and roll for the best outline overlap. */
-export function solveCamera(model, M, W, H, { behind = false, pin = {}, pitches = [0, 12, 28], pitchRange = [-60, 60] } = {}) {
+export function solveCamera(model, M, W, H, { behind = false, pin = {}, pitches = [0, 12, 28], pitchRange = [-60, 60], fovRange = [10, 60] } = {}) {
   const deg = Math.PI / 180, w = W >> 1, h = H >> 1, Mh = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Mh[y * w + x] = M[(y * 2) * W + x * 2] | M[(y * 2 + 1) * W + x * 2 + 1]
   const th = moments(Mh, w), target = moments(M, W), prior = a => 0.02 * (a.pitch / (30 * deg)) ** 2 + 0.03 * Math.max(0, (Math.abs(a.yaw) - 95 * deg) / (30 * deg))
@@ -395,7 +410,7 @@ export function solveCamera(model, M, W, H, { behind = false, pin = {}, pitches 
       for (const key of ['yaw', 'pitch', 'fov', 'roll']) for (const sgn of [-1, 1]) {
         if (pin[key] !== undefined || fixed[key]) continue
         const a = { ...cur.angles, [key]: cur.angles[key] + sgn * step[key] }
-        if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < 10 * deg || a.fov > 60 * deg || a.pitch < pitchRange[0] * deg || a.pitch > pitchRange[1] * deg || Math.abs(a.roll) > 8 * deg) continue
+        if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < fovRange[0] * deg || a.fov > fovRange[1] * deg || a.pitch < pitchRange[0] * deg || a.pitch > pitchRange[1] * deg || Math.abs(a.roll) > 8 * deg) continue
         const r = trial(model, a, target, W, H, M)
         r.score -= prior(a)
         if (r.score > cur.score) cur = r
