@@ -34,7 +34,7 @@
 //
 // Sockets: mouth, eyes, muzzle, throat.
 
-import { add, scale, mad, norm, cross, perp, dot, mix, clamp, lerp, qAxis, qLook, TAU } from '../../core/math.js'
+import { add, scale, mad, norm, cross, perp, dot, mix, clamp, lerp, smoothstep, qAxis, qLook, TAU } from '../../core/math.js'
 import { Field } from '../../body/field.js'
 
 const D = Math.PI / 180
@@ -129,6 +129,57 @@ const FAMILIES = {
   }
 }
 export const FAMILY_NAMES = Object.keys(FAMILIES)
+
+// Some families change shape with body size, as real ones do. Each entry is a list of
+// [size in metres, profile]; head() blends the two profiles either side of the animal's size.
+// Grazers: short round rodent faces when small, long deep faces in the middle, broad heavy bovid
+// heads when big. All end in a soft nose pad, never a bare tube.
+const BY_SIZE = {
+  grazer: [
+    [0.35, {
+      skull: [[0.08, 0, 0.25, 1.0, 1.0], [0.13, 0.3, 0.29, 1.05, 0.96], [0.08, 0.6, 0.23, 1.0, 0.95], [-0.02, 0.85, 0.16, 0.95, 0.95], [-0.05, 0.98, 0.115, 0.95, 0.92]],
+      square: 0.1, pitch: 0.3,
+      jaw: [[-0.08, 0.36, 0.12, 1.3, 0.85], [0, 0.66, 0.09, 1.05, 0.8], [0, 0.92, 0.065, 0.95, 0.8]],
+      eye: { z: 0.5, theta: 1.0, gaze: [0.9, 0.15, 0.42], radius: 0.085, depth: 0.42 },
+      gape: 0.22, brow: 0.45, cheek: 0.9, temple: 0, masseter: 1.0, crest: 0, muzzle: 'pad', pad: { width: 0.065, height: 0.05, stand: 0.03, nostril: 0.016, split: true }, nostril: null, ear: { z: 0.28, theta: 1.25 }
+    }],
+    [1.6, {
+      skull: [[0.07, 0, 0.15, 1.0, 1.0], [0.085, 0.22, 0.16, 1.0, 1.0], [0.05, 0.45, 0.13, 0.88, 1.12], [-0.03, 0.74, 0.112, 0.8, 1.2], [-0.08, 0.96, 0.108, 0.88, 1.12]],
+      square: 0.2, pitch: 0.55,
+      jaw: [[-0.06, 0.16, 0.11, 1.25, 1.4], [0, 0.55, 0.085, 0.85, 1.25], [0, 0.92, 0.072, 0.95, 0.95]],
+      eye: { z: 0.37, theta: 1.08, gaze: [0.94, 0.2, 0.28], radius: 0.05, depth: 0.42 },
+      gape: 0.3, brow: 0.6, cheek: 0.9, temple: 0.4, masseter: 1.35, crest: 0, muzzle: 'pad', pad: { width: 0.09, height: 0.07, stand: 0.04, nostril: 0.03 }, nostril: null, ear: { z: 0.1, theta: 1.0 }
+    }],
+    [8, {
+      skull: [[0.1, 0, 0.2, 1.15, 1.0], [0.14, 0.25, 0.22, 1.25, 0.98], [0.08, 0.5, 0.18, 1.2, 1.05], [0.0, 0.76, 0.155, 1.15, 1.05], [-0.04, 0.95, 0.145, 1.22, 1.0]],
+      square: 0.35, pitch: 0.45,
+      jaw: [[-0.08, 0.2, 0.13, 1.45, 1.3], [0, 0.58, 0.1, 1.2, 1.1], [0, 0.93, 0.088, 1.15, 0.95]],
+      eye: { z: 0.45, theta: 1.0, gaze: [0.85, 0.1, 0.5], radius: 0.036, depth: 0.5 },
+      gape: 0.36, brow: 1.4, cheek: 1.1, temple: 0.5, masseter: 1.3, crest: 0, muzzle: 'pad', pad: { width: 0.15, height: 0.085, stand: 0.045, nostril: 0.04 }, nostril: null, ear: { z: 0.12, theta: 1.25 }, shelf: true
+    }]
+  ]
+}
+
+// The battering dome is a grazer's face under a bony boss and a heavier brow.
+BY_SIZE.dome = BY_SIZE.grazer.map(([size, f]) => [size, { ...f, boss: true, brow: f.brow * 1.6 + 0.4, eye: { ...f.eye, radius: f.eye.radius * 0.85, depth: 0.5 }, pitch: f.pitch * 0.8 }])
+
+const mixVal = (a, b, t) => typeof a === 'number' && typeof b === 'number' ? lerp(a, b, t)
+  : Array.isArray(a) && Array.isArray(b) && a.length === b.length ? a.map((v, i) => mixVal(v, b[i], t))
+  : a && b && typeof a === 'object' && typeof b === 'object' ? Object.fromEntries(Object.keys(t < 0.5 ? a : b).map(k => [k, k in a && k in b ? mixVal(a[k], b[k], t) : (t < 0.5 ? a : b)[k]]))
+  : t < 0.5 ? a : b
+
+/** A family's profile for an animal of this size (metres). */
+function familyAt(family, size) {
+  const list = BY_SIZE[family]
+  if (!list) return FAMILIES[family]
+  const x = Math.log(size)
+  if (x <= Math.log(list[0][0])) return list[0][1]
+  for (let i = 0; i < list.length - 1; i++) {
+    const a = Math.log(list[i][0]), b = Math.log(list[i + 1][0])
+    if (x <= b) return mixVal(list[i][1], list[i + 1][1], smoothstep(a, b, x))
+  }
+  return list[list.length - 1][1]
+}
 /** Head names from docs/ART.md mapped to families. */
 export const ALIASES = { 'wedge-arrow': 'predator', 'shovel-flat': 'shovel', 'battering-dome': 'dome', 'beaked-helm': 'casque', 'vault-baleen': 'grazer', 'radial-turret': 'turret', 'drop-snout': 'grazer', 'orb-pinnae': 'round', beaked: 'casque', 'flat face': 'flat' }
 
@@ -192,7 +243,10 @@ const temperOf = t => typeof t === 'number'
  * Returns { head, jaw, jaws, eyes, frame, point, dir, surf, normal, family, temper, diet }.
  */
 export function head(b, spec) {
-  const family = ALIASES[spec.family] ?? spec.family ?? 'predator', F = FAMILIES[family]
+  const family = ALIASES[spec.family] ?? spec.family ?? 'predator'
+  // body size: given, or read back from the allometry (lag grows as size ** 0.45 from 1.5 m)
+  const size = spec.size ?? (spec.allo?.lag ? 1.5 * spec.allo.lag ** (1 / 0.45) : 2)
+  const F = FAMILIES[family] && familyAt(family, size)
   if (!F) throw new RangeError(`Unknown head family "${spec.family}". Known: ${FAMILY_NAMES.join(', ')}`)
   const def = DEFAULTS[family], L = spec.length ?? 0.3, W = spec.width ?? 1, M = spec.muzzle ?? 1, H = spec.depth ?? 1
   const fr = headFrame(spec.on, { at: spec.at ?? 1, length: L, pitch: spec.pitch ?? F.pitch, origin: spec.origin })
@@ -269,6 +323,13 @@ function muzzle(c) {
     // Nasal plane on top, flat side planes and a crisp edge between them.
     b.mass({ on: head, shape: 'capsule', at: c.surf(0.55, 0, 0.9), to: c.surf(0.97, 0, 0.9), r: [0.03 * L, 0.024 * L], blend: 0.03 * L })
     b.pair(s => b.carve({ on: head, shape: 'crease', at: c.surf(0.56, s * 1.2, 1), to: c.surf(0.94, s * 1.25, 1), r: 0.03 * L, depth: 0.006 * L }))
+  } else if (F.muzzle === 'pad') {
+    // A soft nose pad at the tip with nostrils, a split lip on small animals, and the upper lip
+    // swelling under it: a herbivore's face, not a bare tube.
+    const p = F.pad, tip = c.fr.local(c.surf(0.97, 0.55, 1)), corner = c.fr.local(c.surf(0.78, 2.2, 1))
+    nosePad({ ...c, P: c.fr.P }, { at: [0, tip[1], tip[2]], width: p.width, height: p.height, stand: p.stand, nostril: p.nostril, flare: 0.55, lip: p.split ? tip[1] - p.height * 2.2 : undefined, corner, depth: 0.012 })
+    b.mass({ on: head, at: c.surf(0.9, Math.PI * 0.82, 0.9), r: [p.width * 1.1 * L, p.height * 0.9 * L, p.width * 1.2 * L], blend: p.height * 0.6 * L })
+    if (F.shelf) browShelf({ ...c, P: c.fr.P }, { at: c.fr.local(c.surf(F.eye.z + 0.06, F.eye.theta - 0.15, 1)).map((v, i) => i === 0 ? Math.abs(v) : v), thick: 0.05, overhang: 0.05 })
   } else if (F.muzzle === 'soft') {
     b.mass({ on: head, at: c.surf(0.93, 0.6, 0.55), r: [0.08 * L, 0.06 * L, 0.08 * L], blend: 0.05 * L })
   } else if (F.muzzle === 'flat') {

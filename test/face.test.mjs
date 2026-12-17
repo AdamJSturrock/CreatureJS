@@ -237,3 +237,15 @@ test('face frame, folds, brows, noses and knobs build on any head chain', () => 
   assert.ok(b.regions.includes('nostril') && b.regions.includes('mouth'))
   assert.ok(b.masses.length > m0 && buildBody(b.finish({ size: 1, ground: false }), 'far').triangles > 300)
 })
+
+test('plant eaters get a face for their size, not one snout', () => {
+  const at = size => { const { b, h } = rig({ family: 'grazer', size }, false); const e = b.parts.find(p => p.kind === 'eye'); return { b, h, eye: e.radius / h.frame.L, wide: h.head.radiusAt(0.3) * h.head.widthAt(0.3) / h.frame.L, eyeZ: h.frame.local(e.at)[2] } }
+  const small = at(0.3), mid = at(1.6), big = at(10)
+  assert.ok(small.eye > mid.eye && mid.eye > big.eye, `eyes shrink with size: ${small.eye} ${mid.eye} ${big.eye}`)
+  assert.ok(big.wide > mid.wide * 1.3, 'big grazers have broad skulls')
+  assert.ok(small.eyeZ > mid.eyeZ + 0.08, 'small grazers have short faces: the eye sits further forward')
+  for (const g of [small, mid, big]) assert.ok(g.b.regions.includes('nostril'), 'a nose pad with nostrils')
+  // Positive control: without a size the profile is the same whatever the allometry says.
+  const plain = rig({ family: 'grazer', allo: { eye: 1 } }, false)
+  assert.equal(plain.b.parts.find(p => p.kind === 'eye').radius / plain.h.frame.L, mid.eye)
+})
