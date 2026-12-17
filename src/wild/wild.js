@@ -61,7 +61,8 @@ export default defineClade({
     let parts = whole ? run(whole, {}) : grower(b, d, g, ctx)
     if (over() && whole) { reset(); parts = run(whole, {}, { lean: true }) }
     if (over() && whole) { shapes.push({ by: 'module:' + whole.id, masses: 0, carves: 0, parts: 0, dropped: true }); reset(); whole = null; parts = grower(b, d, g, ctx) }
-    if (over() && !whole) { reset(); parts = grower(b, d, g, { ...ctx, lean: true }) }
+    if (over() && !whole) { reset(); parts = grower(b, d, g, { ...ctx, lean: 1 }) }
+    if (over() && !whole) { reset(); parts = grower(b, d, g, { ...ctx, lean: 2 }) }
     tally(whole ? 'module:' + whole.id : 'plan:' + d.plan)
     const end = parts.end ?? {}, fills = new Set(whole ? parts.fills ?? MODULES.get(whole.id).fills ?? [] : [])
     const on = { head: parts.head, spine: parts.body?.spine, neck: parts.neck }

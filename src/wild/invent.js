@@ -20,6 +20,8 @@ export function choose(r, weights) {
 }
 const span = (r, a, b) => a * Math.exp(Math.log(b / a) * r.next())
 
+const TWIN_HEADS = false
+
 /** The design format this inventor writes. */
 export const DESIGN_VERSION = 1
 
@@ -322,8 +324,9 @@ function headOf(D, L, shape, hero, why) {
   else if (dark && sense === 'touch') why.eyes = 'small eyes; it finds its way by touch in the dark'
   else if (pairs > 1) why.eyes = `${pairs} pairs of eyes watch all round`
   else if (sense === 'sight' && diet === 'meat') why.eyes = 'eyes face forward to judge a strike'
-  // two heads: one feeds while the other keeps watch. Only on necked walkers, and rare
-  const twin = ['quadruped', 'centaur'].includes(plan) && (L.social === 'herd' || L.defend === 'bluff') && D.chance(0.07)
+  // two heads: one feeds while the other keeps watch. Two faces cut about fifty shapes on their own, past
+  // the body's whole budget, so for now no animal is invented with two (a design may still ask for them)
+  const twin = TWIN_HEADS && ['quadruped', 'centaur'].includes(plan) && (L.social === 'herd' || L.defend === 'bluff') && D.chance(0.07)
   if (twin) why.heads = 'two heads: one feeds while the other keeps watch'
   // a trunk reaches food and water without bending a heavy neck
   const trunk = ['quadruped', 'centaur'].includes(plan) && (hunt === 'browse' || hunt === 'forage' || sense === 'smell') && size > 1 && hero !== 'neck' && D.chance(0.22) ? D.range(0.7, 1.2) : 0

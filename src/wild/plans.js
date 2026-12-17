@@ -47,7 +47,8 @@ export function legged(b, d, g, ctx) {
   // a big body is not lumps on lumps (the shape budget in wild.js)
   ctx = { ...ctx, allo: { ...ctx.allo, terrain: Math.min(ctx.allo?.terrain ?? 0, 0.15) } }
   const leg = g('legs.thick'), by = at => d.limbs.find(l => l.at === at)
-  const opt = l => l && ({ type: l.type, thick: l.thick * leg, reach: l.reach, crouch: d.crouch })
+  // the leanest body (ctx.lean 2) carries every limb's muscle in its profile, with no dressing
+  const opt = l => l && ({ type: l.type, thick: l.thick * leg, reach: l.reach, crouch: d.crouch, ...(ctx.lean >= 2 ? { muscle: 0 } : {}) })
   const torso = { ...d.torso }
   for (const k in torso) if (torso[k] === undefined) delete torso[k]
   // one hanging fold and a few belly pleats read as weight; more read as lumps. A lean body (over the
@@ -106,7 +107,9 @@ export function legged(b, d, g, ctx) {
     neckOn = { ...body, spine: chest, neck: { pos: chest.point(1), dir: chest.dir(1), r: r0 * 0.6, t: 1 } }
   }
   const nopt = { ...d.neck, length: d.neck.length * g('neck.length'), pleats: 0, folds: ctx.lean ? 0 : Math.min(d.neck.folds ?? 0.3, 0.3), ...(ctx.lean ? { crest: 0 } : {}) }
-  if ((d.head.count ?? 1) > 1) {
+  // a second head costs as many shapes as a whole small animal: the leanest body keeps one
+  if ((d.head.count ?? 1) > 1 && ctx.lean >= 2) b.info.dropped = [...(b.info.dropped ?? []), 'second head']
+  if ((d.head.count ?? 1) > 1 && !(ctx.lean >= 2)) {
     // two necks from one pair of shoulders, each carrying a head
     const off = s => ({ ...neckOn, neck: { ...neckOn.neck, pos: add(neckOn.neck.pos, [s * neckOn.neck.r * 0.95, 0, 0]) } })
     const thin = { ...nopt, thick: (nopt.thick ?? 1) * 0.72 }, b2 = twin(b, '2')
@@ -136,6 +139,8 @@ function twin(b, tag) {
 }
 
 function heads(b, d, g, ctx, body, neck, L) {
+  // the leanest body keeps one pair of eyes: each extra pair cuts about six more shapes
+  if (ctx.lean >= 2 && d.head.pairs > 1) d = { ...d, head: { ...d.head, pairs: 1 } }
   const length = L * d.head.length * g('head.size') * (ctx.allo.head ** 0.5)
   const h = face(b, d, g, ctx, neck.chain, { length })
   if (d.head.trunk > 0) {
