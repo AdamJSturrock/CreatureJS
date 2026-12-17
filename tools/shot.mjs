@@ -7,6 +7,7 @@
 //   --light studio|rim|dusk   --pose stand|walk@0.3|trot@0.5|run@0.2|call@0.8   --human   --mode color|clay
 //   --material auto|stock|glsl|tsl   --quality hero|game|herd|far   --size 3   --archetype name   --genes '{...}'   --age 0.1
 //   --tile 640x500   --columns 3   --keep (leave the browser open for 60 s, for debugging)
+//   --crowd 30 --quality herd   a herd walking in view: frame time, update time and draw calls
 import http from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import { extname, join, normalize, resolve, dirname } from 'node:path'
@@ -27,6 +28,8 @@ const cfg = {
   material: args.material ?? 'auto', quality: args.quality ?? 'game', tile: String(args.tile ?? '640x500').split('x').map(Number)
 }
 cfg.columns = +(args.columns ?? Math.min(3, cfg.seeds.length > 1 ? cfg.seeds.length : cfg.views.length))
+// --crowd 30: that many creatures of the clade (or of every clade with --clade all) walking in view, timed over 120 frames.
+cfg.crowd = args.crowd ? +args.crowd : 0
 const out = args.out ?? 'shot.png'
 
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png' }
@@ -95,7 +98,7 @@ try {
   const THREE = await import('three')
   const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js')
   const X = await import('xenofauna')
-  window.shoot = cfg => shoot(THREE, RoomEnvironment, X, cfg)
+  window.shoot = cfg => cfg.crowd ? crowd(THREE, RoomEnvironment, X, cfg) : shoot(THREE, RoomEnvironment, X, cfg)
 } catch (e) { window.loadError = String(e.stack ?? e) }
 
 // Lights are placed relative to the camera: [right, up, towards the camera]. key is warm and soft from the upper left, rim cool from behind.
@@ -267,6 +270,59 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '13px system-ui, sans-serif'
   ctx.fillText(first.genome.clade + '/' + first.genome.archetype + '  ' + first.genome.size.toFixed(2) + ' m  ' + cfg.light + '  ' + backend + '  ' + cfg.pose + (cfg.human ? '  figure 1.8 m' : ''), 10, sheet.height - 10)
   return { png: sheet.toDataURL('image/png'), width: sheet.width, height: sheet.height, backend, stats, tiles }
+}
+
+// A herd in view: frame time with everything on screen, motion update time, draw calls.
+async function crowd(THREE, RoomEnvironment, X, cfg) {
+  const [tw, th] = cfg.tile, gpu = cfg.backend !== 'webgl'
+  let renderer, W = THREE
+  if (gpu) { W = await import('three/webgpu'); renderer = new W.WebGPURenderer({ antialias: true, forceWebGL: cfg.backend === 'webgl2' }); await renderer.init() }
+  else renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(1); renderer.setSize(tw, th); document.body.append(renderer.domElement)
+  renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+  const scene = new THREE.Scene(), L = LIGHTS.studio
+  scene.background = new THREE.Color(L.bg)
+  scene.environment = new W.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environmentIntensity = L.env
+  const key = new THREE.DirectionalLight(L.key[0], L.key[1]); key.castShadow = true; key.shadow.mapSize.set(2048, 2048)
+  scene.add(new THREE.HemisphereLight(L.fill[0], L.fill[1], L.fill[2]), key, key.target)
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.4 }))
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor)
+  const clades = cfg.clade === 'all' ? [...X.CLADES.keys()].filter(k => k !== 'stalker') : [cfg.clade]
+  const herd = [], t0 = performance.now()
+  for (let i = 0; i < cfg.crowd; i++) herd.push(X.createCreature({ clade: clades[i % clades.length], seed: i + 1 }, { quality: cfg.quality, renderer, material: gpu ? 'tsl' : 'glsl' }))
+  await Promise.all(herd.map(c => c.setMaterial(gpu ? 'tsl' : 'glsl')))
+  const buildMs = performance.now() - t0
+  const side = Math.ceil(Math.sqrt(herd.length)), gap = Math.max(...herd.map(c => c.genome.size)) * 1.3
+  herd.forEach((c, i) => { c.position.set((i % side - side / 2) * gap, 0, Math.floor(i / side) * gap * 0.8); scene.add(c) })
+  const box = new THREE.Box3(); herd.forEach(c => { c.update(0); box.expandByObject(c) })
+  const cam = new THREE.PerspectiveCamera(35, tw / th, 0.1, 5000), centre = box.getCenter(new THREE.Vector3()), span = box.getSize(new THREE.Vector3()).length()
+  cam.position.copy(centre).add(new THREE.Vector3(0.2, 0.55, 1).normalize().multiplyScalar(span * 1.25)); cam.lookAt(centre); cam.updateMatrixWorld()
+  floor.position.set(centre.x, 0, centre.z); floor.scale.setScalar(span * 6)
+  key.position.copy(centre).add(new THREE.Vector3(-0.7, 1.2, 0.6).multiplyScalar(span)); key.target.position.copy(centre)
+  const sc = key.shadow.camera; sc.left = sc.bottom = -span * 0.7; sc.right = sc.top = span * 0.7; sc.far = span * 4; sc.updateProjectionMatrix()
+  const t1 = performance.now()
+  if (renderer.compileAsync) await renderer.compileAsync(scene, cam)
+  renderer.render(scene, cam)
+  const compileMs = performance.now() - t1
+  renderer.info.autoReset = false
+  let update = 0, frames = 0
+  const start = performance.now()
+  for (let f = 0; f < 120; f++) {
+    const u0 = performance.now()
+    for (const c of herd) c.update(1 / 60, { velocity: [0, 0, c.motion.gears?.walk ?? 0.5] })
+    update += performance.now() - u0
+    renderer.info.reset()
+    renderer.render(scene, cam)
+    await new Promise(r => requestAnimationFrame(r))
+    frames++
+  }
+  const frameMs = (performance.now() - start) / frames, draws = renderer.info.render.drawCalls ?? renderer.info.render.calls, tris = renderer.info.render.triangles
+  const sheet = document.createElement('canvas'); sheet.width = tw; sheet.height = th
+  renderer.render(scene, cam); sheet.getContext('2d').drawImage(renderer.domElement, 0, 0)
+  const backend = gpu ? (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2 (WebGPURenderer)') : 'webgl'
+  const stats = [{ crowd: herd.length, quality: cfg.quality, backend, buildMs: Math.round(buildMs), compileMs: Math.round(compileMs), frameMs: +frameMs.toFixed(2), updateMsPerCreature: +(update / frames / herd.length).toFixed(3), drawCallsPerFrame: draws, trianglesPerFrame: tris }]
+  return { png: sheet.toDataURL('image/png'), width: tw, height: th, backend, stats, tiles: [{ index: 0, label: 'crowd', coverage: 1 }] }
 }
 
 function posed(c, pose) {
