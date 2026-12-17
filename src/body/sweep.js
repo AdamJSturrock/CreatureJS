@@ -7,6 +7,7 @@
 import { add, scale, mad, sub, dot, cross, norm, perp, clamp, TAU } from '../core/math.js'
 import { weigh } from './mesher.js'
 import { SLOT } from './sink.js'
+import { Charts } from './chart.js'
 
 /**
  * Sweep `chain` into `sink`.
@@ -15,9 +16,10 @@ import { SLOT } from './sink.js'
  * cell     the flesh cell size at this quality. Tubes thinner than `inflate * cell` swell to it
  * inflate  0 keeps the true radius. Low detail uses a little, so thin parts do not vanish
  * value    optional signed distance to the flesh (x, y, z) => d, for occlusion near the body
+ * charts   the plan's Charts, for skin coordinates (made when not given)
  * style.slot may name another material slot, style.sides sets the side count at detail 1.
  */
-export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, inflate = 0, value = null } = {}) {
+export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, inflate = 0, value = null, charts = new Charts(plan) } = {}) {
   const detail = q.detail ?? 1, slot = SLOT[chain.style.slot ?? 'flesh'], spans = chain.points.length - 1
   const swell = r => inflate > 0 && cell > 0 ? Math.sqrt(r * r + (inflate * cell) ** 2) : r
   // Direction of travel. A hinged chain is straight between its points, so it has corners.
@@ -83,15 +85,21 @@ export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, infl
     for (const [s, w] of [[0.5, 0.55], [1, 0.3], [2, 0.15]]) { const q = reach * s; occ += w * Math.max(0, q - value(p[0] + n[0] * q, p[1] + n[1] * q, p[2] + n[2] * q)) / q }
     return clamp(1 - occ)
   }
+  // Rings start and end on the belly (theta = -pi and pi), which is where the chart's seam lies.
+  const id = chain.id, flow = charts.flow[id]
+  const vert = (p, n, t, theta, over, radial) => {
+    const [u, v] = charts.at(id, t, theta, over)
+    sink.vert(p, n, skin, { uv: [(theta / TAU + 0.5), t], chainT: [clamp(t), theta, clamp(t), theta], info: [id, id, 0, 0],
+      field: [occlusion(p, n), 0, clamp(radial / reach), clamp(t)], chart: [u, v, u, v], flow })
+  }
   const ring = (R, centre, radial, t, cap) => {
-    weigh(plan, { a: chain.id, A: { t: clamp(t) }, mix: 0 }, skin)
+    weigh(plan, { a: id, A: { t: clamp(t) }, mix: 0 }, skin)
+    const over = t <= from || t >= 1 ? dot(sub(centre, chain.point(t)), R.dir) : 0
     for (let k = 0; k <= sides; k++) {
-      const th = k / sides * TAU, c = Math.cos(th), s = Math.sin(th)
+      const th = -Math.PI + k / sides * TAU, c = Math.cos(th), s = Math.sin(th)
       const p = mad(mad(centre, R.up, c * radial * R.h), R.side, s * radial * R.w)
       const out = norm(add(scale(R.up, c / R.h), scale(R.side, s / R.w)))
-      const n = norm(mad(scale(out, cap.c), R.dir, cap.s))
-      const theta = th > Math.PI ? th - TAU : th
-      sink.vert(p, n, skin, { uv: [k / sides, t], chainT: [clamp(t), theta, 0, 0], info: [chain.id, 0, 0, 0], field: [occlusion(p, n), 0, clamp(radial / reach), clamp(t)] })
+      vert(p, norm(mad(scale(out, cap.c), R.dir, cap.s)), t, th, over, radial)
     }
   }
   // Caps are round cones: a sphere tangent to the taper, so the shading runs on without a ring.
@@ -119,12 +127,13 @@ export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, infl
     const a = start + i * row + k, b = a + 1, c = b + row, d = a + row
     if (flip) sink.quad(a, d, c, b, slot); else sink.quad(a, b, c, d, slot)
   }
-  // Close both ends on a single point, and weld the seam where k = 0 meets k = sides.
+  // Close both ends on a point, one copy per side so each triangle's chart stays whole.
   const end = (R, p, n, t, ringStart, outward) => {
-    weigh(plan, { a: chain.id, A: { t }, mix: 0 }, skin)
-    const v = sink.vert(p, n, skin, { uv: [0.5, t], chainT: [t, 0, 0, 0], info: [chain.id, 0, 0, 0], field: [occlusion(p, n), 0, 0, t] })
+    weigh(plan, { a: id, A: { t }, mix: 0 }, skin)
+    const over = dot(sub(p, chain.point(t)), R.dir)
     for (let k = 0; k < sides; k++) {
-      const a = ringStart + k
+      const a = ringStart + k, v = sink.count
+      vert(p, n, t, -Math.PI + (k + 0.5) / sides * TAU, over, 0)
       if (flip === outward) sink.tri(a, v, a + 1, slot); else sink.tri(a, a + 1, v, slot)
     }
   }

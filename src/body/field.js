@@ -375,7 +375,7 @@ export class Field {
     return { a, da, b, db, A: a >= 0 ? this.along(a, x, y, z) : null, B: b >= 0 ? this.along(b, x, y, z) : null }
   }
 
-  /** Parameter t and angle theta of a point on one chain. */
+  /** Parameter t and angle theta of a point on one chain, and `over`, metres past its base (negative) or tip. */
   along(c, x, y, z) {
     const S = this.S, list = this.alongOf[c]
     if (!list.length) return { t: 0, theta: 0 }
@@ -383,7 +383,10 @@ export class Field {
     const o = HIT[0], u = HIT[1]
     const px = x - S[o] - S[o + 3] * u, py = y - S[o + 1] - S[o + 4] * u, pz = z - S[o + 2] - S[o + 5] * u
     const a = px * S[o + 20] + py * S[o + 21] + pz * S[o + 22], b = px * S[o + 23] + py * S[o + 24] + pz * S[o + 25]
-    return { t: S[o + 28] + (S[o + 29] - S[o + 28]) * u, theta: Math.atan2(a, b) }
+    // How far past the chain's base or tip the point lies, along the axis there.
+    let over = 0
+    if ((u === 0 && S[o + 33] + S[o + 34] + S[o + 35] === 0) || (u === 1 && S[o + 36] + S[o + 37] + S[o + 38] === 0)) over = (px * S[o + 3] + py * S[o + 4] + pz * S[o + 5]) / S[o + 7]
+    return { t: S[o + 28] + (S[o + 29] - S[o + 28]) * u, theta: Math.atan2(a, b), over }
   }
 
   /** March from the centre line outwards to the finished surface. */

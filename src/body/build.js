@@ -4,6 +4,7 @@ import { meshField, cellSize, cellAt, lookup } from './mesher.js'
 import { sweepChain } from './sweep.js'
 import { buildParts } from './parts/index.js'
 import { Sink } from './sink.js'
+import { Charts } from './chart.js'
 
 /**
  * triangles is for the flesh. detail scales tubes and parts. inflate swells tubes thinner
@@ -63,14 +64,14 @@ export function buildBody(plan, quality = 'game') {
     size = cellSize(plan, field, q.triangles)
   }
   const t1 = performance.now()
-  const stats = meshField(plan, field, sink, { ...q, h: size.h, coarse: size.grid })
+  const charts = new Charts(plan), stats = meshField(plan, field, sink, { ...q, h: size.h, coarse: size.grid, charts })
   const t2 = performance.now()
   // Without flesh, tubes still need a sense of scale for swelling.
   const cell = size.h || plan.size * 0.012 * Math.sqrt(14000 / q.triangles)
   const value = size.grid ? (x, y, z) => lookup(size.grid, x, y, z) : null
   for (const c of plan.chains) {
-    if (c.build === 'sweep') sweepChain(plan, c, sink, q, { cell, inflate: q.inflate, value })
-    else if (upto[c.id] !== undefined) sweepChain(plan, c, sink, q, { from: upto[c.id], cell, inflate: q.inflate, value })
+    if (c.build === 'sweep') sweepChain(plan, c, sink, q, { cell, inflate: q.inflate, value, charts })
+    else if (upto[c.id] !== undefined) sweepChain(plan, c, sink, q, { from: upto[c.id], cell, inflate: q.inflate, value, charts })
   }
   const t3 = performance.now()
   buildParts(plan, field, sink, q)

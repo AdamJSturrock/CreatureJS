@@ -6,6 +6,7 @@
 
 import { clamp, smooth, norm, sub, perp, cross, dot } from '../core/math.js'
 import { SLOT } from './sink.js'
+import { Charts } from './chart.js'
 
 const LEAF = 2, TOP = 32
 
@@ -203,7 +204,7 @@ export function chainMix(plan, loc) {
  * Mesh the field flesh of `plan` into `sink`.
  * h is the base cell size (see cellSize). relax smooths the vertex spacing.
  */
-export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles = 12000 } = {}) {
+export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles = 12000, charts = new Charts(plan) } = {}) {
   const T0 = performance.now(), time = {}
   if (!h) ({ h, grid: coarse } = cellSize(plan, field, triangles))
   if (!h) return { h: 0, vertices: 0 }
@@ -360,8 +361,8 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     const q2 = (u, v) => (P[u * 3] - P[v * 3]) ** 2 + (P[u * 3 + 1] - P[v * 3 + 1]) ** 2 + (P[u * 3 + 2] - P[v * 3 + 2]) ** 2
     if (q2(a, c) <= q2(b, e)) tris.push(a, b, c, a, c, e); else tris.push(a, b, e, b, c, e)
   }
-  const copies = unpinch(tris, n, P)
-  for (let v = 0; v < n + copies.length; v++) {
+  const copies = unpinch(tris, n, P), total = n + copies.length, V = []
+  for (let v = 0; v < total; v++) {
     const src = v < n ? v : copies[v - n].of, o = src * 3, a = N[o], b = N[o + 1], c = N[o + 2], id = cells[src].id, work = g.leaves[id].work
     const x = v < n ? P[o] : copies[v - n].p[0], y = v < n ? P[o + 1] : copies[v - n].p[1], z = v < n ? P[o + 2] : copies[v - n].p[2]
     const value = coarse ? (x, y, z) => lookup(coarse, x, y, z) : (x, y, z) => field.eval(x, y, z, wideOf(id))
@@ -373,15 +374,68 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     let region = 0, rd = h * 0.75
     for (const gr of work.groups) for (const k of gr.k) { const i = k / field.stride, q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd) { rd = q; region = plan.carves[i].region } }
     weigh(plan, loc, skin)
-    sink.vert([x, y, z], [a, b, c], skin, {
-      chainT: [loc.A.t, loc.A.theta, loc.B?.t ?? 0, loc.B?.theta ?? 0], info: [loc.a, Math.max(0, loc.b), loc.mix, region],
-      field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0]
+    const B = loc.b >= 0 ? loc.b : loc.a
+    V.push({ p: [x, y, z], n: [a, b, c], skin: { joints: skin.joints.slice(), weights: skin.weights.slice() }, loc, a: loc.a, b: B, mix: B === loc.a ? 0 : loc.mix, region,
+      field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0], ch: new Map() })
+  }
+  // Skin charts. Each triangle uses one pair of chains and an unwrapped u, so vertices on chain
+  // borders and on the belly seam are repeated with their own chart values.
+  const chartOf = (r, c) => {
+    let x = r.ch.get(c)
+    if (!x) {
+      const L = c === r.loc.a ? r.loc.A : c === r.loc.b ? r.loc.B : field.along(c, r.p[0], r.p[1], r.p[2])
+      x = { t: L.t, theta: L.theta, uv: charts.at(c, L.t, L.theta, L.over ?? 0) }
+      r.ch.set(c, x)
+    }
+    return x
+  }
+  const share = (r, A, B) => {
+    if (A === B) return 0
+    const w = c => c === r.a ? 1 - r.mix : c === r.b ? r.mix : 0, wa = w(A), wb = w(B)
+    return wa + wb > 0 ? wb / (wa + wb) : 0
+  }
+  const emit = (r, A, B, sA, sB) => {
+    const ca = chartOf(r, A), cb = chartOf(r, B)
+    return sink.vert(r.p, r.n, r.skin, {
+      chainT: [ca.t, ca.theta, cb.t, cb.theta], info: [A, B, share(r, A, B), r.region], field: r.field,
+      chart: [ca.uv[0] + sA, ca.uv[1], cb.uv[0] + sB, cb.uv[1]], flow: charts.flow[A]
     })
   }
-  for (let t = 0; t < tris.length; t += 3) sink.tri(base + tris[t], base + tris[t + 1], base + tris[t + 2], SLOT.flesh)
+  for (const r of V) emit(r, r.a, r.b, 0, 0)
+  const extra = new Map(), sh = [[0, 0, 0], [0, 0, 0]]
+  // Shifts by whole turns that give three values of u their smallest span: cut the circle at the widest gap.
+  const unwrap = (u, K, out) => {
+    let best = Infinity
+    for (let s = 0; s < 3; s++) {
+      let lo = Infinity, hi = -Infinity
+      const d = [0, 1, 2].map(e => { const x = u[e] - u[s], k = x < 0 ? K : 0; lo = Math.min(lo, x + k); hi = Math.max(hi, x + k); return k })
+      if (hi - lo < best) { best = hi - lo; for (let e = 0; e < 3; e++) out[e] = d[e] }
+    }
+    // Keep the triangle near its own corners: shift the set back so its middle is in [-K/2, K/2].
+    const mid = (Math.min(...u.map((x, e) => x + out[e])) + Math.max(...u.map((x, e) => x + out[e]))) / 2, back = Math.round(mid / K) * K
+    for (let e = 0; e < 3; e++) out[e] -= back
+  }
+  let repeats = 0
+  for (let t = 0; t < tris.length; t += 3) {
+    let pivot = tris[t]
+    for (let e = 1; e < 3; e++) if (V[tris[t + e]].mix > V[pivot].mix) pivot = tris[t + e]
+    const P0 = V[pivot], A = P0.a, B = P0.b, R = [V[tris[t]], V[tris[t + 1]], V[tris[t + 2]]]
+    unwrap(R.map(r => chartOf(r, A).uv[0]), charts.K[A], sh[0])
+    unwrap(R.map(r => chartOf(r, B).uv[0]), charts.K[B], sh[1])
+    const out = [0, 0, 0]
+    for (let e = 0; e < 3; e++) {
+      const v = tris[t + e], r = V[v], sA = sh[0][e], sB = sh[1][e]
+      if (r.a === A && r.b === B && !sA && !sB) { out[e] = base + v; continue }
+      const key = `${v},${A},${B},${sA},${sB}`
+      let i = extra.get(key)
+      if (i === undefined) { i = emit(r, A, B, sA, sB); extra.set(key, i); repeats++ }
+      out[e] = i
+    }
+    sink.tri(out[0], out[1], out[2], SLOT.flesh)
+  }
   time.vertices = performance.now() - T0 - time.sample - time.extract - time.project
   for (const k in time) time[k] = Math.round(time[k] * 10) / 10
-  return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, evals: g.evals, time }
+  return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, repeats, evals: g.evals, time }
 }
 
 /**

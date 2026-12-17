@@ -1,12 +1,14 @@
 // Checks a finished body mesh: finite unit normals, weights that sum to one on real joints,
 // and flesh that is closed, consistently wound and facing out.
 import { SLOT } from './sink.js'
+import { Charts } from './chart.js'
 
 /**
  * Problems with a mesh, as short strings; empty when it is sound. Closed and outward are
- * checked on the flesh the body makes (field and tubes), not on parts.
+ * checked on the flesh the body makes (field and tubes), not on parts. Give the plan to check charts too.
  */
-export function meshProblems(mesh, joints) {
+export function meshProblems(mesh, joints, plan = null) {
+  const K = plan ? new Charts(plan).K : null
   const out = [], n = mesh.count, P = mesh.position, N = mesh.normal
   for (let v = 0; v < n; v++) {
     const o = v * 3, l = Math.hypot(N[o], N[o + 1], N[o + 2])
@@ -48,6 +50,23 @@ export function meshProblems(mesh, joints) {
     const [a, b] = k.split(','), back = edges.get(b + ',' + a) ?? 0
     if (c > 1) twisted++
     else if (back !== 1) open++
+  }
+  // Charts: one pair of chains per triangle, u without a wrap, duplicates that match in place.
+  if (mesh.chart) {
+    let mixed = 0, wrapped = 0, blank = 0
+    for (let t = 0; t < tris.length; t += 3) {
+      const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]]
+      if (mesh.info[a * 4] !== mesh.info[b * 4] || mesh.info[a * 4] !== mesh.info[c * 4] || mesh.info[a * 4 + 1] !== mesh.info[b * 4 + 1] || mesh.info[a * 4 + 1] !== mesh.info[c * 4 + 1]) mixed++
+      // A wrap spans about K. Round a pole a triangle may span up to two thirds of K.
+      if (K) for (const k of [0, 2]) {
+        const u = [a, b, c].map(i => mesh.chart[i * 4 + k]), span = Math.max(...u) - Math.min(...u)
+        if (span > 0.7 * K[mesh.info[a * 4 + k / 2]]) wrapped++
+      }
+      if ([a, b, c].every(i => !mesh.chart[i * 4] && !mesh.chart[i * 4 + 1])) blank++
+    }
+    if (mixed) out.push(`${mixed} triangles mix chart pairs`)
+    if (wrapped) out.push(`${wrapped} triangle charts wrap`)
+    if (blank > tris.length / 3 * 0.01) out.push(`${blank} triangles without a chart`)
   }
   if (open) out.push(`${open} open edges`)
   if (twisted) out.push(`${twisted} edges used twice the same way`)

@@ -90,7 +90,7 @@ import { meshProblems } from '../src/body/check.js'
     for (const clade of CLADES.keys()) for (let seed = 1; seed <= seeds; seed++) {
       const quality = ['far', 'herd', 'game', 'hero'][(seed + n++) % 3]
       try {
-        const plan = grow(resolveGenome({ clade, seed })), mesh = buildBody(plan, quality), problems = meshProblems(mesh, plan.joints.length)
+        const plan = grow(resolveGenome({ clade, seed })), mesh = buildBody(plan, quality), problems = meshProblems(mesh, plan.joints.length, plan)
         if (problems.length) bad.push(`${clade} ${seed} ${quality}: ${problems.join('; ')}`)
       } catch (e) { bad.push(`${clade} ${seed} ${quality}: threw ${e.message}`) }
     }
