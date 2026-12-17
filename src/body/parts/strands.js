@@ -83,7 +83,8 @@ export function feather(ctx, spec) {
     let d = norm(mad(perp(dir, n), n, Math.tan(lift))), p = mad(root, n, -W * 0.15)
     for (let i = 0; i <= rows; i++) {
       const s = i / rows, up = perp(n, d), lat = cross(d, up)
-      const w = W * Math.sin(Math.PI * Math.min(1, 0.08 + s * 0.92) ** 0.65) ** 0.8 * (i === rows ? 0.05 : 1)
+      // nearly parallel vanes from a narrow quill to a rounded tip
+      const w = W * lerp(0.35, 1, smoothstep(0, 0.25, s)) * Math.sqrt(Math.max(0, 1 - Math.max(0, (s - 0.6) / 0.4) ** 2)) * (i === rows ? 0.05 : 1)
       P.push(mad(mad(p, lat, w * (1 - asym)), up, -w * 0.08), mad(p, up, w * 0.12 + W * 0.04), mad(mad(p, lat, -w * (1 + asym * 0.4)), up, -w * 0.08), mad(p, up, -w * 0.1))
       M.push(s)
       d = norm(mad(d, n, -0.08 / rows)); p = mad(p, d, L / rows)
@@ -93,15 +94,19 @@ export function feather(ctx, spec) {
   }
   if (spec.flight) {
     const n = ctx.lod(spec.count ?? 10, 3, 40), theta = spec.theta ?? Math.PI / 2
+    // neighbours overlap by half, whatever the count
+    let cl = 0, p0 = chain.point(from)
+    for (let k = 1; k <= 12; k++) { const q = chain.point(lerp(from, to, k / 12)); cl += len(sub(q, p0)); p0 = q }
+    const gap = cl / Math.max(1, n - 1)
     for (let i = 0; i < n; i++) {
       const f = n > 1 ? i / (n - 1) : 0.5, t = lerp(from, to, f), g = ctx.surf(chain, t, theta), d = chain.dir(t)
-      const out = norm(mad(g.normal, d, spec.sweep ?? -0.5)), L = prof(spec.length, f, 0.2) * u, W = (spec.width ?? prof(spec.length, f, 0.2) * 0.13) * u
-      vane(g.pos, norm(mad(perp(cross(d, g.normal), out), [0, 1, 0], 0.2)), out, L, W, ctx.skinAt(chain, t), t, theta, 0.4, 0)
+      const out = norm(mad(g.normal, d, spec.sweep ?? -0.5)), L = prof(spec.length, f, 0.2) * u, W = spec.width !== undefined ? spec.width * u : Math.max(prof(spec.length, f, 0.2) * u * 0.14, gap * 0.85)
+      vane(g.pos, perp(cross(d, out), out), out, L, W, ctx.skinAt(chain, t), t, theta, 0.4, 0.05)
     }
     return
   }
-  const W0 = (spec.width ?? prof(spec.length, 0.5, 0.05) * 0.5) * u
-  const roots = scatter(ctx, { chain: chain.id, from, to, theta: spec.theta ?? 0, spread: spec.spread ?? TAU, spacing: (spec.spacing ?? W0 / u * 1.1) * u, max: ctx.lod(spec.count ?? 60, 4, 400), rng: r })
+  const W0 = (spec.width ?? prof(spec.length, 0.5, 0.05) * 0.42) * u
+  const roots = scatter(ctx, { chain: chain.id, from, to, theta: spec.theta ?? 0, spread: spec.spread ?? TAU, spacing: (spec.spacing ?? W0 / u * 1.05) * u, max: ctx.lod(spec.count ?? 80, 4, 400), rng: r })
   for (const q of roots) {
     const L = prof(spec.length, q.f, 0.05) * u * (1 + (r.next() - 0.5) * 0.25) * (1 - 0.4 * q.edge ** 2)
     vane(q.pos, q.normal, flowOf(chain, q.t, spec), L, W0 * (L / (prof(spec.length, 0.5, 0.05) * u)) ** 0.5, q.skin, q.t, q.theta, 0, spec.lift ?? 0.12)

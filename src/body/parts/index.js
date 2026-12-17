@@ -54,8 +54,9 @@ import { PLATES } from './plates.js'
 import { SHEETS } from './sheets.js'
 import { BEAKS } from './beaks.js'
 import { STRANDS } from './strands.js'
+import { GROWTHS } from './growths.js'
 
-export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...STRANDS, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...STRANDS, ...GROWTHS, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }
@@ -165,7 +166,8 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     anchor(spec) {
       const chain = plan.chains[spec.chain], theta = spec.theta ?? 0
       let t = spec.t
-      if (t === undefined) t = spec.at ? (chain.build === 'field' && (field.upto?.[chain.id] ?? 1) > 0 ? field.along(chain.id, ...spec.at).t : tubeNear(tube(chain), spec.at).t) : 1
+      // the nearest point of the centre line: the flesh may be cut short or swept at this detail
+      if (t === undefined) t = spec.at ? tubeNear(tube(chain), spec.at).t : 1
       const skin = this.skinAt(chain, t)
       if (spec.joint !== undefined) { skin.joints = [spec.joint]; skin.weights = [1] }
       const R = chain.radiusAt(clamp(t)) * Math.max(chain.widthAt(clamp(t)), chain.heightAt(clamp(t)))
