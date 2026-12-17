@@ -3,6 +3,10 @@
 // footfall settles on a spring that is slower for bigger animals. The spine
 // bends with the girdles (an S-wave for sprawlers, flexion in a gallop) and the
 // neck keeps the head steady in space.
+//
+// The support plane from the planted feet (Newell's normal) and a waist that hangs and
+// conforms follow ideas from threejs-procedural-spider by Majid Manzarpour (MIT).
+// The code here is our own.
 
 import { clamp, lerp, sub, mad, norm, qAxis, qMul, qInv, qNorm, qSlerp, qRotate, qEuler } from '../core/math.js'
 import { toLocal, upOf } from './frame.js'

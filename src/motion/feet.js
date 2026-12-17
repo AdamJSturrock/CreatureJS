@@ -8,6 +8,9 @@
 // each foot keeps its own swing, so changing gait never teleports a foot.
 //
 // createFeet: the IK layer, run after every other layer, bends each leg to its foot.
+//
+// Reactive steps with neighbour locks and the knee swivel search follow ideas from
+// threejs-procedural-spider by Majid Manzarpour (MIT); the code here is our own.
 
 import { clamp, lerp, smooth, add, scale, dot, mad, qAxis, qMul, qInv, qRotate, qNorm, qSlerp } from '../core/math.js'
 import { upOf, surfaceAt, frameAhead, settleOn, toWorld } from './frame.js'
