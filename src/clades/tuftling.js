@@ -90,7 +90,7 @@ export default defineClade({
     const ORN = allo.ornament ?? 1, APP = allo.appendage ?? 1
     const bulk = g('body.bulk') * (allo.bulk ?? 1) ** 0.5, LL = g('legs.length') * (1 - young * 0.1), TH = g('thighs.size'), FUR = g('fur.length')
     const pitch = g('body.pitch')
-    const hipY = 0.63 * LL
+    const hipY = 0.67 * LL
 
     // --- body: a tilted pear, heavy at the bottom over the haunches
     const tilt = (z, y) => { const c = Math.cos(pitch), s = Math.sin(pitch); z += 0.07; return [0, hipY + (y - 0.63) * c + z * s, z * c - (y - 0.63) * s] }
@@ -115,7 +115,7 @@ export default defineClade({
       radius: [0.17 * bulk, 0.15, 0.14], width: [1, 0.98, 0.98], height: [1, 1, 1], blend: 0.08, up: [0, 0.4, -1], limits: [{ max: 0.6, twist: 0.4 }] })
 
     // --- head: round skull, short muzzle, big eyes in a pale mask
-    const HL = 0.39 * HEAD * (1 + young * 0.18), SN = g('snout.length')
+    const HL = 0.41 * HEAD * (1 + young * 0.18), SN = g('snout.length')
     const fr = headFrame(neck, { length: HL, pitch: 0.18 })
     const zs = z => z <= 0.62 ? z : 0.62 + (z - 0.62) * SN
     const P = (x, y, z) => fr.P(x, y, zs(z)), V = fr.V
@@ -164,7 +164,7 @@ export default defineClade({
       b.mass({ on: head, at: P(s * 0.2, 0.32, 0.26), r: [0.09 * HL, 0.1 * HL, 0.12 * HL], blend: 0.06 * HL })
       const big = leafEar(b, head, 'earLow', n, P(s * 0.22, 0.3, 0.24), V(s * 0.36, -0.06 + lift, -1), [s, 0.25, 0], { length: 1.45 * ES, width: 0.34 * ES * EW, curl: 0.35, fur: FUR })
       void big
-      if (pairs > 1) leafEar(b, head, 'earHigh', n, P(s * 0.12, 0.38, 0.3), V(s * 0.26, 0.2 + lift, -1), [s, 0.1, 0.2], { length: 1.05 * ES, width: 0.25 * ES * EW, curl: 0.5, fur: FUR })
+      if (pairs > 1) leafEar(b, head, 'earHigh', n, P(s * 0.12, 0.38, 0.3), V(s * 0.3, 0.36 + lift, -1), [s, 0.1, 0.2], { length: 1.05 * ES, width: 0.25 * ES * EW, curl: 0.5, fur: FUR })
     })
 
     // --- arms: tiny and tucked against the chest
@@ -218,16 +218,16 @@ export default defineClade({
     const TS = g('tuft.size') * ORN, glow = g('glow.strength'), tip = tail.point(1), td = tail.dir(1)
     const slot = glow > 0.15 ? 'gel' : 'strand'
     // filaments that spray from the tip, droop a little and end in bright beads; a shorter inner ring fills the core
-    b.part('tendril', { on: tail, t: 0.95, theta: 0, spread: 6.2, count: Math.round(60 + 46 * TS), length: [0.3 * TS, 0.5 * TS, 0.3 * TS], radius: 0.0055, droop: 0.1, curl: 0.6, lift: 1.3, vary: 0.65, glow: false, slot })
+    b.part('tendril', { on: tail, t: 0.95, theta: 0, spread: 6.2, count: Math.round(60 + 46 * TS), length: [0.34 * TS, 0.52 * TS, 0.34 * TS], radius: 0.0055, droop: 0.06, curl: 0.6, lift: 1.55, vary: 0.65, glow: false, slot })
     b.mass({ on: tail, at: tip, r: 0.024 * Math.sqrt(TS), blend: 0.012 })
     // the soft core of the seed head: glowing locks that spray out of the tip
     b.part('tuft', { on: tail, from: 0.9, to: 1, theta: 0, spread: 3.1, length: [0.1 * TS, 0.2 * TS], width: 0.012, lift: 0.9, spray: 0.85, droop: 0.05, curl: 0.4, clump: 0.3, count: 50, slot })
 
     // --- fur: a soft bib on the chest and ruffs on the cheeks break the outline; the back and haunches are shaggy
     b.part('tuft', { on: spine, from: 0.05, to: 0.95, theta: 0, spread: 2.2, length: [0.035 * FUR, 0.05 * FUR, 0.04 * FUR], width: 0.014, lift: 0.3, droop: 0.25, clump: 0.65, jitter: 0.6, count: 90 })
-    b.part('tuft', { on: spine, from: 0.7, to: 1, theta: Math.PI, spread: 1.6, length: 0.06 * FUR, width: 0.014, lift: 0.35, droop: 0.3, clump: 0.6, count: 60 })
-    b.part('tuft', { on: head, from: 0.3, to: 0.62, theta: Math.PI * 0.68, spread: 0.5, length: 0.05 * FUR, width: 0.012, lift: 0.45, droop: 0.2, clump: 0.6, count: 26, flow: -1 })
-    b.part('tuft', { on: head, from: 0.3, to: 0.62, theta: -Math.PI * 0.68, spread: 0.5, length: 0.05 * FUR, width: 0.012, lift: 0.45, droop: 0.2, clump: 0.6, count: 26, flow: -1 })
+    b.part('tuft', { on: spine, from: 0.7, to: 1, theta: Math.PI, spread: 1.6, length: 0.04 * FUR, width: 0.02, lift: 0.12, droop: 0.55, clump: 0.3, count: 80 })
+    b.part('tuft', { on: head, from: 0.3, to: 0.62, theta: Math.PI * 0.68, spread: 0.5, length: 0.035 * FUR, width: 0.016, lift: 0.2, droop: 0.4, clump: 0.35, count: 30, flow: -1 })
+    b.part('tuft', { on: head, from: 0.3, to: 0.62, theta: -Math.PI * 0.68, spread: 0.5, length: 0.035 * FUR, width: 0.016, lift: 0.2, droop: 0.4, clump: 0.35, count: 30, flow: -1 })
 
     b.socket('core', { on: spine, t: 0.5, at: tilt(0.12, 0.84), dir: [0, 0, 1] })
     b.socket('tuft', { on: tail, t: 1, dir: td })
