@@ -372,7 +372,9 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     const loc = locs[src]
     loc.mix = chainMix(plan, loc)
     let region = 0, rd = h * 0.75
-    for (const gr of work.groups) for (const k of gr.k) { const i = k / field.stride, q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd) { rd = q; region = plan.carves[i].region } }
+    const near = c => { const i = c / field.stride, q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd && plan.carves[i].region) { rd = q; region = plan.carves[i].region } }
+    for (const gr of work.groups) for (const k of gr.k) near(k)
+    for (const k of work.glob) near(k)
     weigh(plan, loc, skin)
     const B = loc.b >= 0 ? loc.b : loc.a
     // Skin past a chain's base belongs to its parent's chart: no pole where a neck or limb meets the trunk.

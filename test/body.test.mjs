@@ -45,6 +45,33 @@ import { meshProblems } from '../src/body/check.js'
     assert.ok(Math.abs(f.eval(0, 0.2 * u, 0.6 * u) - plain.eval(0, 0.2 * u, 0.6 * u)) < 1e-9)
   })
 
+  test('wedge is a keel with a sharp ridge and a bevel you set', () => {
+    const plan = rod((b, on) => b.mass({ on, shape: 'wedge', at: [0, 0.2, -0.5], to: [0, 0.2, 0.5], r: [0.2, 0.3], round: 0.02, base: 0.1, blend: 0.001 }))
+    const f = new Field(plan), u = plan.unit, at = (x, y, z) => f.eval(x * u, y * u, z * u) / u
+    // The ridge is at 0.3 above its foot, the side walls at 0.2 across.
+    assert.ok(Math.abs(at(0, 0.5, 0)) < 0.005, `ridge ${at(0, 0.5, 0)}`)
+    assert.ok(Math.abs(at(0.2, 0.15, 0)) < 0.005, `wall ${at(0.2, 0.15, 0)}`)
+    // Halfway up a flank the slope is a plane: the field there is the distance to it.
+    const n = Math.hypot(0.3, 0.2), off = 0.05
+    assert.ok(Math.abs(at(0.1 + off * 0.3 / n, 0.35 + off * 0.2 / n, 0) - off) < 0.01)
+    // A sharper bevel keeps the flank up close to the ridge; a soft one rounds it over.
+    const soft = new Field(rod((b, on) => b.mass({ on, shape: 'wedge', at: [0, 0.2, -0.5], to: [0, 0.2, 0.5], r: [0.2, 0.3], round: 0.08, base: 0.1, blend: 0.001 })))
+    assert.ok(soft.eval(0.02 * u, 0.47 * u, 0) < f.eval(0.02 * u, 0.47 * u, 0) - 0.01 * u)
+  })
+
+  test('hollow presses the skin in softly and makes no paint region', () => {
+    const plain = new Field(rod(() => {})), depth = 0.04
+    const plan = rod((b, on) => b.carve({ on, shape: 'hollow', at: [0, 0.2, 0], r: [0.15, 0.1, 0.2], depth }))
+    const f = new Field(plan), u = plan.unit, dent = (x, y, z) => (f.eval(x * u, y * u, z * u) - plain.eval(x * u, y * u, z * u)) / u
+    assert.ok(Math.abs(dent(0, 0.2, 0) - depth) < 1e-3, `dent ${dent(0, 0.2, 0)}`)
+    assert.ok(Math.abs(dent(0, 0.2, 0.25)) < 1e-9)
+    assert.equal(plan.regions[plan.carves[0].region], 'skin')
+    // Leaning towards +z moves the deepest point that way.
+    const lean = new Field(rod((b, on) => b.carve({ on, shape: 'hollow', at: [0, 0.2, 0], r: [0.15, 0.1, 0.2], depth, dir: [0, 0, 1], lean: 0.8 })))
+    const ahead = lean.eval(0, 0.2 * u, 0.06 * u) - plain.eval(0, 0.2 * u, 0.06 * u), behind = lean.eval(0, 0.2 * u, -0.06 * u) - plain.eval(0, 0.2 * u, -0.06 * u)
+    assert.ok(ahead > behind * 1.3, `ahead ${ahead} behind ${behind}`)
+  })
+
   test('unknown shapes throw', () => {
     assert.throws(() => rod((b, on) => b.mass({ on, shape: 'blob', at: [0, 0, 0], r: 0.1 })), /Unknown shape/)
   })

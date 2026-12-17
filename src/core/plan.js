@@ -55,11 +55,22 @@ export class Chain {
 }
 
 const vec = p => [p[0], p[1], p[2]]
-const SHAPES = ['ellipsoid', 'box', 'capsule', 'crease']
+const SHAPES = ['ellipsoid', 'box', 'capsule', 'crease', 'hollow', 'wedge']
 
 // The stored form of a mass or carve. Capsules and creases keep r = [r at c, r at to, r at to].
-function primitive(shape, at, to, r, rot, round, depth) {
+function primitive(shape, at, to, r, rot, round, depth, { up, dir, lean = 0, base } = {}) {
   if (!SHAPES.includes(shape)) throw new RangeError(`Unknown shape "${shape}". Known: ${SHAPES.join(', ')}`)
+  if (shape === 'wedge') {
+    if (!to) throw new TypeError('A wedge needs `to`')
+    const [w0, h0, w1 = w0, h1 = h0] = typeof r === 'number' ? [r, r] : r
+    const bevel = Math.min(round ?? Math.min(w0, h0, w1, h1) * 0.15, Math.min(w0, h0, w1, h1) * 0.9)
+    return { shape, c: vec(at), to: vec(to), r: [Math.max(w0, w1), Math.max(h0, h1), Math.max(w0, w1)], size: [w0, h0, w1, h1], up: vec(up ?? [0, 1, 0]), round: bevel, base: base ?? Math.max(h0, h1), rot }
+  }
+  if (shape === 'hollow') {
+    r = typeof r === 'number' ? [r, r, r] : vec(r)
+    const d = dir ? norm(dir) : [0, 0, 0], reach = Math.max(...r) * 0.5 * lean
+    return { shape, c: vec(at), r, rot, depth: depth ?? Math.min(...r) * 0.35, shift: scale(d, reach) }
+  }
   if (shape === 'capsule' || shape === 'crease') {
     if (!to) throw new TypeError(`A ${shape} needs \`to\``)
     const [r0, r1] = typeof r === 'number' ? [r, r] : r
@@ -149,11 +160,21 @@ export class PlanBuilder {
    *         'crease'   a shallow groove from `at` to `to`: wrinkles, skin folds, muscle separation, lip lines.
    *                    r = half width, `depth` how far it cuts in (default 0.4 of r). It fades out at both ends,
    *                    so put the line on the skin. It removes flesh, so it is kept with the carves.
+   *         'hollow'   a soft dent pressed into the skin: orbital and temporal fossae, the hollow under a
+   *                    cheekbone or behind a shoulder blade, a tucked flank, rib troughs. r = [x, y, z] footprint
+   *                    before `rot`, `depth` at the deepest point (default 0.35 of the smallest r). `dir` with
+   *                    `lean` (-1..1) moves the deepest point that way, so the hollow is steep on that side, as
+   *                    under a brow. Kept with the carves; it never makes a paint region.
+   *         'wedge'    a keel: a tapered prism from `at` to `to` whose section is a ridge on a flat base.
+   *                    r = [half width, height] or [w at at, h at at, w at to, h at to]; `up` points the ridge
+   *                    (default +Y); `round` is the bevel radius (default 0.15 of the smallest size), small for
+   *                    a crisp crest, snout keel, brow shelf or plate edge; `base` how far the flat base
+   *                    reaches below the ridge's foot into the body (default the height).
    * blend   how softly it melts in (metres). Not used by creases.
    */
-  mass({ on, at, to, r, rot = [0, 0, 0, 1], blend, shape = 'ellipsoid', round, depth, region }) {
-    if (shape === 'crease') return this.carve({ on, at, to, r, shape, depth, region })
-    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth) }
+  mass({ on, at, to, r, rot = [0, 0, 0, 1], blend, shape = 'ellipsoid', round, depth, region, up, dir, lean, base }) {
+    if (shape === 'crease' || shape === 'hollow') return this.carve({ on, at, to, r, rot, shape, depth, region, dir, lean })
+    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth, { up, base }) }
     m.k = blend ?? Math.min(...m.r) * (shape === 'box' ? 0.4 : 0.6)
     this.masses.push(m)
   }
@@ -162,10 +183,10 @@ export class PlanBuilder {
    * Remove flesh: eye sockets, mouths, nostrils, gill slits, wrinkles. `region` names the exposed surface for the skin.
    * Takes the same shapes as mass(). `all` cuts the finished body instead of one chain.
    */
-  carve({ on, at, to, r, rot = [0, 0, 0, 1], blend, region = 'skin', all = false, shape = 'ellipsoid', round, depth }) {
+  carve({ on, at, to, r, rot = [0, 0, 0, 1], blend, region = 'skin', all = false, shape = 'ellipsoid', round, depth, up, dir, lean, base }) {
     let id = this.regions.indexOf(region)
     if (id < 0) id = this.regions.push(region) - 1
-    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth) }
+    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth, { up, dir, lean, base }) }
     m.k = blend ?? Math.min(...m.r) * 0.35
     this.carves.push({ ...m, region: id, all })
   }
@@ -229,6 +250,9 @@ export class PlanBuilder {
       if (m.to) m.to = move(m.to)
       if (m.round !== undefined) m.round *= s
       if (m.depth !== undefined) m.depth *= s
+      if (m.size) m.size = m.size.map(v => v * s)
+      if (m.base !== undefined) m.base *= s
+      if (m.shift) m.shift = scale(m.shift, s)
     }
     for (const p of this.parts) if (p.at) p.at = move(p.at)
     for (const c of this.contacts) c.radius *= s

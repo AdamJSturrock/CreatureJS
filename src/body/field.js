@@ -9,7 +9,7 @@
 import { sub, dot, cross, scale, norm, perp, qRotate } from '../core/math.js'
 
 const SEG = 63, MASS = 24
-const SHAPE = { ellipsoid: 0, box: 1, capsule: 2, crease: 3 }
+const SHAPE = { ellipsoid: 0, box: 1, capsule: 2, crease: 3, hollow: 4, wedge: 5 }
 
 function smin(a, b, k) {
   const h = k - Math.abs(a - b)
@@ -150,10 +150,44 @@ function rod(M, o, x, y, z) {
   return Math.sqrt(qx * qx + qy * qy + qz * qz) - (M[o + 19] + (M[o + 20] - M[o + 19]) * t)
 }
 
-/** Signed distance to any packed mass or carve. A crease returns its distance to the groove's edge. */
+// Keel: frame across, up and along at o+3, o+6, o+9; length 15; sizes w0 h0 w1 h1 at 16; bevel 20; base depth 21.
+// Section: a ridge (isosceles triangle, apex up) on a box that reaches `base` down, extruded and rounded.
+function wedge(M, o, x, y, z) {
+  x -= M[o]; y -= M[o + 1]; z -= M[o + 2]
+  const lx = Math.abs(x * M[o + 3] + y * M[o + 4] + z * M[o + 5]), ly = x * M[o + 6] + y * M[o + 7] + z * M[o + 8], lz = x * M[o + 9] + y * M[o + 10] + z * M[o + 11]
+  const L = M[o + 15], t = lz <= 0 ? 0 : lz >= L ? 1 : lz / L, rd = M[o + 20], base = M[o + 21]
+  const w = Math.max(1e-6, M[o + 16] + (M[o + 18] - M[o + 16]) * t - rd), h = Math.max(1e-6, M[o + 17] + (M[o + 19] - M[o + 17]) * t - rd)
+  // Exact distance to the triangle with its apex at (0, h) and base corners at (+-w, 0).
+  const px = lx, py = h - ly, dq = w * w + h * h
+  let k = (px * w + py * h) / dq
+  k = k < 0 ? 0 : k > 1 ? 1 : k
+  const ax = px - w * k, ay = py - h * k
+  k = px / w
+  k = k < 0 ? 0 : k > 1 ? 1 : k
+  const bx = px - w * k, by = py - h
+  const side = Math.min(py * w - px * h, h - py), tri = -Math.sqrt(Math.min(ax * ax + ay * ay, bx * bx + by * by)) * (side > 0 ? 1 : -1)
+  const qx = lx - w, qy = Math.abs(ly + base / 2) - base / 2
+  const slab = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)
+  const d2 = Math.min(tri, slab), dz = Math.abs(lz - L / 2) - L / 2
+  return Math.hypot(Math.max(d2, 0), Math.max(dz, 0)) + Math.min(Math.max(d2, dz), 0) - rd
+}
+
+/** Signed distance to any packed mass or carve. A crease returns its distance to the groove's edge, a hollow to its footprint. */
 function prim(M, o, x, y, z) {
   const type = M[o + 14]
-  return type === 0 ? ellipsoid(M, o, x, y, z) : type === 1 ? box(M, o, x, y, z) : rod(M, o, x, y, z)
+  return type === 0 || type === 4 ? ellipsoid(M, o, x, y, z) : type === 1 ? box(M, o, x, y, z) : type === 5 ? wedge(M, o, x, y, z) : rod(M, o, x, y, z)
+}
+
+// How far a hollow presses the skin in: zero with zero slope at its rim, deepest near its shifted centre.
+function hollow(M, o, x, y, z) {
+  x -= M[o]; y -= M[o + 1]; z -= M[o + 2]
+  let a = x * M[o + 3] + y * M[o + 4] + z * M[o + 5], b = x * M[o + 6] + y * M[o + 7] + z * M[o + 8], c = x * M[o + 9] + y * M[o + 10] + z * M[o + 11]
+  const f = a * a + b * b + c * c
+  if (f >= 1) return 0
+  x -= M[o + 15]; y -= M[o + 16]; z -= M[o + 17]
+  a = x * M[o + 3] + y * M[o + 4] + z * M[o + 5]; b = x * M[o + 6] + y * M[o + 7] + z * M[o + 8]; c = x * M[o + 9] + y * M[o + 10] + z * M[o + 11]
+  const p = Math.min(1, a * a + b * b + c * c)
+  return M[o + 21] * (1 - f) * (1 - f) * (1 - p)
 }
 
 // How far a crease pushes the surface in at a point. Fades at both ends of the line.
@@ -165,7 +199,7 @@ function crease(M, o, x, y, z) {
   return M[o + 21] * u * u * fade
 }
 
-const cut = (C, o, d, x, y, z) => C[o + 14] === 3 ? d + crease(C, o, x, y, z) : smax(d, -prim(C, o, x, y, z), C[o + 13])
+const cut = (C, o, d, x, y, z) => C[o + 14] === 3 ? d + crease(C, o, x, y, z) : C[o + 14] === 4 ? d + hollow(C, o, x, y, z) : smax(d, -prim(C, o, x, y, z), C[o + 13])
 
 // Where a chain's segments start and end: every control point and every knot of its radius,
 // width and height lists, and more where a curved centre line turns.
@@ -214,7 +248,13 @@ export class Field {
         const o = i * MASS, type = SHAPE[m.shape ?? 'ellipsoid']
         out.set(m.c, o)
         out[o + 13] = m.k; out[o + 14] = type
-        if (type >= 2) {
+        if (type === 5) {
+          const d = sub(m.to, m.c), L = Math.sqrt(dot(d, d)), along = norm(d), up = perp(m.up ?? [0, 1, 0], along), across = cross(up, along)
+          out.set(across, o + 3); out.set(up, o + 6); out.set(along, o + 9)
+          out[o + 12] = Math.min(...m.size); out[o + 15] = L; out.set(m.size, o + 16); out[o + 20] = m.round; out[o + 21] = m.base
+          return
+        }
+        if (type === 2 || type === 3) {
           const d = sub(m.to, m.c)
           out.set(d, o + 15); out[o + 18] = 1 / Math.max(1e-12, dot(d, d))
           out[o + 19] = m.r[0]; out[o + 20] = m.r[1]; out[o + 21] = m.depth ?? 0
@@ -225,6 +265,7 @@ export class Field {
         for (let k = 0; k < 3; k++) out.set(type === 1 ? ax[k] : scale(ax[k], 1 / m.r[k]), o + 3 + k * 3)
         out[o + 12] = Math.min(...m.r)
         if (type === 1) { for (let k = 0; k < 3; k++) out[o + 15 + k] = m.r[k] - m.round; out[o + 18] = m.round }
+        if (type === 4) { out.set(m.shift ?? [0, 0, 0], o + 15); out[o + 21] = m.depth ?? 0 }
       })
       return out
     }
