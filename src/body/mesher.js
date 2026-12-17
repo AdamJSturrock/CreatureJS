@@ -122,9 +122,9 @@ export function cellSize(plan, field, triangles) {
   const area = fleshArea(plan, field.upto)
   let h = Math.sqrt(3 * area / triangles)
   // The coarse grid is kept exact out to the occlusion reach, so the mesher can read occlusion from it.
-  const H = h * 2.5, pad = H * 1.5 + aoReach(area, h) * 2.2
+  const H = h * 2.5, pad = H * 1.5 + aoReach(area, h) * 1.6
   const L = [0, 1, 2].map(k => { const n = Math.ceil((hi[k] - lo[k] + 2 * pad) / H); return Float64Array.from({ length: n + 1 }, (_, i) => lo[k] - pad + i * H) })
-  const g = sampleGrid(field, L[0], L[1], L[2], H * 1.5, 0, aoReach(area, h) * 2.2)
+  const g = sampleGrid(field, L[0], L[1], L[2], H * 1.5, 0, aoReach(area, h) * 1.2)
   const { D, nx, ny } = g, crossings = [[], [], []]
   for (const id of g.live) {
     const { i0, j0, k0 } = g.leaves[id]
@@ -304,7 +304,11 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     let gz = (d[4] - d[0] + d[5] - d[1] + d[6] - d[2] + d[7] - d[3]) / (4 * (Z[k + 1] - Z[k]))
     const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1
     gx /= l; gy /= l; gz /= l
-    const m = clamp(field.eval(P[o], P[o + 1], P[o + 2], g.leaves[id].work) / Math.max(0.35, l), -h, h)
+    // The value at the vertex from the cell's corners: the first step needs no evaluation.
+    const fx = (P[o] - X[i]) / (X[i + 1] - X[i]), fy = (P[o + 1] - Y[j]) / (Y[j + 1] - Y[j]), fz = (P[o + 2] - Z[k]) / (Z[k + 1] - Z[k])
+    const c00 = d[0] + (d[1] - d[0]) * fx, c10 = d[2] + (d[3] - d[2]) * fx, c01 = d[4] + (d[5] - d[4]) * fx, c11 = d[6] + (d[7] - d[6]) * fx
+    const val = (c00 + (c10 - c00) * fy) * (1 - fz) + (c01 + (c11 - c01) * fy) * fz
+    const m = clamp(val / Math.max(0.35, l), -h, h)
     P[o] -= gx * m; P[o + 1] -= gy * m; P[o + 2] -= gz * m
     N[o] = gx; N[o + 1] = gy; N[o + 2] = gz
   }
@@ -381,16 +385,20 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     let mix = B === loc.a ? 0 : loc.mix
     if (B !== loc.a && plan.chains[loc.a].parent === B && loc.A.over < 0) mix = Math.max(mix, smooth(-loc.A.over / (plan.chains[loc.a].radiusAt(0) * 0.6)))
     V.push({ p: [x, y, z], n: [a, b, c], skin: { joints: skin.joints.slice(), weights: skin.weights.slice() }, loc, a: loc.a, b: B, mix, region,
-      field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0], ch: new Map() })
+      field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0], ca: null, cb: null, ch: null })
   }
   // Skin charts. Each triangle uses one pair of chains and an unwrapped u, so vertices on chain
   // borders and on the belly seam are repeated with their own chart values.
   const chartOf = (r, c) => {
-    let x = r.ch.get(c)
+    if (c === r.a && r.ca) return r.ca
+    if (c === r.b && r.cb) return r.cb
+    let x = r.ch?.get(c)
     if (!x) {
       const L = c === r.loc.a ? r.loc.A : c === r.loc.b ? r.loc.B : field.along(c, r.p[0], r.p[1], r.p[2])
       x = { t: L.t, theta: L.theta, uv: charts.at(c, L.t, L.theta, L.over ?? 0) }
-      r.ch.set(c, x)
+      if (c === r.a) r.ca = x
+      else if (c === r.b) r.cb = x
+      else (r.ch ??= new Map()).set(c, x)
     }
     return x
   }
@@ -409,24 +417,30 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   for (const r of V) emit(r, r.a, r.b, 0, 0)
   const extra = new Map(), sh = [[0, 0, 0], [0, 0, 0]]
   // Shifts by whole turns that give three values of u their smallest span: cut the circle at the widest gap.
-  const unwrap = (u, K, out) => {
+  const unwrap = (u0, u1, u2, K, out) => {
+    const lo = u0 < u1 ? (u0 < u2 ? u0 : u2) : (u1 < u2 ? u1 : u2), hi = u0 > u1 ? (u0 > u2 ? u0 : u2) : (u1 > u2 ? u1 : u2)
+    out[0] = out[1] = out[2] = 0
+    if (hi - lo <= K * 0.5) return
+    const u = [u0, u1, u2]
     let best = Infinity
     for (let s = 0; s < 3; s++) {
-      let lo = Infinity, hi = -Infinity
-      const d = [0, 1, 2].map(e => { const x = u[e] - u[s], k = x < 0 ? K : 0; lo = Math.min(lo, x + k); hi = Math.max(hi, x + k); return k })
-      if (hi - lo < best) { best = hi - lo; for (let e = 0; e < 3; e++) out[e] = d[e] }
+      let a = Infinity, b = -Infinity
+      for (let e = 0; e < 3; e++) { const x = u[e] - u[s] + (u[e] < u[s] ? K : 0); if (x < a) a = x; if (x > b) b = x }
+      if (b - a < best) { best = b - a; for (let e = 0; e < 3; e++) out[e] = u[e] < u[s] ? K : 0 }
     }
     // Keep the triangle near its own corners: shift the set back so its middle is in [-K/2, K/2].
-    const mid = (Math.min(...u.map((x, e) => x + out[e])) + Math.max(...u.map((x, e) => x + out[e]))) / 2, back = Math.round(mid / K) * K
+    let a = Infinity, b = -Infinity
+    for (let e = 0; e < 3; e++) { const x = u[e] + out[e]; if (x < a) a = x; if (x > b) b = x }
+    const back = Math.round((a + b) / 2 / K) * K
     for (let e = 0; e < 3; e++) out[e] -= back
   }
   let repeats = 0
   for (let t = 0; t < tris.length; t += 3) {
     let pivot = tris[t]
     for (let e = 1; e < 3; e++) if (V[tris[t + e]].mix > V[pivot].mix) pivot = tris[t + e]
-    const P0 = V[pivot], A = P0.a, B = P0.b, R = [V[tris[t]], V[tris[t + 1]], V[tris[t + 2]]]
-    unwrap(R.map(r => chartOf(r, A).uv[0]), charts.K[A], sh[0])
-    unwrap(R.map(r => chartOf(r, B).uv[0]), charts.K[B], sh[1])
+    const P0 = V[pivot], A = P0.a, B = P0.b, R0 = V[tris[t]], R1 = V[tris[t + 1]], R2 = V[tris[t + 2]]
+    unwrap(chartOf(R0, A).uv[0], chartOf(R1, A).uv[0], chartOf(R2, A).uv[0], charts.K[A], sh[0])
+    unwrap(chartOf(R0, B).uv[0], chartOf(R1, B).uv[0], chartOf(R2, B).uv[0], charts.K[B], sh[1])
     const out = [0, 0, 0]
     for (let e = 0; e < 3; e++) {
       const v = tris[t + e], r = V[v], sA = sh[0][e], sB = sh[1][e]
@@ -449,11 +463,18 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
  * so every edge has exactly two triangles. Rewrites `tris`, returns the copies.
  */
 function unpinch(tris, n, P) {
-  const count = new Map(), key = (a, b) => a < b ? a * n + b : b * n + a
-  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) { const k = key(tris[t + e], tris[t + (e + 1) % 3]); count.set(k, (count.get(k) ?? 0) + 1) }
+  const key = (a, b) => a < b ? a * n + b : b * n + a, keys = new Float64Array(tris.length)
+  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) keys[t + e] = key(tris[t + e], tris[t + (e + 1) % 3])
+  keys.sort()
   const bad = new Set(), pinched = []
-  for (const [k, c] of count) if (c > 2) { bad.add(Math.floor(k / n)); bad.add(k % n); pinched.push(k) }
+  for (let i = 0; i < keys.length;) {
+    let j = i + 1
+    while (j < keys.length && keys[j] === keys[i]) j++
+    if (j - i > 2) { const k = keys[i]; bad.add(Math.floor(k / n)); bad.add(k % n); pinched.push(k) }
+    i = j
+  }
   if (!bad.size) return []
+  const count = { get(k) { let lo = 0, hi = keys.length; while (lo < hi) { const m = (lo + hi) >> 1; if (keys[m] < k) lo = m + 1; else hi = m } let c = 0; while (lo + c < keys.length && keys[lo + c] === k) c++; return c } }
   // At a pinched edge, a triangle's partner is the next one met when turning from it into the solid.
   const onEdge = new Map(pinched.map(k => [k, []]))
   for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) { const l = onEdge.get(key(tris[t + e], tris[t + (e + 1) % 3])); if (l) l.push(t) }

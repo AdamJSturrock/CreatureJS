@@ -280,6 +280,11 @@ export class Field {
     this.kmax = Math.max(1e-5, ...this.blend, ...plan.masses.map(m => m.k), ...plan.carves.map(m => m.k))
     this.val = new Float64Array(n); this.self = new Float64Array(n).fill(1e9)
     this.all = this.near(0, 0, 0, Infinity)
+    // Calls without a work list use a cached list for their patch of space. Values up to `reach`
+    // are exact with it; anything further is evaluated again with everything.
+    this.patch = (plan.bodyLength ?? plan.size ?? 1) * 0.06
+    this.reach = this.patch
+    this.cache = new Map()
   }
 
   chainSegments(c, segs, upto, list) {
@@ -374,8 +379,23 @@ export class Field {
     return { groups, glob, gv: new Float64Array(groups.length) }
   }
 
-  /** Signed distance, negative inside. `work` comes from near(). */
-  eval(x, y, z, work = this.all) {
+  /** The cached work list for the patch of space round a point. */
+  local(x, y, z) {
+    const c = this.patch, i = Math.floor(x / c), j = Math.floor(y / c), k = Math.floor(z / c)
+    const key = ((k + 2048) * 4096 + (j + 2048)) * 4096 + (i + 2048)
+    let w = this.cache.get(key)
+    if (!w) { w = this.near((i + 0.5) * c, (j + 0.5) * c, (k + 0.5) * c, c * 0.87 + this.reach); this.cache.set(key, w) }
+    return w
+  }
+
+  /** Signed distance, negative inside. `work` comes from near(); without one, a cached list for the place is used. */
+  eval(x, y, z, work) {
+    if (work) return this.value(x, y, z, work)
+    const d = this.value(x, y, z, this.local(x, y, z))
+    return d < this.reach * 0.5 ? d : this.value(x, y, z, this.all)
+  }
+
+  value(x, y, z, work) {
     const { S, M, C, self } = this, G = work.groups, gv = work.gv
     let best = 1e9
     for (let w = G.length - 1; w >= 0; w--) {
@@ -396,7 +416,8 @@ export class Field {
   }
 
   /** Unit gradient by a tetrahedral stencil. Also sets out.value (the mean of the four samples) and out.slope. */
-  normal(x, y, z, e, work = this.all, out = [0, 0, 0]) {
+  normal(x, y, z, e, work, out = [0, 0, 0]) {
+    if (!work) { work = this.local(x, y, z); if (Math.abs(this.value(x, y, z, work)) > this.reach * 0.4) work = this.all }
     const a = this.eval(x + e, y - e, z - e, work), b = this.eval(x - e, y - e, z + e, work)
     const c = this.eval(x - e, y + e, z - e, work), d = this.eval(x + e, y + e, z + e, work)
     const nx = a - b - c + d, ny = -a - b + c + d, nz = -a + b - c + d, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
@@ -407,19 +428,22 @@ export class Field {
   }
 
   /** Which chain owns a point and where along and round it the point lies. fresh = false reuses the last eval nearby. */
-  locate(x, y, z, work = this.all, fresh = true) {
-    if (fresh) this.eval(x, y, z, work)
+  locate(x, y, z, work, fresh = true) {
+    if (!work) { work = this.local(x, y, z); if (this.value(x, y, z, work) > this.reach * 0.5) work = this.all; fresh = true }
+    if (fresh) this.value(x, y, z, work)
     const G = work.groups, chains = this.plan.chains
     let a = -1, da = 1e9
     for (const g of G) if (this.self[g.c] < da) { da = this.self[g.c]; a = g.c }
     let b = -1, db = 1e9
     if (a >= 0) for (const g of G) if (g.c !== a && this.self[g.c] < db && (chains[g.c].parent === a || chains[a].parent === g.c)) { db = this.self[g.c]; b = g.c }
-    return { a, da, b, db, A: a >= 0 ? this.along(a, x, y, z) : null, B: b >= 0 ? this.along(b, x, y, z) : null }
+    // The work list holds the segments near here, which is all along() needs, unless the chain is cut short.
+    const own = c => { const g = G.find(g => g.c === c); return g && g.s.length && this.upto[c] === 1 ? g.s : undefined }
+    return { a, da, b, db, A: a >= 0 ? this.along(a, x, y, z, own(a)) : null, B: b >= 0 ? this.along(b, x, y, z, own(b)) : null }
   }
 
   /** Parameter t and angle theta of a point on one chain, and `over`, metres past its base (negative) or tip. */
-  along(c, x, y, z) {
-    const S = this.S, list = this.alongOf[c]
+  along(c, x, y, z, list = this.alongOf[c]) {
+    const S = this.S
     if (!list.length) return { t: 0, theta: 0 }
     tube(S, list, x, y, z)
     const o = HIT[0], u = HIT[1]
