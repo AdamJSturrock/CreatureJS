@@ -64,7 +64,7 @@ export function growths(ctx, spec) {
   const sides = ctx.lod(spec.sides ?? (spec.type === 'trumpet' || spec.type === 'barnacle' ? 7 : spec.type === 'papilla' ? 5 : 6), 4, 16)
   const slot = SLOT[spec.slot ?? shape.slot], region = ctx.region(spec.region)
   // a triangle budget per patch keeps a crowded patch from swamping the creature
-  const each = 2 * sides * (shape.rows.length - 1 + (shape.bulb ? shape.bulb.length - 1 : 0)), budget = (spec.budget ?? 2400) * ctx.detail * ctx.detail
+  const each = 2 * sides * (shape.rows.length - 1 + (shape.bulb ? shape.bulb.length - 1 : 0)), budget = (spec.budget ?? 1800) * ctx.detail * ctx.detail
   const max = Math.max(1, Math.min(ctx.lod(spec.count ?? 40, 1, 2000), Math.floor(budget / each)))
   const pts = scatter(ctx, { chain: chain.id, from: spec.from ?? 0, to: spec.to ?? 1, theta: spec.theta ?? 0, spread: spec.spread ?? 1.4, spacing: (f, e) => sizeAt(f, e) * gap, max, rng: r, round: spec.round ?? true })
   for (const q of pts) {

@@ -29,8 +29,10 @@ const saw = x => { const f = x - Math.floor(x); return f < 0.78 ? (f / 0.78) ** 
  */
 export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } = {}) {
   const u = ctx.plan.unit, L = o.length * u, R = o.radius * u, sink = (o.sink ?? 0.2) * R
-  const n = ctx.lod((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 1.7 : 0) + Math.abs(o.curve ?? 0) * 2, 3, 72)
-  const sides = ctx.lod(o.sides ?? 8, 4, 32), sign = a.theta < 0 ? -1 : 1
+  // small parts (claws, teeth, quills) need fewer rings and sides than a head's main horns
+  const small = Math.sqrt(clamp(L / (ctx.plan.size * 0.08), 0.35, 1))
+  const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 1.7 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 72)
+  const sides = ctx.lod((o.sides ?? 8) * small, 4, 32), sign = a.theta < 0 ? -1 : 1
   const dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
   let bend = perp(o.bend ?? a.along, dir)
   if (o.turn) bend = rot(bend, dir, o.turn * sign)
@@ -82,7 +84,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   })
   if (dressed && o.collar !== false && ctx.detail >= 0.45) {
     const c = o.collar ?? {}, W = (c.width ?? 0.8) * R, H = (c.height ?? 0.3) * R
-    collar(ctx, a, P, rows, sides, { width: W, height: H, region: ctx.region(c.region), cuticle: o.cuticle ?? 0, toward: scale(bend, -1) })
+    collar(ctx, a, P, rows, sides, { width: W, height: H, region: ctx.region(c.region), cuticle: o.cuticle ?? 0, toward: scale(bend, -1), steps: small < 0.8 ? 3 : undefined })
   }
   // tines branch from the convex side of the beam and turn back towards its direction
   const nb = o.branches ?? 0
