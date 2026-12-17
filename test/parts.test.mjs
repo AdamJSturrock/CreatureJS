@@ -65,6 +65,8 @@ const ALL = ({ b, spine, neck, head, jaw, tail, legs, arm, wing, fingers }) => {
   b.part('feather', { on: wing, flight: true, theta: -1.6, length: [0.25, 0.15], count: 6 })
   for (const type of ['bead', 'trumpet', 'pod', 'barnacle', 'papilla', 'lichen', 'lure']) b.part('growths', { on: spine, type, from: 0.1, to: 0.9, theta: -1.2, spread: 0.8, size: 0.015, count: 8 })
   b.part('suckers', { on: arm, theta: Math.PI })
+  b.part('exo', { on: legs[3], spines: [0, 2, 2] })
+  b.part('molars', { on: jaw, theta: Math.PI * 0.5, count: 4 })
 }
 
 const trisOf = (mesh, partIds) => {
@@ -115,7 +117,7 @@ for (const quality of ['hero', 'game', 'herd', 'far']) {
 
 test('closed hard parts face outwards (and the check catches a flipped part)', () => {
   const mesh = buildBody(plan, 'game')
-  const hard = new Set(plan.parts.map((s, i) => ['horn', 'spike', 'tusk', 'claw', 'plate', 'shell', 'beak', 'hoof', 'growths', 'suckers'].includes(s.kind) ? i : -1).filter(i => i >= 0))
+  const hard = new Set(plan.parts.map((s, i) => ['horn', 'spike', 'tusk', 'claw', 'plate', 'shell', 'beak', 'hoof', 'growths', 'suckers', 'exo', 'molars'].includes(s.kind) ? i : -1).filter(i => i >= 0))
   const tris = trisOf(mesh, hard)
   assert.ok(tris.length > 1000)
   assert.ok(agreement(mesh, tris) > 0.97, `winding agrees on ${agreement(mesh, tris)}`)

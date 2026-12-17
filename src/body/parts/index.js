@@ -39,6 +39,9 @@
 // | feather   | from, to, theta, spread, count, length* (profile), width, lift, flight, rows                        |
 // | growths   | type* (bead, trumpet, pod, barnacle, papilla, lichen, lure), from, to, theta, spread, spacing,      |
 // |           | size* (profile over the patch), height, edge, jitter, slot, count                                   |
+// | exo       | radius (profile per segment), cuff, keel, flat, theta, spines (profile, per segment), spine,     |
+// |           | splay, tip, rows, sides: rigid arthropod segments bound to their bones, soft joints between     |
+// | molars    | from, to, theta, count, size (profile): uneven crushing teeth on a claw's biting edge           |
 // | suckers   | from, to, theta, size* (profile), rows, count, cup                                                  |
 //
 // Channels written by parts (see src/body/sink.js):
@@ -61,8 +64,9 @@ import { SHEETS } from './sheets.js'
 import { BEAKS } from './beaks.js'
 import { STRANDS } from './strands.js'
 import { GROWTHS } from './growths.js'
+import { LIMBS } from './limbs.js'
 
-export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...STRANDS, ...GROWTHS, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...STRANDS, ...GROWTHS, ...LIMBS, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }

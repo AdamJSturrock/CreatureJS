@@ -18,8 +18,8 @@ const SHAPES = {
   lure: { slot: 'flesh', rows: [[0.22, -0.1], [0.12, 0.8], [0.1, 2], [0.1, 2.6]], bend: 0.7, bulb: [[0.1, 2.6], [0.38, 2.72], [0.46, 3.0], [0.3, 3.3], [0, 3.38]] }
 }
 
-/** Revolve one growth at p, normal n. s is its size in metres. Returns nothing. */
-function grow(ctx, shape, p, n, s, { skin, info, chainT, slot, sides, ruffle, seed = 0, lean }) {
+/** Revolve one growth at p, normal n. s is its size in metres. Also used for molars. */
+export function revolve(ctx, shape, p, n, s, { skin, info, chainT, slot, sides, ruffle, seed = 0, lean }) {
   const e1 = perp(lean ?? [0.3, 0.7, 0.2], n), e2 = cross(n, e1), bend = (shape.bend ?? 0) * (0.6 + seed * 0.8)
   const build = (rows, slotId, along0 = 0) => {
     const P = [], R = rows.length, top = rows[R - 1][1]
@@ -70,7 +70,7 @@ export function growths(ctx, spec) {
   for (const q of pts) {
     const s = sizeAt(q.f, q.edge) * (1 + (r.next() - 0.5) * 2 * jitter)
     if (s <= 0) continue
-    grow(ctx, shape, q.pos, q.normal, s, { skin: q.skin, info: [chain.id, 0, 0, region], chainT: [q.t, q.theta, 0, 0], slot, sides, ruffle: spec.ruffle ?? 1, seed: r.next(), lean: r.chance() ? chain.dir(clamp(q.t)) : [r.next() - 0.5, r.next() - 0.5, r.next() - 0.5] })
+    revolve(ctx, shape, q.pos, q.normal, s, { skin: q.skin, info: [chain.id, 0, 0, region], chainT: [q.t, q.theta, 0, 0], slot, sides, ruffle: spec.ruffle ?? 1, seed: r.next(), lean: r.chance() ? chain.dir(clamp(q.t)) : [r.next() - 0.5, r.next() - 0.5, r.next() - 0.5] })
   }
 }
 
@@ -95,7 +95,7 @@ export function suckers(ctx, spec) {
     if (t > to) continue
     const off = rows > 1 ? (row ? 1 : -1) * (spec.spread ?? 0.45) : 0, g = ctx.surf(chain, t, theta + off)
     const s = spec.size !== undefined ? prof(spec.size, f) * u : chain.radiusAt(t) * 0.5 * (rows > 1 ? 0.85 : 1)
-    grow(ctx, shape, g.pos, g.normal, s, { skin: ctx.skinAt(chain, t), info: [chain.id, 0, 0, region], chainT: [t, theta + off, 0, 0], slot: SLOT[spec.slot ?? 'flesh'], sides, ruffle: 0, seed: 0, lean: chain.dir(t) })
+    revolve(ctx, shape, g.pos, g.normal, s, { skin: ctx.skinAt(chain, t), info: [chain.id, 0, 0, region], chainT: [t, theta + off, 0, 0], slot: SLOT[spec.slot ?? 'flesh'], sides, ruffle: 0, seed: 0, lean: chain.dir(t) })
   }
 }
 
