@@ -90,8 +90,8 @@ export const SCHEMES = {
     dorsal: [0.55, 0.03], flank: [0.65, 0.025], ventral: [0.86, 0.01], limb: [0.48, 0.03], extremity: [0.26, 0.025],
     mark: [0.32, 0.04, 225], mark2: [0.84, 0.02], accent: [0.64, 0.15, 30], hard: [0.3, 0.02, 230], hardTip: [0.86, 0.02, 200],
     iris: [0.6, 0.1, 190], glow: 195, patterns: ['spots', 'stripes', 'socks', 'mask'], media: ['land', 'sea', 'air'] },
-  fungal: { about: 'Pale cave flesh, violet veining, green bioluminescent organs', hue: 330,
-    dorsal: [0.48, 0.02], flank: [0.56, 0.018], ventral: [0.76, 0.012], limb: [0.44, 0.02], extremity: [0.36, 0.03, 350],
+  fungal: { about: 'Grey-mauve cave flesh, violet veining, green bioluminescent organs', hue: 320,
+    dorsal: [0.4, 0.018], flank: [0.48, 0.016], ventral: [0.7, 0.012], limb: [0.36, 0.018], extremity: [0.3, 0.025, 350],
     mark: [0.32, 0.03, 300], mark2: [0.78, 0.03, 320], accent: [0.84, 0.15, 145], hard: [0.5, 0.02, 320], hardTip: [0.88, 0.02, 320],
     iris: [0.24, 0.03, 320], glow: 145, patterns: ['veins', 'speckle', 'ocelli'], media: ['land', 'sea'] },
   ash: { about: 'Smoke and charcoal, near-monochrome, a single red signal', hue: 60,
@@ -169,7 +169,7 @@ export function palette(opts = {}) {
   // Blood shows through thin tissue. Mixed in OKLab, so a blue body and red blood never pass through magenta.
   const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
   lch.socket = viaLab([Math.min(0.24, d[0] * 0.5), 0.02, d[2]], [0.2, 0.06, blood], 0.3)
-  lch.membrane = viaLab([clamp(f[0] * 0.8 + 0.1, 0.35, 0.6), f[1] * 0.8, f[2]], [0.48, 0.13, blood], 0.45)
+  lch.membrane = viaLab([clamp(f[0] * 0.85 + 0.06, 0.3, 0.6), f[1] * 0.8, f[2]], [0.45, 0.1, blood], 0.22)
   lch.glow = [0.86, 0.17, wrap((opts.planet?.glow ?? S.glow) + shift)]
   lch.tooth = [0.86, 0.025, wrap(80 + hueDelta(80, lch.hardTip[2]) * 0.3)]
   lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]
@@ -196,6 +196,7 @@ export function discipline(lch, S = {}) {
     c[0] = clamp(c[0], 0.12, 0.95)
     c[1] = Math.min(c[1], 0.085, Math.max(0.012, 0.085 - Math.max(0, c[0] - 0.55) * 0.3))
     if (c[2] > 80 && c[2] < 128) c[1] = Math.min(c[1], 0.048)   // yellow and olive turn sickly or toy-like when strong
+    else if (c[2] >= 35 && c[2] <= 80) c[1] = Math.min(c[1], 0.062 + Math.max(0, 0.45 - c[0]) * 0.1)   // orange reads as a toy unless dark
     else if (c[2] >= 128 && c[2] < 200) c[1] = Math.min(c[1], 0.05)
     const dh = hueDelta(base, c[2])
     if (Math.abs(dh) > 30 && r !== 'ventral') c[2] = wrap(base + Math.sign(dh) * 30)
