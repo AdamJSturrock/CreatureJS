@@ -71,7 +71,8 @@ export function describeDesign(d) {
   const lines = [`${SIZE(d.size).replace(/^a /, AN(SIZE(d.size).slice(2)) + ' ')} ${kind}${form}, ${METRES(d.size)} long, from ${H.about}.`]
   const life = [DIET_WORDS[d.diet], HUNT_WORDS[L.hunt], DEFEND_WORDS[L.defend], SOCIAL_WORDS[L.social]].filter(Boolean)
   if (life.length) lines.push(`It ${life.join(', ')}${L.active && L.active !== 'always' ? `, and is out by ${L.active === 'day' ? 'day' : L.active === 'night' ? 'night' : 'dusk'}` : ''}.`)
-  const reasons = ['body', 'legs', 'arms', 'hero', 'eyes', 'heads', 'tail', 'skin', 'colour'].map(k => why[k]).filter(Boolean)
+  const reasons = ['body', 'legs', 'arms', 'hero', 'eyes', 'heads', 'tail', 'skin', 'colour', 'ancestry'].map(k => why[k]).filter(Boolean)
+  if (d.lineage?.changes?.length) reasons.push(`over ${d.lineage.generations} generations it evolved ${d.lineage.changes.join(', ')}`)
   for (const r of reasons) lines.push(r.charAt(0).toUpperCase() + r.slice(1) + '.')
   return lines.join(' ')
 }
@@ -83,5 +84,7 @@ export function describeDesign(d) {
  */
 export function wildGenome(d, extra = {}) {
   const seed = typeof d.seed === 'number' ? d.seed : undefined
-  return { clade: 'wild', seed: seed ?? String(d.seed ?? d.id), size: Math.min(60, Math.max(0.03, d.size)), ...extra, skin: { ...extra.skin, design: d } }
+  const out = { clade: 'wild', seed: seed ?? String(d.seed ?? d.id), size: Math.min(60, Math.max(0.03, d.size)), ...extra, skin: { ...extra.skin, design: d } }
+  if ((d.sex === 0 || d.sex === 1) && extra.sex === undefined) out.sex = d.sex
+  return out
 }
