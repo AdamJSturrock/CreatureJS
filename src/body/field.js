@@ -227,14 +227,15 @@ export class Field {
    * plan   a finished BodyPlan
    * opts.upto   per chain id, where its flesh ends (0..1). Chains swept from some t on are cut there; 0 leaves them out.
    * opts.skip   a Set of mass indices to leave out
+   * opts.tubes  count swept chains as flesh too (for checks, not for meshing)
    */
-  constructor(plan, { upto = null, skip = null } = {}) {
+  constructor(plan, { upto = null, skip = null, tubes = false } = {}) {
     this.plan = plan
     /** Numbers per packed mass or carve: work lists hold offsets, offset / stride is the index. */
     this.stride = MASS
     const chains = plan.chains, n = chains.length
     this.n = n
-    this.upto = chains.map(c => c.build !== 'field' ? 0 : upto?.[c.id] ?? 1)
+    this.upto = chains.map(c => c.build === 'field' || (tubes && c.build === 'sweep') ? upto?.[c.id] ?? 1 : 0)
     this.blend = chains.map(c => Math.max(1e-5, c.blend))
     const segs = []
     this.segsOf = chains.map(() => [])

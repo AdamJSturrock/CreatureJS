@@ -3,11 +3,12 @@
 //   node tools/peek.mjs --clade stalker --seed 7 --out /tmp/a.png
 //   --views side,front,quarter,top,head,head-side   --mode color|clay|silhouette|normal
 //   --seeds 1,2,3,4,5,6    one quarter view each    --size 3.2   --quality hero|game|herd|far
-//   --archetype name       --genes '{"legs.length":0.9}'   --age 0.1
+//   --archetype name       --genes '{"legs.length":0.9}'   --age 0.1   --check 0 skips the integrity warnings
 import { sheet, png } from './raster.mjs'
 import { resolveGenome, grow, CLADES } from '../src/genome/genome.js'
 import { loadClade } from './match.mjs'
 import { buildBody } from '../src/body/build.js'
+import { validateBody, describe } from '../src/body/validate.js'
 import { paint } from '../src/skin/paint.js'
 
 const args = {}
@@ -24,6 +25,8 @@ const make = seed => {
   const mesh = buildBody(plan, args.quality ?? 'game'), t2 = performance.now()
   Object.assign(mesh, paint(plan, mesh))
   console.log(`${genome.clade}/${genome.archetype} seed ${seed} size ${genome.size.toFixed(2)} m: ${mesh.triangles} tris, ${mesh.count} verts, ${plan.joints.length} joints, plan ${(t1 - t0).toFixed(1)} ms, body ${(t2 - t1).toFixed(0)} ms, grid ${mesh.stats.grid}`)
+  // Integrity warnings: floating parts, unrooted or buried parts, broken flesh. --check 0 skips them.
+  if (args.check !== '0') for (const line of describe(validateBody(plan, mesh, { limit: 4 }))) console.log('  warning', line)
   return { mesh, plan }
 }
 const mode = args.mode ?? 'color'

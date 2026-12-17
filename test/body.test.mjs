@@ -107,6 +107,25 @@ import { meshProblems } from '../src/body/check.js'
     assert.match(meshProblems(make([0, 1, 2, ...faces.slice(3)]), 1).join(), /used twice|face against/)
   })
 
+  test('validateBody finds floating, unrooted and buried parts', async () => {
+    const { buildBody } = await import('../src/body/build.js')
+    const { validateBody } = await import('../src/body/validate.js')
+    const make = add => {
+      const b = new PlanBuilder()
+      const c = b.chain({ name: 'body', joints: 3, points: [[0, 1, -1], [0, 1, 0], [0, 1, 1]], radius: 0.3 })
+      add(b, c)
+      return b.finish({ size: 2, ground: false })
+    }
+    const kinds = plan => validateBody(plan, buildBody(plan, 'herd')).map(p => p.kind)
+    // Sound: a spike standing on the back.
+    assert.deepEqual(kinds(make((b, on) => b.part('spike', { on, t: 0.5, theta: 0, length: 0.3, radius: 0.05 }))), [])
+    // Floating well above the body, and pointing back into it from inside.
+    const loose = kinds(make((b, on) => b.part('spike', { on, at: [0, 2.2, 0], dir: [0, 1, 0], length: 0.3, radius: 0.05 })))
+    assert.ok(loose.includes('island') && loose.includes('root'), loose.join())
+    const buried = kinds(make((b, on) => b.part('spike', { on, at: [0, 1.25, 0], dir: [0, -1, 0], length: 0.4, radius: 0.05 })))
+    assert.ok(buried.includes('stab'), buried.join())
+  })
+
   // Every clade, a few seeds, each seed at one quality in turn: fast enough to run often.
   test('every clade meshes watertight, outward and well weighted', { timeout: 120000 }, async () => {
     const { CLADES, resolveGenome, grow } = await import('../src/genome/genome.js')
