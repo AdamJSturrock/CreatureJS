@@ -58,6 +58,7 @@ export function chooseLayers(skin, pal, seed) {
 /** Paint a mesh. opts may override skin fields (scheme, pattern, covering, ...). */
 export function paint(plan, mesh, opts = {}) {
   const skin = { ...(plan.skin ?? {}), ...opts }, genome = plan.genome ?? {}
+  if ('pattern' in opts && !('patterns' in opts)) delete skin.patterns
   const seed = hash(`${genome.seed ?? 1}:${plan.clade ?? ''}:skin`)
   const medium = skin.medium ?? CLADES.get(plan.clade)?.medium ?? 'land'
   const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
@@ -187,7 +188,7 @@ export function paint(plan, mesh, opts = {}) {
       const col = spec?.kind === 'eye' ? NOCOL : collar(roots, px, py, pz)
       if (col.w > 0) {
         const to = col.kind === 'tooth' ? G.inner : col.kind === 'eye' ? G.socket : G.hard
-        const w = col.kind === 'eye' ? col.w * 0.45 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
+        const w = col.kind === 'eye' ? col.w * col.w * 0.3 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
         mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.05
       }
       // Regions cut by carves and written by parts (see src/clades/kit/head.js).
@@ -197,7 +198,9 @@ export function paint(plan, mesh, opts = {}) {
         else if (rk === 'tongue') { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.18); mul(tmp, lerp(0.4, 1.05, ao)); set(base, tmp); rough = 0.28; detail = 0.2; wet = 1 }
         else if (rk === 'gum') { set(base, G.inner); mixTo(base, G.ventral, 0.3); rough = 0.32; detail = 0.1; wet = 1 }
         else if (rk === 'lip') { mixTo(base, G.extremity, 0.55); mixTo(base, G.socket, 0.25); rough = 0.45; wet = 0.5 }
-        else if (rk === 'socket') { mixTo(base, G.socket, 0.8); rough = 0.5; detail *= 0.4; wet = Math.max(wet, 0.3) }
+        else if (rk === 'socket') { mixTo(base, G.socket, 0.55); rough = 0.5; detail *= 0.4; wet = Math.max(wet, 0.3) }
+        else if (rk === 'earInner') { mixTo(base, WARM, 0.45); mixTo(base, G.ventral, 0.2); rough = 0.55; detail *= 0.5 }
+        else if (rk === 'joint') { mixTo(base, G.socket, 0.35); mixTo(base, G.membrane, 0.25); rough = 0.4; detail = 0.15; wet = Math.max(wet, 0.3) }
         else if (rk === 'lid') { set(base, G.socket); mixTo(base, G.inner, 0.15); rough = 0.3; detail = 0.1; wet = 1 }
         else if (rk === 'nostril' || rk === 'ear' || rk === 'pit') { mixTo(base, G.socket, rk === 'pit' ? 0.7 : 0.88); rough = 0.55; wet = rk === 'nostril' ? 0.7 : wet }
         else if (rk === 'beak') { set(base, G.hard); mixTo(base, G.hardTip, 0.3); rough = HARD.beak; detail = 0.3 }
@@ -228,9 +231,11 @@ export function paint(plan, mesh, opts = {}) {
       wet = Math.max(wet, home === 'sea' ? 0.6 : 0)
     } else if (slot === SLOT.hard) {
       hardColor(spec?.kind, along, G, base, seed, px, py, pz)
+      // Wear from the parts (field[1]): worn tips, ring crests and rims pale and dull; recesses dark.
+      if (curv > 0) { mixTo(base, G.hardTip, curv * 0.35); mixTo(base, G.callus, curv * 0.15) } else mul(base, 1 + curv * 0.3)
       set(mark, base)
       const kr = HARD[spec?.kind] ?? HARD.horn
-      rough = spec?.kind === 'tooth' ? kr : lerp(kr, kr - 0.1, smoothstep(0.5, 1, along))
+      rough = (spec?.kind === 'tooth' ? kr : lerp(kr, kr - 0.1, smoothstep(0.5, 1, along))) + Math.max(0, curv) * 0.12
       detail = 0.4; wet = spec?.kind === 'tooth' ? 0.6 : 0
     } else if (slot === SLOT.eye) {
       const pf = eyeColor(UV[v * 2], UV[v * 2 + 1], [mesh.chainT[v4], mesh.chainT[v4 + 1], mesh.chainT[v4 + 2], mesh.chainT[v4 + 3]], G, base, seed + partIx)
@@ -373,6 +378,8 @@ function hardColor(kind, along, G, out, seed, x, y, z) {
 /** What a region name asks of the skin. Unknown names paint as plain skin. */
 export function regionOf(name) {
   if (/mouth|throat|maw|palate|tongue/.test(name)) return 'mouth'
+  if (/earInner|ear_inner|inner_ear/.test(name)) return 'earInner'
+  if (name === 'joint' || /arthro/.test(name)) return 'joint'
   for (const k of ['gum', 'lip', 'socket', 'lid', 'nostril', 'ear', 'pit', 'beak', 'glow', 'gill', 'sucker']) if (name.includes(k)) return k
   if (/spiracle|vent|pore/.test(name)) return 'nostril'
   return 'skin'

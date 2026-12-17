@@ -196,7 +196,7 @@ test('the pigment governor tames clade overrides', () => {
   const neon = { dorsal: '#00ff40', flank: '#ff00ff', ventral: '#ffff00', membrane: '#ff1020', glow: '#00ffff', iris: '#ffee00', accent: '#ff3000' }
   const p = palette({ scheme: 'forest', seed: 1, roles: neon })
   for (const r of BODY) assert.ok(p.lch[r][1] <= 0.0701, `${r} ${p.lch[r][1]}`)
-  assert.ok(p.lch.membrane[1] <= 0.0601 && p.lch.iris[1] <= 0.1001 && p.lch.glow[1] <= 0.1301 && p.lch.accent[1] <= 0.1601)
+  assert.ok(p.lch.membrane[1] <= 0.0601 && p.lch.iris[1] <= 0.0851 && p.lch.glow[1] <= 0.1301 && p.lch.accent[1] <= 0.1601)
   // Control: the raw override really was neon.
   assert.ok(toOklch(hex(0x00ff40))[1] > 0.2)
 })
