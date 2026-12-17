@@ -9,7 +9,7 @@
 
 import { defineClade, gene, count } from '../genome/genome.js'
 import { qEuler, qLook, add, sub, scale, mad, mix, norm, lerp, clamp } from '../core/math.js'
-import { head as growHead } from './kit/head.js'
+import { headFrame, cameraEye, TEMPERS } from './kit/head.js'
 
 const D = Math.PI / 180
 
@@ -75,7 +75,7 @@ export default defineClade({
     E(spine, [0, lerp(hipY, shY, 0.35) - 0.08, 0.3 * BL], [0.2 * bulk, 0.17 * bulk, 0.2], qEuler(-0.6, 0, 0), 0.1)
     E(spine, [0, hipY + 0.02, -0.04 * BL], [0.19 * bulk, 0.16, 0.15], qEuler(-0.4, 0, 0), 0.07)
     // the hump: trapezius and the muscle that carries the arms, roofed by the armour
-    E(spine, [0, shY + 0.13 * hump, 0.6 * BL], [0.24 * bulk * broad, 0.13 * hump + 0.04, 0.24], qEuler(-0.55, 0, 0), 0.1)
+    E(spine, [0, shY + 0.16 * hump, 0.6 * BL], [0.24 * bulk * broad, 0.15 * hump + 0.04, 0.26], qEuler(-0.5, 0, 0), 0.1)
     b.pair(s => {
       // pectorals and the deltoid cap that the arm hangs from
       E(spine, [s * 0.15 * broad, shY - 0.1, 0.8 * BL], [0.14 * broad, 0.13, 0.08], qEuler(-0.3, 0, 0), 0.05)
@@ -122,12 +122,13 @@ export default defineClade({
       E(c, add(root, [0, -0.01, 0]), [0.05 * armT, 0.06, 0.06], [0, 0, 0, 1], 0.03)
       b.part('claw', { on: c, at: root, dir: norm([s * 0.15, -0.25, 1]), bend: [-s * 0.4, -1, 0], length: 0.26 * cl * armT, radius: 0.05 * cl * armT, curve: 1.15, flat: 0.55, keel: 0.6, joint: c.tip })
       for (let i = 0; i < 3; i++) {
-        const x = -s * (0.035 + i * 0.04) * armT, base = add(p3, [x, 0.03, 0.05]), spread = (i - 1) * 0.18 - s * 0.12
-        const dir = norm([Math.sin(spread), 0, Math.cos(spread)]), L = 0.18 * fl * (i === 1 ? 1 : 0.88)
-        const mid = add(add(base, scale(dir, L * 0.5)), [0, 0.045, 0]), tip = add(base, add(scale(dir, L), [0, -base[1] + 0.012, 0]))
-        const f = b.chain({ name: `finger${i}${n}`, role: 'digit', on: c, at: 0.95, points: [base, mid, tip], radius: [0.022, 0.017, 0.012].map(r => r * armT), build: 'sweep', blend: 0.02,
-          limits: [{ axis: [1, 0, 0], min: -0.5, max: 1.3 }, { axis: [1, 0, 0], min: -0.2, max: 1.5 }] })
-        b.part('nail', { on: f, t: 0.96, theta: 0, length: 0.03 * armT, radius: 0.012 * armT, curve: 0.5 })
+        const x = -s * (0.03 + i * 0.045) * armT, base = add(p3, [x, 0.035, 0.04]), spread = (i - 1) * 0.2 - s * 0.1
+        const dir = norm([Math.sin(spread), 0, Math.cos(spread)]), L = 0.2 * fl * (i === 1 ? 1 : 0.86)
+        // an arched finger: up over the first knuckle, then down to a blunt nail on the ground
+        const k1 = add(add(base, scale(dir, L * 0.36)), [0, 0.05, 0]), k2 = add(add(base, scale(dir, L * 0.72)), [0, 0.02, 0]), tip = add(base, add(scale(dir, L), [0, -base[1] + 0.016, 0]))
+        const f = b.chain({ name: `finger${i}${n}`, role: 'digit', on: c, at: 0.95, points: [base, k1, k2, tip], radius: [0.03, 0.026, 0.022, 0.017].map(r => r * armT), build: 'sweep', blend: 0.02,
+          limits: [{ axis: [1, 0, 0], min: -0.5, max: 1.3 }, { axis: [1, 0, 0], min: -0.2, max: 1.5 }, { axis: [1, 0, 0], min: -0.2, max: 1.5 }] })
+        b.part('nail', { on: f, t: 0.96, theta: 0, length: 0.035 * armT, radius: 0.016 * armT, curve: 0.5 })
       }
     }
 
@@ -160,27 +161,61 @@ export default defineClade({
 
     // ---- neck and head ----------------------------------------------------------------
     const nl = g('neck.length'), Hs = g('head.size') * (allo.head ?? 1)
-    const n0 = [0, shY - 0.02, 0.8 * BL], n1 = [0, shY - 0.04 + 0.02 * nl, (0.88 + 0.06 * nl) * BL]
+    const n0 = [0, shY - 0.04, 0.8 * BL], n1 = [0, shY - 0.13 + 0.02 * nl, (0.9 + 0.07 * nl) * BL]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [n0, mix(n0, n1, 0.5), n1],
       radius: [0.2 * bulk, 0.17, 0.15], width: [1.15, 1.1, 1.05], height: 1, blend: 0.08, limits: [{ max: 0.5, twist: 0.3 }] })
     E(neck, add(mix(n0, n1, 0.4), [0, 0.07, -0.03]), [0.2 * bulk, 0.1, 0.12], [0, 0, 0, 1], 0.06)
-    const L = 0.3 * Hs, eyeSize = g('eyes.size') * 0.62
-    const h = growHead(b, { on: neck, family: 'flat', length: L, pitch: 0.2, width: 1.08, muzzle: 0.62 * g('snout.length'), depth: 1.02, temper: 0.62, diet: 'plant', jaw: 'single',
-      eyes: { pairs: g('eyes.pairs'), size: eyeSize, pupil: 'round' }, allo, rng: ctx.rng('head'), blend: 0.07 * L })
-    const P = h.point, hd = h.head
-    // a broad flat ape nose with flared nostrils
-    E(hd, P(0, 0.02, 0.9), [0.1 * L, 0.06 * L, 0.06 * L], [0, 0, 0, 1], 0.03 * L)
-    b.pair(s => E(hd, P(s * 0.07, -0.01, 0.92), [0.055 * L, 0.045 * L, 0.05 * L], [0, 0, 0, 1], 0.02 * L))
-    // a heavy downturned frown: the lip corners fall and the chin juts
-    b.pair(s => b.carve({ on: hd, shape: 'crease', at: P(s * 0.15, -0.11, 0.78), to: P(s * 0.2, -0.17, 0.66), r: 0.02 * L, depth: 0.012 * L }))
+    // The face is sculpted here rather than taken from a skull family: a broad flat ape
+    // face, a heavy brow under the visor, four small eyes, a wide nose and a stern frown.
+    const L = 0.48 * Hs, pitch = 0.08, S = g('snout.length')
+    const fr = headFrame(neck, { length: L, pitch, origin: n1 })
+    const P = (x, y, z) => fr.P(x, y, z > 0.6 ? 0.6 + (z - 0.6) * S : z), V = fr.V
+    const hd = b.chain({ name: 'head', role: 'head', on: neck, at: 1, joints: 1,
+      points: [P(0, 0.02, -0.02), P(0, 0.06, 0.3), P(0, 0.0, 0.6), P(0, -0.06, 0.76)],
+      radius: [0.3, 0.33, 0.3, 0.24].map(r => r * L), width: [1.05, 1.1, 1.1, 1.1], height: [1.0, 0.98, 0.95, 0.95], square: 0.45, blend: 0.09 * L,
+      limits: [{ max: 0.55, twist: 0.3 }] })
+    // cranium behind the brow, high and rounded, carried into the armoured crown
+    E(hd, P(0, 0.12, 0.3), [0.3 * L, 0.24 * L, 0.3 * L], [0, 0, 0, 1], 0.08 * L)
+    // the muzzle: a broad soft snout with a jutting lower face, the nose flat on its front
+    E(hd, P(0, -0.13, 0.74), [0.21 * L, 0.14 * L, 0.12 * L], [0, 0, 0, 1], 0.06 * L)
+    E(hd, P(0, -0.03, 0.83), [0.1 * L, 0.07 * L, 0.04 * L], qEuler(-0.3, 0, 0), 0.03 * L)
+    b.pair(s => {
+      E(hd, P(s * 0.065, -0.06, 0.85), [0.05 * L, 0.04 * L, 0.035 * L], [0, 0, 0, 1], 0.02 * L)
+      b.carve({ on: hd, at: P(s * 0.05, -0.075, 0.875), r: [0.026 * L, 0.018 * L, 0.022 * L], region: 'nostril', blend: 0.006 * L })
+      // cheekbones, and the hollow under them
+      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.25, 0.0, 0.5), to: P(s * 0.17, -0.03, 0.72), r: [0.06 * L, 0.045 * L], blend: 0.04 * L })
+      b.carve({ on: hd, at: P(s * 0.24, -0.12, 0.64), r: [0.05 * L, 0.06 * L, 0.09 * L], blend: 0.05 * L })
+      // the frown: lip corners pulled down, a fold from the nose to the corner of the mouth
+      b.carve({ on: hd, shape: 'crease', at: P(s * 0.01, -0.17, 0.85), to: P(s * 0.17, -0.22, 0.74), r: 0.016 * L, depth: 0.012 * L, region: 'lip' })
+      b.carve({ on: hd, shape: 'crease', at: P(s * 0.09, -0.04, 0.83), to: P(s * 0.19, -0.17, 0.73), r: 0.02 * L, depth: 0.01 * L })
+      // the brow ridge: a heavy bar over the eyes
+      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.02, 0.15, 0.8), to: P(s * 0.26, 0.13, 0.7), r: [0.07 * L, 0.06 * L], blend: 0.03 * L })
+    })
+    // the chin and the lower jaw
+    const open = 6 * D, hinge = [-0.08, 0.42]
+    const sw = (x, y, z) => { const dy = y - hinge[0], dz = z - hinge[1], ca = Math.cos(open), sa = Math.sin(open); return P(x, hinge[0] + dy * ca - dz * sa, hinge[1] + dy * sa + dz * ca) }
+    const jaw = b.chain({ name: 'jaw', role: 'jaw', on: hd, at: 0.4, joints: 1, points: [sw(0, -0.08, 0.42), sw(0, -0.2, 0.66), sw(0, -0.24, 0.84)],
+      radius: [0.18 * L, 0.15 * L, 0.1 * L], width: [1.4, 1.25, 1.2], height: [0.8, 0.7, 0.75], square: 0.3, blend: 0.05 * L,
+      style: { open, gape: 0.55 }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.6 }] })
+    b.rest(jaw.base, [-open, 0, 0])
+    b.carve({ on: hd, all: true, at: sw(0, -0.18, 0.72), r: [0.1 * L, 0.02 * L, 0.12 * L], region: 'mouth', blend: 0.01 * L })
+    // four (or two, or six) small amber eyes deep under the brow: the upper pair larger
+    const eyeSize = g('eyes.size') * Math.sqrt(allo.eye ?? 1), pairs = g('eyes.pairs')
+    const temper = { ...TEMPERS.wary, cover: 0.3, tilt: -0.04 }, c = { b, P, V, L, head: hd, temper }
+    const plan = [[0.12, 0.07, 0.8, 0.046], [0.065, 0.005, 0.83, 0.03], [0.19, 0.01, 0.74, 0.026]].slice(0, pairs)
+    plan.forEach(([x, y, z, r], k) => b.pair((s, n) => cameraEye(c, s, n + (k ? String(k) : ''), [x, y, z], [0.22 + k * 0.1, -0.06, 0.97], r * eyeSize, 'round', k === 0)))
+    b.socket('mouth', { on: jaw, at: sw(0, -0.18, 0.8), dir: V(0, 0, 1) })
+    b.socket('eyes', { on: hd, at: P(0, 0.05, 0.78), dir: V(0, 0, 1) })
+    b.socket('muzzle', { on: hd, at: P(0, -0.04, 0.92), dir: V(0, 0, 1) })
     // the visor: a shingle of armour overhanging the eyes, a crown of plates behind it
     const brow = g('brow.size')
-    b.part('plate', { on: hd, t: 0.42, theta: 0, length: 0.62 * L * brow, width: 0.95 * L, thickness: 0.06 * L, dome: 0.4, keel: 1.4, tilt: 0.55, lift: 0.12, shed: 1, point: 0.35, scallop: 0.1, scallops: 2, square: 2.4, cells: 4 })
-    b.part('plate', { on: hd, t: 0.12, theta: 0, length: 0.5 * L * psz, width: 0.85 * L, thickness: 0.05 * L, dome: 0.4, keel: 1.2, tilt: 0.4, lift: 0.05, shed: 1, point: 0.25, scallop: 0.12, scallops: 2, cells: 4 })
+    b.part('plate', { on: hd, t: 0.62, theta: 0, length: 0.3 * L * brow, width: 0.7 * L, thickness: 0.035 * L, dome: 0.3, keel: 1.4, tilt: 0.45, lift: 0.06, shed: 1, point: 0.4, scallop: 0.12, scallops: 3, square: 2.6, cells: 4 })
+    b.part('plate', { on: hd, t: 0.3, theta: 0, length: 0.36 * L * psz, width: 0.75 * L, thickness: 0.035 * L, dome: 0.4, keel: 1.2, tilt: 0.4, lift: 0.04, shed: 1, point: 0.3, scallop: 0.12, scallops: 2, cells: 4 })
     // the painted stripe down the middle of the visor
     const stripe = g('stripe.size')
-    if (stripe > 0.05) b.part('horn', { on: hd, t: 0.5, theta: 0, dir: norm(sub(P(0, 0.12, 0.66), P(0, 0.3, 0.2))), bend: norm(sub(P(0, -1, 0), P(0, 0, 0))), length: 0.42 * L, radius: 0.018 * L * stripe,
-      flat: 2.2, curve: 0.5, sink: -2.2, ridge: 0, slot: 'membrane', collar: false, sides: 6, rings: 6 })
+    if (stripe > 0.05) b.part('horn', { on: hd, t: 0.7, theta: 0, dir: norm(sub(P(0, 0.34, 0.25), P(0, 0.26, 0.7))), bend: norm(sub(P(0, -1, 0), P(0, 0, 0))), length: 0.45 * L, radius: 0.016 * L * stripe,
+      flat: 2.4, curve: 0.45, sink: -2.6, blunt: 0.6, ridge: 0, slot: 'membrane', collar: false, sides: 6, rings: 6 })
+    const h = { head: hd }
 
     // ---- armour: shingles over the crown, the back and the outer arms -------------------
     // Spade-shaped keratin plates in rows from the shoulders down the back; each free edge
@@ -207,11 +242,11 @@ export default defineClade({
     // ---- fur ----------------------------------------------------------------------------
     // Shaggy locks where the armour stops: under the plate edges, the pale chest shag,
     // cheek ruffs, the backs of the arms and the haunches.
-    const lock = (on, spec) => b.part('tuft', { on, clump: 0.6, droop: 0.4, curl: 0.15, lift: 0.4, jitter: 0.5, rows: 3, ...spec })
-    b.pair(s => lock(spine, { from: 0.25, to: 0.95, theta: s * 1.75, spread: 0.7, length: 0.09 * fur, width: 0.02, count: 34, flow: -1 }))
-    lock(spine, { from: 0.55, to: 1, theta: Math.PI, spread: 1.6, length: 0.1 * fur, width: 0.022, count: 40, droop: 0.8, spray: 0.2 })
-    for (const { c, s } of arms) lock(c, { from: 0.08, to: 0.6, theta: -s * 1.2, spread: 1.4, length: 0.08 * fur, width: 0.018, count: 26, droop: 0.6 })
-    for (const { c } of legs) lock(c, { from: 0.05, to: 0.55, theta: Math.PI * 0.9, spread: 2.2, length: 0.07 * fur, width: 0.018, count: 22, droop: 0.5 })
+    const lock = (on, spec) => b.part('tuft', { on, clump: 0.75, droop: 0.6, curl: 0.1, lift: 0.35, jitter: 0.5, rows: 4, flat: 0.45, ...spec })
+    b.pair(s => lock(spine, { from: 0.2, to: 0.95, theta: s * 1.85, spread: 0.7, length: 0.14 * fur, width: 0.05, count: 30, flow: -1 }))
+    lock(spine, { from: 0.45, to: 1, theta: Math.PI, spread: 1.9, length: 0.15 * fur, width: 0.05, count: 40, droop: 1.1, spray: 0.1 })
+    for (const { c, s } of arms) lock(c, { from: 0.06, to: 0.6, theta: -s * 1.1, spread: 1.5, length: 0.13 * fur, width: 0.045, count: 24, droop: 1 })
+    for (const { c } of legs) lock(c, { from: 0.05, to: 0.6, theta: Math.PI * 0.9, spread: 2.6, length: 0.12 * fur, width: 0.045, count: 22, droop: 1 })
     const ruff = g('ruff.size')
     if (ruff > 0.05) b.pair(s => lock(hd, { from: 0.18, to: 0.55, theta: s * 1.9, spread: 0.9, length: 0.32 * L * ruff * fur ** 0.5, width: 0.05 * L, count: 20, flow: [s * 0.5, -0.6, -0.6], droop: 0.5, lift: 0.5 }))
 
@@ -220,7 +255,7 @@ export default defineClade({
     b.socket('strike', { on: arms[0].c, at: arms[0].pts[4], dir: [0, 0, 1] })
     b.socket('saddle', { on: spine, at: [0, shY + 0.2, 0.55 * BL], dir: [0, 1, 0] })
     b.socket('core', { on: spine, at: [0, shY - 0.15, 0.6 * BL], dir: [0, 0, 1] })
-    b.focus(P(0, 0.05, 0.6), 0.8 * L, 2)
+    b.focus(P(0, 0.0, 0.7), 0.7 * L, 2.2)
     for (const { pts } of arms) b.focus(pts[3], 0.14, 1.5)
     b.info.gait = { style: 'knuckle' }
     b.info.signature = 'rear'
@@ -234,7 +269,7 @@ export default defineClade({
 
 // One look per sub-species. The stripe takes the membrane colour.
 const SKINS = {
-  vaultback: { scheme: 'forest', palette: { dorsal: 0x3a2f28, flank: 0x463a31, ventral: 0x8c8477, limb: 0x3c322b, extremity: 0x2a221d, hard: 0x3d3228, hardTip: 0x8a7a63, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
+  vaultback: { scheme: 'forest', palette: { dorsal: 0x3a2f28, flank: 0x463a31, ventral: 0x8c8477, limb: 0x3c322b, extremity: 0x2a221d, hard: 0x30271f, hardTip: 0x5a4c3e, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
   cragmauler: { scheme: 'ash', palette: { dorsal: 0x26221f, flank: 0x302b27, ventral: 0x6a645c, limb: 0x2a2521, extremity: 0x1a1715, hard: 0x2a2420, hardTip: 0x5a5048, membrane: 0x9a3a22, iris: 0xd89a3a } },
   frostvault: { scheme: 'tundra', palette: { dorsal: 0xb8b4ac, flank: 0xc8c4bc, ventral: 0xdedad2, limb: 0xa8a49c, extremity: 0x3a3632, hard: 0x3e3a36, hardTip: 0x8a847a, membrane: 0x2f5f8a, iris: 0xd8a040 } },
   loftreacher: { scheme: 'dusk', palette: { dorsal: 0x3a3040, flank: 0x463c4a, ventral: 0x8a8290, limb: 0x3a3240, extremity: 0x241e28, hard: 0x3a3236, hardTip: 0x7a6e70, membrane: 0xd8a83a, iris: 0xe0b040 } },
