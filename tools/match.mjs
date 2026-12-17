@@ -355,14 +355,13 @@ export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
     coarse.push({ ...r, score: r.score - prior(a) })
   }
   coarse.sort((p, q) => q.score - p.score)
-  let best = null
-  for (const start of coarse.slice(0, 2)) {
-    let cur = trial(model, start.angles, target, W, H, M)
+  const refine = (angles, fixed = {}) => {
+    let cur = trial(model, angles, target, W, H, M)
     cur.score -= prior(cur.angles)
     const step = { yaw: 10 * deg, pitch: 7 * deg, roll: 3 * deg, fov: 10 * deg }
     for (let it = 0; it < 3; it++) {
       for (const key of ['yaw', 'pitch', 'fov', 'roll']) for (const sgn of [-1, 1]) {
-        if (pin[key] !== undefined) continue
+        if (pin[key] !== undefined || fixed[key]) continue
         const a = { ...cur.angles, [key]: cur.angles[key] + sgn * step[key] }
         if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < 10 * deg || a.fov > 60 * deg || Math.abs(a.pitch) > 60 * deg || Math.abs(a.roll) > 8 * deg) continue
         const r = trial(model, a, target, W, H, M)
@@ -371,7 +370,18 @@ export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
       }
       for (const k in step) step[k] /= 2
     }
+    return cur
+  }
+  let best = null
+  for (const start of coarse.slice(0, 2)) {
+    const cur = refine(start.angles)
     if (!best || cur.score > best.score) best = cur
+  }
+  // Concept paintings are mostly true side views. A wrong body can buy a little overlap by turning
+  // the camera, which hides its proportions; so a side view that fits nearly as well wins.
+  if (pin.yaw === undefined && Math.abs(Math.abs(best.angles.yaw) - Math.PI / 2) > 8 * deg && Math.abs(Math.abs(best.angles.yaw) - Math.PI / 2) < 55 * deg) {
+    const side = refine({ ...best.angles, yaw: Math.sign(best.angles.yaw || -1) * Math.PI / 2 }, { yaw: true })
+    if (side.score > best.score - 0.02) best = side
   }
   // Seen from front-left above and back-left below, a bilateral body casts nearly the same outline.
   // Paintings look from level or above and at the face, which the prior prefers; check the twin.
