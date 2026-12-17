@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Random creatures</title>
+<style>
+html,body{margin:0;height:100%;background:#3a3b3d;overflow:hidden;font:14px/1.3 system-ui,sans-serif;color:#eceae4}
+canvas{display:block}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;color:inherit;background:#17181acc;border:1px solid #ffffff22;border-radius:8px;padding:9px 14px;cursor:pointer}
+button:hover{background:#2a2c2f}button.on{background:#e9e4d6;color:#1a1b1c}#new{font-weight:600;background:#c8622a;border-color:#c8622a}
+.tag{position:fixed;transform:translate(-50%,0);text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;font-size:12px;opacity:.85;white-space:nowrap}
+#msg{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#17181acc;padding:8px 14px;border-radius:8px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","xenofauna":"../src/index.js"}}</script>
+</head><body><div id="msg">Growing creatures</div><div id="bar"></div>
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createCreature, wild } from 'xenofauna'
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight)
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.25
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+document.body.prepend(renderer.domElement)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3b3d); scene.fog = new THREE.Fog(0x3a3b3d, 22, 46)
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 200); camera.position.set(0, 9.5, 17)
+const home = () => { const z = Math.max(1, 1.45 / camera.aspect); camera.position.set(0, 11 * z, 20 * z); controls.target.set(0, 0.2, 0.9) }
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = 1.5; home()
+scene.add(new THREE.HemisphereLight(0xc4d2e2, 0x4a4034, 1.5))
+const sun = new THREE.DirectionalLight(0xfff0da, 3); sun.position.set(-7, 12, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048)
+Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; scene.add(sun)
+const rim = new THREE.DirectionalLight(0x9fc4ff, 1.2); rim.position.set(6, 5, -9); scene.add(rim)
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
+const grid = new THREE.GridHelper(120, 240, 0x2c2c2c, 0x56534c); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid)
+
+const N = 9, animals = []; let from = +(new URLSearchParams(location.search).get('from') ?? 700), act = 'walk', focus = null, run = 0
+const msg = document.getElementById('msg')
+window.report = { errors: [], built: [] }
+addEventListener('error', e => report.errors.push(e.message))
+const wait = () => new Promise(r => setTimeout(r, 0))
+async function fill() {
+  const mine = ++run; focus = null
+  for (const a of animals.splice(0)) { scene.remove(a.pen); a.beast.dispose?.(); a.tag.remove() }
+  msg.hidden = false
+  for (let i = 0; i < N; i++) {
+    const seed = from + i; msg.textContent = `Growing ${i + 1} of ${N}`; await wait(); if (mine !== run) return
+    const t0 = performance.now()
+    try {
+      const beast = createCreature({ seed, size: wild(seed)?.size }, { renderer, quality: innerWidth < 700 ? 'herd' : 'game' }), d = beast.plan.info.design ?? {}
+      const box = new THREE.Box3(), b = beast.plan.bounds, ext = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2])
+      const pen = new THREE.Group(), k = 2.5 / ext; pen.scale.setScalar(k); pen.position.set((i % 3 - 1) * 5, beast.plan.grounded ? 0 : 0.9, (Math.floor(i / 3) - 1) * 4.4); pen.add(beast); scene.add(pen)
+      const tag = document.createElement('div'); tag.className = 'tag'
+      const s = beast.plan.size; tag.textContent = (s < 1 ? Math.round(s * 100) + ' cm' : s.toFixed(1) + ' m') + ' ' + ({ meat: 'hunter', plant: 'grazer', omni: 'forager', insect: 'insect eater', filter: 'filter feeder' }[d.diet] ?? '') + ' · seed ' + seed; document.body.append(tag)
+      animals.push({ beast, pen, tag, a: i * 0.7, k, R: 1.15 / k, next: 0 }); start(animals[animals.length - 1])
+      report.built.push([seed, Math.round(performance.now() - t0), Object.keys(beast.motion.gears ?? {}).length])
+    } catch (e) { report.errors.push(seed + ': ' + e.message); console.error(seed, e) }
+  }
+  msg.hidden = true
+}
+const MODES = { idle: 'Idle', walk: 'Walk', run: 'Run', graze: 'Graze', drink: 'Drink', strike: 'Attack', call: 'Call', die: 'Die' }
+function start(a) {
+  const m = a.beast.motion; a.next = 0
+  try { m.setBehaviour?.(['graze', 'drink'].includes(act) ? act : null) } catch (e) { report.errors.push('behaviour ' + e.message) }
+}
+function step(a, dt, t) {
+  const g = a.beast.motion.gears ?? { walk: 0.6 * a.beast.plan.size, run: 2 * a.beast.plan.size }
+  const v = act === 'walk' ? g.walk : act === 'run' ? Math.min(g.run ?? g.walk * 3, a.R * 2.6) : 0
+  a.a += v / a.R * dt
+  const input = v ? { velocity: [Math.sin(a.a) * v, 0, Math.cos(a.a) * v], heading: null } : { velocity: [0, 0, 0], heading: a.a }
+  if (['strike', 'call', 'die'].includes(act) && t > a.next) { a.next = t + (act === 'die' ? 1e9 : 3.5 + Math.random()); try { a.beast.play(act)?.catch?.(() => {}) } catch (e) { report.errors.push(act + ' ' + e.message) } }
+  a.beast.update(dt, input)
+}
+const bar = document.getElementById('bar')
+const add = (text, fn, id) => { const b = document.createElement('button'); b.textContent = text; if (id) b.id = id; b.onclick = () => fn(b); bar.append(b); return b }
+add('New creatures', () => { from = Math.floor(Math.random() * 1e6); fill() }, 'new')
+for (const m in MODES) { const b = add(MODES[m], () => { const was = act; act = m; for (const x of bar.children) x.classList.toggle('on', x === b); if (was === 'die') { fill() } else animals.forEach(start) }); b.classList.toggle('on', m === act) }
+renderer.domElement.addEventListener('dblclick', e => {
+  const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera)
+  let best = null, d = 1e9; for (const a of animals) { const c = centre(a), q = r.ray.distanceToPoint(c); if (q < 1.6 && q < d) { d = q; best = a } }
+  focus = focus === best ? null : best; if (!focus) home(); else { const c = centre(best); camera.position.copy(c).add(new THREE.Vector3(2.6, 1.3, 3.4)); controls.target.copy(c) }
+})
+const tmp = new THREE.Vector3()
+function centre(a) { const p = a.beast.motion.state.pos; return new THREE.Vector3(p[0], p[1], p[2]).multiplyScalar(a.k).add(a.pen.position).add(new THREE.Vector3(0, 0.7, 0)) }
+let last = performance.now(), frames = 0, acc = 0
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt; frames++; if (acc > 1) { report.fps = Math.round(frames / acc); acc = frames = 0 }
+  for (const a of animals) try { step(a, dt, now / 1000) } catch (e) { if (report.errors.length < 30) report.errors.push('update ' + e.message) }
+  if (focus) { const c = centre(focus), m = tmp.copy(c).sub(controls.target); camera.position.add(m); controls.target.copy(c) }
+  controls.update(); renderer.render(scene, camera)
+  for (const a of animals) { const c = centre(a); c.y = a.pen.position.y - 0.35; c.project(camera); a.tag.style.left = (c.x + 1) / 2 * innerWidth + 'px'; a.tag.style.top = (1 - c.y) / 2 * innerHeight + 'px' }
+})
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; if (!focus) home(); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight) })
+fill()
+</script></body></html>
