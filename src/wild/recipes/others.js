@@ -117,7 +117,7 @@ defineRecipe({
   fits: L => (L.size > 2 ? 1.3 : 0.5) * (L.diet === 'plant' || L.diet === 'omni' ? 1 : 0.4), heads: ['flatFace', 'wide', 'tall', 'round'],
   build(d, r, k) {
     k.torso({ type: 'heavy', depth: k.u(0.54, 0.58), breadth: 1.2, hump: 0.4, belly: 0.3, tuck: 0.3 })
-    k.legs({ hind: 'pillar', thick: k.u(1.25, 1.4), length: k.u(0.65, 0.75) })
+    k.legs({ hind: 'unguligrade', thick: k.u(1.35, 1.5), length: k.u(0.65, 0.75) })
     for (const l of d.limbs) if (l.at === 'arms') Object.assign(l, { type: 'knuckle', job: 'grasp', thick: 1.2, reach: k.u(0.75, 0.9) })
     k.neck({ length: 0.2, rise: 0.5, thick: 1.4 })
     k.head({ family: 'flat', length: k.u(0.26, 0.3), muzzle: 0.7, width: 1.15 })
@@ -153,11 +153,11 @@ upright('fourarm', 'two legs to walk and four arms to work', 'fourarm', L => 0.8
 // --- shells --------------------------------------------------------------------------------------
 
 defineRecipe({ id: 'tortoise', plans: ['shelled'], form: 'tortoise', about: 'a high domed shell on elephant feet', fits: L => (L.diet === 'plant' ? 1.2 : 0.5) * (L.domain === 'land' ? 1.2 : 0.5),
-  build(d, r, k) { k.body({ form: 'tortoise', dome: k.u(1.05, 1.2), breadth: k.u(0.9, 1), legs: k.u(0.28, 0.32), neck: k.u(0.3, 0.38) }) } })
+  build(d, r, k) { k.body({ form: 'tortoise', dome: k.u(1, 1.12), breadth: k.u(0.9, 1), legs: k.u(0.28, 0.32), neck: k.u(0.3, 0.38), rim: k.u(0.4, 0.8) }) } })
 defineRecipe({ id: 'softshell', plans: ['shelled'], form: 'tortoise', about: 'a flat leathery disc and a long snorkel neck, for lying in mud', fits: L => (L.domain === 'marsh' || L.home === 'marsh' ? 2 : 0.5) * (L.diet === 'meat' || L.diet === 'omni' ? 1.2 : 0.6),
-  heads: ['long', 'narrow', 'tube'], build(d, r, k) { k.body({ form: 'tortoise', dome: k.u(0.75, 0.8), breadth: k.u(1.1, 1.15), legs: k.u(0.22, 0.25), neck: k.u(0.4, 0.42), rim: 1 }) } })
+  build(d, r, k) { k.body({ form: 'tortoise', dome: k.u(0.75, 0.8), breadth: k.u(1.1, 1.15), legs: k.u(0.22, 0.25), neck: k.u(0.4, 0.42), rim: 1 }) } })
 defineRecipe({ id: 'snail', plans: ['shelled'], form: 'snail', about: 'it carries a tall coiled house over one soft foot', fits: L => (L.domain === 'marsh' || ['forest', 'jungle', 'cave'].includes(L.home) ? 1.3 : 0.6) * between(L.size, 0.03, 1),
-  build(d, r, k) { k.body({ form: 'snail', coil: k.u(0.8, 1.25), height: k.u(0.85, 1.2), foot: k.u(0.9, 1.15) }) } })
+  build(d, r, k) { k.body({ form: 'snail', coil: k.u(0.8, 1.25), whorls: 3, height: k.u(0.85, 1.2), foot: k.u(0.9, 1.15), hand: r.chance(0.85) ? 1 : -1 }) } })
 
 // --- many legs: settings of the arthropod body ------------------------------------------------------
 
@@ -177,6 +177,10 @@ crawler('millipede', 'a long chain of rings on a ripple of short legs', L => (L.
   r => ({ arch: r.range(0.75, 0.85), span: r.range(0.85, 0.95), bulk: r.range(1.05, 1.2), spines: 0 }))
 crawler('centipede', 'a flat fast hunter, a long pair of legs to every plate', L => (L.plan === 'segmented' ? 1.4 : 0) * (L.diet === 'meat' ? 1.5 : 0.4),
   r => ({ arch: r.range(1.05, 1.25), span: r.range(1.1, 1.25), bulk: r.range(0.85, 0.95), spines: r.int(0, 2) }))
+
+crawler('scorpion', 'grasping claws in front and a venom sting carried high over its back', L => (L.plan === 'segmented' ? 0 : 1) * (L.diet === 'meat' ? 1.4 : L.diet === 'omni' ? 0.6 : 0) * (['desert', 'canyon', 'volcanic', 'cave'].includes(L.home) ? 1.5 : 0.7),
+  r => ({ arch: r.range(0.8, 0.95), span: r.range(0.9, 1.05), bulk: r.range(1, 1.12), claw: r.range(1.35, 1.5), spines: r.int(0, 2), gap: 0 }),
+  (d, r, k) => { k.torso({ type: 'segmented' }); k.tail({ type: 'stinger', length: k.u(1, 1.2), droop: -1.4, lift: 1.5 }) })
 
 // --- legless ---------------------------------------------------------------------------------------
 
@@ -199,7 +203,7 @@ snake('seasnake', 'a flattened paddle-tailed swimmer with fin curtains', L => (L
 
 defineRecipe({ id: 'manta', plans: ['swimmer'], about: 'broad wings and head lobes, it flies through open water', fits: L => (L.diet === 'filter' ? 1.5 : 0.2) * between(L.size, 1, 9, 0.5), whole: 'manta',
   params: r => ({ sweep: r.range(0.35, 0.45), disc: r.range(1.05, 1.2), lobes: r.range(1, 1.3), tail: r.range(0.8, 1.1) }), build(d, r, k) { k.body({ form: 'ray', span: k.u(1.5, 1.7) }) } })
-defineRecipe({ id: 'stingray', plans: ['swimmer'], about: 'a round disc that lies on the floor, a long barbed whip of a tail', fits: L => (L.diet === 'meat' || L.diet === 'omni' ? 1 : 0.3) * (L.hunt === 'ambush' ? 1.5 : 0.8), whole: 'manta',
+defineRecipe({ id: 'stingray', plans: ['swimmer'], about: 'a round disc that lies on the floor, a long barbed whip of a tail', fits: L => (L.diet === 'meat' || L.diet === 'omni' ? 0.7 : 0.25) * (L.hunt === 'ambush' ? 1.3 : 0.7), whole: 'manta',
   params: r => ({ sweep: r.range(0.15, 0.22), disc: r.range(0.8, 0.9), lobes: r.range(0.6, 0.7), tail: r.range(1.4, 1.6) }), build(d, r, k) { k.body({ form: 'ray', span: k.u(1.2, 1.35) }) } })
 defineRecipe({ id: 'whale', plans: ['swimmer'], about: 'a vast pleated throat and broad flukes', fits: L => between(L.size, 4, 50, 0.6) * (L.diet === 'filter' ? 1.5 : 0.7), whole: 'leviathan',
   params: r => ({ arch: r.range(0.04, 0.1), crest: r.int(0, 4), hind: 0, brow: r.range(1, 1.3), pleats: r.int(16, 20) }), build(d, r, k) { k.body({ form: 'fluke' }) } })

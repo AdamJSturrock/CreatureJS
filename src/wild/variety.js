@@ -54,9 +54,10 @@ export function pickRecipe(d, r, wish = {}) {
   // a wished body form (an upright bird, a snail) keeps only the recipes that grow that form
   const form = wish.form ?? null
   for (const x of recipesFor(d.plan)) if (!avoid.has(x.id) && !(form && x.form && x.form !== form)) w[x.id] = Math.max(0, +x.fits(L) || 0)
-  // every recipe of the plan keeps a small chance, so no life is held to one build
+  // the life tilts the draw without deciding it: a good fit is favoured, but every build that fits at all
+  // keeps a fair share, and every recipe of the plan a small one, so no life is held to one build
   const top = Math.max(0, ...Object.values(w))
-  for (const k in w) w[k] = w[k] ** 0.7 + top * 0.04
+  for (const k in w) w[k] = (w[k] > 0.05 ? w[k] ** 0.45 : w[k]) + top * 0.05
   // a wished form no recipe grows keeps the inventor's own body
   if (form && !Object.keys(w).length) return null
   const id = choose(r, w)
@@ -91,12 +92,12 @@ const PLAN_HEADS = {
   upright: ['long', 'short', 'round', 'flatFace', 'wide', 'tall', 'tiny', 'huge'],
   flier: ['long', 'short', 'tiny', 'round', 'casque', 'tube', 'flatFace'],
   swimmer: ['long', 'short', 'huge', 'wide', 'hammer', 'tall'],
-  serpent: ['wide', 'narrow', 'huge', 'long', 'hammer'],
-  shelled: ['long', 'short', 'round', 'tall']
+  serpent: ['wide', 'narrow', 'huge', 'long', 'hammer']
 }
 
 function headLook(d, r, recipe) {
-  if (!d.head || ['bell', 'radial'].includes(d.plan) || d.head.family === 'insect' || d.head.family === 'turret') return
+  // shelled heads are sized to their shell openings and stay as the shell grower makes them
+  if (!d.head || ['bell', 'radial', 'shelled'].includes(d.plan) || d.head.family === 'insect' || d.head.family === 'turret') return
   const own = recipe?.heads, open = PLAN_HEADS[d.plan] ?? []
   // a recipe's own head stays most of the time; otherwise a look it allows, or any the plan allows
   const p = own ? 0.45 : 0.7
@@ -162,7 +163,11 @@ export const EXTREMES = {
     d.head.eyeSize = 1.6; d.head.width = clamp((d.head.width ?? 1) * 1.08, 0.5, 2)
     return 'huge eyes gather what little light there is'
   },
-  ears(d) { d.star = 'leaf-ears'; return 'enormous ears catch every sound and shed heat' },
+  ears(d) {
+    // one pair: great flat fans on a big animal, tall leaves on a small one
+    d.star = 'leaf-ears'; d.starShape = d.size > 1.5 ? 'lop' : d.size > 0.4 ? 'fennec' : 'hare'
+    return d.size > 1.5 ? 'enormous flat ears fan away the heat' : 'enormous ears catch every sound and shed heat'
+  },
   arms(d) {
     if (d.plan !== 'upright') return null
     d.body.arms = clamp(d.body.arms * 1.3, 0.5, 1.7); d.body.shoulders = clamp(d.body.shoulders * 1.1, 0.9, 1.65)
@@ -172,7 +177,7 @@ export const EXTREMES = {
 const PLAN_EXTREMES = {
   quadruped: ['neck', 'legs', 'body', 'head', 'tail', 'belly', 'eyes', 'ears'],
   centaur: ['neck', 'legs', 'head', 'tail'], biped: ['neck', 'legs', 'head', 'tail', 'eyes'], hexapod: ['legs', 'head', 'tail'],
-  upright: ['legs', 'arms', 'head', 'eyes'], serpent: ['body', 'head'], flier: ['tail', 'eyes', 'head'], shelled: ['head']
+  upright: ['legs', 'arms', 'head', 'eyes'], serpent: ['body', 'head'], flier: ['tail', 'eyes', 'head']
 }
 
 function extreme(d, r, recipe) {
@@ -417,7 +422,7 @@ function normalise(d) {
   }
   if (d.plan === 'shelled') {
     if (d.body.form === 'snail') { d.legs = 0; d.skin = { ...d.skin, covering: 'slick' }; d.head.family = 'flat' }
-    else { d.legs = 4; if (d.skin?.covering === 'slick') d.skin = { ...d.skin, covering: 'plate' } }
+    else { d.legs = 4; if (d.head) d.head.stalks = false; if (d.skin?.covering === 'slick') d.skin = { ...d.skin, covering: 'plate' } }
   }
   if (d.plan === 'swimmer' && d.body?.form && d.tail) {
     const f = d.body.form, t = d.tail
@@ -475,12 +480,14 @@ export function settle(d, r) {
     }
   }
   stars(d, mods, r.fork('stars'))
-  if (d.star && MODULES.has(d.star) && !mods.some(u => u.id === d.star)) {
+  if (d.star && MODULES.has(d.star)) {
+    // the extreme's star at its largest, in the shape the extreme asked for
     const m = MODULES.get(d.star), big = Object.fromEntries(Object.entries(m.params).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)).map(([k, v]) => [k, v[1]]))
-    for (let i = mods.length - 1; i >= 0; i--) if (mods[i].hero) delete mods[i].hero
-    mods.push({ slot: m.slot, id: m.id, params: rollParams(m, r.fork('star'), big), hero: true })
+    const given = { ...big, ...STAR_SHAPES[m.id]?.[d.starShape], length: big.length }
+    for (let i = mods.length - 1; i >= 0; i--) if (mods[i].hero || mods[i].id === m.id) { if (mods[i].id === m.id) mods.splice(i, 1); else delete mods[i].hero }
+    mods.push({ slot: m.slot, id: m.id, params: rollParams(m, r.fork('star'), given), hero: true, shape: d.starShape })
   }
-  delete d.star
+  delete d.star; delete d.starShape
   d.modules = mods
   return d
 }

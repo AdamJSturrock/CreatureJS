@@ -106,11 +106,12 @@ defineRecipe({
 
 defineRecipe({
   id: 'elephant', plans: Q, about: 'columns of leg under a great barrel, and a trunk instead of a long neck',
-  fits: L => between(L.size, 2.5, 30, 0.5) * (L.diet === 'plant' ? 1.3 : L.diet === 'omni' ? 0.4 : 0),
+  fits: L => between(L.size, 3, 30, 0.5) * (L.diet === 'plant' ? 0.9 : L.diet === 'omni' ? 0.3 : 0),
   whole: 'plan', heads: ['huge', 'tall', 'trunk'], poses: ['level', 'headLow'], extremes: ['ears', 'head', 'legs'],
   build(d, r, k) {
     k.torso({ type: 'heavy', depth: k.u(0.56, 0.62), breadth: k.u(1.15, 1.25), hump: k.u(0.25, 0.45), slope: k.u(0.08, 0.14), belly: k.u(0.25, 0.4), tuck: k.u(0.3, 0.4) })
-    k.legs({ hind: 'pillar', thick: k.u(1.25, 1.4), length: k.u(0.8, 0.95), crouch: 0 })
+    // straight columns: an unguligrade leg held straight and thick, not the kit's swollen pillar
+    k.legs({ hind: 'unguligrade', thick: k.u(1.4, 1.55), length: k.u(0.8, 0.92), crouch: 0 })
     k.neck({ length: k.u(0.15, 0.18), rise: k.u(0.35, 0.5), thick: k.u(1.35, 1.5), curve: 0.1 })
     k.head({ family: 'dome', length: k.u(0.4, 0.46), muzzle: k.u(0.85, 0.95), width: k.u(1.05, 1.2), trunk: k.u(1, 1.3) })
     k.tail({ type: 'whip', length: k.u(0.3, 0.4), droop: 0.9, lift: 0, thick: 0.55 })
