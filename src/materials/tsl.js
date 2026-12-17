@@ -243,7 +243,7 @@ function eyeMaterial(look) {
     const fd = min(length(fa), length(fb)), fw = fwidth(fd).add(0.02)
     const compound = mix(iris.mul(0.9), dark.mul(0.15), smoothstep(float(0.33).sub(fw), 0.5, fd)).mul(mx_cell_noise_float(vec3(floor(g.add(0.5)), 1)).mul(0.5).add(0.75))
     const out = select(form.equal(1), compound, select(form.equal(2), dark.mul(0.2).add(0.004), camera))
-    return out.mul(mix(float(0.1), float(1), smoothstep(0.15, 0.9, field.x)))
+    return out.mul(mix(float(0.2), float(1), smoothstep(0.1, 0.75, field.x)))
   })()
   m.clearcoatNode = mix(float(0.15), float(1), field.x)
   return m

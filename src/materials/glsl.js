@@ -404,7 +404,7 @@ const EYE_FRAG_COLOR = /* glsl */`
     vec3 sc = mix(uIrisDark * 0.5, uSclera, smoothstep(iris * 1.02, iris * 1.35, r0));
     col = mix(ic, sc, limb);
   }
-  diffuseColor.rgb = col * mix(0.1, 1.0, smoothstep(0.15, 0.9, xField.x));
+  diffuseColor.rgb = col * mix(0.2, 1.0, smoothstep(0.1, 0.75, xField.x));
 }
 `
 

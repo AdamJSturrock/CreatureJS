@@ -30,7 +30,7 @@ export function resolveLook(plan, painted = {}) {
   // Irises stay natural: most of their colour drained towards grey, and darker.
   const raw = rgb(pal.iris, [0.5, 0.3, 0.08]), y = luma(raw), muted = raw.map(c => (y + (c - y) * 0.55) * 0.75)
   // A dark iris still has to read against its pupil: lift it to a floor so the eye is never a black bead.
-  const lift = Math.max(1, 0.09 / Math.max(1e-4, luma(muted))), iris = muted.map(c => Math.min(1, c * lift + (luma(muted) < 0.02 ? 0.04 : 0)))
+  const lift = Math.max(1, 0.16 / Math.max(1e-4, luma(muted))), iris = muted.map(c => Math.min(1, c * lift + (luma(muted) < 0.02 ? 0.04 : 0)))
   const L = bodyLength(plan)
   const look = {
     covering,
