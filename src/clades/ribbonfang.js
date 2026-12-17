@@ -97,6 +97,7 @@ export default defineClade({
     })
 
     // --- head: a short wedge, deep at the jaw angles, flat on top, brow overhanging a slanted eye
+    const asym = ctx.rng('asym'), wob = k => 1 + (asym.next() - 0.5) * k
     const HS = g('head.size') * allo.head, HL = 0.3 * HS, BR = g('brow.size'), HW = g('head.width'), SL = g('snout.length')
     const fr = headFrame(neck, { origin: neck.point(1), length: HL, pitch: 9 * D })
     const zf = z => z <= 0.45 ? z : 0.45 + (z - 0.45) * SL
@@ -123,9 +124,12 @@ export default defineClade({
     b.carve({ on: hd, all: true, at: P(0, -0.1, 0.3), r: [0.04 * HL, 0.015 * HL, 0.14 * HL], region: 'mouth', blend: 0.01 * HL })
     // the rostrum: a hard point that overhangs the lower jaw
     b.mass({ on: hd, shape: 'capsule', at: P(0, -0.02, 0.84), to: P(0, -0.075, 1.1), r: [0.05 * HL, 0.006 * HL], blend: 0.025 * HL })
+    // a keel down the top of the rostrum gives the snout a hard ridge
+    b.mass({ on: hd, shape: 'wedge', at: P(0, 0.06, 0.6), to: P(0, -0.035, 1.06), r: [0.05 * HL, 0.022 * HL, 0.012 * HL, 0.008 * HL], up: V(0, 1, 0.15), round: 0.004 * HL, blend: 0.012 * HL })
     b.pair(s => {
       // a sharp brow ridge over the eye, running back into a crest that meets the hood
-      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.11, 0.11, 0.76), to: P(s * 0.17, 0.16, 0.14), r: [0.018 * HL * BR, 0.032 * HL * BR], blend: 0.015 * HL })
+      b.mass({ on: hd, shape: 'wedge', at: P(s * 0.11, 0.1, 0.78), to: P(s * 0.17, 0.15, 0.12), r: [0.022 * HL * BR, 0.026 * HL * BR * wob(0.15), 0.03 * HL * BR, 0.038 * HL * BR], up: V(s * 0.55, 1, 0), round: 0.004 * HL, blend: 0.01 * HL })
+      b.carve({ on: hd, shape: 'hollow', at: P(s * 0.17, 0.0, 0.42), r: [0.05 * HL, 0.04 * HL, 0.12 * HL], depth: 0.012 * HL, dir: V(0, 1, 0), lean: 0.6 })
       // the gape: a red line from the snout back past the corner of the mouth and up under the hood
       b.carve({ on: hd, shape: 'crease', at: P(s * 0.05, -0.08, 0.95), to: P(s * 0.15, -0.1, 0.24), r: 0.012 * HL, depth: 0.007 * HL, region: 'lip' })
       b.carve({ on: hd, shape: 'crease', at: P(s * 0.175, -0.08, 0.2), to: P(s * 0.2, -0.03, 0.04), r: 0.008 * HL, depth: 0.005 * HL, region: 'mouth' })
@@ -146,7 +150,7 @@ export default defineClade({
     // --- soft parts
     const FH = g('fins.height'), FL = g('fins.lower'), PL = g('fins.pleats'), HO = g('hood.size') * allo.appendage, SPAN = g('hood.span')
     // the hood: a pleated fan round the nape, cupped forward round the head
-    b.part('frill', { on: neck, t: 0.78, theta: 0, span: 4.8 * SPAN, length: [0.36, 0.44, 0.46, 0.4, 0.34, 0.4, 0.46, 0.44, 0.36].map(l => l * HO), tilt: 0.05 + g('hood.cup') * 0.5,
+    b.part('frill', { on: neck, t: 0.78, theta: (asym.next() - 0.5) * 0.12, span: 4.8 * SPAN, length: [0.36, 0.44, 0.46, 0.4, 0.34, 0.4, 0.46, 0.44, 0.36].map(l => l * HO), tilt: 0.05 + g('hood.cup') * 0.5,
       rays: Math.round(24 * PL), scallop: 0.1, pleat: 0.03 })
     // curtains: one along the back from the hood to the whip, one under the neck, two skirts along the trunk's lower flanks
     b.part('fin', { on: neck, from: 0.05, to: 0.84, theta: 0, height: [0.15, 0.17, 0.19, 0.2].map(v => v * FH), lean: 0.25, pleats: Math.round(14 * PL), pleat: 0.035, scallop: 0.06 })
