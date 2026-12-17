@@ -14,7 +14,7 @@
 
 import { clamp, lerp, smooth, add, scale, dot, mad, qAxis, qMul, qInv, qRotate, qNorm, qSlerp } from '../core/math.js'
 import { upOf, surfaceAt, frameAhead, settleOn, toWorld } from './frame.js'
-import { solveLimb, planLimb, segmentQ } from './ik.js'
+import { planLimb, writeLimb, segmentQ } from './ik.js'
 import { limitsFor, applyLimits } from './limits.js'
 
 const minJerk = t => { t = clamp(t); return t * t * t * (10 - 15 * t + 6 * t * t) }
@@ -118,7 +118,8 @@ export class Footing {
         const lc = qRotate(Qi, chord), lean = c => Math.atan2(c[2], Math.hypot(c[0], c[1]))
         const swing = Math.abs(lean(lc) - (l.restLean ??= lean([l.home[0] - (l.foot?.bind[0] ?? 0) - l.hip[0], l.stand * 0 - (l.hip[1] - (l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1])), l.home[2] - (l.foot?.bind[2] ?? 0) - l.hip[2]])))
         const behind = dot([f.station[0] - hipW[0], f.station[1] - hipW[1], f.station[2] - hipW[2]], st.vel) < 0
-        const err = this.error(i)
+        // how far from home: worth the work only when standing, or late enough in a stance to matter
+        const err = !clock.moving || f.since > stanceTime * 0.5 ? this.error(i) : 0
         let crowd = false
         for (const j of this.near[i]) {
           const o = feet[j].stance ? feet[j].station : feet[j].to
@@ -339,10 +340,25 @@ export function createFeet(m) {
         const W = l.foot ? footRotation(f) : null, n = f.normal, sole = f.sole ?? 0
         let target = l.foot ? ankleFor(l, f, W) : f.pos
         if (sole) target = [target[0] + n[0] * sole, target[1] + n[1] * sole, target[2] + n[2] * sole]
+        // a swinging foot the leg cannot fold close enough to is carried out sideways and along at the same
+        // height, rather than pushed past its mark into the ground
+        if (!f.stance) {
+          const a = pose.plan.joints[l.legJoints[0]].parent, hip = a >= 0 ? pose.worldP(l.legJoints[0]) : null, need = l.ik.min * 1.02
+          if (hip) {
+            const up = upOf(m), d = [target[0] - hip[0], target[1] - hip[1], target[2] - hip[2]], dy = dot(d, up)
+            const hv = [d[0] - up[0] * dy, d[1] - up[1] * dy, d[2] - up[2] * dy], hl = Math.hypot(...hv)
+            if (Math.hypot(...d) < need && Math.abs(dy) < need) {
+              const want = Math.sqrt(need * need - dy * dy), dir = hl > 1e-6 ? hv.map(v => v / hl) : qRotate(pose.root.q, [0, 0, 1])
+              target = [hip[0] + up[0] * dy + dir[0] * want, hip[1] + up[1] * dy + dir[1] * want, hip[2] + up[2] * dy + dir[2] * want]
+            }
+          }
+        }
         // a leg with no foot bone still sets its tip flat on the ground, so pads, nails and spikes meet it
         // a swinging hip keeps inside its range, until the last of the swing, when the foot must reach its spot
         const opts = { end: W ?? (f.stance ? f.base : undefined), cone: f.stance || f.t > 0.8 ? undefined : l.hipMax * 0.85, swivel: f.swivel }
         // a swinging thigh stays inside its hip's range: tighten the reach cone by however far it would go past
+        f.swivel += (f.aim - f.swivel) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1)
+        opts.swivel = f.swivel
         let now = planLimb(pose, l.ik, target, opts)
         if (opts.cone) {
           const thigh = Math.acos(clamp(dot(now.dirs[0], qRotate(now.Qp, l.ik.dir[0])), -1, 1)), over = thigh - l.hipMax
@@ -362,9 +378,7 @@ export function createFeet(m) {
           }
           f.aim = best
         }
-        f.swivel += (f.aim - f.swivel) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1)
-        opts.swivel = f.swivel
-        solveLimb(pose, l.ik, target, opts)
+        writeLimb(pose, now, opts)
         if (before) l.joints.forEach((j, k) => pose.set(j, qSlerp(pose.get(j), before[k], loose)))
         // a planted foot meets the ground with its own lowest flesh: measure, and ease the gap shut
         if (soles && f.stance && soles[i].length) {

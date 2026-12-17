@@ -185,7 +185,12 @@ export function segmentQ(L, i) {
  * Returns { s, reached: distance actually spanned, wanted: distance asked for, limited, Q: world rotation of each segment }.
  */
 export function solveLimb(pose, rig, target, opts = {}) {
-  const L = planLimb(pose, rig, target, opts), { joints } = rig
+  return writeLimb(pose, planLimb(pose, rig, target, opts), opts)
+}
+
+/** Write a planned limb (planLimb) into the pose. opts.end as solveLimb. */
+export function writeLimb(pose, L, opts = {}) {
+  const rig = L.rig, { joints } = rig
   let W = L.Qp
   const out = []
   for (let i = 0; i < rig.len.length; i++) {

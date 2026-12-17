@@ -275,6 +275,8 @@ export class Body {
         const q = [p[0] + side[0] * k, p[1] + side[1] * k, p[2] + side[2] * k], s = surfaceAt(m, q, up, m.plan.size)
         const d = dot([p[0] - s.point[0], p[1] - s.point[1], p[2] - s.point[2]], s.normal)
         pen = Math.max(pen, (k ? under * 0.4 : under) - d)
+        // well clear in the middle: the sides are too
+        if (!k && d > under + r * 1.2) break
       }
     }
     // horns, tusks and spikes carried high on the legs (from the built body, where the legs stood last frame)
