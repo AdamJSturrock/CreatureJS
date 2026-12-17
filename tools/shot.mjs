@@ -2,7 +2,7 @@
 // Browser renders of creatures: PBR, environment light, soft shadows, filmic tone mapping.
 // Runs headless Chrome on the real GPU and fails loudly on console errors or an empty picture.
 //   node tools/shot.mjs --clade stalker --seed 3 --out /tmp/a.png
-//   --views side,quarter,front,top,head,head-side   --seeds 1,2,3,4,5,6 (one quarter view each)
+//   --views side,quarter,front,top,head,head-side,eye,eye-side   --seeds 1,2,3,4,5,6 (one quarter view each)
 //   --backend webgl|webgl2|webgpu   webgl is WebGLRenderer with GLSL materials, webgl2 and webgpu are WebGPURenderer with TSL
 //   --light studio|rim|dusk   --pose stand|walk@0.3|trot@0.5|run@0.2|call@0.8   --human   --mode color|clay
 //   --material auto|stock|glsl|tsl   --quality hero|game|herd|far   --size 3   --archetype name   --genes '{...}'   --age 0.1
@@ -353,9 +353,19 @@ function checkFinite(c) {
 }
 
 function frame(THREE, cam, c, view, box, aspect) {
+  if (view.startsWith('eye')) {
+    // Close on the eyes: the 'eyes' socket, framed by the largest eye on the body.
+    const s = c.getSocket('eyes') ?? c.getSocket('mouth'), eyes = c.plan.parts.filter(p => p.kind === 'eye')
+    const r = Math.max(0.01, ...eyes.map(p => (p.radius ?? 0.02) * c.plan.unit)) * 7
+    c.updateMatrixWorld(true)
+    const at = s ? s.getWorldPosition(new THREE.Vector3()) : new THREE.Box3().setFromObject(c.mesh).getCenter(new THREE.Vector3())
+    box = new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3(r, r, r))
+    box.isEyeBox = true
+    view = 'head-' + (view.slice(4) || 'front')
+  }
   const head = view.startsWith('head'), dir = new THREE.Vector3(...(VIEWS[head ? view.slice(5) || 'quarter' : view] ?? VIEWS.quarter)).normalize()
   let centre, w, h, depth
-  if (head || !box) {
+  if ((head && !box?.isEyeBox) || !box) {
     const hc = c.plan.chains.find(k => k.role === 'head') ?? c.plan.chains[0]
     const pts = hc.joints.map(j => c.bones[j].getWorldPosition(new THREE.Vector3()))
     const b = new THREE.Box3().setFromPoints(pts), R = Math.max(hc.radiusAt(0), hc.radiusAt(0.5), hc.radiusAt(1)) * 1.6
