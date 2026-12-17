@@ -95,10 +95,19 @@ async function run(step) {
       const p = await page({ width: W, height: H })
       await settle(p, 1500)
       for (let i = 0; i < 3; i++) {
+        const before = await p.evaluate(() => studio.genome.seed)
         await p.keyboard.press('Space')
-        await settle(p, 250); await shot(p, `evolve-${i}-a`)
-        await settle(p, 700); await shot(p, `evolve-${i}-b`)
-        await settle(p, 2600); await shot(p, `evolve-${i}-c`)
+        if (args.soft) {
+          // Frames are slow on the CPU: wait for each stage of the growth instead of for time.
+          await p.waitForFunction(b => studio.genome.seed !== b && studio.stats.build.quality === 'far', before, { timeout: 120000 }).catch(() => {})
+          await shot(p, `evolve-${i}-young`)
+          await p.waitForFunction(b => studio.genome.seed !== b && studio.stats.build.quality === 'game', before, { timeout: 120000 })
+          await settle(p, 6000); await shot(p, `evolve-${i}-adult`)
+        } else {
+          await settle(p, 250); await shot(p, `evolve-${i}-a`)
+          await settle(p, 700); await shot(p, `evolve-${i}-b`)
+          await settle(p, 2600); await shot(p, `evolve-${i}-c`)
+        }
         report['evolve' + i] = await stats(p)
       }
       await p.keyboard.press('Control+z'); await settle(p, 2500)
