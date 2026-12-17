@@ -145,13 +145,15 @@ export const REGIONS = ['bellyLine', 'saddle', 'socks', 'mask', 'flankStripe']
 export const SECONDARY = ['mask', 'socks', 'tailRings', 'bellyLine', 'speckle', 'flankStripe']
 
 /**
- * A layer spec: { kind, size (multiplies the kind's spacing), coverage 0..1, color (palette role), invert, seed }.
+ * A layer spec: { kind, size (multiplies the kind's spacing), coverage 0..1, color (palette role), invert, seed,
+ *   strength (0..1, how far marks go from the ground to their colour; default 0.55, 1 for bold schemes and glow),
+ *   keep (true keeps large marks on colossal animals) }.
  * Strings are accepted for kind alone.
  */
 export function layerSpec(spec, seed = 1, i = 0) {
   const s = typeof spec === 'string' ? { kind: spec } : { ...spec }
   if (!PATTERNS[s.kind]) throw new RangeError(`Unknown pattern "${s.kind}". Known: ${Object.keys(PATTERNS).join(', ')}`)
-  return { kind: s.kind, size: s.size ?? 1, coverage: clamp(s.coverage ?? 0.5), color: s.color ?? PATTERNS[s.kind].color, invert: !!s.invert, glow: s.glow ?? 0, seed: (s.seed ?? seed) * 7919 + i * 104729 | 0 }
+  return { kind: s.kind, size: s.size ?? 1, coverage: clamp(s.coverage ?? 0.5), color: s.color ?? PATTERNS[s.kind].color, invert: !!s.invert, glow: s.glow ?? 0, strength: s.strength, keep: !!s.keep, seed: (s.seed ?? seed) * 7919 + i * 104729 | 0 }
 }
 
 /**

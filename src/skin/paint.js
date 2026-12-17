@@ -64,6 +64,12 @@ export function paint(plan, mesh, opts = {}) {
   const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
   const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
   const layers = chooseLayers(skin, pal, seed)
+  // Huge and colossal animals carry fine mottling, stains and scars, never large blotches (a layer may insist with keep: true).
+  if ((plan.size ?? 1) > 20) for (let i = 0; i < layers.length; i++) {
+    const l = layers[i]
+    if (!l.keep && ['spots', 'rosettes', 'marbling', 'reticulated', 'stripes', 'saddle', 'bands', 'ocelli', 'tailRings'].includes(l.kind) && !l.glow)
+      layers[i] = { ...layerSpec({ kind: 'speckle', coverage: 0.55, size: 0.8, color: l.color }, seed, i), strength: 0.35 }
+  }
   // Young animals wear pale juvenile spots that fade as they grow; elders grizzle and their marks fade.
   const young = clamp(plan.allo?.young ?? 0), elder = clamp(plan.allo?.elder ?? 0)
   if (young > 0.15 && skin.juvenile !== false) {
