@@ -17,7 +17,9 @@
 // { type: 'row',                 paired flippers: figure-eight strokes, feathered recovery, glides
 //   chains: ['fore.L', ...],     default: paired fin and arm chains on the trunk. Named chains that are
 //                                not paired are ignored (a tail stroke is an undulation)
-//   lag: 0.5,                    hind pair behind the fore pair, in cycles
+//   lag: 0.5,                    hind pair behind the fore pair, in cycles (also read as `phase`)
+//   level: 0.15,                 the stroke centres this far below level, whatever the resting droop
+//   glide: 0.5,                  most of a slow cycle spent gliding
 //   heave: 0.55, sweep: 0.35, feather: 0.6,   stroke angles in radians
 //   power: 0.42,                 share of the stroke spent in the downstroke
 //   stride: 1.2 }                body lengths travelled per stroke at cruise
@@ -119,9 +121,13 @@ export function createSwim(motion) {
       const zs = chains.map(c => c.point(0)[2]), zmax = Math.max(...zs), zmin = Math.min(...zs)
       R = {
         phase: 0, glide: 0,
-        limbs: chains.map(c => ({ c, axes: limbAxes(plan, c), hind: zmax - zmin > size * 0.05 && c.point(0)[2] < (zmax + zmin) / 2 })),
+        limbs: chains.map(c => {
+          // hydrofoils stroke about a little below level, whatever their resting droop
+          const d = norm(sub(c.point(1), c.point(0))), droop = Math.asin(clamp(-d[1], -1, 1))
+          return { c, axes: limbAxes(plan, c), hind: zmax - zmin > size * 0.05 && c.point(0)[2] < (zmax + zmin) / 2, centre: clamp(droop - (rowD.level ?? 0.15), -0.3, 1.3) }
+        }),
         heave: rowD.heave ?? 0.55, sweep: rowD.sweep ?? 0.35, feather: rowD.feather ?? 0.6, power: rowD.power ?? 0.42,
-        lag: rowD.lag ?? 0.5, stride: rowD.stride ?? 1.2
+        lag: rowD.lag ?? rowD.phase ?? 0.5, stride: rowD.stride ?? 1.2, maxGlide: clamp(rowD.glide ?? 0.5, 0, 0.8)
       }
     }
   }
@@ -196,7 +202,7 @@ export function createSwim(motion) {
         const rel = speed / (cruise * L), f = Math.max(0.12 / Math.sqrt(lag), speed / (R.stride * L)) * (1 + 0.06 * wob(t * 0.27 + 9))
         R.phase += f * dt
         // glide between strokes when slow; at cruise and above the strokes run together
-        const want = clamp(0.5 - 0.45 * rel, 0, 0.5)
+        const want = clamp(R.maxGlide - 0.45 * rel, 0, R.maxGlide)
         R.glide += (want - R.glide) * (dt > 0 ? 1 - Math.exp(-dt) : 1)
         const tn = clamp(turn / 1.2, -1, 1)
         for (const limb of R.limbs) {
@@ -211,7 +217,7 @@ export function createSwim(motion) {
             let heave = (k ? 0.16 : R.heave) * s * Math.cos(psi - lagK)
             let sweep = k ? 0 : R.sweep * s * (Math.sin(psi) * 0.75 + 0.25 * Math.sin(2 * psi))
             let pitch = k ? 0 : R.feather * s * Math.sin(psi + 0.3)
-            heave = heave * (1 - glideW) + (k ? 0.04 : -0.08) * glideW
+            heave = heave * (1 - glideW) + (k ? 0.04 : -0.08) * glideW + (k ? 0 : limb.centre)
             sweep = sweep * (1 - glideW) + (k ? 0 : 0.55) * glideW
             pitch = pitch * (1 - glideW) + 0.04 * glideW
             pose.turn(ax.j, slerpTo(limbTurn(ax, heave * weight, sweep * weight, pitch * weight), 1))
