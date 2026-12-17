@@ -222,7 +222,7 @@ export default defineClade({
     'membrane.extent': gene(0.25, 0.7, 0.45, { axes: { robust: -0.4 } }),
     'windows.count': count(0, 11, 7, { axes: { ornate: 0.8, mature: 0.4 } }),
     'windows.size': gene(0.6, 1.5, 1, { axes: { ornate: 0.5 } }),
-    'tail.length': gene(0.6, 1.9, 1.15),
+    'tail.length': gene(0.6, 1.9, 1.0),
     'tail.width': gene(0.6, 1.6, 1),
     'tail.wave': gene(0, 1, 0.55),
     'tail.twist': gene(0.5, 3.5, 2),
