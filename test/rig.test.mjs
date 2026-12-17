@@ -174,3 +174,13 @@ test('mcp server: initialize, list tools, create, tweak and look over stdio', as
     assert.equal((await call('nope', {})).error.code, -32601)
   } finally { p.kill() }
 })
+
+test('export takes a live Creature from createCreature, and a plain mesh without a rig', async () => {
+  const { createCreature } = await import('../src/runtime/creature.js')
+  const c = createCreature({ clade: 'stalker', seed: 3 })
+  const r = exportGLB(c, { clips: [], quality: 'far' })
+  assert.equal(r.plan, c.plan)
+  assert.equal(readGLB(r.glb).json.skins[0].joints.length, c.plan.joints.length + 1)
+  const plain = readGLB(exportGLB({ clade: 'stalker', seed: 3 }, { rig: false, quality: 'far' }).glb).json
+  assert.ok(!plain.skins && !plain.animations && !plain.meshes[0].primitives[0].attributes.JOINTS_0)
+})

@@ -64,7 +64,7 @@ export function boneFrames(plan, mode = 'aligned') {
 
 /** Grow, build and paint whatever we were given: a genome, a partial genome, a Creature or { plan, mesh }. */
 function source(input, quality) {
-  if (input?.plan && input?.mesh?.position) return { plan: input.plan, mesh: input.mesh, genome: input.plan.genome }
+  if (!input?.isObject3D && input?.plan && ArrayBuffer.isView(input?.mesh?.position)) return { plan: input.plan, mesh: input.mesh, genome: input.plan.genome }
   const genome = resolveGenome(input?.isObject3D ? input.genome : input)
   const plan = input?.isObject3D && input.plan ? input.plan : grow(genome)
   const mesh = buildBody(plan, quality)
