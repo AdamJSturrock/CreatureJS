@@ -8,6 +8,7 @@
 
 import { MeshPhysicalMaterial, DoubleSide, Color } from 'three'
 import { DETAIL_KINDS, thinFilm } from './look.js'
+import { detailTexture, detailRepeat } from './detail.js'
 
 /** Shared GLSL: hashes, value noise, cells and the micro-relief kinds. Also used as the reference for the TSL port. */
 export const NOISE = /* glsl */`
@@ -89,6 +90,10 @@ varying vec3 xGround; varying vec3 xMark; varying float xPattern; varying float 
 varying vec4 xSurface; varying vec4 xField; varying vec4 xChain; varying vec3 xBind; varying vec3 xBindN;
 varying vec3 xToViewX; varying vec3 xToViewY; varying vec3 xToViewZ;
 float xHeight = 1.0, xThin = 0.0;
+#ifdef DETAIL_TEX
+uniform sampler2D uDetailMap;
+uniform float uDetailRepeat;
+#endif
 ${NOISE}
 `
 
@@ -114,6 +119,22 @@ const FRAG_COLOR = /* glsl */`
   float w = max(fwidth(f) * 0.9, 0.004);
   float k = xSurface.w * (1.0 - smoothstep(-w, w, f));
   diffuseColor.rgb = mix(xGround, xMark, k);
+#ifdef DETAIL_TEX
+  // Micro-relief from a tiling detail map, projected three ways in bind space so it moves with the skin.
+  float amt = uDetailDepth * xSurface.z;
+  if (amt > 0.002) {
+    vec3 nb = normalize(xBindN), p = xBind * uDetailRepeat;
+    vec3 wt = pow(abs(nb), vec3(4.0)); wt /= wt.x + wt.y + wt.z;
+    vec4 tx = texture2D(uDetailMap, p.zy), ty = texture2D(uDetailMap, p.xz + 0.37), tz = texture2D(uDetailMap, p.xy + 0.71);
+    vec2 dx = tx.xy * 2.0 - 1.0, dy = ty.xy * 2.0 - 1.0, dz = tz.xy * 2.0 - 1.0;
+    vec3 delta = wt.x * vec3(0.0, dx.y, dx.x) + wt.y * vec3(dy.x, 0.0, dy.y) + wt.z * vec3(dz.x, dz.y, 0.0);
+    vec4 t = wt.x * tx + wt.y * ty + wt.z * tz;
+    vec3 nt = normalize(nb + delta * amt * 1.2);
+    xDetailN = normalize(mat3(xToViewX, xToViewY, xToViewZ) * nt);
+    xHeight = mix(1.0, t.z, amt);
+    diffuseColor.rgb *= mix(1.0, 0.4 + 0.6 * t.w, amt);
+  }
+#else
   // Micro-relief, grown in bind space. Fades out where it would be smaller than a pixel.
   vec3 q = xBind * uDetailScale;
   float fade = 1.0 - smoothstep(0.25, 0.7, length(fwidth(q)));
@@ -129,6 +150,7 @@ const FRAG_COLOR = /* glsl */`
     xHeight = mix(1.0, h0, amt);
     diffuseColor.rgb *= mix(1.0, 0.55 + 0.45 * h0, amt * 0.9);
   }
+#endif
   xThin = 1.0 - smoothstep(0.05, 0.6, xField.z);
 }
 `
@@ -170,15 +192,17 @@ function common(look, uniforms, kind) {
     uWrap: { value: kind === 'hard' ? 0.05 : look.body.covering === 'fur' ? 0.45 : 0.25 }
   }
   const detail = kind === 'hard' ? DETAIL_KINDS.pores : kind === 'clear' ? DETAIL_KINDS.pores : DETAIL_KINDS[look.body.detail] ?? 0
-  return { u, detail }
+  const map = kind === 'body' ? detailTexture(look.body.detail) : null
+  if (map) { u.uDetailMap = { value: map }; u.uDetailRepeat = { value: detailRepeat(look, look.body.detail) } }
+  return { u, detail, map }
 }
 
 function extend(mat, look, uniforms, kind) {
-  const { u, detail } = common(look, uniforms, kind)
+  const { u, detail, map } = common(look, uniforms, kind)
   mat.userData.uniforms = u
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u)
-    sh.defines = { ...sh.defines, DETAIL_KIND: detail }
+    sh.defines = { ...sh.defines, DETAIL_KIND: detail, ...(map ? { DETAIL_TEX: '' } : {}) }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + VERT_MAIN)
@@ -190,7 +214,7 @@ function extend(mat, look, uniforms, kind) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nbool xHasDetail = dot(xDetailN, xDetailN) > 0.5;\n' + FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
   }
-  mat.customProgramCacheKey = () => 'xeno-' + kind + '-' + detail
+  mat.customProgramCacheKey = () => 'xeno-' + kind + '-' + detail + (map ? '-tex' : '')
   return mat
 }
 

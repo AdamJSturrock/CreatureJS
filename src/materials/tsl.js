@@ -8,10 +8,11 @@
 import {
   Fn, float, vec2, vec3, int, attribute, positionGeometry, normalView, positionView, positionViewDirection, faceDirection,
   uniform, fwidth, smoothstep, mix, sin, cos, atan, floor, dot, cross, normalize, length, abs, max, min, select,
-  dFdx, dFdy, refract, uv, mx_worley_noise_vec3, mx_noise_float, mx_cell_noise_float, If, varying
+  dFdx, dFdy, refract, uv, texture, mx_worley_noise_vec3, mx_noise_float, mx_cell_noise_float, If, varying
 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, MeshSSSNodeMaterial, DoubleSide, Color } from 'three/webgpu'
 import { DETAIL_KINDS, thinFilm } from './look.js'
+import { detailTexture, detailRepeat } from './detail.js'
 
 const n01 = p => mx_noise_float(p).mul(0.5).add(0.5)
 const cell = (p, j = 0.7) => mx_worley_noise_vec3(p, float(j), int(0)).xy
@@ -50,10 +51,28 @@ function surfaceNodes(mat, look, u, kind) {
   const relief = RELIEF[kind === 'body' ? DETAIL_KINDS[look.body.detail] ?? 0 : DETAIL_KINDS.pores] ?? RELIEF[0]
   const scale = float(kind === 'hard' ? look.body.detailScale * 1.8 : look.body.detailScale)
   const depth = float(kind === 'hard' ? 0.25 : kind === 'clear' ? 0.2 : look.body.detailStrength)
-  const q = pb.mul(scale)
-  const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q))))
-  const amt = depth.mul(surface.z).mul(fade).toVar('xAmt')
-  const h0 = relief(q).toVar('xH0')
+  const q = pb.mul(scale), map = kind === 'body' ? detailTexture(look.body.detail) : null
+  let amt, height, shade, gradient
+  if (map) {
+    // Micro-relief from a tiling detail map, projected three ways in bind space so it moves with the skin.
+    amt = depth.mul(surface.z).toVar('xAmt')
+    const p = pb.mul(detailRepeat(look, look.body.detail)), n = normalize(nb), w0 = abs(n).pow(4), w = w0.div(w0.x.add(w0.y).add(w0.z))
+    const tx = texture(map, p.zy), ty = texture(map, p.xz.add(0.37)), tz = texture(map, p.xy.add(0.71))
+    const dx = tx.xy.mul(2).sub(1), dy = ty.xy.mul(2).sub(1), dz = tz.xy.mul(2).sub(1)
+    const delta = vec3(0, dx.y, dx.x).mul(w.x).add(vec3(dy.x, 0, dy.y).mul(w.y)).add(vec3(dz.x, dz.y, 0).mul(w.z)).toVar('xDelta')
+    const t = tx.mul(w.x).add(ty.mul(w.y)).add(tz.mul(w.z)).toVar('xTex')
+    height = t.z
+    shade = mix(float(1), t.w.mul(0.6).add(0.4), amt)
+    gradient = () => delta.negate().mul(amt.mul(1.2))
+  } else {
+    // Micro-relief grown in bind space. Fades out where it would be smaller than a pixel.
+    const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q))))
+    amt = depth.mul(surface.z).mul(fade).toVar('xAmt')
+    const h0 = relief(q).toVar('xH0')
+    height = h0
+    shade = mix(float(1), h0.mul(0.45).add(0.55), amt.mul(0.9))
+    gradient = () => { const e = 0.08; return vec3(relief(q.add(vec3(e, 0, 0))), relief(q.add(vec3(0, e, 0))), relief(q.add(vec3(0, 0, e)))).sub(h0).div(e).mul(amt.mul(0.22)) }
+  }
 
   // Mark: sharpen the interpolated field per pixel, with a little organic wander at the edge.
   const markK = Fn(() => {
@@ -61,17 +80,15 @@ function surfaceNodes(mat, look, u, kind) {
     const f = pattern.add(wob.mul(surface.w)), w = max(fwidth(f).mul(0.9), 0.004)
     return surface.w.mul(float(1).sub(smoothstep(w.negate(), w, f)))
   })().toVar('xMark')
-  mat.colorNode = mix(ground, mark, markK).mul(mix(float(1), h0.mul(0.45).add(0.55), amt.mul(0.9)))
-  mat.roughnessNode = surface.x.mul(n01(pb.mul(23)).mul(0.24).add(0.88)).add(float(1).sub(h0).mul(amt).mul(0.18)).clamp(0.03, 1)
+  mat.colorNode = mix(ground, mark, markK).mul(shade)
+  mat.roughnessNode = surface.x.mul(n01(pb.mul(23)).mul(0.24).add(0.88)).add(float(1).sub(height).mul(amt).mul(0.18)).clamp(0.03, 1)
 
-  // Relief normal: the bind-space gradient, carried to screen space by the chain rule, then Mikkelsen's surface gradient.
+  // Relief normal: the bind-space height gradient, carried to screen space by the chain rule, then Mikkelsen's surface gradient.
   mat.normalNode = Fn(() => {
     const N = normalView.toVar()
     If(amt.greaterThan(0.002), () => {
-      const e = 0.08
-      const g = vec3(relief(q.add(vec3(e, 0, 0))), relief(q.add(vec3(0, e, 0))), relief(q.add(vec3(0, 0, e)))).sub(h0).div(e)
-      const k = amt.mul(0.22)
-      const dHx = dot(g, normalize(dFdx(pb))).mul(k), dHy = dot(g, normalize(dFdy(pb))).mul(k)
+      const g = gradient()
+      const dHx = dot(g, normalize(dFdx(pb))), dHy = dot(g, normalize(dFdy(pb)))
       const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView))
       const R1 = cross(sY, N), R2 = cross(N, sX), det = dot(sX, R1).mul(faceDirection)
       const grad = det.sign().mul(dHx.mul(R1).add(dHy.mul(R2)))
