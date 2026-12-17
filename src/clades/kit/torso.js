@@ -8,7 +8,7 @@ import { slab, skinHit, fold, mad, mix, norm, side } from './shape.js'
 /** Preset proportions. Every value can be overridden in the options. */
 export const TORSOS = {
   cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.06, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0 },
-  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.45, arch: 0.03, slope: 0.06, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.8 },
+  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.8 },
   hunched: { depth: 0.54, breadth: 1.1, tuck: 0.45, belly: 0.3, hump: 0.8, arch: 0.05, slope: 0.24, ribs: 0.15, ridge: 0.25, chest: 1.3, hips: 0.7, keel: 0.3, folds: 0.3 },
   sprawled: { depth: 0.26, breadth: 1.6, tuck: 0.15, belly: 0.45, hump: 0, arch: 0.015, slope: 0.0, ribs: 0.35, ridge: 0.6, chest: 1, hips: 1, keel: 0, folds: 0.3 },
   segmented: { depth: 0.3, breadth: 1, segments: 3, waist: 0.55, belly: 0.4, arch: 0.04, slope: 0.02, ridge: 0.5 },
