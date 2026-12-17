@@ -5,17 +5,13 @@
 // stage, so no strand is ever stored between frames. One coat buffer serves every animal that
 // shares a body; one indirect draw covers all of them.
 
+import { StorageBufferAttribute, IndirectStorageBufferAttribute, Mesh, Group, Vector3, Vector4, Matrix4, Frustum } from 'three/webgpu'
 import {
-  StorageBufferAttribute, IndirectStorageBufferAttribute, Mesh, BufferGeometry, BufferAttribute, NodeMaterial, Group,
-  Vector3, Vector4, Matrix4, Frustum, DoubleSide
-} from 'three/webgpu'
-import {
-  Fn, If, Return, uint, int, float, vec3, vec4, storage, uniform, uniformArray, instanceIndex, vertexIndex, atomicAdd, atomicStore, atomicLoad,
-  select, min, max, clamp, sqrt, sin, cos, normalize, cross, dot, mix, smoothstep, abs, floor, length, varying, cameraPosition, cameraViewMatrix, exp
+  Fn, If, Return, uint, int, float, vec3, vec4, storage, uniform, uniformArray, instanceIndex, atomicAdd, atomicStore, atomicLoad,
+  select, min, max, clamp, sin, cos, normalize, cross, dot, smoothstep, abs, floor, length
 } from 'three/tsl'
 import { coatField, resolveCoat, skinFromGeometry } from './coat.js'
 import { coatLod, TimeBudget } from './lod.js'
-import { agoutiMean } from './strand.js'
 import { ribbonGeometry, ribbonMaterial } from './ribbon.js'
 import { TuftSet } from './fallback.js'
 
@@ -53,34 +49,36 @@ class CoatSet {
     const o = system.options, spec = coat.spec
     this.capacity = o.capacity
     this.maxEntries = o.maxInstances * coat.patches.length
-    // static buffers: the coat field, triangles, root prefix and patches
-    const P = coat.patches
-    const patchData = new Uint32Array(P.length * 4)
-    P.forEach((p, i) => { patchData.set([p.tri0, p.tri1, p.slot0, p.slots | (p.bits << 24)], i * 4) })
+    // Six storage buffers in all (WebGPU guarantees eight per stage):
+    //   data   uint: patches (4 each), then triangles (3 each), then the root prefix
+    //   verts  vec4: six per vertex: position + length, normal + width, flow + lift, colour + occlusion, joints, weights
+    //   dyn    vec4: every animal's bone matrices, then one sway vector per animal
+    //   work   vec4: three per work entry, written each frame
+    //   args   the indirect draw, its instance count grown atomically;  record  vec4: six per strand drawn
+    const P = coat.patches, nv = coat.count, nt = coat.triangles.length / 3
+    this.oTris = P.length * 4; this.oPrefix = this.oTris + nt * 3; this.oInst = o.maxInstances * this.joints * 4
+    const data = new Uint32Array(this.oPrefix + nt + 1)
+    P.forEach((p, i) => { data.set([p.tri0, p.tri1, p.slot0, p.slots | (p.bits << 24)], i * 4) })
+    data.set(coat.triangles, this.oTris); data.set(coat.prefix, this.oPrefix)
+    const verts = new Float32Array(nv * 24)
+    for (let v = 0; v < nv; v++) { verts.set(coat.vertex.subarray(v * 16, v * 16 + 16), v * 24); verts.set(coat.skin.subarray(v * 8, v * 8 + 8), v * 24 + 16) }
     this.buf = {
-      vertex: new StorageBufferAttribute(coat.vertex, 4),
-      skin: new StorageBufferAttribute(coat.skin, 4),
-      tris: new StorageBufferAttribute(coat.triangles, 1),
-      prefix: new StorageBufferAttribute(coat.prefix, 1),
-      patch: new StorageBufferAttribute(patchData, 4),
-      bones: new StorageBufferAttribute(new Float32Array(o.maxInstances * this.joints * 16), 4),
-      inst: new StorageBufferAttribute(new Float32Array(o.maxInstances * 4), 4),
-      entry: new StorageBufferAttribute(new Uint32Array(this.maxEntries * 4), 4),
-      entryLod: new StorageBufferAttribute(new Float32Array(this.maxEntries * 4), 4),
+      data: new StorageBufferAttribute(data, 1),
+      verts: new StorageBufferAttribute(verts, 4),
+      dyn: new StorageBufferAttribute(new Float32Array((this.oInst + o.maxInstances) * 4), 4),
+      work: new StorageBufferAttribute(new Float32Array(this.maxEntries * 12), 4),
       record: new StorageBufferAttribute(new Float32Array(this.capacity * REC * 4), 4),
       args: new IndirectStorageBufferAttribute(new Uint32Array([0, 0, 0, 0, 0]), 1)
     }
-    const nv = coat.count, nt = coat.triangles.length / 3
+    const D = storage(this.buf.data, 'uint', data.length).toReadOnly(), V = storage(this.buf.verts, 'vec4', nv * 6).toReadOnly()
+    const Y = storage(this.buf.dyn, 'vec4', this.oInst + o.maxInstances).toReadOnly(), W = storage(this.buf.work, 'vec4', this.maxEntries * 3).toReadOnly()
+    const at = (node, base) => ({ element: i => node.element(uint(i).add(base)) })
     const S = {
-      vertex: storage(this.buf.vertex, 'vec4', nv * 4).toReadOnly(),
-      skin: storage(this.buf.skin, 'vec4', nv * 2).toReadOnly(),
-      tris: storage(this.buf.tris, 'uint', nt * 3).toReadOnly(),
-      prefix: storage(this.buf.prefix, 'uint', nt + 1).toReadOnly(),
-      patch: storage(this.buf.patch, 'uvec4', P.length).toReadOnly(),
-      bones: storage(this.buf.bones, 'vec4', o.maxInstances * this.joints * 4).toReadOnly(),
-      inst: storage(this.buf.inst, 'vec4', o.maxInstances).toReadOnly(),
-      entry: storage(this.buf.entry, 'uvec4', this.maxEntries).toReadOnly(),
-      entryLod: storage(this.buf.entryLod, 'vec4', this.maxEntries).toReadOnly(),
+      vertex: { element: i => V.element(uint(i).shiftRight(2).mul(6).add(uint(i).bitAnd(3))) },
+      skin: { element: i => V.element(uint(i).shiftRight(1).mul(6).add(4).add(uint(i).bitAnd(1))) },
+      tris: at(D, this.oTris), prefix: at(D, this.oPrefix),
+      patch: { element: i => { const b = uint(i).mul(4); return { x: D.element(b), y: D.element(b.add(1)), z: D.element(b.add(2)), w: D.element(b.add(3)) } } },
+      bones: Y, inst: at(Y, this.oInst), work: W,
       record: storage(this.buf.record, 'vec4', this.capacity * REC),
       args: storage(this.buf.args, 'uint', 5).toAtomic()
     }
@@ -107,10 +105,10 @@ class CoatSet {
       const lo = uint(0).toVar(), hi = u.entries.sub(1).toVar()
       for (let i = 0; i < 18; i++) {
         const mid = lo.add(hi).add(1).shiftRight(1)
-        If(lo.lessThan(hi), () => { If(S.entry.element(mid).x.lessThanEqual(g), () => { lo.assign(mid) }).Else(() => { hi.assign(mid.sub(1)) }) })
+        If(lo.lessThan(hi), () => { If(S.work.element(mid.mul(3)).x.lessThanEqual(float(g)), () => { lo.assign(mid) }).Else(() => { hi.assign(mid.sub(1)) }) })
       }
-      const e = S.entry.element(lo), lod = S.entryLod.element(lo)
-      const j = g.sub(e.x), inst = e.y, pt = S.patch.element(e.z)
+      const e = S.work.element(lo.mul(3)), lod = S.work.element(lo.mul(3).add(1)), e2 = S.work.element(lo.mul(3).add(2))
+      const j = g.sub(uint(e.x)).toVar(), inst = uint(e.y).toVar(), pt = S.patch.element(uint(e.z))
       const slots = pt.w.bitAnd(uint(0xffffff)), bits = pt.w.shiftRight(24)
       const local = bitrev(j, bits)
       If(local.greaterThanEqual(slots), () => { Return() })
@@ -156,7 +154,7 @@ class CoatSet {
       const toCam = normalize(u.camera.sub(root)), facing = dot(nrm, toCam)
       If(facing.lessThan(-0.55), () => { Return() })
       // far away the strands thin out inside the outline and stay on it as fins
-      const ws = float(e.w.bitAnd(uint(0xffff))).div(65535), wf = float(e.w.shiftRight(16)).div(65535)
+      const ws = e.w, wf = e2.x
       const sil = float(1).sub(smoothstep(0.12, 0.45, abs(facing)))
       const layer = ws.add(float(1).sub(ws).mul(sil).mul(wf)).toVar()
       If(layer.lessThan(0.02), () => { Return() })
@@ -225,8 +223,8 @@ class CoatSet {
 
   /** One frame: bones, patch culling and detail per patch, then the compute pass. */
   frame(ctx) {
-    const { coat, buf, u, system } = this, opt = system.options, J = this.joints, bones = buf.bones.array, inst = buf.inst.array
-    const entry = buf.entry.array, entryLod = buf.entryLod.array, P = coat.patches, cam = ctx.cam, F = ctx.frustum
+    const { coat, buf, u, system } = this, opt = system.options, J = this.joints, dyn = buf.dyn.array, work = buf.work.array
+    const P = coat.patches, cam = ctx.cam, F = ctx.frustum
     let ne = 0, threads = 0
     for (let k = 0; k < 6; k++) { const p = F.planes[k], e = u.planes.array[k]; e.x = p.normal.x; e.y = p.normal.y; e.z = p.normal.z; e.w = p.constant }
     u.camera.value.copy(cam)
@@ -234,8 +232,8 @@ class CoatSet {
     u.wind.value.copy(ctx.wind)
     for (const it of this.instances) {
       const c = it.creature, bm = c.skeleton.boneMatrices
-      bones.set(bm.subarray(0, J * 16), it.index * J * 16)
-      inst.set([it.sway.x, it.sway.y, it.sway.z, 0], it.index * 4)
+      dyn.set(bm.subarray(0, J * 16), it.index * J * 16)
+      dyn.set([it.sway.x, it.sway.y, it.sway.z, 0], (this.oInst + it.index) * 4)
       if (c.visible === false || !c.parent) continue
       for (let pi = 0; pi < P.length; pi++) {
         const p = P[pi], o = p.bone * 16
@@ -263,15 +261,14 @@ class CoatSet {
         const widthScale = forced ? 1 / Math.max(share, 1e-6) : lod.widthScale
         const pts = forced ? Math.max(3, Math.round(opt.points * Math.sqrt(share))) : lod.points
         const ws = forced ? 1 : lod.strands, wf = forced ? 0 : lod.fins
-        entry[ne * 4] = threads; entry[ne * 4 + 1] = it.index; entry[ne * 4 + 2] = pi; entry[ne * 4 + 3] = (Math.round(ws * 65535) | (Math.round(wf * 65535) << 16)) >>> 0
-        entryLod[ne * 4] = want; entryLod[ne * 4 + 1] = Math.min(widthScale, 64); entryLod[ne * 4 + 2] = pts; entryLod[ne * 4 + 3] = 1 / Math.max(share, 1e-6)
+        work.set([threads, it.index, pi, ws, want, Math.min(widthScale, 64), pts, 1 / Math.max(share, 1e-6), wf, 0, 0, 0], ne * 12)
         threads += n; ne++
       }
     }
     this.mesh.visible = threads > 0
     u.threads.value = threads; u.entries.value = Math.max(1, ne)
-    for (const b of [buf.bones, buf.inst]) b.needsUpdate = true
-    for (const [b, used] of [[buf.entry, ne * 4], [buf.entryLod, ne * 4]]) { b.clearUpdateRanges?.(); b.addUpdateRange?.(0, Math.max(4, used)); b.needsUpdate = true }
+    buf.dyn.clearUpdateRanges?.(); buf.dyn.addUpdateRange?.(0, this.oInst * 4); buf.dyn.addUpdateRange?.(this.oInst * 4, this.instances.length * 4 + 4); buf.dyn.needsUpdate = true
+    buf.work.clearUpdateRanges?.(); buf.work.addUpdateRange?.(0, Math.max(12, ne * 12)); buf.work.needsUpdate = true
     if (threads > 0) {
       const r = ctx.renderer
       r.compute(this.kernels.reset)

@@ -10,7 +10,7 @@
 import { BufferGeometry, BufferAttribute, NodeMaterial, DoubleSide } from 'three/webgpu'
 import {
   Fn, uint, float, vec3, vec4, uniform, vertexIndex, select, min, max, clamp, sin, cos, normalize, cross, dot, mix, smoothstep,
-  abs, floor, fract, length, varying, cameraPosition, cameraViewMatrix, exp, fwidth, pow
+  abs, floor, fract, length, varyingProperty, cameraPosition, cameraViewMatrix, exp, fwidth, pow
 } from 'three/tsl'
 import { agoutiMean } from './strand.js'
 import { FurLighting } from './shade.js'
@@ -34,13 +34,14 @@ export function ribbonGeometry(points) {
  */
 export function ribbonMaterial({ fetch, spec, uniforms: U, vertex = vertexIndex }) {
   const feather = spec.kind === 'feather'
-  const vT = varying(vec3(0), 'vFurT'), vN = varying(vec3(0), 'vFurN'), vS = varying(float(0), 'vFurS'), vC = varying(vec3(0), 'vFurC')
-  const vShade = varying(float(1), 'vFurShade'), vCover = varying(float(1), 'vFurCover'), vClump = varying(float(1), 'vFurClump')
-  const vU = varying(float(0), 'vFurU'), vSeed = varying(float(0), 'vFurSeed')
+  const vT = varyingProperty('vec3', 'vFurT'), vN = varyingProperty('vec3', 'vFurN'), vS = varyingProperty('float', 'vFurS'), vC = varyingProperty('vec3', 'vFurC')
+  const vShade = varyingProperty('float', 'vFurShade'), vCover = varyingProperty('float', 'vFurCover'), vClump = varyingProperty('float', 'vFurClump')
+  const vU = varyingProperty('float', 'vFurU'), vSeed = varyingProperty('float', 'vFurSeed')
   const a = spec.agouti, mean = agoutiMean(a)
   const stiff = uniform(spec.stiffness), curlU = uniform(spec.curl), wavesU = uniform(spec.waves), pullU = uniform(spec.pull), taper = uniform(spec.taper)
 
-  const position = Fn(() => {
+  // the camera sees hair at least a pixel wide; the shadow map sees it at its true width
+  const build = shadow => Fn(() => {
     const f = fetch()
     const root = f.root, L = f.L, n = f.n, d = f.d, under = f.flag.lessThan(0), ao = abs(f.flag)
     const P = floor(f.pw), phase = f.pw.sub(P).mul(TAU)
@@ -85,7 +86,7 @@ export function ribbonMaterial({ fetch, spec, uniforms: U, vertex = vertexIndex 
       // A clump shows only part of its width as fibres, so it is drawn a little wider to cover the same.
       const tk = smoothstep(0.35, 1, s), m = f.m, fibres = smoothstep(1.5, 3, m)
       const w = f.width.mul(float(1).sub(taper.mul(tk))).mul(mix(1, 1.45, fibres)), wpx = w.mul(px)
-      across = normalize(cross(T, toCam.div(dist))); drawn = max(w, float(1).div(px)); cover = min(wpx, 1)
+      across = normalize(cross(T, toCam.div(dist))); drawn = shadow ? w : max(w, float(1).div(px)); cover = min(wpx, 1)
     }
     vT.assign(T); vN.assign(n); vS.assign(s); vU.assign(side); vClump.assign(f.m); vSeed.assign(f.pw.sub(P))
     vCover.assign(cover.mul(select(k.lessThan(P.sub(1)), float(1), float(0))))
@@ -130,7 +131,8 @@ export function ribbonMaterial({ fetch, spec, uniforms: U, vertex = vertexIndex 
   const m = new NodeMaterial()
   m.lights = true
   m.side = DoubleSide
-  m.positionNode = position
+  m.positionNode = build(false)
+  m.castShadowPositionNode = build(true)
   m.colorNode = colour
   m.normalNode = cameraViewMatrix.mul(vec4(normalize(vN), 0)).xyz
   // thin hair covers part of a pixel: with multisampling the coverage becomes a stipple
