@@ -1,4 +1,202 @@
-// Placeholder layer. Returns null until it is written.
+// Gaits from the body plan. Nothing here knows clades: the style comes from the
+// number of legs, how far the feet sit from the hips, the leg proportions and
+// an optional hint in plan.info.gait.
+//
+// Timing follows dynamic similarity. The Froude number v^2 / (g h), with h the
+// hip height, picks the gait, the relative stride length (Alexander: stride / h
+// = 2.3 Fr^0.3) and the duty factor, so a mite scurries and a colossus plods.
 
-/** @returns {{ update(dt: number): void } | null} */
-export function createGait() { return null }
+import { clamp, lerp, sub, len } from '../core/math.js'
+import { limbRig } from './ik.js'
+import { Footing } from './feet.js'
+import { Body } from './body.js'
+
+const log10 = x => Math.log(x) / Math.LN10
+// highest stride frequency, in multiples of the leg's pendulum frequency
+const FMAX = 4
+const base = name => name.replace(/\.(L|R)$/, '')
+
+/**
+ * Read the legs of a plan. Every contact is a leg (arms that touch the ground count).
+ * Returns { legs, pairs, style, hip, reach, width } or null when nothing touches the ground.
+ * plan.info.gait (optional): { style: 'biped' | 'cursorial' | 'sprawl' | 'many' | 'hopper' | 'knuckle', gaits: [...] }
+ */
+export function analyse(plan) {
+  if (!plan.contacts?.length) return null
+  const J = plan.joints
+  const legs = plan.contacts.map((c, i) => {
+    const chain = plan.chains[c.chain], joints = chain.joints.slice()
+    const kind = c.kind ?? 'paw', P = joints.map(j => J[j].pos)
+    const segs = []
+    for (let k = 0; k < joints.length - 1; k++) segs.push(len(sub(P[k + 1], P[k])))
+    const total = segs.reduce((a, b) => a + b, 0)
+    // the last bone is a foot when the leg has three or more bones and it is short and not upright
+    const last = segs[segs.length - 1], d = sub(P[P.length - 1], P[P.length - 2])
+    const hasFoot = segs.length >= 3 && kind !== 'point' && last < total * 0.36 && Math.abs(d[1]) < last * 0.85
+    const legJoints = hasFoot ? joints.slice(0, -1) : joints
+    const hip = P[0], tip = P[P.length - 1]
+    const sprawl = Math.abs(tip[0] - hip[0]) / Math.max(1e-6, total)
+    return {
+      i, chain, contact: c, kind, joints, legJoints, side: chain.side, name: base(chain.name), arm: chain.role === 'arm',
+      hip, tip, sprawl, length: total, radius: c.radius ?? 0.02 * plan.size,
+      foot: hasFoot ? { joint: joints[joints.length - 2], tip: joints[joints.length - 1], len: last, bind: sub(tip, P[P.length - 2]) } : null,
+      // home: between the bind foot and the place that puts the ankle under the hip
+      home: [tip[0], 0, hasFoot ? lerp(hip[2] + tip[2] - P[P.length - 2][2], tip[2], 0.25) : lerp(tip[2], hip[2], 0.5)]
+    }
+  })
+  // pairs, front first
+  const byName = new Map()
+  for (const l of legs) (byName.get(l.name) ?? byName.set(l.name, []).get(l.name)).push(l)
+  const pairs = [...byName.values()].sort((a, b) => b[0].hip[2] - a[0].hip[2])
+  pairs.forEach((p, k) => p.forEach(l => { l.pair = k }))
+  const P = pairs.length, hint = plan.info?.gait ?? {}
+  const fore = pairs[0], hind = pairs[P - 1], mean = a => a.reduce((s, l) => s + l.length, 0) / a.length
+  const sprawl = legs.reduce((s, l) => s + l.sprawl, 0) / legs.length
+  let style = hint.style
+  if (!style) {
+    if (P === 1) style = 'biped'
+    else if (P >= 3) style = 'many'
+    else if (fore.some(l => l.arm)) style = 'knuckle'
+    else if (sprawl > 0.5) style = 'sprawl'
+    else if (mean(hind) > mean(fore) * 1.45) style = 'hopper'
+    else style = 'cursorial'
+  }
+  for (const l of legs) {
+    // knees forward on hind and single legs, elbows back on fore legs, up on sprawled legs
+    const bend = l.sprawl > 0.5 ? [l.side * 0.3, 1, 0] : P >= 2 && l.pair === 0 && style !== 'many' ? [0, 0, -1] : [0, 0, 1]
+    l.ik = limbRig(plan, l.legJoints, { bend })
+    l.height = l.hip[1]
+  }
+  const hip = legs.reduce((s, l) => s + l.hip[1], 0) / legs.length
+  const reach = legs.reduce((s, l) => s + l.length, 0) / legs.length
+  const width = legs.reduce((s, l) => s + Math.abs(l.home[0]), 0) / legs.length
+  // the longest stance the shortest-reaching leg can make at standing height
+  const room = Math.min(...legs.map(l => {
+    const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1], up = (l.hip[1] - ankle) * 0.97, R = l.ik.reach * 0.92
+    return Math.max(R * 0.3, 1.7 * Math.sqrt(Math.max(0, R * R - up * up)))
+  }))
+  return { legs, pairs, style, hip, reach, width, sprawl, room, hop: hint.hop ?? (style === 'hopper' && P === 1) }
+}
+
+/** The fastest Froude number a body of this size can use on land. Big animals cannot gallop. */
+export const maxFroude = size => clamp(size <= 2.5 ? 5 : 5 * (2.5 / size) ** 1.15, 0.12, 5)
+
+/**
+ * Speeds for this body in m/s: walk, trot, run; accel in m/s^2; turn in rad/s.
+ * @param {object} plan @param {number} gravity m/s^2
+ */
+export function gears(plan, gravity = 9.81) {
+  const a = analyse(plan)
+  const h = a ? Math.max(a.hip, a.reach * 0.5) : Math.max(0.01, plan.size * 0.35)
+  const f0 = Math.sqrt(gravity / h) / (2 * Math.PI)
+  // top speed: what the Froude limit allows, and what the stance room and stride frequency allow
+  const legsTop = a ? a.room * f0 * FMAX / 0.32 : Infinity
+  const top = Math.min(maxFroude(plan.size) * (a?.style === 'many' ? 1.4 : a?.style === 'sprawl' ? 0.6 : 1), legsTop ** 2 / (gravity * h))
+  const v = fr => Math.sqrt(fr * gravity * h)
+  return {
+    walk: v(Math.min(0.22, top * 0.3)), trot: v(Math.min(1, top * 0.6)), run: v(top),
+    accel: gravity * clamp(0.6 * (plan.size / 1.5) ** -0.3, 0.05, 1.2), turn: clamp(f0 * 5, 0.15, 9)
+  }
+}
+
+// Phase offsets: when each leg's stance begins, as a fraction of the stride.
+// p is the pair (0 front), s the side (+1 left), P the number of pairs.
+const OFFSETS = {
+  walk: (p, s, P) => P === 1 ? (s > 0 ? 0 : 0.5) : ((s > 0 ? 0 : 0.5) + (P - 1 - p) / (P === 2 ? 4 : P)) % 1,
+  wave: (p, s, P) => ((s > 0 ? 0 : 0.5) + (P - 1 - p) / P) % 1,
+  tetrapod: (p, s, P) => ((P - 1 - p) / 3 + (s > 0 ? 0 : 1 / 3)) % 1,
+  trot: (p, s) => ((p + (s > 0 ? 0 : 1)) % 2) * 0.5,
+  tripod: (p, s) => ((p + (s > 0 ? 0 : 1)) % 2) * 0.5,
+  run: (p, s) => s > 0 ? 0 : 0.5,
+  pace: (p, s) => s > 0 ? 0 : 0.5,
+  canter: (p, s, P) => p === P - 1 ? (s > 0 ? 0 : 0.3) : (s > 0 ? 0.3 : 0.6),
+  gallop: (p, s, P) => p === P - 1 ? (s > 0 ? 0 : 0.1) : (s > 0 ? 0.42 : 0.52),
+  bound: (p, s, P) => p === P - 1 ? (s > 0 ? 0 : 0.03) : (s > 0 ? 0.42 : 0.47),
+  hop: (p, s) => s > 0 ? 0 : 0.015
+}
+
+// Gaits each style uses, slowest first, with the Froude number where each one starts and its duty factor range.
+const LADDERS = {
+  biped: [['walk', 0, 0.62, 0.56], ['run', 0.55, 0.4, 0.3]],
+  hopbiped: [['hop', 0, 0.45, 0.3]],
+  cursorial: [['walk', 0, 0.72, 0.6], ['trot', 0.42, 0.48, 0.4], ['canter', 1.9, 0.42, 0.36], ['gallop', 3, 0.36, 0.28]],
+  knuckle: [['walk', 0, 0.72, 0.62], ['canter', 0.9, 0.5, 0.4], ['gallop', 2.4, 0.4, 0.32]],
+  sprawl: [['walk', 0, 0.75, 0.65], ['trot', 0.3, 0.55, 0.45]],
+  hopper: [['walk', 0, 0.72, 0.62], ['bound', 0.32, 0.42, 0.3]],
+  many: [['wave', 0, 0.82, 0.72], ['tetrapod', 0.25, 0.68, 0.62], ['tripod', 0.7, 0.55, 0.45]]
+}
+
+/** The gait, duty factor, stride frequency and relative stride for a body at speed v. */
+export function timing(a, v, gravity, current, forced) {
+  const h = Math.max(a.hip, a.reach * 0.5), fr = v * v / (gravity * h), f0 = Math.sqrt(gravity / h) / (2 * Math.PI)
+  const ladder = LADDERS[a.style === 'biped' && a.hop ? 'hopbiped' : a.style] ?? LADDERS.cursorial
+  let k = ladder.findIndex(g => g[0] === current)
+  if (forced && forced !== 'auto') {
+    const f = ladder.findIndex(g => g[0] === forced)
+    k = f >= 0 ? f : k
+    if (f < 0 && OFFSETS[forced]) return finish(forced, 0.5, 0.4)
+  } else {
+    if (k < 0) k = 0
+    while (k < ladder.length - 1 && fr > ladder[k + 1][1] * 1.08) k++
+    while (k > 0 && fr < ladder[k][1] * 0.92) k--
+  }
+  const [name, start, hi, lo] = ladder[k], end = ladder[k + 1]?.[1] ?? start * 2 + 1
+  const duty = lerp(hi, lo, clamp((fr - start) / Math.max(0.05, end - start)))
+  return finish(name, duty)
+  function finish(name, duty) {
+    // stride length from Alexander, frequency bounded by the pendulum frequency of the leg
+    const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, a.room / duty)
+    const freq = clamp(v / Math.max(stride, 1e-6), f0 * 0.9, f0 * FMAX)
+    return { gait: name, duty, freq, froude: fr, f0, run: clamp((0.5 - duty) / 0.2) }
+  }
+}
+
+/** Offsets for every leg in a gait. */
+export function offsets(a, gait) {
+  const f = OFFSETS[gait] ?? OFFSETS.walk, P = a.pairs.length
+  return a.legs.map(l => f(l.pair, l.side >= 0 ? 1 : -1, P))
+}
+
+/**
+ * The legged locomotion layer: gait clock, footholds and the body placed on the feet.
+ * Leg IK runs later, in feet.js, after every other layer has had its say.
+ */
+export function createGait(m) {
+  const a = analyse(m.plan)
+  if (!a) return null
+  m.legs = a
+  const footing = new Footing(m, a), body = new Body(m, a, footing)
+  const st = m.state, inp = m.input, n = a.legs.length
+  const first = timing(a, m.gears.walk, m.gravity, null, inp.gait)
+  const clock = { phase: 0, freq: first.freq, duty: first.duty, gait: 'stand', off: offsets(a, first.gait), target: offsets(a, first.gait),
+    moving: false, running: false, run: 0, froude: 0, name: first.gait }
+  return {
+    name: 'gait', analysis: a, footing, body, clock,
+    get feet() { return footing.feet },
+    update(dt) {
+      if (st.airborne > 0.5 || st.submerged > 0.5) { footing.float(dt); body.update(dt); return }
+      const g = m.gears, want = Math.hypot(inp.velocity?.[0] ?? 0, inp.velocity?.[2] ?? 0)
+      const moving = st.speed > g.walk * 0.12 || (want > g.walk * 0.12 && st.speed > g.walk * 0.03)
+      const tm = timing(a, Math.max(st.speed, g.walk * 0.5), m.gravity, clock.name, inp.gait)
+      if (tm.gait !== clock.name) { clock.name = tm.gait; clock.target = offsets(a, tm.gait) }
+      // ease duty and offsets so a change of gait flows over a few steps
+      const k = 1 - Math.exp(-dt * clock.freq * 3)
+      clock.duty += (tm.duty - clock.duty) * k
+      clock.freq += (tm.freq - clock.freq) * (1 - Math.exp(-dt * 6))
+      for (let i = 0; i < n; i++) {
+        const d = ((clock.target[i] - clock.off[i]) % 1 + 1.5) % 1 - 0.5
+        clock.off[i] = ((clock.off[i] + d * k) % 1 + 1) % 1
+      }
+      clock.froude = tm.froude; clock.run = moving ? tm.run : 0
+      clock.moving = moving
+      let unsettled = false
+      if (!moving) for (let i = 0; i < n && !unsettled; i++) unsettled = !footing.feet[i].stance || footing.error(i) > 0.1
+      clock.running = moving || unsettled
+      clock.gait = moving ? tm.gait : unsettled ? 'step' : 'stand'
+      if (clock.running) clock.phase = (clock.phase + clock.freq * dt) % 1
+      footing.update(dt, clock)
+      body.update(dt)
+      st.phase = clock.phase; st.gait = clock.gait; st.duty = clock.duty; st.period = 1 / clock.freq; st.froude = clock.froude
+    }
+  }
+}
