@@ -38,7 +38,7 @@ export function manyOf(d, r) {
  */
 export function chitinRoles(scheme) {
   const pal = palette({ scheme, vary: 0, seed: 1 }), out = {}
-  if (!pal?.lch?.dorsal || pal.lch.dorsal[0] < 0.6) return out
+  if (!pal?.lch?.dorsal || pal.lch.dorsal[0] < 0.52) return out
   for (const [role, k] of [['dorsal', 0.7], ['flank', 0.74], ['limb', 0.66], ['extremity', 0.6]]) {
     const [L, C, H] = pal.lch[role]
     out[role] = toHex(oklch(L * k, Math.max(C, 0.025), H))
@@ -103,11 +103,11 @@ export function facets(b, c, { from = 0.12, to = 0.88, rows = 3, cols = 3, span 
 export function chela(b, { on, at = 0.95, root, s, k, R, name, reachOut = 1 }) {
   const elbow = add(root, [s * 0.22 * k * reachOut, 0.06 * k, 0.08 * k])
   const wrist = add(root, [s * 0.3 * k * reachOut, -0.04 * k, 0.26 * k])
-  const hand = mad(wrist, norm([-s * 0.55, -0.18, 0.8]), 0.34 * k)
+  const hand = mad(wrist, norm([-s * 0.55, -0.18, 0.8]), Math.max(0.34 * k, 2.6 * R))
   const pts = [root, elbow, wrist, hand]
   const arm = b.chain({ name, role: 'arm', order: 9, on, at, points: pts, radius: [0.34 * R, 0.42 * R, 0.55 * R, 0.85 * R], width: [1, 0.9, 0.95, 0.72], height: [1.1, 1.2, 1.25, 1.45], square: 0.3, blend: 0.3 * R, limits: hinges(pts, { max: 0.6, twist: 0.3 }) })
   const dir = norm(sub(hand, wrist)), up = perp([0, 1, 0], dir), inward = scale(norm(cross(dir, up)), s), pl = len(sub(hand, wrist))
-  b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.6 * R, 1.2 * R, pl * 0.62], round: 0.58 * R, rot: qLook(dir, up), blend: 0.4 * R })
+  b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.55 * R, 1.0 * R, pl * 0.6], round: 0.5 * R, rot: qLook(dir, up), blend: 0.35 * R })
   b.mass({ on: arm, shape: 'wedge', at: mad(mix(wrist, hand, 0.15), up, 0.95 * R), to: mad(hand, up, 1.05 * R), r: [0.22 * R, 0.2 * R, 0.16 * R, 0.14 * R], up, round: 0.04 * R, blend: 0.1 * R })
   b.mass({ on: arm, at: wrist, r: 0.42 * R, blend: 0.25 * R })
   const gape = 0.35, fl = 1.35 * pl
@@ -128,8 +128,9 @@ export function ocelli(b, head, { centre, face, width, n, r0, hood = 1 }) {
     const r = r0 * (j === 0 ? 1.15 : lerp(1, 0.7, a))
     const p = [s * lerp(0.03, width, a) + centre[0], centre[1] - 0.6 * r0 * a * a, face - 3 * r0 * a * a]
     const dir = norm([s * (0.15 + a * 1.3), 0.06, 1 - a * 0.45])
-    b.carve({ on: head, at: mad(p, dir, 0.3 * r), r: r * 1.2, region: 'socket', blend: 0.3 * r })
-    out.push(b.part('eye', { on: head, at: mad(p, dir, -0.2 * r), dir, radius: r, side: s, form: 'ocellus', pupil: 'pinhole', iris: 0.3 }))
+    // a shallow socket ring round a glossy dome that stands proud of it, so each eye reads as a bead
+    b.carve({ on: head, at: mad(p, dir, 0.25 * r), r: [r * 1.12, r * 1.12, r * 0.6], rot: qLook(dir), region: 'socket', blend: 0.25 * r })
+    out.push(b.part('eye', { on: head, at: mad(p, dir, 0.18 * r), dir, radius: r, side: s, form: 'ocellus', pupil: 'pinhole', iris: 0.3 }))
   }
   return out
 }
@@ -257,10 +258,9 @@ export default defineModule({
     const compound = d.head?.family === 'insect' && !dark && lay !== 'spider' && lay !== 'crab'
     if (compound) b.pair(s => {
       const c = [s * hw * 0.9, front[1] + hw * 0.18, face - HL * 0.5], dir = norm([s, 0.2, 0.35]), r = hw * 0.32 * eyeSize ** 0.5
-      b.carve({ on: head, at: mad(c, dir, r * 0.4), r: r * 1.02, region: 'socket', blend: 0.08 * r })
-      b.part('eye', { on: head, at: c, dir, radius: r, side: s, form: 'compound', pupil: 'facets', iris: 1 })
+      b.part('eye', { on: head, at: mad(c, dir, r * 0.35), dir, radius: r, side: s, form: 'compound', pupil: 'facets', iris: 1 })
     })
-    else ocelli(b, head, { centre: [0, visorY - hw * 0.38, 0], face: face - 0.005, width: hw * 0.85, n: clamp(2 * (d.head?.pairs ?? 2) + 2, 4, 8), r0: hw * 0.17 * eyeSize })
+    else ocelli(b, head, { centre: [0, visorY - hw * 0.38, 0], face: face - 0.005, width: hw * 0.85, n: clamp(2 * (d.head?.pairs ?? 2) + 2, 4, 8), r0: hw * 0.21 * eyeSize })
     // mouthparts
     const fangK = hunter ? 1 : 0.65
     b.pair((s, n) => {
@@ -272,8 +272,9 @@ export default defineModule({
       } else {
         // chelicerae: stout bases under the eyes with hooked fangs
         const base = [s * hw * 0.32, front[1] - hw * 0.35, face - 0.03], tip = [s * hw * 0.28, front[1] - hw * 0.9 - 0.02 * fangK, face + 0.01]
-        const ch = b.chain({ name: 'chelicera' + n, role: 'jaw', on: head, at: 1, points: [base, tip], radius: [hw * 0.26, hw * 0.2], width: 0.9, height: 1.1, square: 0.3, blend: hw * 0.1, limits: [{ axis: [1, 0, 0], min: -0.2, max: 0.5 }] })
-        b.part('claw', { on: ch, at: mix(base, tip, 0.8), dir: norm([-s * 0.2, -1, 0.3]), bend: [s * 0.5, 0, -1], length: hw * 0.9 * fangK, radius: hw * 0.13, curve: 1.1, flat: 0.75 })
+        const ch = b.chain({ name: 'chelicera' + n, role: 'jaw', on: head, at: 1, points: [base, tip], radius: [hw * 0.18, hw * 0.13], width: 0.85, height: 1.15, square: 0.35, blend: hw * 0.08, limits: [{ axis: [1, 0, 0], min: -0.2, max: 0.5 }] })
+        b.carve({ on: ch, shape: 'crease', at: ch.skin(0.4, -1.5), to: ch.skin(0.4, 1.5), r: hw * 0.04, depth: hw * 0.025 })
+        b.part('claw', { on: ch, at: mix(base, tip, 0.75), dir: norm([-s * 0.25, -1, 0.35]), bend: [s * 0.5, 0, -1], length: hw * 1.05 * fangK, radius: hw * 0.11, curve: 1.2, flat: 0.75 })
       }
     })
     // antennae on insects and centipedes, palps on the rest

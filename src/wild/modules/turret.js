@@ -56,7 +56,8 @@ export default defineModule({
     hood: [0.8, 1.4],
     web: [0.12, 0.22],
     reach: [0.9, 1.25],
-    cleft: [0, 1]
+    cleft: [0, 1],
+    mantle: [0, 1]
   },
   why(d) { return d.domain === 'sea' ? 'a soft turret of a head drifts over a ring of curling, sucker-lined arms' : 'it walks on its arms: the side ones arch to webbed feet, the others curl up to feel and grab' },
   grow(b, parts, d, ctx) {
@@ -76,6 +77,12 @@ export default defineModule({
     // a soft collar round the back and sides of the cap, open at the face, with hollows under it
     b.mass({ on: head, at: [0, rimY - 0.02 * D, -0.12 * D], r: [0.54 * D, 0.035 * D, 0.48 * D], blend: 0.04 })
     b.pair(s => b.carve({ on: head, shape: 'hollow', at: [s * 0.42 * D, rimY - 0.08 * D, -0.1 * D], r: [0.12 * D, 0.06 * D, 0.3 * D], depth: 0.025 * D }))
+    // a swimmer may carry its body in a mantle sac that sweeps back and up from the cap, like a squid's
+    if (sea && P.mantle > 0.45) {
+      const m = (P.mantle - 0.45) / 0.55
+      b.mass({ on: head, at: [0, rimY + capR[1] * 0.35, -capR[2] * (0.75 + 0.6 * m)], r: [capR[0] * (0.72 - 0.15 * m), capR[1] * (0.9 - 0.2 * m), capR[2] * (0.7 + 0.7 * m)], rot: qLook(norm([0, 0.35 * m, -1])), blend: 0.08 * D })
+      b.pair(s => b.mass({ on: head, at: [s * capR[0] * 0.5, rimY + capR[1] * 0.1, -capR[2] * (1 + 0.9 * m)], r: [0.18 * D, 0.03 * D, 0.24 * D], rot: qLook([s * 0.4, 0, -1]), blend: 0.03 * D }))
+    }
 
     // face: hooded bar-pupil eyes under fat brows, a beard of arm roots climbing under them
     const fr = headFrame(head, { origin: [0, rimY - 0.12 * D, 0], length: D, pitch: 0 })
