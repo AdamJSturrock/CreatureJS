@@ -217,15 +217,16 @@ export default defineClade({
       points: [t0, tp(t0[2] - 0.22 * TL, 0.52), tp(t0[2] - 0.5 * TL, 0.44), tp(t0[2] - 0.76 * TL, 0.46 + 0.04 * TC), tp(t0[2] - 0.92 * TL, 0.52 + 0.18 * TC), tp(t0[2] - 0.92 * TL + 0.02, 0.6 + 0.34 * TC), tp(t0[2] - 0.88 * TL + 0.02, 0.62 + 0.42 * TC)],
       radius: [0.045, 0.024, 0.02, 0.017, 0.015, 0.013, 0.012], style: { sides: 8, ignoreSize: true },
       limits: [{ max: 0.45, twist: 0.1 }] })
-    // the seed head: glowing filaments in a wide fan with a bright bead at each tip
+    // the seed head: glowing filaments in a wide fan, half of them blunt and bright at the tip
     const TS = g('tuft.size') * ORN, glow = g('glow.strength'), tip = tail.point(1), td = tail.dir(1)
     const side = norm(cross(td, [1, 0, 0])), n = Math.round(56 + 40 * TS), slot = glow > 0.15 ? 'gel' : 'strand'
     for (let i = 0; i < n; i++) {
       const u = rng.next(), a = (u - 0.5) * 3.8, ring = rng.next() * 2 * Math.PI, k = 0.35 + 0.65 * rng.next()
       const d = norm(add(add(scale(td, Math.cos(a)), scale(side, Math.sin(a) * Math.cos(ring))), [Math.sin(a) * Math.sin(ring) * 0.8, 0, 0]))
       const len = 0.36 * TS * k
-      b.part('spine', { on: tail, at: tip, dir: d, bend: [0, -1, 0], length: len, radius: 0.0055, flat: 1, curve: 0.25 * rng.next(), thin: 0.3, sides: 3, rings: 4, slot, collar: false, joint: tail.tip })
-      if (i % 2 === 0) b.part('spine', { on: tail, at: add(tip, scale(d, len * 0.97)), dir: d, length: 0.016, radius: 0.0075, blunt: 0.9, flat: 1, sides: 5, rings: 3, slot, collar: false, joint: tail.tip })
+      // every other filament ends in a blunt bright head rather than a point
+      const bead = i % 2 === 0
+      b.part('spine', { on: tail, at: tip, dir: d, bend: [0, -1, 0], length: len, radius: bead ? 0.006 : 0.0055, flat: 1, curve: 0.25 * rng.next(), thin: bead ? -0.6 : 0.3, blunt: bead ? 0.6 : 0, sides: 3, rings: 4, slot, collar: false, joint: tail.tip })
     }
     b.mass({ on: tail, at: tip, r: 0.024 * Math.sqrt(TS), blend: 0.012 })
     // the soft core of the seed head: glowing locks that spray out of the tip
