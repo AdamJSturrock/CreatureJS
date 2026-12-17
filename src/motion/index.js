@@ -90,8 +90,9 @@ export class Motion {
   /**
    * ground(x, z) -> { height, normal } or a number. Default: flat at 0.
    * water(x, z) -> surface height, or null.
+   * skip: names of layers to leave out, e.g. ['life'] for a clean locomotion clip.
    */
-  constructor(plan, { ground = () => 0, water = null, gravity = 9.81 * (plan.genome?.planet?.gravity ?? 1), seed = plan.genome?.seed ?? 1, pos, heading } = {}) {
+  constructor(plan, { ground = () => 0, water = null, gravity = 9.81 * (plan.genome?.planet?.gravity ?? 1), seed = plan.genome?.seed ?? 1, pos, heading, skip = [] } = {}) {
     Object.assign(this, { plan, ground, water, gravity })
     this.rng = new Rng(seed).fork('motion')
     this.pose = new Pose(plan)
@@ -113,6 +114,7 @@ export class Motion {
     this.listeners = new Map()
     this.layers = []
     for (const { name, create } of LAYERS) {
+      if (skip.includes(name)) continue
       let layer = null
       try { layer = create(this) } catch (e) { console.error(`xenofauna: motion layer ${name} failed to start:`, e) }
       if (layer) { layer.name ??= name; this.layers.push(layer) }

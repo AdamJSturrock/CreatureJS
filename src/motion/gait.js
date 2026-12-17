@@ -65,7 +65,9 @@ export function analyse(plan) {
     // knees forward on hind and single legs, elbows back on fore legs, up on sprawled legs
     const bend = l.sprawl > 0.5 ? [l.side * 0.3, 1, 0] : P >= 2 && l.pair === 0 && style !== 'many' ? [0, 0, -1] : [0, 0, 1]
     l.ik = limbRig(plan, l.legJoints, { bend })
-    l.height = l.hip[1]
+    // standing hip height: the bind height, lowered when the bind leg is so straight it leaves no room to step
+    const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
+    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.9)
   }
   const hip = legs.reduce((s, l) => s + l.hip[1], 0) / legs.length
   const reach = legs.reduce((s, l) => s + l.length, 0) / legs.length

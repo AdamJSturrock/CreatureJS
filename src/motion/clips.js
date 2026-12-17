@@ -10,17 +10,19 @@ import { Motion } from './index.js'
  * opts.speed  m/s, or a gear name of this body ('walk', 'trot', 'run'); default 'walk'
  * opts.fps    samples per second, default 30
  * opts.duration  seconds to record when standing, default 2
+ * opts.skip   layers to leave out; default ['life', 'actions'] for strides so they loop cleanly
  * Returns { name, fps, duration, period, gait, speed, times, joints: [{ joint, name, rotation: [x,y,z,w,...], position: [x,y,z,...] }], root: { position: [...], rotation: [...] } }.
  * Rotations and positions are local to each joint's parent, positions include the bind offset.
  * The root track is the creature's origin; set opts.inPlace to remove the forward travel.
  */
-export function bakeClip(plan, { gait = 'auto', speed = 'walk', fps = 30, duration = 2, inPlace = false, warm, env } = {}) {
-  const m = new Motion(plan, env)
+export function bakeClip(plan, { gait = 'auto', speed = 'walk', fps = 30, duration = 2, inPlace = false, warm, env, skip } = {}) {
+  const idle = gait === 'idle' || speed === 0
+  const m = new Motion(plan, { ...env, skip: skip ?? (idle ? [] : ['life', 'actions']) })
   const g = m.gears, v = gait === 'idle' ? 0 : typeof speed === 'string' ? g[speed] ?? 0 : speed
   const input = { velocity: [0, 0, v], heading: 0, gait: gait === 'idle' ? 'auto' : gait }
   const dt = 1 / 120
   // settle into a steady stride
-  const settle = warm ?? Math.max(2, 4 * (m.state.period ?? 1))
+  const settle = warm ?? Math.max(3, 6 * (m.state.period ?? 1))
   for (let t = 0; t < settle; t += dt) m.update(dt, input)
   // start where the stride clock wraps, so the clip loops
   const moving = v > 0 && m.layer('gait')

@@ -22,7 +22,7 @@ export class Body {
     this.pivot = [0, 0, 0]
     for (const l of a.legs) for (let k = 0; k < 3; k++) this.pivot[k] += l.hip[k] / a.legs.length
     this.pivot[0] = 0
-    this.pairs = a.pairs.map(p => ({ legs: p, z: p.reduce((s, l) => s + l.hip[2], 0) / p.length, y: p.reduce((s, l) => s + l.hip[1], 0) / p.length,
+    this.pairs = a.pairs.map(p => ({ legs: p, z: p.reduce((s, l) => s + l.hip[2], 0) / p.length, y: p.reduce((s, l) => s + l.hip[1], 0) / p.length, stand: p.reduce((s, l) => s + l.stand, 0) / p.length,
       t: sp.jt[Math.max(0, sp.joints.indexOf(p[0].chain.parentJoint))] ?? 0.5, on: sp.joints.includes(p[0].chain.parentJoint) }))
     // neck: chains that lead from the body to the head
     const head = plan.chains.find(c => c.role === 'head')
@@ -51,6 +51,7 @@ export class Body {
     const local = feet.map(f => yawInv(heading, sub(f.stance ? f.station : f.pos, root)))
     const ground = feet.map((f, i) => (f.stance ? f.station[1] : f.to[1]) - legs[i].tip[1])
     // desired hip height per pair: nominal over its ground, capped by what the stance legs can reach
+    const caps = []
     const want = this.pairs.map(p => {
       let gy = 0, w = 0, cap = Infinity
       for (const l of p.legs) {
@@ -63,7 +64,8 @@ export class Body {
           cap = Math.min(cap, (f.stance ? f.station[1] : f.to[1]) - fb[1] + Math.sqrt(Math.max(0, R * R - dx * dx - dz * dz)) - (l.hip[1] - p.y))
         }
       }
-      const nominal = gy / w + p.y * crouch
+      const nominal = gy / w + p.stand * crouch
+      caps.push(cap)
       return Math.min(nominal, cap)
     })
     // support load: inverted pendulum while walking, compression while running
@@ -89,6 +91,11 @@ export class Body {
     const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
     this.vy += acc * dt; this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
+    // hard ceiling: no planted leg is ever pulled past its reach by the spring
+    const tp = Math.tan(this.pitch)
+    let ceil = Infinity
+    P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - root[1] - p.y - (p.z - this.pivot[2]) * tp) })
+    if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
     // roll from the ground left and right
     let roll = 0, rn = 0
     for (const p of P) {
