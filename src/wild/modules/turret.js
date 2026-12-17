@@ -148,7 +148,8 @@ export default defineModule({
     lashYaws.forEach((yaw, i) => {
       const out = [Math.sin(yaw), 0, Math.cos(yaw)], s = out[0] >= 0 ? 1 : -1
       // on land: rise, then hook; at sea: fall, then coil
-      const d0 = sea ? norm(add(out, [0, -0.55, 0])) : norm(add(out, [0, 0.35 + 0.4 * rng.next(), 0]))
+      const trail = sea ? 0.6 + 0.5 * rng.next() : 0
+      const d0 = sea ? norm(add(add(scale(out, 0.7), [0, -0.5, 0]), [0, 0, -trail])) : norm(add(out, [0, 0.35 + 0.4 * rng.next(), 0]))
       // in water every arm curls the same way, in under the body like a skirt; on land each lash picks its own hook
       const ax = norm(cross(d0, up)), k0 = sea ? 0.6 : 1.4 + rng.range(-0.5, 0.5), k1 = (sea ? -8 : -12 * (rng.chance(0.5) ? 1 : -1)) * P.curl / D * 0.54
       const pts = curl([out[0] * 0.14 * D, hubY + 0.05 * D, out[2] * 0.14 * D], d0, ax, L0 * asym.range(0.85, 1.1), 11, k0, k1, 1.8)

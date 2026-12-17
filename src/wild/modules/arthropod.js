@@ -74,7 +74,7 @@ export function shellLeg(b, o) {
   // a sprawler's leg (o.sprawl) runs out nearly level to its knee, then drops to the ground
   const pts = four
     ? [root, at(r1, root[1] + 0.02 * reach), at(r2, knee), at(r3, low), at(r4, 0.008)]
-    : [root, at(0.5 * reach, knee), at(0.82 * reach, knee * 0.45), at(reach, 0.008)]
+    : [root, at(0.42 * reach, knee), at(0.78 * reach, knee * 0.35), at(reach, 0.008)]
   const leg = b.chain({ name: o.name, role: 'leg', order: o.order ?? 0, on: o.on, at: o.at ?? 0.5, points: pts, build: 'bones', limits: hinges(pts), style: { kit: 'shell-leg' } })
   b.foot(leg, { radius: 0.008 * Math.max(0.5, reach), kind: 'point' })
   const radius = four ? [1.3, 1.2, 0.95, 0.6].map(k => k * rf) : [1.25, 0.95, 0.6].map(k => k * rf)
@@ -158,7 +158,7 @@ export default defineModule({
     const P = ctx.params, allo = ctx.allo ?? {}, g = ctx.g ?? (() => 1), rng = ctx.rng('arthropod'), asym = ctx.rng('arthropod/asym')
     const lay = layoutOf(d), W = P.bulk * Math.sqrt(allo.bulk ?? 1) * g('body.bulk'), many = lay === 'centipede' ? manyOf(d, ctx.rng('arthropod/many')) : null
     const legL = (d.legLength ?? 0.5) / 0.48 * P.span * g('legs.length') * (allo.limbLength ?? 1)
-    const rf = 0.03 * (allo.limb ?? 1) * g('legs.thick') * (many === 'millipede' ? 0.6 : many ? 0.75 : lay === 'crab' ? 1.25 : lay === 'beetle' ? 1.1 : 1)
+    const rf = 0.03 * (allo.limb ?? 1) * g('legs.thick') * (many === 'millipede' ? 0.6 : many ? 0.62 : lay === 'crab' ? 1.25 : lay === 'beetle' ? 1.1 : 1)
     const hunter = d.diet === 'meat' || d.diet === 'omni' || d.limbs?.some(l => l.job === 'strike')
     const dark = d.life?.sense === 'touch' || d.life?.sense === 'smell'
     const pairs = Math.max(3, Math.round((d.legs ?? 6) / 2))
@@ -291,7 +291,7 @@ export default defineModule({
     const limbs = []
     const big = d.limbs?.some(l => l.job === 'strike') || (hunter && (lay === 'crab' || (lay === 'spider' && P.claw > 1.1)))
     const walk = lay === 'centipede' ? pairs : lay === 'spider' ? 4 : lay === 'crab' ? Math.min(4, pairs) : 3
-    const yaws = lay === 'centipede' ? Array.from({ length: walk }, (_, i) => lerp(0.25, -0.5, i / (walk - 1)))
+    const yaws = lay === 'centipede' ? Array.from({ length: walk }, (_, i) => lerp(0.2, -0.32, i / (walk - 1)) + (i % 2 ? 0.14 : -0.14))
       : walk === 4 ? [0.95, 0.35, -0.25, -0.85] : [0.75, 0.05, -0.65]
     const zRoot = i => {
       if (lay === 'centipede') return masses[i].c[2]
@@ -300,7 +300,7 @@ export default defineModule({
     }
     const sideW = i => lay === 'centipede' ? masses[i].w * (many === 'isopod' ? 0.75 : 0.85) : masses[0].w * (lay === 'crab' || lay === 'beetle' ? 0.6 : 0.8)
     const reach = (many === 'centipede' ? 0.5 : many === 'millipede' ? 0.2 : many ? 0.3 : lay === 'spider' ? 1.15 : 0.95) * legL
-    const knee = many === 'centipede' ? y0 + 0.1 * legL : many ? y0 * 0.85 : y0 + (lay === 'crab' ? 0.5 : 0.42) * P.arch * legL
+    const knee = many === 'centipede' ? y0 + 0.16 * legL : many ? y0 * 0.85 : y0 + (lay === 'crab' ? 0.5 : 0.42) * P.arch * legL
     for (let i = 0; i < walk; i++) b.pair((s, n) => {
       const yaw = yaws[i] + asym.range(-0.05, 0.05), out = [s * Math.cos(yaw), 0, Math.sin(yaw)], z = zRoot(i)
       const root = [s * sideW(i), y0 - 0.02, z], rr = reach * (i === 0 || i === walk - 1 ? 1.06 : 1) * asym.range(0.96, 1.04)
@@ -366,7 +366,7 @@ export default defineModule({
     const warn = d.skin?.scheme === 'warning', roles = chitinRoles(d.skin?.scheme)
     return {
       body, head, tail, limbs, end: { ground: true }, fills: ['torso', 'limb', 'foot', 'neck', 'head', 'tail'], ornaments: 'own',
-      skin: { covering: 'chitin', ...(Object.keys(roles).length ? { palette: roles } : {}), pattern: warn ? 'bands' : d.life?.defend === 'camouflage' ? 'speckle' : 'none', reliefs: [{ map: 'facet', repeat: 3, depth: 0.5, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }] }
+      skin: { covering: 'chitin', ...(Object.keys(roles).length ? { palette: roles } : {}), pattern: warn ? (lay === 'centipede' ? 'saddle' : 'bands') : d.life?.defend === 'camouflage' ? 'speckle' : 'none', reliefs: [{ map: 'facet', repeat: 3, depth: 0.5, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }] }
     }
   }
 })
