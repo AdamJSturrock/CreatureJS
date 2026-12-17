@@ -160,7 +160,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const hipAt = s => side(s, [0.092 * W * P * L, H, -0.4 * L])
   const at = (z, s) => ({ pos: side(s, [lerp(0.1, 0.13, tOf(z)) * W * L, lerp(H, shoulderY, tOf(z)), z]), t: tOf(z), r: 0.1 * W * L })
   return {
-    type, spine, L, H, depth: D, breadth: W, chestBottom, belly: yl - D * (drop + ry), bulk: { fore: Math.sqrt(W * C / 0.8), hind: Math.sqrt(W * P / 0.8) },
+    type, spine, L, H, depth: D, breadth: W, chestBottom, belly: yl - D * (drop + ry), bulk: { fore: Math.sqrt(W * C / 0.8) * clamp(Math.sqrt(depth / 0.46), 0.85, 1.25), hind: Math.sqrt(W * P / 0.8) * clamp(Math.sqrt(depth / 0.46), 0.85, 1.25) },
     hip: s => ({ pos: hipAt(s), t: tOf(-0.4 * L), r: 0.11 * W * P * L, top: yh + 0.08 * L }),
     shoulder: s => ({ pos: shoulderAt(s), t: tOf(0.47 * L), r: 0.12 * W * C * L, top: yw + 0.06 * L }),
     girdle: (t, s) => at(lerp(zs[0], zs[5], t), s),

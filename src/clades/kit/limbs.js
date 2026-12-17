@@ -34,7 +34,7 @@ export const LIMBS = {
     fore: [S([1, 0.3, -0.15], 0.3, 0.058), S([0.15, 1, 0.15], 0.32, 0.044), S([0.5, 0.08, 1], 0.15, 0.028)], dress: 'reptile', foot: 'clawed'
   },
   arched: {
-    hind: [S([1, -0.15, 0], 0.1, 0.04), S([1, -1.2, 0], 0.38, 0.03), S([0.42, 1, 0], 0.55, 0.022), S([0.3, 1, 0], 0.17, 0.013)], end: 0.006,
+    hind: [S([1, -0.1, 0], 0.1, 0.064), S([1, -0.45, 0], 0.34, 0.056), S([0.45, 1, 0], 0.4, 0.042), S([1, 0.32, 0], 0.2, 0.026)], end: 0.015,
     dress: 'shell', foot: 'hook', yaw: { fore: 0.55, mid: 0.05, hind: -0.55 }
   },
   stilt: {
@@ -96,7 +96,8 @@ export function limb(b, body, o = {}, ctx = {}) {
   const free = spec.free?.[where], grounded = o.grounded ?? !free, role = o.role ?? (grounded ? 'leg' : spec.role ?? 'arm')
   const yaw = fit('yaw', o.yaw) ?? spec.yaw?.[where] ?? 0
   const bulk = ['stilt', 'shell'].includes(spec.dress) ? 1 : body.bulk?.[where === 'fore' ? 'fore' : 'hind'] ?? 1
-  const load = grounded ? allo.limb ?? 1 : 1, R = L * thick * load * bulk
+  // small animals do have slimmer legs, but past a point they read as sticks
+  const load = grounded ? Math.max(allo.limb ?? 1, 0.85) : 1, R = L * thick * load * bulk
 
   // posture: crouch deepens the zigzag, splay pushes the feet out
   segs.forEach((g, i) => {
@@ -134,6 +135,19 @@ export function limb(b, body, o = {}, ctx = {}) {
     }
     radius.push(endR); flat.push(1); deep.push(1)
   }
+  // Arthropod legs are hard tubes: each segment swells along its length and necks down into a
+  // narrow soft joint, the thigh is a blade taller than it is wide, and the last segment runs along
+  // the ground in small beads to the claw. Written into the chain, so it holds as a swept tube.
+  if (spec.dress === 'shell') {
+    const R8 = [0.62, 0.86, 0.98, 1.05, 1.08, 1.08, 1.02, 0.84], n = rj.length - 1
+    radius = []; deep = []; flat = []
+    for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) {
+      const base = lerp(rj[i], rj[i + 1], j / 8), last = i === n - 1
+      radius.push(base * (last ? 0.85 + 0.15 * Math.cos(j / 8 * Math.PI * 6) : i === 0 && j < 2 ? 1 : R8[j]))
+      flat.push(i === 1 ? 0.78 : 1); deep.push(i === 1 ? 1.28 : 1)
+    }
+    radius.push(endR); flat.push(1); deep.push(1)
+  }
   // The section of each bone is written into the chain itself, so it holds whether the mesher keeps
   // the limb as flesh or sweeps its thin lower half as a tube: a bony end wider than it is deep, a
   // muscle belly high on the bone and deeper than it is wide, a pinch of tendon above the next joint.
@@ -146,7 +160,10 @@ export function limb(b, body, o = {}, ctx = {}) {
     radius = []; deep = []; flat = []
     for (let i = 0; i < rj.length - 1; i++) for (let j = 0; j < 6; j++) {
       const f = j / 6, last = i === rj.length - 2, top = i === 0
-      radius.push(lerp(rj[i], rj[i + 1], f) * (top ? Math.max(R6[j], 0.95) : last ? 1 : R6[j]))
+      // a thin shin or forearm carries its calf or forearm muscles in the profile itself, so they
+      // survive when the mesher sweeps it as a tube; a thick one keeps them as masses
+      const M6 = type === 'pillar' || rj[1] > 0.045 * L ? R6 : [1.06, 1.3, 1.24, 1.02, 0.8, 0.86]
+      radius.push(lerp(rj[i], rj[i + 1], f) * (top ? Math.max(R6[j], 0.95) : last ? 1 : i === 1 ? M6[j] : R6[j]))
       // the foot itself is broad and low
       flat.push(top ? 1 : last && paw ? lerp(1.15, 1.45, f) : W6[j]); deep.push(top ? 1 : last && paw ? lerp(0.9, 0.7, f) : H6[j])
     }
@@ -195,7 +212,7 @@ function joints(b, o, ctx) {
     const a = norm(sub(P[i], P[i - 1])), c = norm(sub(P[i + 1], P[i])), inner = sub(c, a)
     if (len(inner) < 0.12) continue
     const v = norm(inner), r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
-    b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.12), r: [r * 1.12, r * 0.9, r * 1.05], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
+    b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.1), r: [r * 1.05, r * 0.86, r * 0.92], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
     for (let k = 0; k < folds; k++) {
       // a fan of rays round the inside of the bend, so the fold follows the curve of the limb
       const at = mad(P[i], mid, (k - (folds - 1) / 2) * r * 0.7), angles = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]
@@ -226,7 +243,7 @@ const DRESS = {
       const seat = [hip[0] * 0.6, crest[1] - 0.06 * L, hip[2] - 0.17 * L]
       slab(b, chain, seat, mad(mad(knee, sh.d, 0.12 * sh.l), sh.front, -0.03 * L), { wide: 0.06 * R * m, thick: 0.065 * R * m, face: [s, 0, -0.4], blend: 0.045 * L })
       // the knee sits near the front of the leg: the heads of the calf fill in behind it
-      belly(b, chain, mad(mad(knee, sh.front, -0.045 * R), sh.d, 0.02 * L), norm(add(th.d, sh.d)), sh.front, [0.042 * R * m, 0.04 * R * m, 0.07 * R], 0.03 * L)
+      belly(b, chain, mad(mad(knee, sh.front, -0.04 * R), sh.d, 0.02 * L), norm(add(th.d, sh.d)), sh.front, [0.034 * R * m, 0.034 * R * m, 0.07 * R], 0.03 * L)
       // quadriceps over the front of the femur to the kneecap
       belly(b, chain, mad(mix(hip, knee, 0.55), th.front, 0.045 * R), th.d, th.front, [0.05 * R * m, 0.05 * R * m, th.l * 0.34], 0.035 * L)
       // calf and the tendon that stands off the shin to the point of the hock
