@@ -212,7 +212,7 @@ export function paint(plan, mesh, opts = {}) {
         else if (rk === 'nostril' || rk === 'ear' || rk === 'pit') { mixTo(base, G.socket, rk === 'pit' ? 0.7 : 0.88); rough = 0.55; wet = rk === 'nostril' ? 0.7 : wet }
         else if (rk === 'beak') { set(base, G.hard); mixTo(base, G.hardTip, 0.3); rough = HARD.beak; detail = 0.3 }
         else if (rk === 'glow') { set(base, G.glow); glow = 1; rough = 0.25; detail = 0; wet = 0.8 }
-        else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); rough = 0.35; wet = 1 }
+        else if (rk === 'gill') { const deep = 1 - smoothstep(0.35, 0.9, ao); mixTo(base, G.socket, 0.35); mixTo(base, G.gill, 0.15 + deep * 0.7); rough = 0.35; wet = 1 }
         else if (rk === 'sucker') { mixTo(base, G.ventral, 0.4); mixTo(base, G.inner, 0.2); rough = 0.4; wet = Math.max(wet, 0.6) }
         set(mark, base); pmask = 0
       }
