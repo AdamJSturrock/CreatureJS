@@ -276,6 +276,15 @@ export function govern(lch, S = {}) {
     if ((BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
     c[1] = Math.min(c[1], cap)
   }
+  // One animal, one hand: limbs, feet and the dust on them stay near the body's own value and colour.
+  const f = lch.flank
+  for (const [k, dl, dc] of [['limb', 0.1, 0.02], ['extremity', 0.08, 0.02], ['dust', 0.07, 0.015]]) {
+    const c = lch[k]
+    if (!c || !f) continue
+    c[0] = clamp(c[0], f[0] - (k === 'extremity' ? 0.2 : dl), f[0] + dl)
+    c[1] = Math.min(c[1], f[1] + dc)
+    if (c[1] > 0.02 && Math.abs(hueDelta(f[2], c[2])) > 35) c[2] = wrap(f[2] + Math.sign(hueDelta(f[2], c[2])) * 35)
+  }
   // Pale bodies keep room for shading: the back stays below 0.66, flanks and limbs below 0.72.
   lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68)
   if (lch.ventral[0] < lch.dorsal[0] + 0.1 && !S.flat) lch.ventral[0] = Math.min(0.92, lch.dorsal[0] + 0.14)
@@ -340,10 +349,11 @@ export function livingPalette(life = {}, opts = {}) {
   const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
   lch.membrane = viaLab([clamp(lch.flank[0] * 0.9 + 0.05, 0.3, 0.55), lch.flank[1] * 0.8, lch.flank[2]], [0.45, 0.1, blood], 0.15)
   const S = { flat: !!T.flat || warning, bold: warning }
+  // Roles a module or a person chose win, but pass the same governor as the rest.
+  for (const k in opts.roles ?? {}) if (ROLES.includes(k)) lch[k] = toOklch(linear(opts.roles[k]))
   govern(lch, S)
   const lin = {}, roles = {}
   for (const k of ROLES) { lin[k] = oklch(...lch[k]); roles[k] = toHex(lin[k]) }
-  for (const k in opts.roles ?? {}) if (ROLES.includes(k)) { lin[k] = linear(opts.roles[k]); roles[k] = toHex(lin[k]); lch[k] = toOklch(lin[k]) }
   const patterns = life.defend === 'camouflage' ? ['marbling', 'speckle', 'reticulated'] : warning ? ['bands', 'spots', 'tailRings'] : ['speckle', 'stripes', 'spots', 'saddle']
   return { scheme: 'living', about: `made from ${home ?? 'its home'}, ${cover} and its blood`, patterns, lch, roles, linear: lin, flags: { flat: S.flat, bold: warning, markGlow: T.ember && !warning ? 0.5 : 0, sheen: null } }
 }

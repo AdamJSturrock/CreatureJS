@@ -395,7 +395,14 @@ function hardColor(kind, along, G, out, seed, x, y, z) {
     for (let i = 0; i < 3; i++) out[i] = lerp(out[i], G.inner[i], gum * 0.8)
     return out
   }
-  if (kind === 'claw') {
+  if (/plate|scute|shingle|osteoderm|armou?r|pauldron|shield/i.test(kind ?? '')) {
+    // Plates grow out of the skin: the body's own colour hardened and darkened, a thin worn lip, dirt at the root.
+    for (let i = 0; i < 3; i++) out[i] = lerp(G.dorsal[i] * 0.88, G.hard[i], 0.35)
+    const lip = smoothstep(0.86, 1, a) * 0.3, dirt = smoothstep(0.12, 0, a) * 0.3
+    for (let i = 0; i < 3; i++) out[i] = lerp(out[i], G.callus[i], lip) * (1 - dirt)
+    return out
+  }
+  if (kind === 'claw' || kind === 'nail' || kind === 'hoof') {
     const k = smoothstep(0.35, 1, a) ** 1.4
     for (let i = 0; i < 3; i++) out[i] = lerp(G.hard[i] * 0.8, G.hardTip[i] * 0.9, k)
     return out
@@ -518,8 +525,9 @@ function jointWear(joints, chain, x, y, z, nx, ny, nz) {
   for (const j of list) {
     const d = Math.hypot(x - j.p[0], y - j.p[1], z - j.p[2])
     if (d > j.r * 2) continue
-    const near = 1 - smoothstep(j.r * 0.8, j.r * 2, d), facing = nx * j.out[0] + ny * j.out[1] + nz * j.out[2]
-    JW.callus = Math.max(JW.callus, near * smoothstep(0.25, 0.8, facing) * (j.end ? 0.7 : 1))
+    // The worn callus sits on the point of the joint only; folds spread wider.
+    const near = 1 - smoothstep(j.r * 0.8, j.r * 2, d), point = 1 - smoothstep(j.r * 0.5, j.r * 1.15, d), facing = nx * j.out[0] + ny * j.out[1] + nz * j.out[2]
+    JW.callus = Math.max(JW.callus, point * smoothstep(0.45, 0.9, facing) * (j.end ? 0.25 : 1))
     JW.fold = Math.max(JW.fold, near * smoothstep(-0.1, -0.7, facing))
     if (!j.end) JW.ring = Math.max(JW.ring, (1 - smoothstep(j.r * 0.6, j.r * 1.8, d)) * lerp(0.6, 1, smoothstep(0.2, -0.6, facing)))
   }
