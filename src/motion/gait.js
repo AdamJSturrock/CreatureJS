@@ -11,8 +11,11 @@ import { limbRig } from './ik.js'
 import { Footing } from './feet.js'
 import { Body } from './body.js'
 
-// highest stride frequency, in multiples of the leg's pendulum frequency
-const FMAX = 5
+// highest stride frequency, in multiples of the leg's pendulum frequency; small many-legged bodies step faster
+const FMAX = 6
+const fmax = a => a?.style === 'many' ? 8 : FMAX
+// at full speed a stride covers between about one and five and a half hip heights, as in real runners
+const STRIDE = [0.95, 5.5]
 const base = name => name.replace(/\.(L|R)$/, '')
 
 /**
@@ -64,6 +67,8 @@ export function analyse(plan) {
     else style = 'cursorial'
   }
   for (const l of legs) {
+    // how far the foot's flesh, masses and claws reach below the ground in bind: plant the tip that much higher
+    l.lift = Math.max(0, -soleOf(plan, l))
     // knees forward on hind and single legs, elbows back on fore legs, up on sprawled legs
     const bend = l.sprawl > 0.5 ? [l.side * 0.3, 1, 0] : P >= 2 && l.pair === 0 && style !== 'many' ? [0, 0, -1] : [0, 0, 1]
     l.ik = limbRig(plan, l.legJoints, { bend })
@@ -89,6 +94,44 @@ export function analyse(plan) {
   return { legs, pairs, style, hip, reach, width, sprawl, room, hop: hint.hop ?? (style === 'hopper' && P === 1) }
 }
 
+/**
+ * The lowest point of a foot in bind pose, in metres above the ground plane the plan was finished on:
+ * the leg's own flesh near its tip, masses hung there, and claws, hooves and spikes placed on it.
+ */
+export function soleOf(plan, l) {
+  const J = plan.joints, tip = J[l.contact.joint].pos, near = l.length * 0.3 + l.radius * 3
+  const chains = new Set([l.chain.id]), close = p => Math.hypot(p[0] - tip[0], p[1] - tip[1], p[2] - tip[2]) < near
+  for (const c of plan.chains) if (chains.has(c.parent)) chains.add(c.id)
+  let low = tip[1] - l.radius
+  for (const id of chains) {
+    const c = plan.chains[id]
+    c.joints.forEach((j, i) => { const p = J[j].pos; if (close(p)) low = Math.min(low, p[1] - c.radiusAt(c.jt[i]) * c.heightAt(c.jt[i])) })
+  }
+  for (const m of plan.masses) {
+    if (!chains.has(m.chain) || !close(m.c)) continue
+    // the half height of a turned ellipsoid
+    const [x, y, z, w] = m.rot, r0 = 2 * (x * y + w * z), r1 = 1 - 2 * (x * x + z * z), r2 = 2 * (y * z - w * x)
+    low = Math.min(low, m.c[1] - Math.hypot(r0 * m.r[0], r1 * m.r[1], r2 * m.r[2]))
+  }
+  for (const p of plan.parts) {
+    if (!p.at || !p.dir || !(chains.has(p.chain) || l.joints.includes(p.joint)) || !close(p.at)) continue
+    const d = Math.hypot(...p.dir) || 1, len = (p.length ?? 0) * (plan.unit ?? 1)
+    low = Math.min(low, p.at[1] + p.dir[1] / d * len, p.at[1] - (p.radius ?? 0) * (plan.unit ?? 1) * 0.5)
+  }
+  return low
+}
+
+/** The lowest vertex of a built body near a foot's tip, in bind pose. */
+export function soleOfMesh(mesh, plan, l) {
+  const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = l.radius * 3 + Math.max(0.015 * plan.size, 0.02)
+  let low = Infinity
+  for (let v = 0; v < mesh.count; v++) {
+    const x = P[v * 3] - tip[0], z = P[v * 3 + 2] - tip[2]
+    if (x * x + z * z < r * r && Math.abs(P[v * 3 + 1] - tip[1]) < l.length * 0.4) low = Math.min(low, P[v * 3 + 1])
+  }
+  return low === Infinity ? tip[1] - l.radius : low
+}
+
 /** The fastest Froude number a body of this size can use on land. Big animals cannot gallop. */
 export const maxFroude = size => size <= 6 ? Infinity : Math.max(0.12, 5 * (6 / size) ** 1.15)
 
@@ -104,7 +147,8 @@ export function gears(plan, gravity = 9.81) {
   // fastest cadence and lowest duty factor, and for giants to a Froude number their bones can take
   // sprawling lizards and crocodiles run at well under half the speed of a mammal of their mass
   const hump = topSpeed(kg, gravity) * (a?.style === 'sprawl' ? 0.42 : 1)
-  const legs = a ? a.room * 1.25 * f0 * FMAX / 0.18 : Infinity
+  const hip = a ? a.legs.reduce((s, l) => s + l.hip[1], 0) / a.legs.length : h
+  const legs = a ? Math.min(a.room * 1.25 * f0 * fmax(a) / 0.18, STRIDE[1] * hip * f0 * fmax(a)) : Infinity
   const run = Math.min(hump, legs, Math.sqrt(maxFroude(plan.size) * gravity * h))
   const walk = Math.min(Math.sqrt(0.22 * gravity * h), run * 0.45), trot = clamp(Math.sqrt(gravity * h), walk * 1.4, run * 0.7)
   return {
@@ -221,9 +265,10 @@ export function timing(a, v, gravity, current, forced) {
     const room = a.room * (/canter|gallop|bound/.test(name) ? 1.25 : 1)
     const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, room / duty)
     // the least-effort search moves the cadence off the Froude rule, but never so far the feet run out of room
-    // a giant still steps no slower than half of what Heglund and Taylor's 5.19 M^-0.14 Hz gives its mass
-    const slow = Math.max(f0 * 0.9, a.mass ? 0.5 * 5.19 * a.mass ** -0.14 : 0)
-    const freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / room), Math.min(slow, f0 * FMAX), f0 * FMAX)
+    // a stride is never shorter than about a hip height nor longer than five and a half
+    const hip = a.hipY ?? (a.hipY = a.legs.reduce((s, l) => s + l.hip[1], 0) / a.legs.length), top = f0 * fmax(a)
+    let freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / room), f0 * 0.9, top)
+    freq = clamp(freq, Math.min(top, v / (STRIDE[1] * hip)), Math.max(f0 * 0.5, v / (STRIDE[0] * hip)))
     // at the top of the range a foot spends less of the stride down, as fast runners do
     duty = Math.max(0.16, Math.min(duty, room * freq / Math.max(v, 1e-6)))
     return { gait: name, duty, freq, froude: fr, f0, run: clamp((0.5 - duty) / 0.2) }
@@ -245,6 +290,8 @@ export function createGait(m) {
   if (!a) return null
   a.tune = tuneGaits(a, m.plan, m.gravity)
   a.mass = massOf(m.plan)
+  // with the built body at hand, measure each sole exactly: the lowest vertex round the tip in bind
+  if (m.mesh) for (const l of a.legs) l.lift = Math.max(l.lift, -soleOfMesh(m.mesh, m.plan, l))
   m.legs = a
   const footing = new Footing(m, a), body = new Body(m, a, footing)
   const st = m.state, inp = m.input, n = a.legs.length
@@ -284,7 +331,7 @@ export function createGait(m) {
     },
     get jumping() { return leap.phase },
     update(dt) {
-      if (leap.phase === 'air') { jump(dt); footing.float(dt, 0.5); body.update(dt); return }
+      if (leap.phase === 'air') { jump(dt); if (leap.phase === 'air') { footing.float(dt, 0.5); body.update(dt); return } }
       if (leap.phase) jump(dt)
       if (st.airborne > 0.5 || st.submerged > 0.5) { footing.float(dt); body.update(dt); return }
       const g = m.gears, want = Math.hypot(inp.velocity?.[0] ?? 0, inp.velocity?.[2] ?? 0)

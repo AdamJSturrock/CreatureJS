@@ -168,9 +168,11 @@ export class Motion {
    * surface(point, up) -> { point, normal } or null: the first solid point looking from `point` along -up.
    *   Use it instead of ground for caves, ledges and walls; climbers (plan.info.climbs with gripping feet) walk on it.
    * skip: names of layers to leave out, e.g. ['life'] for a clean locomotion clip.
+   * mesh: the built body (buildBody), when the host has it: feet are then planted on their true soles,
+   *   claws and pads included, instead of on an estimate from the plan.
    */
-  constructor(plan, { ground = () => 0, surface = null, water = null, gravity = 9.81 * (plan.genome?.planet?.gravity ?? 1), seed = plan.genome?.seed ?? 1, pos, heading, skip = [] } = {}) {
-    Object.assign(this, { plan, ground, surface, water, gravity })
+  constructor(plan, { ground = () => 0, surface = null, water = null, gravity = 9.81 * (plan.genome?.planet?.gravity ?? 1), seed = plan.genome?.seed ?? 1, pos, heading, skip = [], mesh = null } = {}) {
+    Object.assign(this, { plan, ground, surface, water, gravity, mesh })
     this.rng = new Rng(seed).fork('motion')
     this.pose = new Pose(plan)
     this.time = 0

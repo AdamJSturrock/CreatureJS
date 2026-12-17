@@ -77,7 +77,7 @@ export class Footing {
       const c = this.m.pose.root.pos, q = [p[0] + (c[0] - p[0]) * i * 0.2, p[1] + (c[1] - p[1]) * i * 0.2, p[2] + (c[2] - p[2]) * i * 0.2]
       s = surfaceAt(this.m, q, upOf(this.m), l.length)
     }
-    const n = s.normal ?? [0, 1, 0], k = l.tip[1]
+    const n = s.normal ?? [0, 1, 0], k = l.tip[1] + (l.lift ?? 0)
     out[0] = s.point[0] + n[0] * k; out[1] = s.point[1] + n[1] * k; out[2] = s.point[2] + n[2] * k
     if (normal) { normal[0] = n[0]; normal[1] = n[1]; normal[2] = n[2] }
     return out
@@ -173,6 +173,8 @@ export class Footing {
   }
   swing(i, dt, clock, window, remain, stanceTime) {
     const { m, a } = this, l = a.legs[i], f = this.feet[i], st = m.state, up = upOf(m)
+    // with the clock stopped, a swing left over (after a jump or a fall) finishes on its own time
+    if (!clock.running && !f.reactive) { f.reactive = true; f.end = m.time + this.minSwing * (1 - f.t) }
     // a swing lasts three frames at least, however small and quick the animal
     const left = Math.max(f.reactive ? f.end - m.time : window && f.swingTime > this.minSwing * 0.5 ? remain : this.minSwing * 0.35, dt * 3 * (1 - f.t))
     f.left = left
@@ -307,7 +309,8 @@ export function createFeet(m) {
         if (loose >= 1) continue
         const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
         const W = l.foot ? footRotation(f) : null, target = l.foot ? ankleFor(l, f, W) : f.pos
-        const opts = { end: W ?? undefined, cone: f.stance ? undefined : l.hipMax * 0.85, swivel: f.swivel }
+        // a leg with no foot bone still sets its tip flat on the ground, so pads, nails and spikes meet it
+        const opts = { end: W ?? (f.stance ? f.base : undefined), cone: f.stance ? undefined : l.hipMax * 0.85, swivel: f.swivel }
         // a swinging thigh stays inside its hip's range: tighten the reach cone by however far it would go past
         let now = planLimb(pose, l.ik, target, opts)
         if (!f.stance) {

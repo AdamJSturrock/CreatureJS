@@ -3,7 +3,7 @@
 // past its range looks far better than one buried in a hillside. Legs are planted by the feet
 // layer and the trunk is lifted by the body, so this only turns what hangs from them.
 
-import { dot, cross, norm, qAxis, qMul, qInv, qNorm } from '../core/math.js'
+import { dot, cross, norm, qAxis, qMul, qInv, qNorm, qRotate } from '../core/math.js'
 import { upOf, surfaceAt, underside } from './frame.js'
 
 /** The ground guard layer, for bodies that stand on legs. */
@@ -15,7 +15,19 @@ export function createGround(m) {
     if (c.id === trunk || c.build === 'bones' || ['lid', 'ear', 'eye'].includes(c.role)) continue
     let up = c, leg = false
     while (up && !leg) { leg = legSet.has(up.id); up = plan.chains[up.parent] }
-    if (!leg) guard.push({ c, path: pose.path(...c.joints) })
+    if (!leg) guard.push({ c, path: pose.path(...c.joints), probes: [] })
+  }
+  // the far points of horns, fans and other parts carried by a guarded chain, kept on the bone that carries them
+  const J = plan.joints
+  for (const p of plan.parts) {
+    const gch = guard.find(g => g.c.id === p.chain)
+    if (!gch || !p.at || !p.dir) continue
+    const c = gch.c, d = Math.hypot(...p.dir) || 1, len = (p.length ?? 0) * (plan.unit ?? 1)
+    const tip = [p.at[0] + p.dir[0] / d * len, p.at[1] + p.dir[1] / d * len, p.at[2] + p.dir[2] / d * len]
+    let k = 0, best = Infinity
+    for (let i = 0; i < c.joints.length - 1; i++) { const q = J[c.joints[i]].pos, e = Math.hypot(p.at[0] - q[0], p.at[1] - q[1], p.at[2] - q[2]); if (e < best) { best = e; k = i } }
+    const o = J[c.joints[k]].pos
+    gch.probes.push({ k, off: [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]] })
   }
   if (!guard.length) return null
   // how far below the ground the end of bone k of chain c is, with the flesh round it (negative when clear)
@@ -36,7 +48,7 @@ export function createGround(m) {
     update() {
       if ((m.state.slack ?? 0) > 0.5 || m.state.airborne > 0.5) return
       const up = upOf(m)
-      for (const { c, path } of guard) {
+      for (const { c, path, probes } of guard) {
         pose.fkList(path)
         // first lift the whole chain from its root by the steepest angle any point needs
         let need = 0, worst = null
@@ -48,9 +60,18 @@ export function createGround(m) {
           const a = Math.min(1.2, q.d / reach * 1.1)
           if (a > need) { need = a; worst = q }
         }
-        if (!worst) continue
-        lift(c.joints[0], worst.p, worst.s.normal, need)
-        for (const j of c.joints) pose.fkJoint(j)
+        if (worst) {
+          lift(c.joints[0], worst.p, worst.s.normal, need)
+          for (const j of c.joints) pose.fkJoint(j)
+        }
+        // the parts it carries: turn the bone that holds each one up until its far point clears
+        for (const { k, off } of probes) {
+          const j = c.joints[k], o = pose.worldP(j), w = qRotate(pose.worldQ(j), off), p = [o[0] + w[0], o[1] + w[1], o[2] + w[2]]
+          const s = surfaceAt(m, p, up, plan.size * 0.3), d = -dot([p[0] - s.point[0], p[1] - s.point[1], p[2] - s.point[2]], s.normal)
+          if (d <= 0) continue
+          lift(j, p, s.normal, Math.min(1, d / (Math.hypot(...off) || 1) * 1.1))
+          for (let i = k; i < c.joints.length; i++) pose.fkJoint(c.joints[i])
+        }
         // then any bone that still dips, base first
         for (let k = 1; k < c.joints.length; k++) {
           const q = depth(c, k, up)
