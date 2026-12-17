@@ -37,7 +37,7 @@ export default defineClade({
     'eyes.size': gene(0.8, 1.2, 1),
     'eyes.pairs': count(1, 3, 2, 'Eye pairs', { axes: { ornate: 0.4 } }),
     'plates.size': gene(0.75, 1.3, 1),
-    'plates.count': count(4, 7, 5, 'Back plate rows'),
+    'plates.count': count(5, 8, 6, 'Back plate rows'),
     'plates.arms': count(4, 8, 6, 'Arm plates'),
     'fur.length': gene(0.5, 1.6, 1),
     'ruff.size': gene(0, 1.4, 1, 'Cheek ruff', { axes: { ornate: 0.6 } }),
@@ -100,7 +100,7 @@ export default defineClade({
       ]
       // longer arms reach further forward rather than standing taller
       pts[2][2] += (armL - 1) * 0.08; pts[3][2] += (armL - 1) * 0.1; pts[4][2] += (armL - 1) * 0.1
-      const rad = [0.15, 0.135, 0.1, 0.085, 0.06].map(r => r * armT)
+      const rad = [0.125, 0.11, 0.085, 0.078, 0.058].map(r => r * armT)
       const c = b.chain({ name: 'arm' + n, role: 'arm', order: 0, on: spine, at: 0.85, points: pts, radius: rad,
         width: [1.0, 0.95, 1.05, 1.25, 1.2], height: [1.05, 1.05, 0.9, 0.7, 0.6], blend: 0.07, soft: 0.4,
         limits: [{ max: 0.9, twist: 0.35 }, { axis: [1, 0, 0], min: -1.5, max: 0.35 }, { axis: [1, 0, 0], min: -0.7, max: 0.9 }, { axis: [1, 0, 0], min: -0.6, max: 0.6 }] })
@@ -164,13 +164,13 @@ export default defineClade({
 
     // ---- neck and head ----------------------------------------------------------------
     const nl = g('neck.length'), Hs = g('head.size') * (allo.head ?? 1)
-    const n0 = [0, shY - 0.04, 0.8 * BL], n1 = [0, shY - 0.13 + 0.02 * nl, (0.9 + 0.07 * nl) * BL]
+    const n0 = [0, shY - 0.03, 0.8 * BL], n1 = [0, shY + 0.02 + 0.02 * nl, (0.79 + 0.04 * nl) * BL]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [n0, mix(n0, n1, 0.5), n1],
       radius: [0.2 * bulk, 0.17, 0.15], width: [1.15, 1.1, 1.05], height: 1, blend: 0.08, limits: [{ max: 0.5, twist: 0.3 }] })
     E(neck, add(mix(n0, n1, 0.4), [0, 0.07, -0.03]), [0.2 * bulk, 0.1, 0.12], [0, 0, 0, 1], 0.06)
     // The face is sculpted here rather than taken from a skull family: a broad flat ape
     // face, a heavy brow under the visor, four small eyes, a wide nose and a stern frown.
-    const L = 0.48 * Hs, pitch = 0.08, S = g('snout.length')
+    const L = 0.4 * Hs, pitch = 0.02, S = g('snout.length')
     const fr = headFrame(neck, { length: L, pitch, origin: n1 })
     const P = (x, y, z) => fr.P(x, y, z > 0.6 ? 0.6 + (z - 0.6) * S : z), V = fr.V
     const hd = b.chain({ name: 'head', role: 'head', on: neck, at: 1, joints: 1,
@@ -227,11 +227,11 @@ export default defineClade({
     // sheds down and back over the one behind, and the fur shows under the edges.
     const rows = g('plates.count')
     for (let i = 0; i < rows; i++) {
-      const f = i / Math.max(1, rows - 1), t = lerp(0.98, 0.3, f), len = lerp(0.3, 0.22, f) * psz * BL
-      const cols = f < 0.75 ? [0, 0.62, -0.62, 1.2, -1.2] : [0, 0.6, -0.6]
+      const f = i / Math.max(1, rows - 1), t = lerp(0.98, 0.28, f), len = lerp(0.26, 0.19, f) * psz * BL
+      const cols = f < 0.75 ? [0, 0.5, -0.5, 1.0, -1.0, 1.45, -1.45] : [0, 0.5, -0.5, 1.0, -1.0]
       for (const th of cols) {
         const side = th !== 0, off = side ? 0.04 : 0
-        b.part('plate', { on: spine, t: clamp(t - off), theta: th, length: len * (side ? 0.9 : 1), width: (side ? 0.22 : 0.26) * psz * bulk * broad, thickness: 0.028 * psz,
+        b.part('plate', { on: spine, t: clamp(t - off), theta: th, length: len * (side ? 0.9 : 1), width: (side ? 0.18 : 0.2) * psz * bulk * broad, thickness: 0.026 * psz,
           dome: 0.6, keel: side ? 0.4 : 1.2, tilt: 0.5, lift: 0.06, point: 0.45, scallop: 0.08, scallops: 2, square: 1.8, cells: 3 })
       }
     }
@@ -274,7 +274,7 @@ export default defineClade({
 
 // One look per sub-species. The stripe takes the membrane colour.
 const SKINS = {
-  vaultback: { scheme: 'forest', palette: { dorsal: 0x3a2f28, flank: 0x463a31, ventral: 0x8c8477, limb: 0x3c322b, extremity: 0x4a4540, hard: 0x2e251e, hardTip: 0x4e4236, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
+  vaultback: { scheme: 'forest', palette: { dorsal: 0x383432, flank: 0x423e3b, ventral: 0x8c8884, limb: 0x3c3836, extremity: 0x4a4744, hard: 0x2e251e, hardTip: 0x4e4236, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
   cragmauler: { scheme: 'ash', palette: { dorsal: 0x26221f, flank: 0x302b27, ventral: 0x6a645c, limb: 0x2a2521, extremity: 0x3a3632, hard: 0x221e1b, hardTip: 0x443c35, membrane: 0x9a3a22, iris: 0xd89a3a } },
   frostvault: { scheme: 'tundra', palette: { dorsal: 0xa29e96, flank: 0xb2aea6, ventral: 0xc8c4bb, limb: 0x948f88, extremity: 0x3a3632, hard: 0x2e2a27, hardTip: 0x56504a, membrane: 0x2f5f8a, iris: 0xd8a040 } },
   loftreacher: { scheme: 'slate', palette: { dorsal: 0x2e2a26, flank: 0x38332e, ventral: 0x6e665c, limb: 0x2e2925, extremity: 0x3a3632, hard: 0x2a2520, hardTip: 0x4a423a, membrane: 0xd8a83a, iris: 0xe0b040 } },
