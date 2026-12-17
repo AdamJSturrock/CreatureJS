@@ -286,16 +286,52 @@ export function grow(input) {
   const genome = resolveGenome(input)
   const clade = CLADES.get(genome.clade), b = new PlanBuilder({ genome, clade: clade.id }), rng = new Rng(genome.seed)
   const allo = allometry(genome.size, { medium: clade.medium, planet: genome.planet, age: genome.age })
+  const ctx = { genome, size: genome.size, age: genome.age, sex: genome.sex, planet: genome.planet, axes: genome.axes, niche: genome.niche, domain: genome.domain, allo, rng: label => rng.fork('grow:' + label) }
+  const factor = genome.planet ? planetFactors(clade, genome, ctx) : {}
   const g = id => {
     const def = clade.genes[id]
     if (!def) throw new RangeError(`${clade.id} has no gene "${id}".${hint(id, Object.keys(clade.genes))}`)
-    return readGene(def, genome.genes[id])
+    const v = readGene(def, genome.genes[id]), f = factor[id]
+    return f === undefined ? v : def.whole ? Math.round(v * f) : v * f
   }
-  const ctx = { genome, size: genome.size, age: genome.age, sex: genome.sex, planet: genome.planet, axes: genome.axes, niche: genome.niche, domain: genome.domain, allo, rng: label => rng.fork('grow:' + label) }
   const end = clade.grow(b, g, ctx) ?? {}
   const plan = b.finish({ size: genome.size, measure: clade.measure ?? 'length', ...end })
   plan.skin = { ...(clade.skin?.(g, ctx) ?? {}), ...genome.skin }
   plan.allo = ctx.allo
   plan.temper = { ...clade.temper, ...genome.temper }
   return plan
+}
+
+// A planet stretches legs (gravity), girth (cold), ears and frills (heat) and
+// wings (thin air). A clade that reads allo.limbLength, allo.bulk,
+// allo.appendage or allo.wing applies that rule itself; for the others grow
+// scales the genes whose names match, so every clade reacts and none twice.
+const READS = new WeakMap()
+function allometryReads(clade, genome, ctx) {
+  if (READS.has(clade)) return READS.get(clade)
+  const seen = new Set(), allo = new Proxy(ctx.allo, { get(t, k) { seen.add(k); return t[k] } })
+  try { clade.grow(new PlanBuilder({ genome, clade: clade.id }), id => readGene(clade.genes[id], genome.genes[id]), { ...ctx, allo }) } catch { /* only the reads matter */ }
+  READS.set(clade, seen)
+  return seen
+}
+const RULES = [
+  ['limbLength', /^(leg|legs|limb|limbs|stilt|stilts|shin|thigh)$/, /^(length|long|reach|height)$/],
+  ['bulk', /^(body|trunk|torso)$/, /^(bulk|girth)$/],
+  ['appendage', /^(ear|ears|sail|sails|frill|frills|fin|fins|plume|plumes|hood|ruff|dome|domes|crest|gill|gills)$/, /^(length|long|size|span|height|area)$/],
+  ['wing', /^(wing|wings)$/, /^(length|span|size|area)$/]
+]
+function planetFactors(clade, genome, ctx) {
+  const reads = allometryReads(clade, genome, ctx), mods = planetMods(genome.planet), out = {}
+  const share = { land: 1, burrower: 1, amphibious: 0.6, air: 0.5, sea: 0.1 }[clade.medium ?? 'land'] ?? 1
+  for (const [id, d] of Object.entries(clade.genes)) {
+    if (d.options || !(d.min > 0)) continue
+    const w = words(id)
+    for (const [k, part, attr] of RULES) {
+      if (reads.has(k) || !w.some(x => part.test(x)) || !w.some(x => attr.test(x))) continue
+      const f = k === 'limbLength' ? 1 + (mods.limbLength - 1) * share : k === 'wing' ? Math.sqrt(mods.wingArea) : mods[k]
+      if (f !== 1) out[id] = f
+      break
+    }
+  }
+  return out
 }
