@@ -1,0 +1,157 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { resolveGenome, grow } from '../src/genome/genome.js'
+import '../src/wild/wild.js'
+import { wild } from '../src/wild/judge.js'
+import { validateDesign, wildGenome } from '../src/wild/design.js'
+import { apply, replay, labelOf, COMMANDS, jobOf, limbKeys, partsOf, chainParts, rollKept, shelf, dropCommand } from '../src/editor/index.js'
+
+const plant = d => grow(resolveGenome(wildGenome(d)))
+const firstWith = (test, from = 300) => { for (let s = from; s < from + 200; s++) { const d = wild(s); if (test(d)) return d } throw new Error('no seed found') }
+const quad = () => firstWith(d => d.plan === 'quadruped' && d.limbs.every(l => l.job === 'leg') && !d.modules.some(u => u.slot === 'whole'))
+
+test('every command is documented and unknown ones fail softly', () => {
+  for (const op of ['addLimbs', 'removeLimbs', 'moveLimb', 'bendJoint', 'setLength', 'setThickness', 'setJob', 'swapModule', 'addSegment', 'addOrnament', 'resize', 'setCovering', 'setPattern', 'paint', 'setTemper', 'setHome', 'mirror', 'randomize', 'keep']) assert.ok(COMMANDS[op], op)
+  const d = wild(3), r = apply(d, { op: 'growWings' })
+  assert.equal(r.design, d)
+  assert.match(r.error, /no edit called/)
+})
+
+test('limb jobs are read from use', () => {
+  assert.equal(jobOf({ job: 'leg', type: 'digitigrade', at: 'hind' }), 'leg')
+  assert.equal(jobOf({ job: 'strike', type: 'raptorial', at: 'fore' }), 'arm')
+  assert.equal(jobOf({ job: 'fly', type: 'wing', at: 'fore' }), 'wing')
+  assert.equal(jobOf({ job: 'swim', type: 'flipper', at: 'fore' }), 'flipper')
+  assert.equal(jobOf({ job: 'grasp', type: 'tentacle', at: 'arms' }), 'tentacle')
+  assert.equal(jobOf({ job: 'grasp', type: 'raptorial', at: 'fore', as: 'tentacle' }), 'tentacle')
+})
+
+test('lifting the front feet makes hands, and the body stands on two legs (positive control on the grown plan)', () => {
+  const d = quad(), before = plant(d)
+  const footOf = (plan, name) => plan.contacts.some(c => plan.chains[c.chain].name.startsWith(name))
+  assert.ok(footOf(before, 'fore'), 'a quadruped stands on its front feet')
+  const r = apply(d, { op: 'setJob', part: 'fore', job: 'arm' })
+  assert.ok(!r.error, r.error)
+  assert.equal(r.design.plan, 'biped')
+  assert.equal(jobOf(r.design.limbs.find(l => l.at === 'fore')), 'arm')
+  assert.ok(r.notes.some(n => /two legs/.test(n)), r.notes.join(' '))
+  const after = plant(r.design)
+  assert.ok(!footOf(after, 'fore'), 'its hands no longer touch the ground')
+  assert.ok(footOf(after, 'hind'))
+  // and down again: the hands become feet
+  const back = apply(r.design, { op: 'setJob', part: 'fore', job: 'leg' })
+  assert.equal(back.design.plan, 'quadruped')
+  assert.ok(footOf(plant(back.design), 'fore'))
+})
+
+test('a third pair of legs grows where it is placed and makes a six-legged walker', () => {
+  const d = quad(), r = apply(d, { op: 'addLimbs', at: 0.5 })
+  assert.ok(!r.error, r.error)
+  assert.equal(r.design.plan, 'hexapod')
+  assert.equal(r.design.legs, 6)
+  assert.equal(r.part, 'mid')
+  const plan = plant(r.design)
+  assert.ok(plan.chains.some(c => c.name === 'mid.L') && plan.chains.some(c => c.name === 'mid.R'))
+  const parts = chainParts(plan)
+  assert.equal(parts[plan.chains.findIndex(c => c.name === 'mid.L')], 'mid')
+  assert.equal(parts[plan.chains.findIndex(c => c.name === 'hind.R')], 'hind')
+  // a pair dropped on top of another is pushed clear so the legs do not cross
+  const m = apply(r.design, { op: 'moveLimb', part: 'mid', at: 0.97 })
+  assert.ok(m.design.limbs.find(l => typeof l.at === 'number').at <= 0.86 + 1e-9)
+  // the middle pair can be taken off again
+  const gone = apply(r.design, { op: 'removeLimbs', part: 'mid' })
+  assert.equal(gone.design.plan, 'quadruped')
+})
+
+test('longer legs lift the whole animal', () => {
+  const d = quad(), hip = plan => { const c = plan.chains.find(x => x.name === 'hind.L'); return plan.joints[c.joints[0]].pos[1] / plan.size }
+  const r = apply(d, { op: 'setLength', part: 'hind', by: 1.35 })
+  assert.ok(r.design.legLength > d.legLength)
+  assert.ok(hip(plant(r.design)) > hip(plant(d)) * 1.08, 'hips rise with the legs')
+})
+
+test('the animal stays able to live: the hind legs stay, big bodies get strong legs, homes must suit', () => {
+  const d = quad()
+  const r = apply(d, { op: 'removeLimbs', part: 'hind' })
+  assert.ok(r.error)
+  assert.equal(r.design, d, 'a refused edit returns the design unchanged')
+  const big = apply({ ...d, legLength: 1.2, limbs: d.limbs.map(l => ({ ...l, thick: 0.6 })) }, { op: 'resize', size: 40 })
+  assert.ok(big.design.limbs.every(l => l.thick > 0.6), 'thicker legs')
+  assert.ok(big.notes.some(n => /Thickened/.test(n)), big.notes.join(' '))
+  assert.ok(apply(d, { op: 'setHome', home: 'abyss' }).error)
+  const cold = apply(d, { op: 'setHome', home: 'tundra' })
+  assert.equal(cold.design.life.home, 'tundra')
+})
+
+test('every command on fresh seeds gives a design that validates and grows, and never touches its input', () => {
+  const cmds = d => {
+    const keys = limbKeys(d), limb = keys[0]
+    return [
+      { op: 'addLimbs' }, { op: 'removeLimbs', part: keys[keys.length - 1] }, { op: 'moveLimb', part: keys.find(k => k.startsWith('mid')) ?? limb, at: 0.4 },
+      { op: 'bendJoint', part: limb, value: 0.7 }, { op: 'bendJoint', part: 'tail', by: 1.4 }, { op: 'bendJoint', part: 'neck', value: 0.2 },
+      { op: 'setLength', part: 'neck', by: 1.3 }, { op: 'setLength', part: 'tail', by: 0.7 }, { op: 'setLength', part: 'body', by: 1.2 }, { op: 'setLength', part: 'head', by: 1.2 },
+      { op: 'setThickness', part: limb, by: 1.3 }, { op: 'setThickness', part: 'body', by: 0.8 },
+      { op: 'setJob', part: keys.find(k => k !== 'hind') ?? limb, job: 'wing' }, { op: 'addSegment', count: 1 }, { op: 'addSegment', count: -1 },
+      { op: 'addOrnament', kind: 'horns' }, { op: 'addOrnament', kind: 'sail' }, { op: 'resize', by: 3 }, { op: 'setCovering', covering: 'fur' },
+      { op: 'setPattern', pattern: 'stripes' }, { op: 'paint', scheme: 'dusk' }, { op: 'setTemper', value: 0.9 }, { op: 'setHome', home: 'desert' },
+      { op: 'mirror', part: limb, on: false }, { op: 'randomize', part: 'head' }, { op: 'randomize', part: 'skin' }, { op: 'keep', part: 'head' }
+    ]
+  }
+  let applied = 0
+  for (let s = 700; s < 712; s++) {
+    const d = wild(s), frozen = JSON.stringify(d)
+    for (const c of cmds(d)) {
+      const r = apply(d, c)
+      assert.equal(JSON.stringify(d), frozen, `${c.op} must not change its input`)
+      if (r.error) { assert.equal(r.design, d); continue }
+      assert.deepEqual(validateDesign(r.design), [], `seed ${s} ${c.op}`)
+      applied++
+    }
+    // the whole list in a row still grows
+    const all = replay(d, cmds(d))
+    assert.ok(plant(all.design).joints.length > 5, `seed ${s} grows after every edit`)
+  }
+  assert.ok(applied > 150, `most commands apply (${applied})`)
+})
+
+test('replay is deterministic and labels read as words', () => {
+  const d = quad(), list = [{ op: 'addLimbs' }, { op: 'setJob', part: 'fore', job: 'arm' }, { op: 'randomize', part: 'tail', seed: 4 }, { op: 'setLength', part: 'neck', by: 1.2 }]
+  assert.equal(JSON.stringify(replay(d, list).design), JSON.stringify(replay(d, list).design))
+  assert.equal(labelOf({ op: 'setLength', part: 'neck', by: 1.2 }, d), 'Longer neck')
+  assert.equal(labelOf({ op: 'setJob', part: 'fore', job: 'arm' }, d), 'Front legs become arms')
+})
+
+test('one side of a pair can be shaped alone, and joined again', () => {
+  const d = quad(), split = apply(d, { op: 'mirror', part: 'fore', on: false })
+  assert.deepEqual(limbKeys(split.design).filter(k => k.startsWith('fore')), ['fore.L', 'fore.R'])
+  const fat = apply(split.design, { op: 'setThickness', part: 'fore.L', by: 1.4 })
+  const [L, R] = fat.design.limbs.filter(l => l.at === 'fore')
+  assert.ok(L.thick > R.thick)
+  const joined = apply(fat.design, { op: 'mirror', part: 'fore.L', on: true })
+  assert.deepEqual(limbKeys(joined.design).filter(k => k.startsWith('fore')), ['fore'])
+})
+
+test('rolling keeps the kept parts and changes the rest', () => {
+  const d = quad(), kept = apply(d, { op: 'keep', part: 'head' }).design
+  const a = rollKept(kept, 'roll-a').design, b = rollKept(kept, 'roll-b').design
+  assert.deepEqual(a.head, d.head)
+  assert.deepEqual(b.head, d.head)
+  assert.notEqual(JSON.stringify(a.skin) + a.size, JSON.stringify(b.skin) + b.size, 'the rest changes')
+  assert.deepEqual(validateDesign(a), [])
+  // keeping the legs keeps the body plan
+  const legs = apply(d, { op: 'keep', part: 'hind' }).design, c = rollKept(legs, 'roll-c').design
+  assert.equal(c.plan, d.plan)
+  assert.deepEqual(c.limbs.find(l => l.at === 'hind').type, d.limbs.find(l => l.at === 'hind').type)
+  assert.deepEqual(c.keep, ['hind'])
+  assert.ok(plant(c).joints.length > 5)
+})
+
+test('the shelf offers parts grown on this animal, and a dropped pair roots where it lands', () => {
+  const d = quad(), items = shelf(d)
+  assert.ok(items.length > 10)
+  for (const it of items.slice(0, 12)) assert.deepEqual(validateDesign(it.design), [], it.id)
+  const pair = items.find(i => i.id === 'limbs:leg')
+  const r = apply(d, dropCommand(pair, { at: 0.3 }))
+  assert.ok(Math.abs(r.design.limbs.find(l => typeof l.at === 'number').at - 0.3) < 0.02)
+  assert.ok(partsOf(d).some(p => p.key === 'hind' && p.job === 'leg'))
+})
