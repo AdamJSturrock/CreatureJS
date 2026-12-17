@@ -103,12 +103,15 @@ export function pleats(b, on, chains, o) {
 
 /**
  * Palette roles derived from the design's scheme, so a module can lift or tint a role without
- * fighting the home's colours. tune: { role: [L or null, C or null, H or null] } absolute OKLCH values.
+ * fighting the home's colours. tune: { role: [L or null, C or null, H or null] } absolute OKLCH values,
+ * or { role: ['otherRole', dL] } to take another role's colour, dL lighter.
  */
 export function tuneRoles(d, seed, tune) {
   const pal = palette({ scheme: d.skin?.scheme, seed, medium: d.domain === 'air' ? 'air' : 'sea' }), out = {}
-  for (const [role, [L, C, H]] of Object.entries(tune)) {
-    const [l0, c0, h0] = pal.lch[role] ?? pal.lch.flank
+  for (const [role, spec] of Object.entries(tune)) {
+    // [L, C, H] absolute, or ['otherRole', dL] to copy another role a little lighter or darker
+    if (typeof spec[0] === 'string') { const [l1, c1, h1] = pal.lch[spec[0]]; out[role] = toHex(oklch(clamp(l1 + (spec[1] ?? 0), 0.05, 0.95), c1, h1)); continue }
+    const [L, C, H] = spec, [l0, c0, h0] = pal.lch[role] ?? pal.lch.flank
     out[role] = toHex(oklch(L ?? l0, C ?? c0, H ?? h0))
   }
   return out
