@@ -102,28 +102,28 @@ const FAMILIES = {
     skull: [[0.1, 0, 0.24, 1, 1], [0.15, 0.27, 0.29, 1.05, 0.96], [0.12, 0.56, 0.26, 1.06, 0.93], [0.03, 0.82, 0.19, 0.96, 0.88], [-0.04, 1, 0.12, 0.88, 0.85]],
     square: 0.08, pitch: 0.1,
     jaw: [[-0.08, 0.38, 0.13, 1.4, 0.78], [-0.17, 0.68, 0.095, 1.15, 0.7], [-0.18, 0.92, 0.07, 1, 0.75]],
-    eye: { z: 0.68, theta: 0.92, gaze: [0.55, 0.08, 0.83], radius: 0.085, depth: 0.42 },
-    gape: 0.4, brow: 0.6, cheek: 0.9, temple: 0, masseter: 0.6, crest: 0, muzzle: 'soft', nostril: { z: 0.99, theta: 0.45 }, ear: { z: 0.3, theta: 1.3 }
+    eye: { z: 0.66, theta: 0.95, gaze: [0.62, 0.06, 0.78], radius: 0.072, depth: 0.42 },
+    gape: 0.4, brow: 0.85, cheek: 0.9, temple: 0, masseter: 0.6, crest: 0, muzzle: 'soft', nostril: { z: 0.99, theta: 0.45 }, ear: { z: 0.3, theta: 1.3 }
   },
   insect: {
     skull: [[0.04, 0, 0.2, 1, 0.95], [0.07, 0.25, 0.26, 1.1, 0.92], [0.06, 0.55, 0.26, 1.1, 0.9], [0.02, 0.78, 0.22, 1.05, 0.85], [-0.04, 0.9, 0.15, 0.95, 0.8]],
     square: 0.18, pitch: 0.35,
     jaw: null,
-    eye: { z: 0.5, theta: 1.15, gaze: [0.95, 0.18, 0.25], radius: 0.15, depth: 0.55 },
+    eye: { z: 0.52, theta: 1.1, gaze: [0.92, 0.25, 0.3], radius: 0.14, depth: 0.72 },
     gape: 0, brow: 0, cheek: 0, temple: 0, masseter: 0, crest: 0, muzzle: 'clypeus', nostril: null, ear: null
   },
   turret: {
-    skull: [[0.03, 0, 0.3, 1, 0.95], [0.18, 0.18, 0.38, 1, 0.95], [0.24, 0.5, 0.42, 1, 0.95], [0.16, 0.8, 0.38, 1, 0.95], [0.02, 0.95, 0.28, 1, 0.9]],
+    skull: [[0.06, 0, 0.26, 0.95, 1.1], [0.2, 0.2, 0.36, 0.95, 1.15], [0.24, 0.5, 0.38, 0.92, 1.15], [0.12, 0.78, 0.3, 0.9, 1.05], [-0.02, 0.9, 0.2, 0.9, 0.95]],
     square: 0.05, pitch: 0,
     jaw: [[-0.06, 0.5, 0.1, 1.3, 0.7], [-0.12, 0.7, 0.08, 1.1, 0.7], [-0.14, 0.84, 0.06, 1, 0.7]],
-    eye: { z: 0.66, theta: 1.05, gaze: [0.72, 0.05, 0.7], radius: 0.06, depth: 0.55 },
+    eye: { z: 0.7, theta: 1.25, gaze: [0.75, -0.05, 0.66], radius: 0.085, depth: 0.25 },
     gape: 0.25, brow: 1.5, cheek: 0, temple: 0, masseter: 0, crest: 0, muzzle: 'none', nostril: null, ear: null, hood: true
   },
   dome: {
     skull: [[0.1, 0, 0.2, 1.05, 1], [0.17, 0.25, 0.23, 1.1, 1.02], [0.12, 0.5, 0.2, 1.05, 0.98], [0.02, 0.78, 0.15, 0.95, 0.95], [-0.04, 1, 0.11, 0.9, 0.9]],
     square: 0.3, pitch: 0.35,
     jaw: [[-0.08, 0.2, 0.11, 1.55, 1.05], [-0.16, 0.58, 0.085, 1.25, 0.9], [-0.17, 0.95, 0.065, 1.1, 0.85]],
-    eye: { z: 0.55, theta: 1.0, gaze: [0.6, 0.0, 0.8], radius: 0.035, depth: 0.55 },
+    eye: { z: 0.55, theta: 1.0, gaze: [0.6, 0.0, 0.8], radius: 0.04, depth: 0.5 },
     gape: 0.48, brow: 1.6, cheek: 1.1, temple: 0.6, masseter: 1.2, crest: 0, muzzle: 'planes', nostril: { z: 0.97, theta: 0.6 }, ear: { z: 0.15, theta: 1.3 }, boss: true
   }
 }
@@ -257,7 +257,11 @@ function skull(c, eyes) {
   // Occiput: the bony back of the skull stands proud of the neck.
   if (F.occiput !== 0) b.mass({ on: head, at: c.surf(0.04, 0, 0.72), r: [0.12 * L * c.W, 0.08 * L, 0.1 * L], blend: 0.06 * L })
   if (F.crest) b.mass({ on: head, shape: 'capsule', at: c.surf(0.02, 0, 0.92), to: c.surf(F.eye.z - 0.1, 0, 0.94), r: [0.026 * F.crest * L, 0.012 * F.crest * L], blend: 0.03 * L })
-  if (F.boss) b.mass({ on: head, shape: 'box', at: c.surf(0.42, 0, 0.92), r: [0.17 * L, 0.06 * L, 0.2 * L], rot: qAxis([1, 0, 0], 0.25), round: 0.05 * L, blend: 0.05 * L })
+  // Battering dome: a thick rounded boss over the brain case and a shelf of bone over the eyes.
+  if (F.boss) {
+    b.mass({ on: head, at: c.surf(0.36, 0, 0.82), r: [0.2 * L * c.W, 0.13 * L, 0.24 * L], blend: 0.07 * L })
+    b.mass({ on: head, shape: 'capsule', at: c.surf(F.eye.z + 0.02, 0.95, 1.02), to: c.surf(F.eye.z + 0.02, -0.95, 1.02), r: 0.05 * L, blend: 0.04 * L })
+  }
   muzzle(c)
   if (F.ear) b.pair(s => b.carve({ on: head, at: c.surf(F.ear.z, s * F.ear.theta, 1), r: [0.022 * L, 0.03 * L, 0.022 * L], region: 'ear', blend: 0.01 * L }))
   if (F.casque) casque(c)
@@ -297,7 +301,7 @@ function hood(c, eyes) {
   // A heavy shelf round the dome, overhanging the eyes like a helmet rim.
   for (const e of eyes) {
     const R = e.radius, up = c.V(0, 1, 0), out = c.V(e.side, 0, 0), f = mad(e.at, e.dir, R * 0.6)
-    b.mass({ on: head, shape: 'capsule', at: mad(mad(f, up, R * 1.1), out, -R * 1.1), to: mad(mad(f, up, R * 0.9), out, R * 1.2), r: [R * 0.65, R * 0.55], blend: R * 0.4 })
+    b.mass({ on: head, shape: 'capsule', at: mad(mad(f, up, R * 1.0), out, -R * 0.7), to: mad(mad(mad(f, up, R * 0.75), out, R * 0.6), e.dir, -R * 0.5), r: [R * 0.6, R * 0.45], blend: R * 0.6 })
   }
 }
 
@@ -374,13 +378,25 @@ function lips(c, kind) {
   const { b, F, L, head, jaw } = c, J = c.J
   const corner = lerp(1, J[0][1] + 0.05, F.gape), last = F.skull[F.skull.length - 1][1], edge = 2.25
   b.pair(s => {
-    if (kind !== 'beak') b.carve({ on: head, shape: 'crease', at: c.surf(corner, s * edge, 1.0), to: c.surf(last - 0.03, s * (edge - 0.1), 1.0), r: 0.012 * L, depth: 0.006 * L, region: 'lip' })
+    if (kind !== 'beak') {
+      b.carve({ on: head, shape: 'crease', at: c.surf(corner, s * edge, 1.0), to: c.surf(last - 0.03, s * (edge - 0.1), 1.0), r: 0.012 * L, depth: 0.006 * L, region: 'lip' })
+      // The lower lip: the rim of the jaw that shows under the overhang takes the lip colour, not the mouth's.
+      const ta = clamp((corner - J[0][1]) / (J[J.length - 1][1] - J[0][1]))
+      b.carve({ on: jaw, shape: 'crease', at: jaw.skin(ta, s * 0.95, 1), to: jaw.skin(0.97, s * 0.8, 1), r: 0.01 * L, depth: 0.003 * L, region: 'lip' })
+    }
     // The cheek closes the gape behind the corner, so the mouth is only as long as the family says.
     if (F.gape < 0.55) b.mass({ on: head, shape: 'capsule', at: c.surf(J[0][1] + 0.06, s * 1.95, 0.85), to: c.surf(corner, s * 2.15, 0.8), r: [0.05 * L, 0.03 * L], blend: 0.03 * L })
   })
   // Inside: palate and tongue bed marked as mouth so an open mouth is dark and wet.
-  b.carve({ on: head, shape: 'crease', at: c.surf(corner + 0.04, Math.PI, 1), to: c.surf(last - 0.14, Math.PI, 1), r: 0.012 * L, depth: 0.004 * L, region: 'mouth' })
-  b.carve({ on: jaw, shape: 'crease', at: jaw.skin(0.3, 0, 1), to: jaw.skin(0.7, 0, 1), r: 0.01 * L, depth: 0.004 * L, region: 'mouth' })
+  // Each is a shallow flat cut whose whole face takes the region, kept well inside the lip line.
+  const n = 3, z0 = corner + 0.02, z1 = last - 0.05, up = c.fr.U
+  for (let i = 0; i < n; i++) {
+    const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n), zm = (za + zb) / 2, seg = (zb - za) * c.M * 0.62 * L
+    const palate = c.surf(zm, Math.PI, 1), hw = Math.abs(c.fr.local(c.surf(zm, Math.PI / 2, 1))[0]) * L
+    b.carve({ on: head, at: mad(palate, up, -0.022 * L), r: [hw * 0.68, 0.028 * L, seg], rot: qLook(c.fr.F, up), region: 'mouth', blend: 0.006 * L })
+    const t = clamp((zm - J[0][1]) / (J[J.length - 1][1] - J[0][1])), f = jaw.frame(t), jw = jaw.radiusAt(t) * jaw.widthAt(t)
+    b.carve({ on: jaw, at: mad(jaw.skin(t, 0, 1), f.up, 0.024 * L), r: [jw * 0.36, 0.028 * L, seg], rot: qLook(f.dir, f.up), region: 'mouth', blend: 0.006 * L })
+  }
   // Throat: a dark pocket behind the tongue where the gape ends.
   b.carve({ on: head, all: true, at: c.Q(0, J[0][0] + 0.03, J[0][1] + 0.1), r: [0.04 * L, 0.03 * L, 0.07 * L], region: 'mouth', blend: 0.012 * L })
 }
@@ -465,7 +481,7 @@ function mandibles(c) {
       style: { open: a, axis: [0, s, 0], mandible: s }, limits: [{ axis: [0, 1, 0], min: -0.7, max: 0.5 }] })
     b.rest(m.base, [0, -s * a, 0])
     b.mass({ on: head, at: base, r: [0.05 * L, 0.04 * L, 0.05 * L], blend: 0.02 * L })
-    b.part('mandible', { on: head, at: base, dir, bend: c.V(-s, 0, 0), length: (c.spec.mandible ?? 0.3) * L, radius: 0.045 * L, joint: m.base, teeth: 4 })
+    b.part('mandible', { on: head, at: base, dir, bend: c.V(-s, 0, 0), length: (c.spec.mandible ?? 0.4) * L, radius: 0.07 * L, joint: m.base, teeth: 4 })
     return m
   })
 }
