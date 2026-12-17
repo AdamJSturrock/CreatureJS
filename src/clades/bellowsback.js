@@ -82,7 +82,7 @@ export default defineClade({
 
     // ---- trunk: a low rump climbing to the shoulder massif
     const zs = [-0.2, 0, 0.22, 0.44, 0.64, 0.82].map(z => z * SL)
-    const ys = [0.4, 0.46, 0.56 + rise * 0.04, 0.65 + rise * 0.08, 0.69 + rise * 0.11, 0.69 + rise * 0.11].map(Y)
+    const ys = [0.33, 0.41, 0.53 + rise * 0.04, 0.65 + rise * 0.08, 0.69 + rise * 0.11, 0.69 + rise * 0.11].map(Y)
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
       radius: [0.15, 0.19, 0.22, 0.25, 0.27, 0.24].map(r => r * B), width: [1.05, 1.12, 1.15, 1.12, 1.08, 1], height: [1, 1.02, 1.05, 1.08, 1.1, 1.1], square: 0.08
@@ -94,10 +94,10 @@ export default defineClade({
     // barrel, widest high on the ribs, a narrower belly hanging below; rump and chest
     b.mass({ on: spine, at: sp(0.32, 0.6), r: [0.28 * B, 0.2, 0.32 * SL], rot: qEuler(-0.18, 0, 0), blend: 0.12 })
     b.mass({ on: spine, at: sp(0.3, 0.45 - (sag - 1) * 0.06), r: [0.22 * B, 0.15 + (sag - 1) * 0.05, 0.3 * SL], blend: 0.12 })
-    b.mass({ on: spine, at: sp(-0.03, 0.5), r: [0.21 * B, 0.18, 0.19 * SL], rot: qEuler(-0.25, 0, 0), blend: 0.1 })
+    b.mass({ on: spine, at: sp(-0.03, 0.45), r: [0.21 * B, 0.18, 0.19 * SL], rot: qEuler(-0.3, 0, 0), blend: 0.1 })
     b.mass({ on: spine, at: sp(0.8, 0.46), r: [0.15 * B, 0.2, 0.13], blend: 0.08 })
     b.pair(s => {
-      b.mass({ on: spine, at: [s * 0.18 * B, Y(0.64), 0.02 * SL], r: [0.05, 0.045, 0.06], blend: 0.05 })
+      b.mass({ on: spine, at: [s * 0.18 * B, Y(0.59), 0.02 * SL], r: [0.05, 0.045, 0.06], blend: 0.05 })
       b.mass({ on: spine, at: [s * 0.1 * B, Y(0.55), -0.2 * SL], r: 0.05, blend: 0.05 })
       // shoulder blade: a broad slab from the hump down to the point of the shoulder, its spine a ridge
       slab(b, spine, [s * 0.15 * B, Y(0.9 + rise * 0.14), 0.46 * SL], [s * 0.32 * B, Y(0.56), 0.72 * SL], { wide: 0.1, thick: 0.045, face: [s, 0.3, -0.1], blend: 0.06 })
@@ -227,7 +227,7 @@ export default defineClade({
     b.pair((s, n) => {
       const fw = 0.36 * B, hw = 0.28 * B
       const fore = [[s * 0.3 * B, Y(0.56), foreZ], [s * fw * 1.06, 0.44 * LL, foreZ - 0.05], [s * fw * 1.16, 0.18 * LL, foreZ + 0.02], [s * fw * 1.2, 0.11 * thick, foreZ + 0.04]]
-      const hind = [[s * 0.23 * B, Y(0.46), hindZ], [s * hw * 1.08, 0.37 * LL, hindZ + 0.07], [s * hw * 1.16, 0.17 * LL, hindZ - 0.07], [s * hw * 1.2, 0.1 * thick, hindZ - 0.07]]
+      const hind = [[s * 0.23 * B, Y(0.42), hindZ], [s * hw * 1.08, 0.37 * LL, hindZ + 0.07], [s * hw * 1.16, 0.17 * LL, hindZ - 0.07], [s * hw * 1.2, 0.1 * thick, hindZ - 0.07]]
       const fl = b.chain({ name: 'fore' + n, role: 'leg', on: spine, at: 0.86, points: fore, radius: [0.18, 0.15, 0.128, 0.11].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(fore), order: 0 })
       const hl = b.chain({ name: 'hind' + n, role: 'leg', on: spine, at: 0.2, points: hind, radius: [0.16, 0.13, 0.11, 0.1].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(hind), order: 1 })
       // upper arm: the deltoid cap and the triceps filling the angle back to the elbow
@@ -238,8 +238,8 @@ export default defineClade({
       b.carve({ on: fl, shape: 'crease', at: [s * fw * 1.18, 0.52 * LL, foreZ - 0.04], to: [s * fw * 1.16, 0.4 * LL, foreZ - 0.13], r: 0.025, depth: 0.014 * FD })
       b.mass({ on: fl, shape: 'box', at: [s * fw, 0.3 * LL, foreZ - 0.01], r: [0.11 * thick, 0.12 * LL, 0.1 * thick], round: 0.07 * thick, blend: 0.05 })
       // thigh: a deep slab from the hip crest to the stifle, and the hamstrings behind
-      slab(b, hl, [s * 0.19 * B, Y(0.66), -0.02], [s * 0.28 * B, 0.37 * LL, 0.08], { wide: 0.16 * thick, thick: 0.11 * thick, face: [s, 0.05, 0], blend: 0.08, extra: 1.05 })
-      slab(b, hl, [s * 0.11 * B, Y(0.55), -0.2 * SL], [s * 0.24 * B, 0.37 * LL, -0.05], { wide: 0.11 * thick, thick: 0.09 * thick, face: [s * 0.4, 0, -1], blend: 0.07 })
+      slab(b, hl, [s * 0.19 * B, Y(0.6), -0.02], [s * 0.28 * B, 0.37 * LL, 0.08], { wide: 0.16 * thick, thick: 0.11 * thick, face: [s, 0.05, 0], blend: 0.08, extra: 1.05 })
+      slab(b, hl, [s * 0.11 * B, Y(0.5), -0.2 * SL], [s * 0.24 * B, 0.37 * LL, -0.05], { wide: 0.11 * thick, thick: 0.09 * thick, face: [s * 0.4, 0, -1], blend: 0.07 })
       b.carve({ on: hl, shape: 'crease', at: [s * hw * 1.2, Y(0.5), -0.06], to: [s * hw * 1.16, 0.38 * LL, -0.02], r: 0.03, depth: 0.016 * FD })
       b.mass({ on: hl, at: [s * hw * 1.1, 0.35 * LL, hindZ + 0.12], r: [0.06, 0.065, 0.055].map(r => r * thick), blend: 0.035 })
       b.mass({ on: hl, at: [s * hw, 0.26 * LL, hindZ - 0.08], r: [0.1 * thick, 0.09 * LL, 0.08 * thick], blend: 0.045 })
@@ -272,8 +272,8 @@ export default defineClade({
 
     // ---- tail: heavy and tapering, about a third of the body long, clubbed in some lines
     const TLen = g('tail.length'), CL = g('tail.club')
-    const t0 = [0, Y(0.5), -0.2 * SL]
-    const tailPts = [t0, [0, Y(0.43), -0.2 * SL - 0.13 * TLen], [0, Y(0.33) - 0.05 * TLen, -0.2 * SL - 0.28 * TLen], [0, Y(0.25) - 0.1 * TLen, -0.2 * SL - 0.41 * TLen]]
+    const t0 = [0, Y(0.44), -0.2 * SL]
+    const tailPts = [t0, [0, Y(0.38), -0.2 * SL - 0.15 * TLen], [0, Y(0.3) - 0.05 * TLen, -0.2 * SL - 0.33 * TLen], [0, Y(0.24) - 0.1 * TLen, -0.2 * SL - 0.5 * TLen]]
     const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: tailPts, radius: [0.15 * B, 0.11, 0.075, 0.04 + CL * 0.03], width: [1.1, 1, 0.95, 1], height: [1.1, 1, 1, 1], blend: 0.1,
       limits: [{ max: 0.35, twist: 0.1 }], style: { ignoreSize: true } })
     for (let i = 0; i < 5; i++) {
