@@ -2,13 +2,13 @@
 // See docs/PARTS.md for the catalogue.
 
 export { torso, neck, TORSOS, TORSO_RANGES } from './torso.js'
-export { limb, LIMBS, LIMB_TYPES, LIMB_RANGES } from './limbs.js'
+export { limb, webs, LIMBS, LIMB_TYPES, LIMB_RANGES } from './limbs.js'
 export { foot, FEET, FOOT_RANGES } from './feet.js'
 export { tail, TAILS, TAIL_TYPES, TAIL_RANGES } from './tails.js'
 export { horns, crest, spines, sail, plates, throatSac, dewlap, mane, ruff, glow, dress, HORN_SETS, ORNAMENTS } from './ornaments.js'
 export { slab, belly, fold, skinHit, side } from './shape.js'
 
-import { limb } from './limbs.js'
+import { limb, webs } from './limbs.js'
 import { torso } from './torso.js'
 import { tail as growTail } from './tails.js'
 import { TORSOS } from './torso.js'
@@ -37,7 +37,8 @@ const ASKS = {
  * raise the shoulders, stilts slim the trunk), and the hip height comes from `legs`, the leg length
  * in body lengths (0.25 to 2.5).
  * @param {import('../../core/plan.js').PlanBuilder} b
- * @param {object} o  { torso: {...}, fore: {...}, hind: {...}, mid: {...} or null, tail: {...} or null, legs, length }
+ * @param {object} o  { torso: {...}, fore: {...}, hind: {...}, mid: {...} or null, tail: {...} or null, legs, length,
+ *   webs: options for webs() between tentacle arms, or false }
  * @returns {object} { body, fore: [left, right], hind: [left, right], mid, tail }
  */
 export function build(b, o = {}, ctx = {}) {
@@ -51,6 +52,12 @@ export function build(b, o = {}, ctx = {}) {
   const body = torso(b, { ...t, length: L, hip: t.hip ?? legs * L }, ctx)
   const out = { body, hind: pair(b, body, { at: 'hind', order: 2, ...hind }, ctx), fore: pair(b, body, { at: 'fore', order: 0, ...fore }, ctx) }
   if (o.mid) out.mid = pair(b, body, { at: 0.5, name: 'mid', order: 1, type: fore.type, ...o.mid }, ctx)
+  // radial arms are joined at the root by an umbrella of skin
+  const sets = [out.fore, out.mid, out.hind].filter(Boolean)
+  if (sets.length && sets.every(p => p[0].type === 'tentacle') && o.webs !== false) {
+    const ring = [...sets.map(p => p[0]), ...sets.reverse().map(p => p[1])]
+    out.webs = webs(b, ring, { ring: true, ...o.webs })
+  }
   if (o.tail) out.tail = growTail(b, body, o.tail, ctx)
   return out
 }

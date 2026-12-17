@@ -119,17 +119,21 @@ export function limb(b, body, o = {}, ctx = {}) {
   // muscled limb into a bare tube at coarse detail
   if (['mammal', 'reptile'].includes(spec.dress)) rj[0] = Math.max(rj[0], 0.085 * R)
   let radius = rj
+  let deep = null, flat = null
   if (knobs > 0) {
-    // a hard round knob at each hinge, a waist on either side of it and a slight swell mid-bone
-    const shape = [1, 0.84, 0.86, 0.92, 0.95, 0.92, 0.86, 0.84]
-    radius = []
-    for (let i = 0; i < rj.length - 1; i++) shape.forEach((k, j) => radius.push(j === 0 && i ? rj[i] * (1 + knobs * 0.6) : lerp(rj[i], rj[i + 1], j / 8) * k))
-    radius.push(endR)
+    // long bones: narrowest mid-shaft, flaring like a trumpet into each joint, and the joint wider
+    // side to side than front to back, like paired condyles. No ball on a stick.
+    const R8 = [1, 1.3, 1.04, 0.9, 0.84, 0.9, 1.04, 1.3], W8 = [1.32, 1.15, 1, 0.94, 0.92, 0.94, 1, 1.15], H8 = [0.84, 0.92, 1, 1.05, 1.06, 1.05, 1, 0.92]
+    radius = []; deep = []; flat = []
+    for (let i = 0; i < rj.length - 1; i++) for (let j = 0; j < 8; j++) {
+      const base = lerp(rj[i], rj[i + 1], j / 8)
+      radius.push(j === 0 && i ? rj[i] * (1 + knobs * 0.42) : base * (i || j > 3 ? R8[j] : 1)); flat.push(i || j > 3 ? W8[j] : 1); deep.push(i || j > 3 ? H8[j] : 1)
+    }
+    radius.push(endR); flat.push(1); deep.push(1)
   }
   // The section of each bone is written into the chain itself, so it holds whether the mesher keeps
   // the limb as flesh or sweeps its thin lower half as a tube: a bony end wider than it is deep, a
   // muscle belly high on the bone and deeper than it is wide, a pinch of tendon above the next joint.
-  let deep = null, flat = null
   if (!knobs && ['mammal', 'reptile'].includes(spec.dress)) {
     // pillars are columns: barely any waist, so they stay flesh and carry their feet
     const [R6, W6, H6] = type === 'pillar'
@@ -330,6 +334,20 @@ function tentacle(b, body, o, ctx) {
   b.part('suckers', { on: chain, from: 0.2, to: 0.96, theta: Math.PI, rows: 2 })
   if (o.grounded) b.foot(chain, { radius: 0.01 * L, kind: 'point' })
   return { chain, points: pts, s, L, R: L * thick, type: 'tentacle', where: o.where, grounded: !!o.grounded, root, build, marks: {} }
+}
+
+/**
+ * Webs of skin between neighbouring limbs, from their roots out to `to` (0..1 along each),
+ * scalloped at the free edge: the umbrella between an octopus's arms, the skin between splayed
+ * fingers. `limbs` is a list of limb() results or chains, in order round the body; `ring` closes it.
+ */
+export function webs(b, limbs, { to = 0.32, scallop = 0.3, ring = false } = {}) {
+  const chains = limbs.map(l => l.chain ?? l), out = []
+  for (let i = 0; i < chains.length - (ring ? 0 : 1); i++) {
+    const a = chains[i], c = chains[(i + 1) % chains.length]
+    out.push(b.part('membrane', { on: a, edges: [{ chain: a.id, from: 0.02, to }, { chain: c.id, from: 0.02, to }], scallop, billow: 0.08, veins: 2, thickness: 0.006 }))
+  }
+  return out
 }
 
 /** Every limb type, for menus and tests. */
