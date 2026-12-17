@@ -352,7 +352,7 @@ export default defineClade({
   skin(g, { allo, genome }) {
     const look = LOOKS[genome?.archetype] ?? LOOKS.sovereign, scars = g('scars.amount')
     return {
-      scheme: look.scheme, covering: { base: 'hide', roughness: look.rough ?? 0.72, depth: 0.7 },
+      scheme: look.scheme, covering: { base: 'hide', roughness: look.rough ?? 0.72, depth: 0.7, reliefs: [['fold', 0.05, 0.55, 'back'], ['pleat', 0.028, 0.95, 'belly'], ['pore', 0.004, 0.4, 'all']] },
       palette: { ...look.palette, accent: look.palette.glow },
       pattern: look.pattern(scars),
       glow: 0.9 + 0.3 * (allo.glow ?? 0), gelGlow: 0.95, gelTint: 0.9
