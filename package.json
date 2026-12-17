@@ -16,12 +16,14 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "peek": "node tools/peek.mjs"
+    "peek": "node tools/peek.mjs",
+    "site": "node tools/site.mjs"
   },
   "peerDependencies": {
     "three": ">=0.180.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "playwright-core": "^1.66.0",
     "three": "0.187.0"
   },
