@@ -71,7 +71,7 @@ export function apply(design, cmd) {
   if (!fn) return fail(design, `There is no edit called "${cmd?.op}". Edits: ${Object.keys(OPS).join(', ')}`)
   const d = copy(design), notes = []
   let part
-  try { part = fn(d, cmd, notes) } catch (e) { if (e instanceof EditError) return fail(design, e.message); throw e }
+  try { part = (d.plan === 'upright' && d.body ? upright(d, cmd, notes) : undefined) ?? fn(d, cmd, notes) } catch (e) { if (e instanceof EditError) return fail(design, e.message); throw e }
   if (cmd.op !== 'keep' && cmd.op !== 'mirror') settle(d, notes)
   const problems = validateDesign(d)
   if (problems.length) return fail(design, `That edit would leave an animal that cannot grow: ${problems[0]}`)
@@ -156,6 +156,24 @@ const isLimb = (d, key) => limbIndex(d, key) >= 0
 const ornament = (d, kind) => (d.ornaments ?? []).find(o => o.kind === kind)
 
 // --- the commands ------------------------------------------------------------
+
+// Upright animals keep their proportions in body: legs, arms, girth, shoulders, lean, neck.
+const UPRIGHT = { legs: ['legs', 0.6, 1.4], arms: ['arms', 0.55, 1.45], arms2: ['arms', 0.55, 1.45], neck: ['neck', 0.12, 0.42] }
+function upright(d, cmd, notes) {
+  const p = cmd.part, B = d.body
+  if (cmd.op === 'setLength' && UPRIGHT[p]) { const [k, lo, hi] = UPRIGHT[p]; B[k] = amount(cmd, B[k], lo, hi); return p }
+  if (cmd.op === 'setLength' && p === 'body') { B.legs = amount(cmd, B.legs, 0.6, 1.4); notes.push('A taller frame on longer legs.'); return p }
+  if (cmd.op === 'setThickness' && (p === 'body' || UPRIGHT[p])) {
+    B.girth = amount(cmd, B.girth, 0.65, 1.5)
+    if (p === 'arms' || p === 'body') B.shoulders = r3(clamp(B.shoulders * Math.sqrt(B.girth / (B.girth / (cmd.by ?? 1))), 0.95, 1.5))
+    return p
+  }
+  if (cmd.op === 'bendJoint' && (p === 'body' || p === 'legs')) { const was = B.lean; B.lean = bend(cmd, B.lean, 0, 0.4); notes.push(B.lean > was ? 'It leans further forward over its hips.' : 'It stands more upright.'); return p }
+  if (cmd.op === 'addLimbs') { if (B.arms2) no('It already has four arms'); B.arms2 = true; notes.push('A second pair of arms under the first: two to walk, four to work.'); return 'arms2' }
+  if (cmd.op === 'removeLimbs' && p === 'arms2') { B.arms2 = false; notes.push('Back to one pair of arms.'); return 'arms' }
+  if ((cmd.op === 'setJob' || cmd.op === 'moveLimb' || cmd.op === 'removeLimbs') && (UPRIGHT[p] || p === 'legs')) no('An upright animal stands on its legs and works with its arms; roll a new body to change that')
+  return undefined
+}
 
 const OPS = {
   addLimbs(d, cmd, notes) {

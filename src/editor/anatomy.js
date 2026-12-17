@@ -68,7 +68,7 @@ export function partLabel(d, key) {
   }
   if (key.startsWith('module:')) return key.slice(7) + ' module'
   if (ORN[key]) return ORN[key].toLowerCase()
-  return { body: 'body', neck: 'neck', head: 'head', tail: 'tail', skin: 'skin', life: 'way of life', arms: 'arms', tentacles: 'tentacles', fins: 'fins' }[key] ?? key
+  return { body: 'body', neck: 'neck', head: 'head', tail: 'tail', skin: 'skin', life: 'way of life', arms: 'arms', arms2: 'lower arms', legs: 'legs', tentacles: 'tentacles', fins: 'fins', wings: 'wings' }[key] ?? key
 }
 
 /**
@@ -81,6 +81,10 @@ export function partsOf(d) {
   if (d.head) out.push({ key: 'head', label: 'head', kind: 'head' })
   if (hasNeck(d)) out.push({ key: 'neck', label: 'neck', kind: 'neck' })
   limbKeys(d).forEach((key, i) => out.push({ key, label: partLabel(d, key), kind: 'limb', job: jobOf(d.limbs[i]) }))
+  if (d.plan === 'upright') {
+    out.push({ key: 'legs', label: 'legs', kind: 'limb', job: 'leg' }, { key: 'arms', label: 'arms', kind: 'limb', job: 'arm' })
+    if (d.body?.arms2) out.push({ key: 'arms2', label: 'lower arms', kind: 'limb', job: 'arm' })
+  }
   if (d.plan === 'radial') out.push({ key: 'arms', label: 'arms', kind: 'limb', job: 'tentacle' })
   if (d.plan === 'bell') out.push({ key: 'tentacles', label: 'tentacles', kind: 'limb', job: 'tentacle' })
   if (d.plan === 'swimmer') out.push({ key: 'fins', label: 'fins', kind: 'limb', job: 'flipper' })
@@ -93,7 +97,7 @@ export function partsOf(d) {
 
 /** True when the body has a neck a person can pull. */
 export function hasNeck(d) {
-  return !!d.neck && !['radial', 'bell'].includes(d.plan)
+  return (!!d.neck || d.plan === 'upright') && !['radial', 'bell'].includes(d.plan)
 }
 
 // Chain roles and the design part they belong to when the name says nothing more.
@@ -115,6 +119,7 @@ export function chainParts(plan, d = plan.info?.design) {
     const b = base(c.name)
     let key = null
     if (named(b)) key = keys.find(k => k === `${b}.${c.side > 0 ? 'L' : 'R'}`) ?? keys.find(k => k === b) ?? keys.find(k => k.replace(/\.[LR]$/, '') === b)
+    else if (d?.plan === 'upright' && ['leg', 'arm', 'arm2'].includes(b)) key = { leg: 'legs', arm: 'arms', arm2: 'arms2' }[b]
     else if (b === 'arm' && keys.includes('arms')) key = 'arms'
     else if (/^arm\d+$/.test(b) && d?.plan === 'radial') key = 'arms'
     else if (/^arm\d+$/.test(b) && d?.plan === 'bell') key = 'tentacles'

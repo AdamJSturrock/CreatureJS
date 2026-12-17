@@ -318,6 +318,18 @@ function beadsFor(plan, d, key, cam, c) {
   const s = main.side || side
   const across = [s, 0, 0]
   const thick = (by = 2.5) => ({ name: 'thickness', dir: across, both: true, make: a => ({ cmd: { op: 'setThickness', part: key, by: Math.exp(a * by) } }) })
+  if (d.plan === 'upright' && ['legs', 'arms', 'arms2'].includes(key)) {
+    const leg = key === 'legs'
+    return [
+      { id: key + ':end', label, joint: tip, at: J(tip), hint: leg ? 'Pull down for longer legs' : 'Pull out for longer arms', axes: [
+        { name: 'length', dir: leg ? DOWN : along, both: true, make: a => ({ cmd: { op: 'setLength', part: key, by: Math.exp(a * 1.2) } }) }
+      ] },
+      { id: key + ':mid', label, joint: mid, at: J(mid), hint: leg ? 'Forward to lean; across to thicken' : 'Across to thicken', axes: [
+        ...(leg ? [{ name: 'lean', dir: FWD, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'body', by: a * 0.6 } }) }] : []),
+        thick(1.5)
+      ] }
+    ]
+  }
   if (l || ['arms', 'tentacles', 'fins'].includes(key)) {
     const job = l ? jobOf(l) : 'tentacle'
     if (job === 'leg') {
@@ -356,7 +368,7 @@ function beadsFor(plan, d, key, cam, c) {
     return out
   }
   if (key === 'neck') return [{ id: 'neck', label, joint: tip, at: J(tip), hint: 'Along to lengthen; up or down to curve', axes: [
-    { name: 'length', dir: along, both: true, make: a => ({ cmd: { op: 'setLength', part: 'neck', value: d.neck.length + a } }) },
+    { name: 'length', dir: along, both: true, make: a => ({ cmd: d.neck ? { op: 'setLength', part: 'neck', value: d.neck.length + a } : { op: 'setLength', part: 'neck', by: Math.exp(a * 2) } }) },
     { name: 'curve', dir: UP, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'neck', by: a * 2 } }) },
     thick()
   ] }]

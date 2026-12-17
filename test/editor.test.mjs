@@ -155,3 +155,17 @@ test('the shelf offers parts grown on this animal, and a dropped pair roots wher
   assert.ok(Math.abs(r.design.limbs.find(l => typeof l.at === 'number').at - 0.3) < 0.02)
   assert.ok(partsOf(d).some(p => p.key === 'hind' && p.job === 'leg'))
 })
+
+test('upright animals: legs, arms and lean are pulled from the body plan, and four arms can grow', () => {
+  const d = firstWith(x => x.plan === 'upright', 1)
+  assert.ok(partsOf(d).some(p => p.key === 'legs' && p.job === 'leg'))
+  const plan0 = plant(d), long = apply(d, { op: 'setLength', part: 'legs', by: 1.25 })
+  assert.ok(long.design.body.legs > d.body.legs)
+  const knee = plan => { const c = plan.chains.find(x => x.name === 'leg.L'); return plan.joints[c.joints[0]].pos[1] / plan.size }
+  assert.notEqual(knee(plant(long.design)).toFixed(3), knee(plan0).toFixed(3), 'the hips move when the legs grow')
+  const four = apply(d, { op: 'addLimbs' })
+  assert.equal(four.design.body.arms2, true)
+  assert.ok(plant(four.design).chains.some(c => c.name === 'arm2.L'))
+  assert.equal(chainParts(plan0)[plan0.chains.findIndex(c => c.name === 'leg.R')], 'legs')
+  assert.ok(apply(d, { op: 'setJob', part: 'arms', job: 'leg' }).error)
+})
