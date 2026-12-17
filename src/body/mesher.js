@@ -217,34 +217,44 @@ export function weigh(plan, loc, out = { joints: [], weights: [] }) {
 
 /**
  * Shares of the chains round a located point, for skinning: its own chain, its parent and its
- * nearest child, each up to half where their flesh meets. Where it meets a sibling (a leg and the
- * neck, two thighs) the parent takes the share instead, so the seam moves with the bone both
- * hang from and never tears. Reads field.self as left by the last evaluation at the point.
+ * nearest child, each up to half where their flesh meets. Where it meets another chain near their
+ * roots (a leg and the neck, two thighs) the shared parent takes the seam, so it moves with the bone
+ * both hang from; further out (an arm lying on the head) the touching skin is shared half and half.
+ * Reads field.self as left by the last evaluation at the point.
  */
 export function skinMix(plan, field, loc, x, y, z, work) {
   const a = loc.a, A = plan.chains[a], p = A.parent, self = field.self
-  const k = c => { const ch = plan.chains[c], t = c === a ? loc.A.t : 0; return Math.max(ch.blend, ch.radiusAt(clamp(t)) * 0.8) }
+  const k = c => { const ch = plan.chains[c], t = c === a ? loc.A.t : 0; return Math.max(ch.blend, ch.radiusAt(clamp(t)) * 1.2) }
   const share = (d, kk) => 0.5 * (1 - smooth((d - loc.da) / kk))
-  let mp = 0, ms = 0, best = -1, mc = 0
+  let mp = 0, ms = 0, best = -1, mc = 0, sib = -1, mo = 0
   for (const g of work.groups) {
     const c = g.c
     if (c === a) continue
     if (c === p) mp = Math.max(mp, share(self[c], k(a)))
     else if (plan.chains[c].parent === a) { const m = share(self[c], k(c)); if (m > mc) { mc = m; best = c } }
-    else if (p >= 0 && plan.chains[c].parent === p) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > ms) ms = m }
+    else if (plan.chains[a].parent !== c) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > ms) { ms = m; sib = c } }
   }
-  if (p < 0) mp = ms = 0
+  if (p < 0) mp = 0
   // A limb shares with its parent only round its root, and a child only near its own root: further
   // out, a short thick leg would otherwise follow the trunk and swell like a balloon when it bends.
-  if (mp > 0 || ms > 0) { const f = 1 - smooth(loc.A.t * chainLength(A) / (rootRadius(A) * 1.5)); mp *= f; ms *= f }
+  if (mp > 0 || ms > 0) {
+    const f = 1 - smooth(loc.A.t * chainLength(A) / (rootRadius(A) * 1.5))
+    mp *= f
+    // Where another chain touches this one: near the roots the shared parent takes the seam; further
+    // out the two parts move apart, so the touching skin is shared half and half and stretches evenly.
+    mo = ms * (1 - f) * 0.5
+    ms = p >= 0 && plan.chains[sib]?.parent === p ? ms * f : 0
+  }
   let tc = 0
   if (mc > 0) { tc = field.along(best, x, y, z, work.groups.find(g => g.c === best)?.s).t; const C = plan.chains[best]; mc *= 1 - smooth(tc * chainLength(C) / (rootRadius(C) * 1.5)) }
   if (mp + mc > 0.75) { const f = 0.75 / (mp + mc); mp *= f; mc *= f }
   // On a seam with a sibling both sides belong wholly to the parent, so they move as one.
   if (ms > mp) { mp = ms; mc = Math.min(mc, 1 - mp) }
-  const mixes = [[a, loc.A.t, Math.max(0, 1 - mp - mc)]]
+  if (mp + mc + mo > 1) mo = Math.max(0, 1 - mp - mc)
+  const mixes = [[a, loc.A.t, Math.max(0, 1 - mp - mc - mo)]]
   if (mp > 1e-3) mixes.push([p, field.along(p, x, y, z, work.groups.find(g => g.c === p)?.s).t, mp])
   if (mc > 1e-3) mixes.push([best, tc, mc])
+  if (mo > 1e-3) mixes.push([sib, field.along(sib, x, y, z, work.groups.find(g => g.c === sib)?.s).t, mo])
   return mixes
 }
 
@@ -480,7 +490,7 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   }
   // Weights diffuse a few steps over the skin, so no edge jumps from one bone to the next.
   // On a coarse mesh each step reaches further, which is where jumps would be worst.
-  smoothWeights(V, n, nbr, 3, plan)
+  smoothWeights(V, n, nbr, 5, plan)
   for (let v = n; v < total; v++) V[v].skin = V[copies[v - n].of].skin
 
   // Skin charts. Each triangle uses one pair of chains and an unwrapped u, so vertices on chain
