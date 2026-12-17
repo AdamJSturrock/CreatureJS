@@ -57,6 +57,7 @@ import { add, sub, scale, mad, dot, cross, norm, perp, clamp, lerp, TAU } from '
 import { Rng, hash } from '../../core/rng.js'
 import { SLOT } from '../sink.js'
 import { weigh } from '../mesher.js'
+import { Charts } from '../chart.js'
 import * as face from './eyes.js'
 import { HORNS } from './horns.js'
 import { PLATES } from './plates.js'
@@ -94,6 +95,7 @@ function tubeRow(rows, t) {
 /** Build all parts of a plan. Unknown kinds throw, so a typo never vanishes silently. */
 export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}) {
   const tubes = new Map(), works = new Map(), seed = plan.genome?.seed ?? 1
+  let charts = null
   const tube = c => { let r = tubes.get(c.id); if (!r) tubes.set(c.id, r = tubeOf(c)); return r }
   const tubeChains = plan.chains.filter(c => c.build === 'sweep' || (c.build === 'field' && (field.upto?.[c.id] ?? 1) < 1)), bounds = new Map()
   const boundOf = c => {
@@ -110,6 +112,18 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     plan, field, sink, detail, SLOT,
     /** Where the body's own surface ends in the sink: parts sample flesh below these marks. */
     flesh: { count: sink.count, tris: sink.tris.map(t => t.length) },
+    /**
+     * Skin coordinates of a point near chain c, as the mesher gives the flesh: { t, theta, chart, flow }.
+     * Parts made of skin (collars, ears, welts) use them so colour and relief run on without a seam.
+     */
+    coords(c, p) {
+      const chain = plan.chains[c]
+      let t, theta
+      if (chain.build === 'field' && (field.upto?.[c] ?? 1) > 0 && field.segsOf?.[c]?.length) ({ t, theta } = field.along(c, p[0], p[1], p[2]))
+      else { t = tubeNear(tube(chain), p).t; const r = tubeRow(tube(chain), t), v = sub(p, r.p); theta = Math.atan2(dot(v, r.side), dot(v, r.up)) }
+      charts ??= new Charts(plan)
+      return { t, theta, chart: [...charts.at(c, t, theta), 0, 0], flow: charts.flow[c] }
+    },
     /** Round a count to the detail level. */
     lod(n, min = 3, max = 1e4) { return Math.max(min, Math.min(max, Math.round(n * detail))) },
     /** Seeded stream for the part being built. */

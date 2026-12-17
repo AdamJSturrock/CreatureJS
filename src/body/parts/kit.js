@@ -180,11 +180,14 @@ export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, c
   const N = gridNormals(Q, prof.length, cols, true), last = prof.length - 1
   // the outer edge takes the body's own normal so the seam disappears
   for (let k = 0; k < cols; k++) N[last * cols + k] = G[last * cols + k]
-  const ao = [0.4, 0.62, 0.82, 0.95, 1]
+  const ao = [0.4, 0.62, 0.82, 0.95, 1], co = ctx.coords ? Q.map(q => ctx.coords(a.chain, q)) : null
   emitGrid(ctx.sink, Q, prof.length, cols, {
     wrap: true, normals: N, slot, skin: a.skin,
-    // a gum or socket region fades to plain skin at the outer edge
-    meta: i => ({ info: [a.chain, 0, 0, i < last ? region : 0], chainT: [a.t, a.theta, 0, 0], field: [ao[i] ?? 1, i === 1 ? 0.6 : 0, 0.5, along] })
+    // a gum or socket region fades to plain skin at the outer edge; skin coordinates match the body's
+    meta: (i, k) => {
+      const c = co?.[i * cols + k]
+      return { info: [a.chain, 0, 0, i < last ? region : 0], chainT: [c?.t ?? a.t, c?.theta ?? a.theta, 0, 0], chart: c?.chart, flow: c?.flow, field: [ao[i] ?? 1, i === 1 ? 0.6 : 0, 0.5, along] }
+    }
   })
 }
 const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
