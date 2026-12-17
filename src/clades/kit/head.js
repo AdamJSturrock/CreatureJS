@@ -162,6 +162,12 @@ export function region(b, name) {
   return i < 0 ? b.regions.push(name) - 1 : i
 }
 
+/** Euler angles for b.rest() (X, then Y, then Z in parent space) from a quaternion. */
+export function eulerOf([x, y, z, w]) {
+  const r00 = 1 - 2 * (y * y + z * z), r10 = 2 * (x * y + w * z), r20 = 2 * (x * z - w * y), r21 = 2 * (y * z + w * x), r22 = 1 - 2 * (x * x + y * y)
+  return [Math.atan2(r21, r22), Math.asin(clamp(-r20, -1, 1)), Math.atan2(r10, r00)]
+}
+
 const temperOf = t => typeof t === 'number'
   ? Object.fromEntries(Object.keys(TEMPERS.calm).map(k => [k, t < 0.5 ? lerp(TEMPERS.calm[k], TEMPERS.wary[k], t * 2) : lerp(TEMPERS.wary[k], TEMPERS.menacing[k], t * 2 - 1)]))
   : typeof t === 'object' ? { ...TEMPERS.wary, ...t } : TEMPERS[t] ?? TEMPERS.wary
@@ -323,7 +329,7 @@ function swing(hinge, a) {
 // The jaw is designed closed. Every point after the hinge is moved up or down so its top meets
 // the palate with a little overlap: the closed mouth is a clean seam whatever the proportions.
 function fitJaw(c) {
-  const J = c.F.jaw.map(j => j.slice()), lap = c.F.lap ?? 0.035
+  const J = c.F.jaw.map(j => j.slice()), lap = c.spec.lap ?? c.F.lap ?? 0.035
   for (let i = 1; i < J.length; i++) {
     const [, z, r, , h] = J[i], palate = c.fr.local(c.surf(z, Math.PI, 1))[1]
     J[i][0] = (palate + lap - r * h) / c.H
@@ -385,7 +391,7 @@ function teeth(c, T) {
   const corner = lerp(1, J[0][1] + 0.08, F.gape), last = F.skull[F.skull.length - 1][1]
   const n = T.count + (rng ? rng.int(-1, 1) : 0)
   // No tooth may be longer than the jaw it closes into is deep, or it would show through the skin.
-  const lap = (F.lap ?? 0.035) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
+  const lap = (c.spec.lap ?? F.lap ?? 0.035) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
   b.pair(s => {
     for (let i = 0; i < n; i++) {
       const f = i / Math.max(1, n - 1), z = lerp(last - 0.035, corner, f), fang = i === 1 ? T.fang : 1
@@ -472,7 +478,8 @@ function petal(c) {
     const pts = [[0, 0], [0.1, 0.6], [0.15, 1]].map(([z, k]) => [centre[0] + sa * r0 * (1 - k * 0.65 + spread * k), centre[1] + ca * r0 * (1 - k * 0.65 + spread * k), centre[2] + z])
     const name = 'petal' + i + (sa > 0.2 ? '.L' : sa < -0.2 ? '.R' : '')
     const p = b.chain({ name, role: 'jaw', on: head, at: 0.95, joints: 1, points: pts.map(q => P(...q)), radius: [0.05 * L, 0.036 * L, 0.01 * L], width: 1.25, height: 0.5, blend: 0.025 * L,
-      up: c.V(sa, ca, 0), style: { open: spread, axis: c.V(ca, -sa, 0), petal: i }, limits: [{ max: 0.8 }] })
+      up: c.V(sa, ca, 0), style: { open: Math.atan(r0 * spread / 0.15), axis: c.V(-ca, sa, 0), petal: i }, limits: [{ max: 0.8 }] })
+    b.rest(p.base, eulerOf(qAxis(p.style.axis, -p.style.open)))
     for (let k = 0; k < 3; k++) b.part('tooth', { on: p, t: 0.4 + k * 0.2, theta: Math.PI, dir: c.V(-sa, -ca, 0.4), length: 0.022 * L, radius: 0.007 * L, sink: 0.4, curve: 0.3 })
     out.push(p)
   }
