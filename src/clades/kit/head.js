@@ -48,7 +48,7 @@ const D = Math.PI / 180
 export const TEMPERS = {
   calm: { cover: 0.2, lower: 0.95, tilt: 0.03, arch: 0.85, brow: 0.8 },
   wary: { cover: 0.27, lower: 0.9, tilt: 0.05, arch: 0.8, brow: 1 },
-  menacing: { cover: 0.36, lower: 0.86, tilt: 0.13, arch: 0.5, brow: 1.3 }
+  menacing: { cover: 0.33, lower: 0.86, tilt: 0.13, arch: 0.72, brow: 1.3 }
 }
 
 // A family is a skull profile in head lengths and the landmarks that make it read.

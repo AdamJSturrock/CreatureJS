@@ -146,7 +146,7 @@ function profile(detail, thick = 0.1, reach = 0.95) {
   // The crease: a soft fold a little way back from the margin, then a groove behind it.
   const band = Math.max(3, Math.round(5 * detail))
   for (let i = 1; i <= band; i++) {
-    const o = 0.42 * i / band, fold = Math.exp(-(((o - 0.2) / 0.07) ** 2)) * 0.035 - Math.exp(-(((o - 0.32) / 0.05) ** 2)) * 0.025
+    const o = 0.42 * i / band, fold = Math.exp(-(((o - 0.2) / 0.07) ** 2)) * 0.025 - Math.exp(-(((o - 0.32) / 0.05) ** 2)) * 0.02
     rows.push({ o, r: Ro + fold, region: 0, ao: lerp(0.8, 0.62, i / band) })
   }
   const outer = Math.max(4, Math.round(7 * detail))
@@ -162,7 +162,7 @@ function lid(ctx, spec, which) {
   const centre = spec.at, joint = which > 0 ? L.upper : L.lower
   const skin = { joints: [joint], weights: [1] }, region = Math.max(0, plan.regions.indexOf('lid'))
   const loc = field.along(spec.chain, ...centre), chainT = [loc.t, loc.theta, 0, 0]
-  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.085, which > 0 ? 1.85 : 1.3)
+  const rows = profile(ctx.detail, which > 0 ? 0.08 : 0.065, which > 0 ? 1.85 : 1.3)
   const span = 115 * D, cols = Math.max(14, Math.round(26 * ctx.detail)), start = sink.count, xl = scale(x, side)
   const P = (az, el, r) => {
     const ce = Math.cos(el)
