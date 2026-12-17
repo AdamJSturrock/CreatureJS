@@ -101,6 +101,7 @@ The dressing is what makes a limb read as anatomy. Mammal limbs get a thigh that
 | `reach` | 0.2 to 2.5 | Length of a free limb in body lengths |
 | `muscle` | 0 to 1.5 | Muscle mass; 0 leaves the bare chain |
 | `knobs` | 0 to 2.5 | Swelling at the hinges (stilts default to 1.9) |
+| `segments` | 0.5 to 1.8 each | Length multipliers for the upper, middle and lower bones; the last carries on to the foot |
 | `foot` | a foot type, `{ type, ... }` or `false` | See Feet |
 | `name`, `order`, `root`, `role`, `build`, `grounded` | | Overrides |
 
@@ -191,6 +192,35 @@ The plate shows the seven horn sets, then crest, spines, sail, plates, throat sa
 
 `dress(b, items, ctx)` applies the 70/25/5 rule. Each item is `{ kind, tier, ...options }` with `tier` `'accent'` (one focal ornament, full size), `'rhythm'` (one repeated family, 0.62) or `'calm'` (0.38). A second accent is demoted to rhythm and a second rhythm to calm. It returns what it placed and at which tier.
 
+## Middle-sized forms
+
+`forms(b, ctx, options)` is for bodies sculpted by hand. Call it at the end of `grow()`: it reads the roles of the chains built so far and adds the forms that sit between the big masses and the skin's relief maps.
+
+- **Slender limbs** get a groove between the front and back muscle groups of each upper bone, and a tendon standing off the back of each lower bone with a pinch either side.
+- **Stout columns** fold instead: stacked rolls on the inside of every bend, more on big animals (`allo.terrain`).
+- **Every bend** gets folds that wrap round the inside of the joint and fade out at their ends; joints tucked against the trunk are left alone.
+- **Necks** get the jugular groove and folds under the head.
+
+Every form is sized against the hero flesh grid, and the grid is refined round the limbs (`focus`, 1 to 2.5, default 1.7) so the forms hold. Limbs grown by the kit, and chains with `style.forms === false`, are skipped. Options: `strength` (0.5 to 1.5), `tendons`, `edges`, `folds`, `necks` (false to leave one kind out), `skip` (chain names). It returns counts of what it added.
+
+## Limb genes
+
+Front and hind limbs are built by shared genes and vary together. `limbGenes({ prefix, pairs, loose })` returns gene definitions to spread into a clade's `genes`: one set for every pair plus a small difference per pair, wide only with `loose` (fliers, climbers, bipeds). `limbOptions(g, pair)` reads them for one pair and returns options for `limb()`, or numbers for a limb laid by hand: `length` multiplies the reach or the hip height, `segments` the bone lengths.
+
+| Gene | Range | What it does |
+| --- | --- | --- |
+| `limbs.length` | 0.8 to 1.25 | Leg length |
+| `limbs.thick` | 0.75 to 1.35 | Leg bulk |
+| `limbs.crouch` | 0 to 0.8 | How bent the legs stand |
+| `limbs.splay` | 0 to 0.6 | How far the feet stand out |
+| `limbs.upper` | 0.93 to 1.08 | Thigh and upper arm: conservative |
+| `limbs.middle` | 0.85 to 1.2 | Shin and forearm |
+| `limbs.lower` | 0.65 to 1.45 | Cannon, hand and foot: where the variety is |
+| `limbs.toe`, `limbs.claw`, `limbs.spread` | 0.75 to 1.35, 0.5 to 1.6, 0.7 to 1.35 | Multipliers on the foot type's own toes, claws and spread |
+| `limbs.<pair>.length`, `limbs.<pair>.thick` | 0.9 to 1.1 (0.6 to 1.5 when loose) | That pair against the others |
+
+Every gene multiplies a designed default and every result is clamped, so no random genome breaks a leg. Kit legs keep the knee near the front of the leg, with the heads of the calf filling in behind it.
+
 ## Helpers
 
 `shape.js` holds the tools the kit is built from, for clades that sculpt their own anatomy.
@@ -201,6 +231,7 @@ The plate shows the seven horn sets, then crest, spines, sail, plates, throat sa
 | `belly(b, on, at, dir, front, r, blend)` | A muscle belly along `dir`, its front towards `front` |
 | `skinHit(b, chains, from, dir, reach)` | The first point on the finished flesh of `chains` walking from `from` along `dir` |
 | `fold(b, on, chains, path, out, { width, depth })` | A crease laid on the skin along a path, in overlapping pieces so the groove stays even |
-| `hollow(b, on, chains, from, dir, { r, depth, along })` | A hollow carved into the skin where a ray from `from` meets it; carves `on` only, so a hollow on the trunk never bites a limb |
-| `ruck(b, on, chains, path, out, { r, hang })` | A fold with depth: a roll of skin along the path with a smooth groove tucked under it on the `hang` side. Keep `r` above about three flesh cells; finer wrinkles belong to the skin's relief maps |
+| `hollow(b, on, chains, from, dir, { r, depth, along, toward, lean })` | A soft dent pressed into the skin where a ray from `from` meets it, on the plan's `hollow` shape; `toward` and `lean` make one wall steep. Carves `on` only, so a hollow on the trunk never bites a limb |
+| `ruck(b, on, chains, path, out, { r, hang })` | A fold with depth: a roll of skin along the path with a smooth groove tucked under it on the `hang` side, fading out at both ends. Lay the path as a fan of rays round a limb so it follows the curve. Keep `r` above about two flesh cells; finer wrinkles belong to the skin's relief maps |
+| `depthAt(b, chains, p)` | Signed distance from `p` to the flesh of `chains` built so far |
 | `side(s, p)` | Mirror `[out, up, forward]` to side `s` |
