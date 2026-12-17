@@ -38,6 +38,13 @@ export function thinChains(plan, h) {
   return upto
 }
 
+/** Parameter of the point on a chain nearest p, by sampling. */
+function along(c, p) {
+  let best = 1e9, t = 0
+  for (let k = 0; k <= 32; k++) { const q = c.point(k / 32), d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < best) { best = d; t = k / 32 } }
+  return t
+}
+
 /** Small masses on the swept part of a chain would float as beads. Leave them out. */
 function strays(plan, upto, h) {
   const out = new Set()
@@ -70,8 +77,16 @@ export function buildBody(plan, quality = 'game') {
   const t0 = performance.now(), sink = new Sink(q.triangles)
   let field = new Field(plan), size = cellSize(plan, field, q.triangles)
   const upto = size.h ? thinChains(plan, size.h) : {}, small = size.h ? tooSmall(plan, size.h) : { masses: new Set(), carves: new Set() }
-  if (Object.keys(upto).length) {
-    field = new Field(plan, { upto, skip: new Set([...strays(plan, upto, size.h), ...small.masses]), skipCarves: small.carves })
+  // A thin stretch with real flesh beyond it (a tail ending in a club, a neck carrying a head) stays
+  // flesh, kept just thick enough to mesh, so what lies beyond is not left as a piece on a tube.
+  const floor = {}, lost = strays(plan, upto, size.h)
+  for (const id of Object.keys(upto).map(Number)) {
+    const c = plan.chains[id], beyond = plan.masses.some((m, i) => m.chain === id && !lost.has(i) && !small.masses.has(i) && along(c, m.c) > upto[id]) ||
+      plan.chains.some(k => k.parent === id && k.build === 'field' && k.at > upto[id] && upto[k.id] !== 0)
+    if (beyond) { floor[id] = THIN * cellAt(plan, size.h, c.point(1)); delete upto[id] }
+  }
+  if (Object.keys(upto).length || Object.keys(floor).length) {
+    field = new Field(plan, { upto, floor, skip: new Set([...strays(plan, upto, size.h), ...small.masses]), skipCarves: small.carves })
     size = cellSize(plan, field, q.triangles)
   } else if (small.masses.size || small.carves.size) {
     // Tiny shapes hardly change the area, so the cell size stands; only the coarse grid is sampled again.
@@ -96,6 +111,6 @@ export function buildBody(plan, quality = 'game') {
   buildParts(plan, field, sink, q)
   const mesh = sink.finish(), t4 = performance.now()
   const ms = x => Math.round(x * 10) / 10
-  mesh.stats = { ...stats, swept: Object.keys(upto).map(Number), tubes, skipped: { masses: small.masses.size, carves: small.carves.size }, time: { ...stats.time, size: ms(t1 - t0), flesh: ms(t2 - t1), sweeps: ms(t3 - t2), parts: ms(t4 - t3), total: ms(t4 - t0) } }
+  mesh.stats = { ...stats, swept: Object.keys(upto).map(Number), floored: Object.keys(floor).map(Number), tubes, skipped: { masses: small.masses.size, carves: small.carves.size }, time: { ...stats.time, size: ms(t1 - t0), flesh: ms(t2 - t1), sweeps: ms(t3 - t2), parts: ms(t4 - t3), total: ms(t4 - t0) } }
   return mesh
 }

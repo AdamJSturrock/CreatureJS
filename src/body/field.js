@@ -228,9 +228,11 @@ export class Field {
    * opts.upto   per chain id, where its flesh ends (0..1). Chains swept from some t on are cut there; 0 leaves them out.
    * opts.skip   a Set of mass indices to leave out;  opts.skipCarves  the same for carves
    * opts.tubes  count swept chains as flesh too (for checks, not for meshing)
+   * opts.floor  per chain id, a least thickness in metres: a thin stretch is kept that thick, not cut
    */
-  constructor(plan, { upto = null, skip = null, skipCarves = null, tubes = false } = {}) {
+  constructor(plan, { upto = null, skip = null, skipCarves = null, tubes = false, floor = null } = {}) {
     this.plan = plan
+    this.floor = floor ?? {}
     /** Numbers per packed mass or carve: work lists hold offsets, offset / stride is the index. */
     this.stride = MASS
     const chains = plan.chains, n = chains.length
@@ -291,7 +293,8 @@ export class Field {
     const ts = breaks(c, upto)
     // Slopes of a list at t, measured inside the segment so knots use the correct side.
     const slope = (f, t, toward) => { const e = 1e-5 * Math.sign(toward - t); return (f(t + e) - f(t)) / e }
-    const R = t => c.radiusAt(t), W = t => c.widthAt(t), H = t => c.heightAt(t)
+    const W = t => c.widthAt(t), H = t => c.heightAt(t), least = this.floor[c.id] ?? 0
+    const R = t => Math.max(c.radiusAt(t), least / Math.min(W(t), H(t)))
     const round = c.square === 0 && [c.width, c.height].every(v => typeof v === 'number' && v === 1) &&
       ts.every(t => Math.abs(c.widthAt(t) - 1) + Math.abs(c.heightAt(t) - 1) < 1e-4)
     let up = null, prev = -1
