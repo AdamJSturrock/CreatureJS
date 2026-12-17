@@ -264,7 +264,7 @@ export async function exportCreature(ws, ref, opts = {}) {
   const c = loadCreature(ws, ref), out = resolve(opts.out ?? join(ws, `${c.name}.glb`))
   if (opts.rigJson) { const rig = exportRig(c.genome); writeFileSync(out, JSON.stringify(rig, null, 1)); return { file: out, bones: rig.bones.length } }
   const clips = opts.meshOnly ? [] : typeof opts.clips === 'string' ? opts.clips.split(',') : opts.clips
-  const r = exportGLB(c.genome, { clips, quality: opts.quality ?? 'game', rig: !opts.meshOnly, controls: c.controls })
+  const r = exportGLB(c.genome, { clips, quality: opts.quality ?? 'game', rig: !opts.meshOnly, controls: c.controls, rootMotion: !!opts.rootMotion })
   writeFileSync(out, r.glb)
   return { file: out, bytes: r.glb.byteLength, ...r.stats }
 }
