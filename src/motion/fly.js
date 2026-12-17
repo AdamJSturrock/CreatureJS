@@ -14,7 +14,8 @@
 //   cruise }                   cruise speed in m/s. Default from size and gravity
 //
 // The layer decides when the body is airborne: legless fliers always are; a body with feet takes off when
-// asked to climb (input.velocity[1] > 0) and lands when it reaches the ground. It writes state.airborne.
+// asked to climb (input.velocity[1] > 0) and lands when it reaches the ground. It writes state.airborne,
+// and state.fly (0 folded .. 1 wings spread) so leg layers can tuck the legs.
 
 import { qAxis, qMul, clamp, smoothstep, lerp } from '../core/math.js'
 import { drift, attitude, steer, turnBody, centreOf } from './springs.js'
@@ -60,6 +61,7 @@ export function createFly(motion) {
       } else state.airborne = 1
       const k = dt > 0 ? 1 - Math.exp(-dt / (0.22 * Math.pow(size, 0.3))) : 1
       spread += (air - spread) * k
+      state.fly = spread
       if (spread < 0.01 && fold > 0) {
         // folded at rest
         for (const w of wings) foldWing(w, 1)

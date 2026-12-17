@@ -5,7 +5,8 @@
 // { type: 'undulate',            a wave that runs from head to tail
 //   plane: 'side' | 'vertical',  side for eels, sharks and snakes in water; vertical for flukes
 //   from: 0.25,                  where along the body (0 head, 1 tail tip) the wave starts to grow.
-//                                0 an eel, 0.5 a shark, 0.75 only the tail
+//                                0 an eel, 0.5 a shark, 0.75 only the tail. Low values grow evenly
+//   chains: ['spine', 'tail'],   or name the chains the wave runs along; it starts at the first
 //   amplitude: 0.1,              tail tip amplitude at cruise, in body lengths (half the side to side sweep)
 //   wavelength,                  in body lengths. Default from `from`: 0.7 for an eel to 1.15 for tail-only
 //   strouhal: 0.3,               frequency = strouhal * speed / (2 * amplitude)
@@ -14,7 +15,8 @@
 //   bank: 0.35 }                 how far the body banks into turns, 0..1
 //
 // { type: 'row',                 paired flippers: figure-eight strokes, feathered recovery, glides
-//   chains: ['fore.L', ...],     default: paired fin and arm chains on the trunk
+//   chains: ['fore.L', ...],     default: paired fin and arm chains on the trunk. Named chains that are
+//                                not paired are ignored (a tail stroke is an undulation)
 //   lag: 0.5,                    hind pair behind the fore pair, in cycles
 //   heave: 0.55, sweep: 0.35, feather: 0.6,   stroke angles in radians
 //   power: 0.42,                 share of the stroke spent in the downstroke
@@ -26,7 +28,9 @@
 //   wavelength: 1.4,             in wing chords at cruise; shorter (more waves) when slow
 //   glide: 0.5 }                 0 always beats, 1 mostly glides and soars at cruise
 //
-// Bodies with feet only swim when state.submerged is above 0.5; legless bodies always swim.
+// Bodies with feet only swim when state.submerged is above 0.5 (set here from motion.water when there is
+// one); legless bodies always swim. state.swim (0..1) says how much this layer is swimming, so leg layers
+// can fold the legs away.
 
 import { qAxis, qMul, clamp, smoothstep, cross, norm, sub, dot } from '../core/math.js'
 import { bodyAxis, fitAxis, drift, claim, attitude, steer, turnBody, centreOf } from './springs.js'
@@ -60,7 +64,8 @@ export function limbTurn(ax, lift, sweep, pitch) {
 
 /** Paired limb chains on the trunk (not on the tail or head), or the named ones. */
 export function pairedChains(plan, names, roles) {
-  if (names) return names.map(n => plan.chains.find(c => c.name === n)).filter(Boolean)
+  if (typeof names === 'string') names = [names]
+  if (names) return names.map(n => plan.chains.find(c => c.name === n)).filter(c => c && c.side && c.joints.length > 1)
   const trunk = new Set(plan.chains.filter(c => c.role === 'spine' || c.role === 'bell' || c.parent < 0).map(c => c.id))
   return plan.chains.filter(c => c.side && roles.includes(c.role) && trunk.has(c.parent) && c.joints.length > 1)
 }
@@ -81,13 +86,19 @@ export function createSwim(motion) {
   // ---- undulation
   let U = null
   if (und) {
-    const ax = bodyAxis(plan), L = ax.length, from = clamp(und.from ?? 0.25, 0, 0.9)
+    const ax = bodyAxis(plan), L = ax.length
+    // named chains say where the wave runs: from the front of the first of them
+    const named = und.chains ? plan.chains.filter(c => und.chains.includes(c.name)).map(c => c.id) : []
+    const firstNamed = ax.joints.findIndex(j => named.includes(plan.joints[j].chain))
+    const from = clamp(und.from ?? (firstNamed >= 0 ? Math.max(0.05, ax.s[firstNamed] / L - 0.05) : 0.25), 0, 0.9)
     const a = und.amplitude ?? (und.plane === 'vertical' ? 0.07 : 0.1)
     const cruise = und.cruise ?? clamp(1.2 * Math.pow(L, -0.35), 0.15, 4)
     const lambda = und.wavelength ?? 0.7 + 0.6 * from, St = und.strouhal ?? 0.3
     const fc = St * cruise / (2 * a)
     const u = ax.s.map(s => s / L)
-    const env = u.map(x => x < from ? (und.head ?? 0.12) * (1 - x / Math.max(from, 1e-3)) ** 2 : ((x - from) / (1 - from)) ** 1.5)
+    // whole-body swimmers carry the wave almost evenly; tail swimmers keep it for the end
+    const grow = 1 + from * 2, head = und.head ?? 0.12 + 0.2 * (1 - from)
+    const env = u.map(x => x < from ? head * (1 - x / Math.max(from, 1e-3)) ** 2 : head * 0.3 + (1 - head * 0.3) * ((x - from) / (1 - from)) ** grow)
     const bind = ax.joints.map(j => plan.joints[j].pos)
     // fins near the tail tip feather with the stroke
     const tipSet = new Set(ax.joints.slice(Math.floor(ax.joints.length * 0.8)))
@@ -103,7 +114,7 @@ export function createSwim(motion) {
   // ---- rowing flippers
   let R = null
   if (rowD) {
-    const chains = pairedChains(plan, rowD.chains, ['fin', 'arm', 'leg'])
+    const chains = pairedChains(plan, rowD.chains ?? rowD.chain, ['fin', 'arm', 'leg'])
     if (chains.length) {
       const zs = chains.map(c => c.point(0)[2]), zmax = Math.max(...zs), zmin = Math.min(...zs)
       R = {
@@ -142,6 +153,7 @@ export function createSwim(motion) {
         const k = dt > 0 ? 1 - Math.exp(-dt / 0.35) : 1
         weight += ((state.submerged > 0.5 ? 1 : 0) - weight) * k
       }
+      state.swim = weight
       if (weight < 1e-3) return
       const t = motion.time, v = state.vel ?? [0, 0, 0], speed = Math.hypot(v[0], v[1], v[2])
       const turn = state.turn ?? 0, ahead = state.accel?.[2] ?? 0

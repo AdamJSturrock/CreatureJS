@@ -274,16 +274,16 @@ test('drives: deterministic, finite at any step, and cheap', () => {
     const a = go(), b = go()
     assert.ok(finite(a.pose), `${name} stays finite`)
     assert.deepEqual(Array.from(a.pose.q), Array.from(b.pose.q), `${name} is deterministic`)
-    // time each of our layers
+    // time each of our layers; a low percentile of single calls ignores a busy machine's interruptions
     const m = new Motion(make()), mine = ['swim', 'fly', 'slither', 'jet', 'arms', 'springs']
     for (const l of m.layers) if (mine.includes(l.name)) {
-      const inner = l.update.bind(l); l.cost = 0; l.update = dt => { const t0 = performance.now(); inner(dt); l.cost += performance.now() - t0 }
+      const inner = l.update.bind(l); l.times = []; l.update = dt => { const t0 = performance.now(); inner(dt); l.times.push(performance.now() - t0) }
     }
-    for (let i = 0; i < 300; i++) m.update(1 / 60, { velocity: [0.2, 0, 1] })
-    for (const l of m.layers) if (l.cost !== undefined) {
-      const ms = l.cost / 300
+    for (let i = 0; i < 400; i++) m.update(1 / 60, { velocity: [0.2, 0, 1] })
+    for (const l of m.layers) if (l.times) {
+      const ms = l.times.slice(100).sort((a, b) => a - b)[Math.floor(l.times.length * 0.2)]
       if (process.env.XENO_COST) console.log(`${name} ${l.name} ${(ms * 1000).toFixed(1)} us`)
-      assert.ok(ms < 0.25, `${name} ${l.name} costs ${ms.toFixed(3)} ms`)
+      assert.ok(ms < 0.2, `${name} ${l.name} costs ${ms.toFixed(3)} ms`)
     }
   }
 })
