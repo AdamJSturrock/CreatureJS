@@ -185,8 +185,10 @@ export function createSwim(motion) {
     if (Air.alt === null) { Air.alt = state.pos[1]; Air.avy = v[1] }
     const tooSlow = h < F.stall && !(want[1] > 0.02 * size)
     Air.avy += ((tooSlow ? -0.5 * Math.sqrt(g * size) : want[1]) - Air.avy) * (1 - Math.exp(-dt / 0.3))
-    const rate = Math.max(h, F.stall) / 6, lose = W.glide * rate, regain = Air.drop > 0 ? (1 - W.glide) * rate * 0.6 : 0
-    Air.drop = Math.max(0, Air.drop + (lose - regain) * dt)
+    // height lost gliding is won back by beating, except on the way down, when it is simply spent
+    const descending = tooSlow || want[1] < -0.02 * size
+    const rate = Math.max(h, F.stall) / 6, lose = W.glide * rate, regain = !descending && Air.drop > 0 ? (1 - W.glide) * rate * 0.6 : 0
+    Air.drop = descending ? 0 : Math.max(0, Air.drop + (lose - regain) * dt)
     const vy = Air.avy - lose + regain
     Air.alt += vy * dt
     if (Air.alt <= floor && vy <= 0) { Air.alt = floor; Air.up = 0; Air.drop = 0; state.vel[1] = 0 } else state.vel[1] = vy
@@ -276,7 +278,9 @@ export function createSwim(motion) {
         const flap = smoothstep(0, 1, rel)
         // beat, beat, then glide: bouts come more often at cruise and downhill, never when climbing
         const down = v[1] < -0.05 * speed ? 0.4 : 0, climb = clamp(v[1] / Math.max(speed, 1e-3) * 2, 0, 1)
-        const odds = clamp(W.soar * smoothstep(0.5, 1.2, rel) + down - climb, 0, 0.95)
+        // in air, as for any flier, glides ease off below cruise and the wings beat steadily faster
+        const window = Air ? smoothstep(0.55, 0.85, rel) * (1 - smoothstep(0.95, 1.1, rel)) : smoothstep(0.5, 1.2, rel)
+        const odds = clamp(W.soar * window + down - climb, 0, 0.95)
         const gate = (bout(t * 0.11) * 0.5 + 0.5) < odds ? 1 : 0
         W.glide += (gate - W.glide) * (dt > 0 ? 1 - Math.exp(-dt / 0.7) : 1)
         const f = (Air ? Air.F.beat * (0.85 + 0.3 * flap) : (0.3 + 0.55 * flap) * 1.25 / Math.sqrt(W.span)) * (1 + 0.06 * wob(t * 0.3 + 5))

@@ -132,8 +132,8 @@ function flapper(motion, d) {
     gr.fly = { ...F, cruise, canFly: flies }
     if (!flies) { if (!legged) { const top = topSpeed(F.mass, g); Object.assign(gr, { walk: top * 0.05, trot: top * 0.1, run: top * 0.2 }) } }
     else if (!legged) Object.assign(gr, { walk: F.stall * 1.15, trot: cruise * 0.85, run: cruise * 1.15 })
-    // with feet it walks and trots on the ground; asked to run it takes off, so its run is its cruise
-    else { gr.run = cruise; gr.trot = Math.min(gr.trot, cruise / 1.3); gr.walk = Math.min(gr.walk, gr.trot * 0.6) }
+    // with feet it walks and trots on the ground; asked to run it takes off, so its run is a brisk flight
+    else { gr.run = cruise * 1.15; gr.trot = Math.min(gr.trot, cruise / 1.3); gr.walk = Math.min(gr.walk, gr.trot * 0.6) }
   }
   const wings = chains.map(c => {
     const axes = limbAxes(plan, c), n = axes.length
@@ -206,7 +206,8 @@ function flapper(motion, d) {
       const wantEffort = clamp(0.55 + 0.35 * slow + 0.5 * climb - 0.35 * sink + 0.15 * smoothstep(1, 1.6, rel), 0.3, 1.2)
       effort += (wantEffort - effort) * (dt > 0 ? 1 - Math.exp(-dt * 3) : 1)
       // glide and soar in bouts near cruise; never while hovering, climbing or sprinting. Small birds bound
-      const cruising = smoothstep(0.6, 1, rel) * (1 - smoothstep(1.1, 1.35, rel))
+      // gliding is how a flier eases off: it glides between cruise and slow flight, and beats steadily faster
+      const cruising = smoothstep(0.55, 0.85, rel) * (1 - smoothstep(0.95, 1.1, rel))
       const g0 = bounding ? clamp(0.35 * cruising - climb, 0, 0.5)
         : clamp(soar * cruising * (0.6 + 0.4 * clamp(span / 3)) + sink * 0.9 - climb * 2 - hover * 3, 0, 0.95)
       const gate = g0 > 0.9 ? 1 : (bout(t * (bounding ? 0.9 : 0.12)) * 0.5 + 0.5) < g0 ? 1 : 0
@@ -216,16 +217,19 @@ function flapper(motion, d) {
       // asked to run, a forced sink when too slow to stay up; gliding loses height and beating wins it back
       if (air && dt > 0) {
         if (alt === null) { alt = state.pos[1]; avy = v[1] }
-        let goalVy = want[1]
-        if (tooSlow) goalVy = -0.5 * Math.sqrt(g * size)
+        let goalVy = want[1], descending = want[1] < -0.02 * size
+        if (tooSlow) { goalVy = -0.5 * Math.sqrt(g * size); descending = true }
         else if (auto) {
           const down = ws < (gr.walk ?? size * 0.5) * 1.5, goal = down ? floor - size * 0.05 : floor + height
           goalVy = clamp((goal - alt) / 0.9, -0.6 * Math.sqrt(g * size), 0.5 * Math.sqrt(g * size))
+          descending = descending || down
         }
         avy += (goalVy - avy) * (1 - Math.exp(-dt / 0.3))
+        // height lost gliding is won back by beating, except on the way down, when it is simply spent
         const ratio = { bird: 10, bat: 7, insect: 4, butterfly: 4 }[kind] ?? 8, rate = Math.max(h, F.stall) / ratio
+        if (descending) drop = 0
         const lose = glide * spread * rate, regain = drop > 0 ? (1 - glide) * rate * 0.6 : 0
-        drop = Math.max(0, drop + (lose - regain) * dt)
+        drop = descending ? 0 : Math.max(0, drop + (lose - regain) * dt)
         const vy = avy - lose + regain
         alt += vy * dt
         if (alt <= floor && vy <= 0 && (legged || tooSlow || goalVy <= 0)) {
