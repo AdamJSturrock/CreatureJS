@@ -270,8 +270,13 @@ export function govern(lch, S = {}) {
     const bold = S.bold && (r === 'mark' || r === 'mark2' || r === 'accent')
     let cap = GOVERNOR[r] * (bold ? 2.2 : 1)
     if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
+    // Violet and magenta skins read as toys unless they stay close to grey.
+    if ((BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.02)
     c[1] = Math.min(c[1], cap)
   }
+  // Pale bodies keep room for shading: the back stays below 0.66, flanks and limbs below 0.72.
+  lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68)
+  if (lch.ventral[0] < lch.dorsal[0] + 0.1 && !S.flat) lch.ventral[0] = Math.min(0.92, lch.dorsal[0] + 0.14)
   lch.iris[0] = clamp(lch.iris[0], 0.3, 0.6)
   lch.inner[0] = clamp(lch.inner[0], 0.26, 0.52)
   lch.gill[0] = clamp(lch.gill[0], 0.32, 0.56)

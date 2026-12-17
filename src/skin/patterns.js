@@ -20,7 +20,7 @@ const lim = x => x > 1 ? 1 : x < -1 ? -1 : x
  *                      and may set k.inner (0..1) for a second, soft level inside the mark.
  */
 export const PATTERNS = {
-  bands: { size: 1.7, color: 'mark', body: 'all', about: 'Broad rings round the body',
+  bands: { size: 1.15, color: 'mark', body: 'all', about: 'Broad rings round the body',
     field(x, y, z, a, k) {
       const p = x / this.size + fbm3(x * 0.22, y * 0.22, z * 0.22, k.seed, 2) * 0.3
       return (lerp(0.55, -0.15, k.coverage) - Math.cos(p * TAU) + noise3(x * 0.7, y * 0.7, z * 0.7, k.seed + 3) * 0.25) * 0.2 * this.size
@@ -50,7 +50,7 @@ export const PATTERNS = {
       const r = lerp(0.17, 0.34, c.id) * lerp(0.8, 1.2, k.coverage)
       return (c.f1 + noise3(x * 5, y * 5, z * 5, k.seed + 5) * 0.05 - r) * this.size
     } },
-  rosettes: { size: 1.5, color: 'mark', body: 'dorsal', about: 'Broken rings of dark blotches round a darker centre, small dots between',
+  rosettes: { size: 0.9, color: 'mark', body: 'dorsal', about: 'Broken rings of dark blotches round a darker centre, small dots between',
     field(x, y, z, a, k) {
       const s = 1 / this.size, wx = noise3(x * 0.6, y * 0.6, z * 0.6, k.seed) * 0.22
       const c = cells2(x * s * 1.05 + wx, a * s - wx, k.seed + 13, 0.75, C)
@@ -65,14 +65,14 @@ export const PATTERNS = {
       const dot = d < R0 + 0.14 || dt.id < 0.5 ? 1 : (dt.f1 - 0.13) / 2.8
       return Math.min(ring, dot) * this.size
     } },
-  marbling: { size: 1, color: 'mark', body: 'dorsal', about: 'Marbled: flowing dark bands of uneven width, swelling into blotches and thinning to threads',
+  marbling: { size: 0.55, color: 'mark', body: 'dorsal', about: 'Marbled: flowing dark bands of uneven width, swelling into blotches and thinning to threads',
     field(x, y, z, a, k) {
       const s = 1 / this.size, wx = fbm3(x * s * 0.3, y * s * 0.45, z * s * 0.45, k.seed + 23, 2) * 1.1, wa = fbm3(x * s * 0.3 + 7, y * s * 0.45, z * s * 0.45, k.seed + 27, 2) * 0.9
       const c = cells2(x * s * 0.55 + wx, a * s * 1.1 + wa, k.seed + 29, 1, C)
       const width = lerp(0.025, 0.14, smoothstep(-0.35, 0.45, noise3(x * s * 0.5, y * s * 0.5, z * s * 0.5, k.seed + 31))) * lerp(0.7, 1.4, k.coverage)
       return ((c.f2 - c.f1) - width) * this.size * 0.9
     } },
-  reticulated: { size: 0.85, color: 'mark', body: 'dorsal', about: 'Polygon patches split by pale lines; glowing cracks when inverted',
+  reticulated: { size: 0.5, color: 'mark', body: 'dorsal', about: 'Polygon patches split by pale lines; glowing cracks when inverted',
     field(x, y, z, a, k) {
       const s = 1 / this.size, w = fbm3(x * 0.5, y * 0.5, z * 0.5, k.seed + 31, 2) * 0.3
       const c = cells2(x * s * 0.85 + w, a * s - w, k.seed + 37, 0.95, C)

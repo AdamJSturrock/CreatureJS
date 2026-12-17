@@ -64,8 +64,8 @@ export function paint(plan, mesh, opts = {}) {
   const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
   const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
   const layers = chooseLayers(skin, pal, seed)
-  // Huge and colossal animals carry fine mottling, stains and scars, never large blotches (a layer may insist with keep: true).
-  if ((plan.size ?? 1) > 20) for (let i = 0; i < layers.length; i++) {
+  // Huge animals (over 8 m) carry fine mottling, stains and scars, never large blotches (a layer may insist with keep: true).
+  if ((plan.size ?? 1) > 8) for (let i = 0; i < layers.length; i++) {
     const l = layers[i]
     if (!l.keep && ['spots', 'rosettes', 'marbling', 'reticulated', 'stripes', 'saddle', 'bands', 'ocelli', 'tailRings'].includes(l.kind) && !l.glow)
       layers[i] = { ...layerSpec({ kind: 'speckle', coverage: 0.55, size: 0.8, color: l.color }, seed, i), strength: 0.35 }
@@ -79,6 +79,8 @@ export function paint(plan, mesh, opts = {}) {
   // Light organs stay small: a fraction of the marks glow, at a lower coverage.
   for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.6; l.color = 'glow'; l.coverage *= 0.5 }
   if (pal.flags.markGlow) for (const l of layers) if (l.kind === 'reticulated' || l.kind === 'veins') { l.glow = pal.flags.markGlow; l.invert = l.kind === 'reticulated' }
+  // A loud mark colour (warning, ember) is for thin lines and warning displays only: other marks take the quiet second colour.
+  for (const l of layers) if (pal.flags.bold && pal.scheme !== 'warning' && !l.glow && l.color === 'mark') l.color = 'mark2'
 
   const n = mesh.count, slotOf = new Uint8Array(n).fill(SLOT.flesh)
   for (const g of mesh.groups) for (let i = g.start; i < g.start + g.count; i++) slotOf[mesh.index[i]] = g.slot
@@ -129,7 +131,9 @@ export function paint(plan, mesh, opts = {}) {
   const mul = (a, s) => { a[0] *= s; a[1] *= s; a[2] *= s }
   const set = (a, b) => { a[0] = b[0]; a[1] = b[1]; a[2] = b[2] }
   const nf = 1 / (ref * 2.2)
-  const flat = pal.flags.flat, quiet = layers.map(l => l.strength ?? (pal.flags.bold || l.color === 'glow' || l.glow ? 1 : 0.55))
+  // Marks are quiet by default and quieter on big animals: contrast across a large body reads as paint.
+  const hush = lerp(0.55, 0.36, smoothstep(2.5, 15, plan.size ?? 1))
+  const flat = pal.flags.flat, quiet = layers.map(l => l.strength ?? (pal.flags.bold || l.color === 'glow' || l.glow ? 1 : hush))
   const maskKinds = cover.reliefs.map(r => r.mask), s1 = (seed >>> 8) & 0xffff, s2 = (seed >>> 3) & 0xffff
   const roles = plan.chains.map(c => c.role), gills = plan.chains.map((c, i) => isGill(plan, i, null, skin))
 
@@ -143,7 +147,9 @@ export function paint(plan, mesh, opts = {}) {
       // Countershading with a ragged edge: three scales of noise move the line between back and belly.
       const rag = noise3(px * nf * 2, py * nf * 2, pz * nf * 2, s1) * 0.17 + noise3(px * nf * 7, py * nf * 7, pz * nf * 7, s1 + 1) * 0.1
       const u2 = up + rag
-      const dorsalW = smoothstep(flat ? 0.3 : 0.1, 0.85, u2), ventralW = smoothstep(flat ? -0.5 : -0.3, flat ? -0.95 : -0.62, u2)
+      // The belly colour needs skin that faces down as well as the underside of the section, so thighs and
+      // shoulders that bulge sideways keep the flank colour instead of showing pale patches.
+      const dorsalW = smoothstep(flat ? 0.3 : 0.1, 0.85, u2), ventralW = smoothstep(flat ? -0.5 : -0.3, flat ? -0.95 : -0.62, u2) * smoothstep(0.3, -0.35, N[v3 + 1])
       set(base, G.flank); mixTo(base, G.dorsal, dorsalW); mixTo(base, G.ventral, ventralW)
       if (limb > 0) {
         set(tmp, G.limb); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, u2) * 0.35)
