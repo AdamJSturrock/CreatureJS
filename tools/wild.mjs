@@ -3,6 +3,7 @@
 //   node tools/wild.mjs sheet --from 1 --count 24 --out wild.png [--mode color|clay|silhouette] [--view quarter|side] [--columns 6] [--raw 1]
 //   node tools/wild.mjs describe --seed 7          the design and the reasons for it
 //   node tools/wild.mjs judge --from 1 --count 60   scores only, no pictures
+//   --seeds 3,9,12   these seeds only
 //   --plan serpent --domain sea --home reef --diet meat --size 3   hold parts of the animal's life fixed
 // Sheets show the judge's pick for each seed unless --raw 1.
 import { sheet, png } from './raster.mjs'
@@ -31,8 +32,8 @@ if (cmd === 'describe') {
   }
   console.log('ms per seed', (t / count).toFixed(1))
 } else {
-  const items = []
-  for (let s = from; s < from + count; s++) {
+  const items = [], seeds = args.seeds ? args.seeds.split(',').map(x => isNaN(+x) ? x : +x) : Array.from({ length: count }, (_, i) => from + i)
+  for (const s of seeds) {
     const d = designFor(s)
     try {
       const t0 = performance.now(), plan = grow(resolveGenome(wildGenome(d, { variation: 0.4 }))), mesh = buildBody(plan, args.quality ?? 'game')

@@ -204,6 +204,9 @@ function legged(T, L, pace, why, wish) {
     : knuckle ? 'knuckle' : bipedHind === 'hopper' ? 'plantigrade' : bipedHind
   const grasp = (plan === 'hexapod' || plan === 'octopod') && (diet === 'meat' || diet === 'insect') && T.chance(0.55)
   if (grasp) why.arms = 'its front pair is folded into hunting arms'
+  // one great claw crushes shells while the small one feeds, as on a fiddler crab
+  const asym = grasp && (diet === 'meat' || diet === 'omni') && T.chance(0.35) ? { part: 'claw', side: T.chance() ? 1 : -1, k: +T.range(1.4, 1.8).toFixed(2) } : undefined
+  if (asym) why.asym = 'one great claw crushes shells while the small one feeds'
   if (plan === 'centaur') why.arms = 'it walks on four legs and keeps two arms free to handle food'
   if (plan === 'biped' && fore === 'raptorial') why.arms = 'short hooked arms pin prey'
   if (fore === 'wing') why.arms = 'its arms are wings, folded when it walks'
@@ -232,7 +235,7 @@ function legged(T, L, pace, why, wish) {
         // big animals carry their gut high and tight; a hanging sack reads as fat, not heavy
         belly: torso === 'heavy' ? u(0.25, 0.5) : undefined, sag: torso === 'heavy' ? u(0.1, 0.3) : undefined, depth: plan === 'biped' ? u(0.36, 0.44) : undefined
       },
-      legLength: plan === 'biped' ? Math.max(legLength, 0.75) : legLength, crouch: pace === 'fleet' ? u(0.2, 0.6) : u(0, 0.35), limbs
+      asym, legLength: plan === 'biped' ? Math.max(legLength, 0.75) : legLength, crouch: pace === 'fleet' ? u(0.2, 0.6) : u(0, 0.35), limbs
     }
   }
 }
@@ -307,12 +310,17 @@ function headOf(D, L, shape, hero, why) {
   else if (dark && sense === 'touch') why.eyes = 'small eyes; it finds its way by touch in the dark'
   else if (pairs > 1) why.eyes = `${pairs} pairs of eyes watch all round`
   else if (sense === 'sight' && diet === 'meat') why.eyes = 'eyes face forward to judge a strike'
-  const twin = false
+  // two heads: one feeds while the other keeps watch. Only on necked walkers, and rare
+  const twin = ['quadruped', 'centaur'].includes(plan) && (L.social === 'herd' || L.defend === 'bluff') && D.chance(0.07)
+  if (twin) why.heads = 'two heads: one feeds while the other keeps watch'
+  // a trunk reaches food and water without bending a heavy neck
+  const trunk = ['quadruped', 'centaur'].includes(plan) && (hunt === 'browse' || hunt === 'forage' || sense === 'smell') && size > 1 && hero !== 'neck' && D.chance(0.22) ? D.range(0.7, 1.2) : 0
+  if (trunk) why.trunk = 'a long trunk reaches food and water without bending its neck'
   const temper = clamp((diet === 'meat' ? 0.75 : diet === 'carrion' ? 0.6 : 0.3) + D.bell() * 0.12)
   return {
     family, length: (shape.crawler ? D.range(0.22, 0.32) : plan === 'serpent' ? D.range(0.5, 0.7) : D.range(0.27, 0.38)) * (hero === 'head' ? 1.35 : 1),
     width: D.range(0.85, 1.2), muzzle: D.range(0.8, 1.3), temper, diet: ['insect', 'filter', 'carrion'].includes(diet) ? diet === 'insect' ? 'insect' : diet === 'filter' ? 'plant' : 'meat' : diet,
-    pairs, stalks, count: twin ? 2 : 1, feelers: sense === 'touch' && !shape.crawler ? D.range(0.6, 1.2) : 0
+    pairs, stalks, count: twin ? 2 : 1, feelers: sense === 'touch' && !shape.crawler && !trunk ? D.range(0.6, 1.2) : 0, trunk
   }
 }
 

@@ -60,6 +60,14 @@ export function legged(b, d, g, ctx) {
       limbs.push(kit.limb(b, body, { at: 'hind', order: 2, ...opt(hind), side: s, root: { pos: [hip.pos[0], hip.pos[1], Math.max(hip.pos[2], g.pos[2])], t: Math.max(hip.t, g.t), r: hip.r } }, ctx))
     }
     if (fore) limbs.push(...kit.pair(b, body, { at: 'fore', order: 0, ...opt(fore) }, ctx))
+  } else if (fore && d.asym?.part === 'claw') {
+    // one great claw: the front pair is grown one side at a time, one arm far heavier than the other
+    body = kit.torso(b, { ...torso, hip: legs }, ctx)
+    limbs.push(...kit.pair(b, body, { at: 'hind', order: 2, ...opt(by('hind')) }, ctx))
+    for (const s of [1, -1]) {
+      const big = s === d.asym.side, o = opt(fore)
+      limbs.push(kit.limb(b, body, { ...o, at: 'fore', order: 0, side: s, thick: o.thick * (big ? d.asym.k : 1 / Math.sqrt(d.asym.k)), reach: (o.reach ?? 0.55) * (big ? 1.25 : 0.85) }, ctx))
+    }
   } else if (fore) {
     const out = kit.build(b, { torso, hind: opt(by('hind')), fore: opt(fore), legs }, ctx)
     body = out.body; limbs.push(...out.hind, ...out.fore)
@@ -88,9 +96,20 @@ export function legged(b, d, g, ctx) {
     limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type: arms.type, thick: arms.thick * leg * (arms.type === 'knuckle' ? 0.85 : 1.25), reach: arms.reach ?? 1, order: 0 }, ctx))
     neckOn = { ...body, spine: chest, neck: { pos: chest.point(1), dir: chest.dir(1), r: r0 * 0.6, t: 1 } }
   }
-  const neck = kit.neck(b, neckOn, { ...d.neck, length: d.neck.length * g('neck.length') }, ctx)
-  out.neck = neck.chain
-  out.head = heads(b, d, g, ctx, neckOn, neck, body.L)
+  const nopt = { ...d.neck, length: d.neck.length * g('neck.length') }
+  if ((d.head.count ?? 1) > 1) {
+    // two necks from one pair of shoulders, each carrying a head
+    const off = s => ({ ...neckOn, neck: { ...neckOn.neck, pos: add(neckOn.neck.pos, [s * neckOn.neck.r * 0.95, 0, 0]) } })
+    const thin = { ...nopt, thick: (nopt.thick ?? 1) * 0.72 }, b2 = twin(b, '2')
+    const n1 = kit.neck(b, off(1), thin, ctx), n2 = kit.neck(b2, off(-1), thin, ctx)
+    out.neck = n1.chain
+    out.head = heads(b, d, g, ctx, neckOn, n1, body.L)
+    heads(b2, d, g, ctx, neckOn, n2, body.L)
+  } else {
+    const neck = kit.neck(b, neckOn, nopt, ctx)
+    out.neck = neck.chain
+    out.head = heads(b, d, g, ctx, neckOn, neck, body.L)
+  }
   if (d.tail) out.tail = kit.tail(b, body, { ...d.tail, length: d.tail.length * g('tail.length'), ignoreSize: true }, ctx).chain
   if (d.plan === 'segmented' && d.tail === null) out.tail = null
   if (d.limbs.some(l => l.job === 'fly')) b.drive('flap', { soar: 0.6, tandem: 0.25 })
@@ -98,13 +117,24 @@ export function legged(b, d, g, ctx) {
 }
 
 // One head, or two on a forked neck.
+// A builder that names everything it adds with a tag, so a second head's eyes, lids and jaw do not
+// clash with the first's. Sockets get the tag too, so the first head keeps 'mouth' and 'eyes'.
+function twin(b, tag) {
+  const t = Object.create(b), rename = n => /\.(L|R)$/.test(n) ? n.slice(0, -2) + tag + n.slice(-2) : n + tag
+  t.chain = spec => b.chain({ ...spec, name: rename(spec.name ?? 'head') })
+  t.socket = (name, o) => b.socket(name + tag, o)
+  return t
+}
+
 function heads(b, d, g, ctx, body, neck, L) {
   const length = L * d.head.length * g('head.size') * (ctx.allo.head ** 0.5)
   const h = face(b, d, g, ctx, neck.chain, { length })
-  if ((d.head.count ?? 1) > 1) {
-    const base = neck.chain.point(0.3), s = 1, pts = [base, mad(base, [s * 0.5, 0.6, 0.6], L * 0.12), mad(base, [s * 0.9, 0.7, 0.9], L * 0.24)]
-    const n2 = b.chain({ name: 'neck2', role: 'neck', on: neck.chain, at: 0.3, joints: 3, points: pts, radius: [neck.chain.radiusAt(0.3) * 0.8, neck.chain.radiusAt(0.7), neck.chain.radiusAt(1) * 0.95], blend: neck.chain.radiusAt(0.3) * 0.6, limits: [{ max: 0.5, twist: 0.3 }] })
-    face(b, d, g, ctx, n2, { length: length * 0.85, name: 'head2' })
+  if (d.head.trunk > 0) {
+    // a trunk from the tip of the snout: out, down, and curling back under at the end
+    const len = length * 1.7 * d.head.trunk, r0 = length * 0.1, base = h.surf(0.96, 0, 0.9)
+    const fw = h.dir(0, -0.3, 1), down = h.dir(0, -1, 0.25), back = h.dir(0, -0.5, -0.8)
+    const pts = [base, mad(base, fw, len * 0.22), mad(mad(base, fw, len * 0.32), down, len * 0.32), mad(mad(mad(base, fw, len * 0.36), down, len * 0.62), back, len * 0.12), mad(mad(mad(base, fw, len * 0.32), down, len * 0.72), back, len * 0.3)]
+    b.chain({ name: b.chains.some(c => c.name === 'trunk') ? 'trunk2' : 'trunk', role: 'trunk', on: h.head, at: 0.97, joints: 8, points: pts, radius: [r0, r0 * 0.85, r0 * 0.66, r0 * 0.5, r0 * 0.42], width: 1.05, height: 0.95, blend: r0 * 0.7, soft: 1, limits: [{ max: 0.6, twist: 0.2 }] })
   }
   return h.head
 }
