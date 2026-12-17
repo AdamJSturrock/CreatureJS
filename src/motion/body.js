@@ -42,7 +42,7 @@ export class Body {
     this.zeta = lerp(0.6, 0.32, heavy)
     this.y = 0; this.vy = 0; this.pitch = 0; this.roll = 0; this.sway = 0; this.surge = 0
     this.lean = 0; this.tilt = 0; this.flex = 0; this.yaws = a.pairs.map(() => 0); this.bends = a.pairs.map(() => 0); this.bendTo = this.bends.slice()
-    this.look = 0; this.rock = 0; this.nod = 0; this.nodV = 0; this.lift = 0; this.support = [0, 1, 0]
+    this.look = 0; this.rock = 0; this.nod = 0; this.nodV = 0; this.lift = 0; this.support = [0, 1, 0]; this.bob = 0; this.ceil = Infinity
     // a footfall drops the body: harder when running, slower to settle when big
     footing.onLand = (i, s) => {
       const run = m.layer('gait')?.clock?.run ?? 0
@@ -99,7 +99,9 @@ export class Body {
     this.bendTo = P.map((p, i) => off[i] - lift - slope * (p.z - this.pivot[2]))
     // the pivot's lift from bind, as a spring that carries the footfall dips
     // never squat or stretch further than a body can, whatever its feet are doing over an edge
-    const target = clamp(lift + bob, -a.hip * 0.45, a.hip * 0.25)
+    const target = clamp(lift, -a.hip * 0.45, a.hip * 0.25)
+    // the stride's bob goes straight on the body; the spring carries the slower lift and the footfall dips
+    this.bob += (bob - this.bob) * k(30)
     const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
     this.vy += acc * dt; this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
@@ -109,6 +111,7 @@ export class Body {
     let ceil = Infinity
     P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
     ceil = Math.max(ceil, -a.hip * 0.45)
+    this.ceil = ceil
     if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
     if (this.y < -a.hip * 0.5) { this.y = -a.hip * 0.5; if (this.vy < 0) this.vy = 0 }
     // the support plane of the planted feet (Newell's normal round the feet in order), in the body frame
@@ -190,7 +193,7 @@ export class Body {
     const R = qNorm(qMul(qAxis([0, 0, 1], roll), qAxis([1, 0, 0], pitch + this.rock)))
     const j0 = sp.joints[0], o0 = m.plan.joints[j0].pos, c = this.pivot
     const rel = qRotate(R, sub(o0, c))
-    const T = [c[0] + rel[0] - o0[0] + this.sway, c[1] + rel[1] - o0[1] + this.y, c[2] + rel[2] - o0[2]]
+    const T = [c[0] + rel[0] - o0[0] + this.sway, c[1] + rel[1] - o0[1] + Math.min(this.y + this.bob, this.ceil), c[2] + rel[2] - o0[2]]
     pose.move(j0, T)
     // spine: yaw from the girdles; sagittal flexion and the waist that lets each girdle meet its ground
     const n = sp.joints.length, P = this.pairs

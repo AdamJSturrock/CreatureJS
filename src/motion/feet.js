@@ -194,7 +194,8 @@ export class Footing {
     // running legs fold up under the hip on the way forward
     const tuck = clock.moving ? clamp(run * 0.7 + (clock.froude - 0.6) * 0.15, 0, 0.7) : 0
     if (tuck > 0.01) {
-      const h = this.hip(l), q = m.pose.root.q, back = qRotate(q, [0, -l.ik.reach * 0.5, -l.ik.reach * 0.12]), w = tuck * Math.sin(Math.PI * clamp(f.t) ** 0.7) ** 1.5
+      // heel up behind the hip: the knee folds, the thigh stays near its own range
+      const h = this.hip(l), q = m.pose.root.q, back = qRotate(q, [0, -l.ik.reach * 0.6, -l.ik.reach * 0.22]), w = tuck * Math.sin(Math.PI * clamp(f.t) ** 0.7) ** 1.5
       for (let k = 0; k < 3; k++) f.pos[k] = lerp(f.pos[k], h[k] + back[k], w)
     }
     f.base = qSlerp(f.base, f.next, smooth(f.t * 1.4))
@@ -287,9 +288,18 @@ export function createFeet(m) {
         if (loose >= 1) continue
         const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
         const W = l.foot ? footRotation(f) : null, target = l.foot ? ankleFor(l, f, W) : f.pos
-        const opts = { end: W ?? undefined, cone: f.stance ? undefined : l.hipMax, swivel: f.swivel }
+        const opts = { end: W ?? undefined, cone: f.stance ? undefined : l.hipMax * 0.85, swivel: f.swivel }
+        // a swinging thigh stays inside its hip's range: tighten the reach cone by however far it would go past
+        let now = planLimb(pose, l.ik, target, opts)
+        if (!f.stance) {
+          const thigh = Math.acos(clamp(dot(now.dirs[0], qRotate(now.Qp, l.ik.dir[0])), -1, 1)), over = thigh - l.hipMax
+          if (over > 0) {
+            const chord = Math.acos(clamp(dot(now.u, qRotate(now.Qp, l.ik.u0)), -1, 1))
+            opts.cone = Math.max(0.05, Math.min(opts.cone, chord - over))
+            now = planLimb(pose, l.ik, target, opts)
+          }
+        }
         // keep the shin out of the ground
-        const now = planLimb(pose, l.ik, target, opts)
         if (sink(i, f, now.points) > 1e-4 || Math.abs(f.aim) > 1e-3) {
           let best = f.aim, score = Infinity
           for (const a of SWIVELS) {

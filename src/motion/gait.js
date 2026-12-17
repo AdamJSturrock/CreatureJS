@@ -72,7 +72,8 @@ export function analyse(plan) {
     l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.88)
     // how far the hip may swing from its bind line
     const lim = plan.joints[l.joints[0]].limit
-    l.hipMax = lim ? (lim.axis ? Math.max(Math.abs(lim.min ?? 1.3), Math.abs(lim.max ?? 1.3)) : lim.max ?? 1.3) : 1.3
+    // a leg under the body swings like a real hip, whatever the rig allows; a sprawled leg sweeps wider
+    l.hipMax = Math.min(lim ? (lim.axis ? Math.max(Math.abs(lim.min ?? 1.3), Math.abs(lim.max ?? 1.3)) : lim.max ?? 1.3) : 1.3, l.sprawl > 0.5 ? 1.3 : 0.85)
   }
   // the longest stance the shortest-reaching leg can make, letting the hip vault a little at each end
   const room = Math.min(...legs.map(l => {

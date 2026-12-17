@@ -187,6 +187,12 @@ function merge(list) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // wild animals: the inventor decides the size from how the animal lives
+  if (base.clade === 'wild') {
+    await import('../src/wild/wild.js')
+    const { invent } = await import('../src/wild/invent.js')
+    base.size ??= invent(base.seed).size; base.variation = 0.4
+  }
   const genome = resolveGenome(base), plan = grow(genome), t0 = performance.now()
   const r = await filmstrip({ ...args, plan, quality: args.quality ?? 'game' })
   const st = r.motion.state
