@@ -133,8 +133,8 @@ export function margin(L, az, which) {
 }
 
 // Profile of a lid across its margin: offset away from the opening (radians) and radius (ball radii).
-// The inner rows touch the ball, the roll makes the thick wet edge, the outer band runs a little
-// way and then tucks back under the socket rim, so a lid never breaks through the skin round it.
+// The inner rows touch the ball, the roll makes the thick wet edge, a short band carries the lid
+// crease, and the outer rows (fit) run out until they meet the flesh of the socket, wherever it is.
 function profile(detail, thick = 0.1, reach = 0.95) {
   const rows = [], Ri = 1.012, Ro = 1 + thick, mid = (Ri + Ro) / 2, half = (Ro - Ri) / 2
   for (const o of [0.5, 0.28, 0.12]) rows.push({ o, r: Ri, region: 1, ao: 0.35 })
@@ -143,10 +143,16 @@ function profile(detail, thick = 0.1, reach = 0.95) {
     const a = Math.PI * (1 - i / roll)
     rows.push({ o: -half * 1.3 * Math.sin(a), r: mid + half * Math.cos(a), region: i < roll ? 1 : 0, ao: lerp(0.45, 0.75, i / roll) })
   }
+  // The crease: a soft fold a little way back from the margin, then a groove behind it.
+  const band = Math.max(3, Math.round(5 * detail))
+  for (let i = 1; i <= band; i++) {
+    const o = 0.42 * i / band, fold = Math.exp(-(((o - 0.2) / 0.07) ** 2)) * 0.035 - Math.exp(-(((o - 0.32) / 0.05) ** 2)) * 0.025
+    rows.push({ o, r: Ro + fold, region: 0, ao: lerp(0.8, 0.62, i / band) })
+  }
   const outer = Math.max(4, Math.round(7 * detail))
   for (let i = 1; i <= outer; i++) {
-    const f = i / outer, o = 0.03 + f * reach
-    rows.push({ o, r: Ro + 0.02 * Math.sin(Math.min(1, o / 0.3) * Math.PI) - (thick - 0.01) * smoothstep(0.35, reach, o), region: 0, ao: lerp(0.8, 0.5, f) })
+    const f = i / outer
+    rows.push({ o: 0.42 + f * (reach - 0.42), r: Ro - (thick - 0.01) * f, fit: true, region: 0, ao: lerp(0.6, 0.4, f) })
   }
   return rows
 }
@@ -162,12 +168,43 @@ function lid(ctx, spec, which) {
     const ce = Math.cos(el)
     return mad(centre, add(add(scale(xl, ce * Math.sin(az)), scale(z, ce * Math.cos(az))), scale(y, Math.sin(el))), R * r)
   }
+  // Outer rows run out to the flesh round the socket and a little into it, so the lid always meets
+  // the skin of the face, however deep or shallow the clade set the eye. Where there is no flesh
+  // within reach they tuck back against the ball, under the rim.
+  const work = field.near(centre[0], centre[1], centre[2], R * 2.6 + field.kmax), far = 2.3
+  const wall = (az, el) => {
+    const ce = Math.cos(el), d = add(add(scale(xl, ce * Math.sin(az)), scale(z, ce * Math.cos(az))), scale(y, Math.sin(el)))
+    let r = 1.03, step = 0.09
+    while (r < far && field.eval(centre[0] + d[0] * r * R, centre[1] + d[1] * r * R, centre[2] + d[2] * r * R, work) > 0) r += step
+    if (r >= far) return null
+    let lo = r - step, hi = r
+    for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; if (field.eval(centre[0] + d[0] * m * R, centre[1] + d[1] * m * R, centre[2] + d[2] * m * R, work) > 0) lo = m; else hi = m }
+    return hi
+  }
+  const nr = rows.length, rad = []
+  for (let k = 0; k <= cols; k++) {
+    const az = (k / cols * 2 - 1) * span, m = margin(L, az, which)
+    let last = 1
+    for (const row of rows) {
+      let r = row.r
+      if (row.fit) {
+        const w = wall(az, m + which * row.o)
+        r = w === null ? row.r : Math.max(row.r, Math.min(w + 0.07, 1.5), last * 0.97)
+      }
+      rad.push(last = r)
+    }
+  }
+  // Smooth the fitted rows across the columns, so one far wall cannot pull the lid into a spike.
+  for (let pass = 0; pass < 2; pass++) {
+    const old = rad.slice()
+    for (let k = 1; k < cols; k++) for (let i = 0; i < nr; i++) if (rows[i].fit) rad[k * nr + i] = Math.max(rows[i].r, (old[(k - 1) * nr + i] + 2 * old[k * nr + i] + old[(k + 1) * nr + i]) / 4)
+  }
   const pos = []
   for (let k = 0; k <= cols; k++) {
     const az = (k / cols * 2 - 1) * span, m = margin(L, az, which)
-    for (const row of rows) pos.push(P(az, m + which * row.o, row.r))
+    rows.forEach((row, i) => pos.push(P(az, m + which * row.o, rad[k * nr + i])))
   }
-  const nr = rows.length, N = []
+  const N = []
   for (let k = 0; k <= cols; k++) for (let i = 0; i < nr; i++) {
     const ka = pos[Math.max(0, k - 1) * nr + i], kb = pos[Math.min(cols, k + 1) * nr + i]
     const ia = pos[k * nr + Math.max(0, i - 1)], ib = pos[k * nr + Math.min(nr - 1, i + 1)]

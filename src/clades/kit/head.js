@@ -236,13 +236,6 @@ function skull(c, eyes) {
     const s = e.side, R = e.radius, up = c.V(0, 1, 0), out = c.V(s, 0, 0), fwd = c.fr.F
     // Brow ridge: a capsule over the eye, pushed forward so its shadow falls across the top of the ball.
     // A menacing brow is heavier and lower at the inner end.
-    if (F.brow) {
-      const k = F.brow * temper.brow, lift = mad(e.at, up, R * 1.02)
-      const inner = mad(mad(lift, e.dir, R * 0.45), out, -R * 0.55), mid = mad(mad(lift, e.dir, R * 0.38), up, -R * temper.tilt * 0.8)
-      const outer = mad(mad(mad(lift, e.dir, -R * 0.1), out, R * 0.75), up, -R * 0.15)
-      b.mass({ on: head, shape: 'capsule', at: mad(inner, up, -R * temper.tilt * 1.4), to: mid, r: [R * 0.36 * k, R * 0.4 * k], blend: R * 0.4 })
-      b.mass({ on: head, shape: 'capsule', at: mid, to: outer, r: [R * 0.4 * k, R * 0.22 * k], blend: R * 0.4 })
-    }
     // Lower orbital rim and zygomatic arch: one bony line from under the eye back to the jaw hinge.
     if (F.cheek && F.jaw) {
       const a = mad(mad(e.at, up, -R * 1.05), e.dir, R * 0.15), hinge = c.surf(F.jaw[0][1] + 0.02, s * 1.75, 0.98)
@@ -508,7 +501,7 @@ function petal(c) {
 
 function eyePlan(c, opts, def) {
   const { F } = c, kind = opts.kind ?? def.eyes ?? 'camera', pairs = clamp(Math.round(opts.pairs ?? 1), 1, 4)
-  const size = (opts.size ?? 1) * (c.allo.eye ?? 1) ** 0.5, pupil = opts.pupil ?? def.pupil, out = []
+  const size = (opts.size ?? 1) * (c.allo.eye ?? 1) ** 0.5 * (c.spec.size ? eyeSize(F.eye.radius, c.spec.size) / F.eye.radius : 1), pupil = opts.pupil ?? def.pupil, out = []
   if (kind === 'compound') {
     c.b.pair(s => out.push(compoundEye(c, s, F.eye, size)))
     if (opts.ocelli !== 0) ocelli(c, opts.ocelli ?? 3, size)
@@ -523,20 +516,52 @@ function eyePlan(c, opts, def) {
       const R = E.radius * size * c.L, gaze = c.V(s * E.gaze[0], E.gaze[1], E.gaze[2])
       // Recessed: the front of the ball sits `depth` radii under the skin, under the brow.
       const C = mad(c.surf(E.z, s * E.theta, 1), c.normal(E.z, s * E.theta), -R * E.depth)
-      out.push({ ...placeEye(c, s, n + (p ? String(p + 1) : ''), C, gaze, R, pupil, true), pair: p })
+      out.push({ ...placeEye({ ...c, brow: p ? 0.5 * F.brow : F.brow, cheek: p ? 0 : F.cheek, recess: c.spec.recess }, s, n + (p ? String(p + 1) : ''), C, gaze, R, pupil, true), pair: p })
     })
   }
   return out
 }
 
 /**
+ * Eye radius in head lengths, kept where an eye reads as an animal's: a ball much bigger than
+ * about 7% of the skull is a cartoon, one under 3.2% disappears. The ceiling is soft, so a clade
+ * that wants big eyes still gets bigger ones. size (metres, optional) moves both bounds: small
+ * animals have relatively big eyes, colossal ones small eyes.
+ */
+export function eyeSize(radius, size) {
+  const k = size ? clamp((size / 2) ** -0.18, 0.6, 1.6) : 1, hi = 0.07 * k, lo = 0.032 * Math.min(1, k)
+  return radius > hi ? hi + (radius - hi) * 0.35 : Math.max(lo, radius)
+}
+
+/**
+ * Eye plan by way of life and size: radius (head lengths), gaze (x outwards), temper and pupil.
+ * Hunters look forward 15 to 30 degrees off the nose under a hard brow; prey look out sideways
+ * 65 to 80 degrees with calm lids; deep and filter feeders have small, side-set eyes.
+ */
+export function eyeLook({ diet = 'omni', niche, size = 2 } = {}) {
+  const role = niche === 'hunter' || niche === 'ambusher' || diet === 'meat' ? 'hunter' : niche === 'filterer' || diet === 'filter' ? 'filter' : diet === 'plant' || niche === 'grazer' || niche === 'browser' ? 'prey' : 'omni'
+  const k = clamp((size / 2) ** -0.18, 0.6, 1.6)
+  const base = {
+    hunter: { radius: 0.042, angle: 22, lift: 0.02, temper: 'menacing', pupil: niche === 'ambusher' ? 'slit' : 'round' },
+    prey: { radius: 0.05, angle: 72, lift: 0.12, temper: 'calm', pupil: 'bar' },
+    omni: { radius: 0.046, angle: 40, lift: 0.05, temper: 'wary', pupil: 'round' },
+    filter: { radius: 0.034, angle: 78, lift: 0, temper: 'calm', pupil: 'round' }
+  }[role]
+  const a = base.angle * D
+  return { radius: base.radius * k, gaze: [Math.sin(a), base.lift, Math.cos(a)], temper: base.temper, pupil: base.pupil, role }
+}
+
+/**
  * A camera eye for clades that sculpt their own skull. c = { b, P, V, L, head, temper }, as from
  * headFrame(): at is the centre of the eye in head lengths (x mirrored by side s), gaze in the same
- * frame, radius in head lengths. Adds a socket carve, an eye bone, two lid bones and the eye part.
- * Set c.recess (in ball radii, about 0.5) to seat the ball that deep under the flesh built so far.
+ * frame, radius in head lengths (governed by eyeSize; pass c.size in metres for the size bounds).
+ * Adds a socket carve, an eye bone, two lid bones and the eye part.
+ * The ball is seated c.recess radii (default 0.75) under the flesh built so far, so the clade's
+ * centre is a hint; set c.recess = false to keep it exactly. c.brow and c.cheek scale or (0) drop
+ * the brow ridge and the infraorbital rim.
  */
 export function cameraEye(c, s, suffix, at, gaze, radius, pupil = 'round', lids = true) {
-  const R = radius * c.L, dir = c.V(s * gaze[0], gaze[1], gaze[2]), C = mad(c.P(s * at[0], at[1], at[2]), dir, -0.18 * R)
+  const R = eyeSize(radius, c.size) * c.L, dir = c.V(s * gaze[0], gaze[1], gaze[2]), C = mad(c.P(s * at[0], at[1], at[2]), dir, -0.18 * R)
   return placeEye({ ...c, temper: temperOf(c.temper) }, s, suffix, C, dir, R, pupil, lids)
 }
 
@@ -555,17 +580,27 @@ function seat(b, C, R, depth) {
 /** The eye itself: socket, bones and part. C and R in builder units. */
 function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   const { b, head, temper } = c
-  if (c.recess !== undefined) C = seat(b, C, R, c.recess)
-  // The orbit: a mound of flesh whose face looks along the gaze, with a socket the size of the
-  // ball cut into it. The lids grow out of the socket's rim, so the eye never floats in a crater.
-  b.mass({ on: head, at: mad(C, gaze, -0.62 * R), r: [1.75 * R, 1.5 * R, 1.08 * R], rot: qLook(gaze), blend: 0.55 * R })
-  b.carve({ on: head, at: mad(C, gaze, 0.08 * R), r: [1.03 * R, 0.96 * R, 1.03 * R], rot: qLook(gaze), region: 'socket', blend: 0.16 * R })
+  // Seat the ball about its own radius under the skin, so it can never bulge out of the face.
+  if (c.recess !== false) C = seat(b, C, R, c.recess ?? 0.75)
+  const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), out = scale(x, s), front = mad(C, gaze, 0.7 * R)
+  // The orbital fossa: a hollow cut in front of the ball along the gaze. Its walls are the socket
+  // the lids grow into, its upper rim carries the brow.
+  b.carve({ on: head, all: true, at: mad(C, gaze, 0.75 * R), r: [1.22 * R, 1.0 * R, 1.25 * R], rot: qLook(gaze, up), region: 'socket', blend: 0.22 * R })
+  // Supraorbital ridge: bone along the upper rim of the fossa, pushed forward so it overhangs the
+  // ball and shades its top. A menacing brow is heavier and drops at the inner end.
+  const brow = (c.brow ?? 1) * temper.brow
+  if (brow > 0) {
+    const inner = mad(mad(front, up, R * (1.12 - temper.tilt * 1.5)), out, -R * 0.8), outer = mad(mad(mad(front, up, R * 0.92), out, R * 0.95), gaze, -R * 0.4)
+    b.mass({ on: head, shape: 'capsule', at: inner, to: outer, r: [R * 0.34 * brow, R * 0.24 * brow], blend: R * 0.3 })
+  }
+  // Infraorbital rim: a low shelf under the fossa that the lower lid rests on.
+  if (c.cheek !== 0) b.mass({ on: head, shape: 'capsule', at: mad(mad(front, up, -R * 1.02), out, -R * 0.55), to: mad(mad(mad(front, up, -R * 0.9), out, R * 0.85), gaze, -R * 0.45), r: [R * 0.2, R * 0.26], blend: R * 0.3 })
   b.focus(C, 2.4 * R, 2.5)
   const eye = b.chain({ name: 'eye' + suffix, role: 'eye', build: 'bones', on: head, at: 0.5, points: [C, mad(C, gaze, R)], limits: [{ max: 0.45 }] })
   const iris = c.iris ?? 0.66, top = iris * (1 - 2 * temper.cover) * 90 * D, bottom = -iris * temper.lower * 90 * D
   let L = null
   if (lids) {
-    const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), meet = lerp(bottom, top, 0.3)
+    const meet = lerp(bottom, top, 0.3)
     region(b, 'lid')
     const U = b.chain({ name: 'lidU' + suffix, role: 'lid', build: 'bones', on: head, at: 0.5, points: [C, mad(C, up, R)], style: { blink: { axis: x, angle: top - meet }, eye: eye.id } })
     const Lo = b.chain({ name: 'lidD' + suffix, role: 'lid', build: 'bones', on: head, at: 0.5, points: [C, mad(C, up, -R)], style: { blink: { axis: x, angle: -(meet - bottom) }, eye: eye.id } })
