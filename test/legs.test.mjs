@@ -417,7 +417,7 @@ function draggy(size = 1.5) {
   const b = new PlanBuilder({}), spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, 0.9, -0.4], [0, 0.93, 0], [0, 0.95, 0.4]], radius: 0.14 })
   const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, 0.95, 0.4], [0, 1.2, 0.6]], radius: 0.06 })
   b.chain({ name: 'head', role: 'head', on: neck, at: 1, points: [[0, 1.2, 0.6], [0, 1.2, 0.8]], radius: 0.07 })
-  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: [[0, 0.9, -0.4], [0, 0.55, -0.75], [0, 0.12, -1.0]], radius: [0.08, 0.04] })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: [[0, 0.9, -0.4], [0, 0.5, -0.75], [0, 0.12, -1.1], [0, 0.06, -1.5]], radius: [0.08, 0.05, 0.03] })
   b.pair((s, n) => { hindLeg(b, spine, s, n, 0.05, 0.12, -0.35, 0.88); foreLeg(b, spine, s, n, 0.95, 0.12, 0.38, 0.88) })
   return b.finish({ size })
 }

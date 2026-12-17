@@ -75,7 +75,15 @@ export function analyse(plan) {
     l.ik = limbRig(plan, l.legJoints, { bend })
     // standing hip height: the bind height, lowered when the bind leg is so straight it leaves no room to step
     const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
-    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.9)
+    // a sprawled foot planted at the edge of its reach has no room left to step: bring its home in a little
+    {
+      const fb = l.foot ? l.foot.bind : [0, 0, 0], up = l.hip[1] - (l.foot ? l.tip[1] - fb[1] : l.tip[1]), flat = Math.sqrt(Math.max(0, (l.ik.reach * 0.95) ** 2 - up * up))
+      const side = l.home[0] - fb[0] - l.hip[0], most = flat * 0.82
+      if (Math.abs(side) > most) l.home[0] = l.hip[0] + fb[0] + Math.sign(side) * most
+    }
+    // never lower than the leg can fold to, whatever its joint limits allow
+    const across = Math.hypot(l.home[0] - l.hip[0], l.home[2] - l.hip[2]), fold = l.ik.min * 1.04
+    l.stand = Math.min(l.hip[1], Math.max(ankle + l.ik.reach * 0.9, ankle + Math.sqrt(Math.max(0, fold * fold - across * across))))
     // how far the hip may swing from its bind line
     const lim = plan.joints[l.joints[0]].limit
     // a leg under the body swings like a real hip, whatever the rig allows; a sprawled leg sweeps wider

@@ -9,7 +9,7 @@
 // The code here is our own.
 
 import { clamp, lerp, sub, mad, norm, dot, qAxis, qMul, qInv, qNorm, qSlerp, qRotate, qEuler } from '../core/math.js'
-import { toLocal, upOf, surfaceAt, underside } from './frame.js'
+import { toLocal, toWorld, upOf, surfaceAt, underside } from './frame.js'
 
 const pow = (q, t) => qSlerp([0, 0, 0, 1], q, t)
 const ankleOf = l => l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
@@ -64,7 +64,7 @@ export class Body {
     const local = feet.map(f => toLocal(m, f.stance ? f.station : f.pos))
     const ground = feet.map((f, i) => (f.stance ? local[i][1] : toLocal(m, f.to)[1]) - legs[i].tip[1])
     // desired hip height per pair: nominal over its ground, capped by what the stance legs can reach
-    const caps = []
+    const caps = [], floors = []
     const want = this.pairs.map(p => {
       let gy = 0, w = 0, cap = Infinity, floor = -Infinity
       for (const l of p.legs) {
@@ -72,17 +72,18 @@ export class Body {
         gy += ground[l.i] * wt; w += wt
         if (f.stance || f.t > 0.6) {
           // the ankle of a flat foot, and the highest the hip can be over it
-          const fb = l.foot?.bind ?? [0, 0, 0], hp = f.stance ? local[l.i] : toLocal(m, mad(f.to, st.vel, -f.left))
+          // the foot as it lies on its ground (tilted on a slope), seen from the body
+          const fb = l.foot ? qRotate(qMul(qInv(pose.root.q), f.stance ? f.base : f.next), l.foot.bind) : [0, 0, 0], hp = f.stance ? local[l.i] : toLocal(m, mad(f.to, st.vel, -f.left))
           const dx = hp[0] - fb[0] - l.hip[0], dz = hp[2] - fb[2] - l.hip[2]
           // a foot so far out that only crouching could reach it is about to step: let it, rather than squat
-          const R = l.ik.reach * 0.94, h2 = R * R - dx * dx - dz * dz, low = (l.stand - ankleOf(l)) * 0.72
+          const R = Math.max(l.ik.reach * 0.94, l.ik.min * 1.06), h2 = R * R - dx * dx - dz * dz, low = (l.stand - ankleOf(l)) * 0.72
           if (h2 > low * low) cap = Math.min(cap, hp[1] - fb[1] + Math.sqrt(h2) - (l.hip[1] - p.y))
           // and never so low that the leg would have to fold tighter than its joints allow
-          if (f.stance) { const r = l.ik.min * 1.08, f2 = r * r - dx * dx - dz * dz; if (f2 > 0) floor = Math.max(floor, hp[1] - fb[1] + Math.sqrt(f2) - (l.hip[1] - p.y)) }
+          if (f.stance) { const r = Math.min(l.ik.min * 1.03, l.ik.reach * 0.95), f2 = r * r - dx * dx - dz * dz; if (f2 > 0) floor = Math.max(floor, hp[1] - fb[1] + Math.sqrt(f2) - (l.hip[1] - p.y)) }
         }
       }
       const nominal = gy / w + p.stand * crouch
-      caps.push(cap)
+      caps.push(cap); floors.push(floor)
       return Math.max(Math.min(nominal, cap), Math.min(floor, cap))
     })
     // support load: inverted pendulum while walking, compression while running
@@ -97,7 +98,15 @@ export class Body {
     // fit the change of height and pitch through the pairs: how far each hip should move from bind
     let lift, slope = 0
     const P = this.pairs, off = P.map((p, i) => want[i] - p.y)
-    if (P.length === 1) lift = off[0]
+    // on one pair of legs the feet cannot say how the ground slopes along the body: ask the ground under the trunk
+    if (P.length === 1) {
+      lift = off[0]
+      const sp = this.spine, zf = sp.points[sp.points.length - 1][2], zb = sp.points[0][2], up = upOf(m)
+      if (Math.abs(zf - zb) > 1e-6) {
+        const at = z => { const s = surfaceAt(m, toWorld(m, [0, 0, z]), up, m.plan.size); return toLocal(m, s.point)[1] }
+        slope = (at(zf) - at(zb)) / (zf - zb) * 0.6
+      }
+    }
     else {
       let sz = 0, sy = 0, szz = 0, szy = 0
       P.forEach((p, i) => { const z = p.z - this.pivot[2]; sz += z; sy += off[i]; szz += z * z; szy += z * off[i] })
@@ -124,6 +133,10 @@ export class Body {
     this.ceil = ceil
     if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
     if (this.y < -a.hip * 0.5) { this.y = -a.hip * 0.5; if (this.vy < 0) this.vy = 0 }
+    // and a hard floor: no planted leg is folded tighter than its joints allow, unless that breaks the ceiling
+    let flo = -Infinity
+    P.forEach((p, i) => { if (floors[i] > -Infinity) flo = Math.max(flo, floors[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
+    if (this.y < Math.min(flo, ceil)) { this.y = Math.min(flo, ceil); if (this.vy < 0) this.vy = 0 }
     // the support plane of the planted feet (Newell's normal round the feet in order), in the body frame
     const planted = []
     feet.forEach((f, i) => { if (f.stance) planted.push([local[i][0], ground[i], local[i][2]]) })

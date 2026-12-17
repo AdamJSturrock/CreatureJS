@@ -107,8 +107,9 @@ export class Footing {
       const remain = (1 - psi) / clock.freq, stanceTime = duty / clock.freq
       if (f.stance) {
         f.since += dt
-        const hipW = mad(this.hip(l), st.vel, dt), fb = l.foot ? qRotate(footRotation(f), l.foot.bind) : [0, 0, 0]
-        const chord = [f.station[0] - fb[0] - hipW[0], f.station[1] - fb[1] - hipW[1], f.station[2] - fb[2] - hipW[2]], cl = Math.hypot(...chord)
+        // the ankle where the IK will put it (pivoting on toe or heel as the foot rolls)
+        const hipW = mad(this.hip(l), st.vel, dt), ank = l.foot ? ankleFor(l, { ...f, pos: f.station }, footRotation(f)) : f.station
+        const chord = [ank[0] - hipW[0], ank[1] - hipW[1], ank[2] - hipW[2]], cl = Math.hypot(...chord)
         // reach now, and where it is heading by the next frame
         const now = cl / l.ik.reach, growing = f.since > dt * 1.5 && now > f.reach, reach = growing ? now + (now - f.reach) : now
         f.reach = now
@@ -122,15 +123,18 @@ export class Footing {
           if (Math.hypot(o[0] - f.station[0], o[1] - f.station[1], o[2] - f.station[2]) < this.spacing * 0.45) crowd = true
         }
         // a leg whose reach is growing (left behind, or swung away by its girdle) steps before it runs out
-        const stretched = (reach > (behind || growing ? 0.94 : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
+        const fold = l.ik.min / l.ik.reach
+        const stretched = (reach > (behind || growing ? Math.max(0.94, fold + 0.03) : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
         // a leg folded as far as its joints allow cannot hold a foot any closer: step it out
-        const cramped = now < (l.ik.min / l.ik.reach) * 1.04 + 0.02 && f.since > 0.04
-        const critical = reach > 0.985 || swing > l.hipMax * 1.12 || (cramped && now < l.ik.min / l.ik.reach)
-        f.urge = (critical ? 10 : 0) + (stretched || cramped ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
+        const cramped = now < fold + 0.01 && f.since > 0.04
+        const critical = reach > 0.985 || swing > l.hipMax * 1.12
+        // stretched legs must step now; a cramped one waits its turn, since the body rising helps it more
+        f.urge = (critical ? 10 : 0) + (stretched ? 3 : 0) + (cramped ? 1.5 : 0) + err * 2 + (crowd ? 1 : 0)
         const due = clock.running && window && clock.moving && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5
         // standing still, a foot that just stepped as close as it could does not try again for nothing
         if (clock.moving) f.tol = 0
-        const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : Math.max(0.1, f.tol)) || crowd)
+        // crowding is worth a step while walking; standing, only if the last step did not already try
+        const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : Math.max(0.1, f.tol)) || (crowd && (clock.moving || f.tol === 0)))
         if (due) { this.lift(i, remain, clock, false); flying++; continue }
         if (stretched || cramped || critical || settle) queue.push(i)
         f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
