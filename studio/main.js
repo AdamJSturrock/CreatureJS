@@ -4,12 +4,13 @@
 import * as THREE from 'three/webgpu'
 import { resolveGenome, CLADES } from '../src/genome/genome.js'
 import '../src/clades/index.js'
+import '../src/wild/index.js'
 import { encodeGenome, decodeGenome } from '../src/genome/codec.js'
 import { Stage, makeRenderer } from './stage.js'
 import { Builder } from './builder.js'
 import { assemble, release } from './live.js'
 import { History } from './history.js'
-import { named, factsOf } from './naming.js'
+import { named, factsOf, mediumOf } from './naming.js'
 import { Bud } from './growth.js'
 import { Figures } from './figures.js'
 import { Crowd } from './crowd.js'
@@ -17,7 +18,7 @@ import { Voice } from './voice.js'
 
 const $ = s => document.querySelector(s)
 const app = window.studio = {
-  genome: null, creature: null, seq: 0, applied: 0, pace: 1, still: false, hideMain: false, quality: 'game',
+  genome: null, creature: null, seq: 0, applied: 0, evolving: 0, pace: 1, still: false, hideMain: false, quality: 'game',
   listeners: new Map(), tab: null, panel: null, pointer: { x: 0, y: 0, inside: false, moved: 0 }, scale: 1, scaleWant: 1,
   stats: { fps: 0, build: {} }
 }
@@ -48,13 +49,13 @@ async function boot() {
 
   let genome = null
   try { genome = fromHash() } catch (e) { hint(e.message) }
-  genome ??= named({ seed: freshSeed() })
+  genome ??= await invent()
   await show(genome, { reason: 'load' })
   app.history.push(app.genome, 'Start')
   syncButtons()
   wire()
   renderer.setAnimationLoop(frame)
-  hint(matchMedia('(pointer: coarse)').matches ? 'Tap a body part to shape it' : 'Click a body part to shape it, or press Space for a new species')
+  hint(matchMedia('(pointer: coarse)').matches ? 'Tap New animal for another, or drag to look around' : 'Space for a new animal · drag to look around')
   setTimeout(() => { if (!app.touched) hint('') }, 9000)
   // Optional tools load after the first frame so the animal appears at once.
   import('./pick.js').then(m => { app.pick = new m.Picker(app) }).catch(e => console.error(e))
@@ -104,6 +105,15 @@ export async function show(genome, { reason = 'edit', quality, lane } = {}) {
   return true
 }
 
+/**
+ * A new wild animal, invented and judged in a worker: a seed goes in, an animal nobody designed comes out.
+ * wish holds parts or traits to keep (see src/wild/invent.js), e.g. from locked parts.
+ */
+export async function invent(seed = freshSeed(), wish = app.wish?.() ?? {}) {
+  const r = await app.builder.send({ type: 'invent', seed, wish, lane: 'invent' })
+  return named(r.genome)
+}
+
 /** While dragging, use the finest quality that rebuilds in about a fifth of a second here. */
 function dragQuality() {
   const herd = app.builder.typical('herd')
@@ -112,24 +122,23 @@ function dragQuality() {
 
 function put(genome, result, quality, { keepWalk = true, scale } = {}) {
   const old = app.creature, stage = app.stage
-  const c = assemble(genome, result, { ground: (x, z) => stage.terrain.sample(x, z), quality, from: keepWalk ? old : null, uniforms: old?.uniforms })
+  result.genome = genome
+  stage.setHome({ scheme: result.info?.painted?.palette?.scheme, medium: mediumOf(genome), grounded: result.plan.grounded, size: genome.size })
+  const c = assemble(result, { ground: (x, z) => stage.terrain.sample(x, z), from: keepWalk ? old : null, uniforms: old?.uniforms, material: app.materialKind })
   if (!keepWalk || !old) {
     // Start on the walking ring, facing along it.
-    const R = stage.path, s = c.motion.state
-    s.pos[0] = R; s.pos[2] = 0; s.heading = 0
-    s.pos[1] = c.plan.grounded ? stage.terrain.height(R, 0) : stage.terrain.height(R, 0) + genome.size * 1.2
-    c.position.set(s.pos[0], s.pos[1], s.pos[2])
+    const R = stage.path
+    c.position.set(R, stage.terrain.height(R, 0) + (c.plan.grounded ? 0 : genome.size * 1.2), 0)
+    c.quaternion.identity()
+    c.update(0)
     if (old == null) stage.view.snap = true
   }
-  c.setMaterial(app.materialKind).catch(() => c.setMaterial('stock'))
   stage.scene.add(c)
   if (old) release(old)
   app.creature = c
   app.plan = c.plan
-  app.stats.build = { quality, triangles: result.mesh.triangles, ms: result.ms }
+  app.stats.build = { quality, triangles: result.triangles, ms: result.ms }
   if (scale) { app.scale = scale; c.scale.setScalar(scale) } else c.scale.setScalar(app.scale)
-  const clade = CLADES.get(genome.clade), medium = genome.domain ?? clade?.medium ?? 'land'
-  stage.setHome({ scheme: result.info?.painted?.palette?.scheme, medium, grounded: c.plan.grounded, size: genome.size })
   app.emit('creature', c)
   return c
 }
@@ -189,9 +198,8 @@ export async function adopt(genome, from, label) {
   const scale = from ? from.scale.x * from.genome.size / genome.size : 1
   const c = put(genome, res, app.quality, { keepWalk: false, scale })
   if (from) {
-    const s = c.motion.state
-    s.pos[0] = from.position.x; s.pos[1] = from.position.y; s.pos[2] = from.position.z; s.heading = from.motion.state.heading
     c.position.copy(from.position)
+    c.quaternion.copy(from.quaternion)
     c.update(0)
   }
   app.scaleWant = 1
@@ -237,12 +245,16 @@ function syncButtons() {
   $('#redo').disabled = !app.history.canRedo
 }
 
-/** A new species: random clade and seed. */
+/** A new animal: a fresh seed through the wild generator, keeping whatever is locked. */
 export async function evolve() {
   app.touched = true
   hint('')
-  const g = named({ seed: freshSeed() })
-  commit(g, 'New species')
+  const seq = ++app.evolving
+  $('#evolve').classList.add('busy')
+  let g
+  try { g = await invent() } catch (e) { console.error(e); flash('No animal came out of that seed. Try again.'); $('#evolve').classList.remove('busy'); return }
+  if (seq !== app.evolving) return
+  commit(g, 'New animal')
   await show(g, { reason: 'evolve' })
 }
 

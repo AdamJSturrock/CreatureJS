@@ -6,6 +6,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import '../src/clades/index.js'
+import '../src/wild/index.js'
 import { CLADES, resolveGenome, grow, describeGenes } from '../src/genome/genome.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
@@ -81,14 +82,38 @@ test('vertices are tagged with the part they belong to', () => {
   if (v >= 0) assert.equal(GROUPS[vg[v]].id, GROUPS.find(g => g.kinds.includes(plan.parts[mesh.part[v]].kind))?.id ?? GROUPS[vg[v]].id)
 })
 
-test('the worker builds a body with the runtime geometry channels', async () => {
-  const r = await job({ type: 'build', genome: { seed: 3 }, quality: 'far', lane: 'main' })
+test('worker bodies become creatures just like createCreature makes them', async () => {
+  const r = await job({ type: 'build', genome: { clade: 'wild', seed: 3 }, quality: 'far', lane: 'main' })
   assert.ok(!r.error, r.error)
-  assert.ok(r.mesh.count > 100 && r.mesh.groups.length >= 1)
-  for (const k of ['position', 'normal', 'skinIndex', 'skinWeight', 'index', 'info', 'part', 'field', 'chainT']) assert.ok(r.mesh.arrays[k], `missing ${k}`)
-  for (const k of ['color', 'surface', 'bake']) assert.ok(r.paints[k], `missing paint ${k}`)
-  assert.equal(r.paints.color.length, r.mesh.count * 3)
-  assert.ok(r.info.painted.palette?.scheme)
+  const { createCreature, buildGeometry } = await import('../src/runtime/creature.js')
+  const { assemble } = await import('../studio/live.js')
+  const real = createCreature(r.genome, { quality: 'far', material: 'stock' }), mine = assemble(r)
+  // Same fields on the object, so every Creature method works on ours. Fails when the runtime adds state.
+  const keys = o => Object.keys(o).filter(k => !['studio', 'options', 'uuid', 'id'].includes(k)).sort()
+  assert.deepEqual(keys(mine), keys(real))
+  // Same geometry: attributes, groups and vertex count as the runtime's own build.
+  const g = buildGeometry(real.plan, 'far'), m = mine.mesh.geometry
+  assert.deepEqual(Object.keys(m.attributes).sort(), Object.keys(g.attributes).sort())
+  assert.equal(m.attributes.position.count, g.attributes.position.count)
+  assert.deepEqual(m.groups, g.groups)
+  // The chain and part channels line up with the geometry, so picking works.
+  assert.equal(r.pick.part.length, m.attributes.position.count)
+  assert.ok(r.pick.info.some((x, i) => i % 4 === 0 && x > 0))
+  // And it moves.
+  for (let i = 0; i < 30; i++) mine.update(1 / 30, { velocity: [0, 0, 0.5] })
+  assert.ok(mine.position.z > 0.05, 'the assembled creature does not walk')
+})
+
+test('the worker invents wild animals, breeds them and fills a planet', async () => {
+  const a = await job({ type: 'invent', seed: 41 })
+  assert.ok(!a.error, a.error)
+  assert.equal(a.genome.clade, 'wild')
+  assert.ok(a.genome.skin.design?.plan)
+  const b = await job({ type: 'invent', seed: 42 })
+  const kids = await job({ type: 'breed', a: a.genome.skin.design, b: b.genome.skin.design, seed: 3, count: 3 })
+  assert.equal(kids.genomes.length, 3)
+  // Positive control: children differ from each other.
+  assert.notDeepEqual(kids.genomes[0].skin.design, kids.genomes[1].skin.design)
 })
 
 test('the worker measures where each gene moves the body', async () => {

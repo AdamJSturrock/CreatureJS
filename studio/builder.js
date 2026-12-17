@@ -4,6 +4,17 @@
 
 let seq = 0
 
+// Workers do not see the page's import map, so the worker gets the URLs it needs.
+function workerURL() {
+  const r = s => { try { return import.meta.resolve(s) } catch { return null } }
+  const webgpu = r('three/webgpu'), three = r('three')
+  const map = { three: (three ?? '').replace(/three\.webgpu\.js$/, 'three.module.js'), 'three/webgpu': webgpu, 'three/tsl': r('three/tsl'), 'three/addons/': r('three/addons/') }
+  for (const k in map) if (!map[k]) delete map[k]
+  const u = new URL('./worker.js', import.meta.url)
+  u.searchParams.set('map', JSON.stringify(map))
+  return u
+}
+
 export class Builder {
   /** @param {number} [size] workers in the pool */
   constructor(size = Math.max(2, Math.min(4, (navigator.hardwareConcurrency ?? 4) - 1))) {
@@ -14,7 +25,7 @@ export class Builder {
     this.times = { far: [], herd: [], game: [], hero: [] }
     try {
       for (let i = 0; i < size; i++) {
-        const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+        const w = new Worker(workerURL(), { type: 'module' })
         w.onmessage = e => this._done(e.data)
         w.onerror = e => this._fail(e)
         this.workers.push(w)
@@ -73,17 +84,20 @@ export class Builder {
     return [...t].sort((a, b) => a - b)[t.length >> 1]
   }
 
+  // Without workers: the same jobs on the main thread (slower, but correct).
   async _local(job) {
-    const [{ grow, resolveGenome }, , { buildBody }, { paint }, { renderThumb }] = await Promise.all([
-      import('../src/genome/genome.js'), import('../src/clades/index.js'), import('../src/body/build.js'), import('../src/skin/paint.js'), import('./raster.js')])
+    const [{ grow, resolveGenome }, { buildGeometry }, { buildBody }, { packGeometry, pickChannels }, { renderThumb }, { paint }] = await Promise.all([
+      import('../src/genome/genome.js'), import('../src/runtime/creature.js'), import('../src/body/build.js'), import('./pack.js'), import('./raster.js'), import('../src/skin/paint.js')])
     if (job.type === 'probe') return { probes: [], size: resolveGenome(job.genome).size }
-    const t0 = performance.now(), plan = grow(job.genome), mesh = buildBody(plan, job.quality ?? 'far'), skin = paint(plan, mesh), ms = performance.now() - t0
-    const image = job.type === 'thumb' || job.thumb ? { w: job.w ?? job.thumb.w, h: job.h ?? job.thumb.h, rgba: renderThumb(mesh, skin.color, job.w ?? job.thumb.w, job.h ?? job.thumb.h, { view: job.view ?? job.thumb?.view }) } : null
-    if (job.type === 'thumb') return { image }
-    const arrays = {}, paints = {}
-    for (const [k, v] of Object.entries(mesh)) if (ArrayBuffer.isView(v)) arrays[k] = v
-    for (const [k, v] of Object.entries(skin)) if (ArrayBuffer.isView(v)) paints[k] = v
-    return { mesh: { arrays, groups: mesh.groups, count: mesh.count, triangles: mesh.triangles, stats: mesh.stats }, paints, info: { palette: skin.palette, material: skin.material }, ms: { grow: 0, mesh: ms, paint: 0 }, image }
+    const genome = resolveGenome(job.genome), plan = grow(genome)
+    if (job.type === 'thumb') {
+      const mesh = buildBody(plan, job.quality ?? 'far'), skin = paint(plan, mesh)
+      return { image: { w: job.w, h: job.h, rgba: renderThumb(mesh, skin.color, job.w, job.h, { view: job.view }) } }
+    }
+    if (job.type !== 'build') throw new Error('Not available without workers: ' + job.type)
+    const t0 = performance.now(), geo = buildGeometry(plan, job.quality), ms = performance.now() - t0
+    const { packed } = packGeometry(geo), pick = pickChannels(buildBody(plan, job.quality), geo)
+    return { genome, plan, geometry: packed, pick, quality: job.quality, triangles: geo.index.count / 3, info: { painted: geo.userData.painted }, ms: { grow: 0, mesh: ms, paint: 0 } }
   }
 }
 

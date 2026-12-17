@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu'
 import { resolveGenome } from '../src/genome/genome.js'
 import { assemble, release } from './live.js'
 
-const ray = new THREE.Ray(), v3 = new THREE.Vector3(), q3 = new THREE.Vector3(), rc = new THREE.Raycaster()
+const UP = new THREE.Vector3(0, 1, 0), ray = new THREE.Ray(), v3 = new THREE.Vector3(), q3 = new THREE.Vector3(), rc = new THREE.Raycaster()
 
 export class Crowd {
   constructor(app) {
@@ -26,14 +26,13 @@ export class Crowd {
     const res = await app.builder.send({ type: 'build', genome: g, quality, lane: lane ?? 'crowd:' + this.items.length + ':' + g.seed }).catch(e => { console.warn(e); return null })
     if (!res || token !== this.token) return null
     const stage = app.stage
-    const c = assemble(g, res, { ground: (x, z) => stage.terrain.sample(x, z), quality })
-    const s = c.motion.state, at = place.at ?? new THREE.Vector3()
-    s.pos[0] = at.x; s.pos[2] = at.z
-    s.pos[1] = c.plan.grounded ? stage.terrain.height(at.x, at.z) : at.y
-    s.heading = place.heading ?? 0
-    c.position.set(s.pos[0], s.pos[1], s.pos[2])
+    res.genome = g
+    const c = assemble(res, { ground: (x, z) => stage.terrain.sample(x, z), material: app.materialKind })
+    // Moving and turning the object makes the creature start its motion afresh there.
+    const at = place.at ?? new THREE.Vector3()
+    c.position.set(at.x, c.plan.grounded ? stage.terrain.height(at.x, at.z) : at.y, at.z)
+    c.quaternion.setFromAxisAngle(UP, place.heading ?? 0)
     c.scale.setScalar(place.scale ?? 1)
-    c.setMaterial(app.materialKind).catch(() => c.setMaterial('stock'))
     c.update(0)
     stage.scene.add(c)
     item.creature = c

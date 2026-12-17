@@ -11,6 +11,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 html, body { margin: 0; height: 100%; background: #0b0d10; color: var(--ink); font: 13px/1.4 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
 button:disabled { opacity: 0.3; cursor: default }

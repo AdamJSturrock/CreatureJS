@@ -31,10 +31,13 @@ const server = http.createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}/`
 
+// --soft renders on the CPU (SwiftShader): slow, but it needs no GPU slot. It uses a small window.
 const browser = await chromium.launch({
   channel: 'chrome', headless: !args.headed,
-  args: ['--use-angle=metal', '--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-features=WebGPU', '--disable-gpu-sandbox']
+  args: args.soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox']
+    : ['--use-angle=metal', '--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-features=WebGPU', '--disable-gpu-sandbox']
 })
+const W = args.soft ? 720 : 1440, H = args.soft ? 450 : 900
 const errors = [], log = []
 const report = {}
 async function page(viewport, opts = {}) {
@@ -83,13 +86,13 @@ try {
 
 async function run(step) {
     if (step === 'load') {
-      const p = await page({ width: 1440, height: 900 })
-      await settle(p, 3500)
+      const p = await page({ width: W, height: H })
+      await settle(p, args.soft ? 9000 : 3500)
       report.load = await stats(p)
       await shot(p, 'desktop')
       await p.close()
     } else if (step === 'evolve') {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 1500)
       for (let i = 0; i < 3; i++) {
         await p.keyboard.press('Space')
@@ -111,7 +114,7 @@ async function run(step) {
       await shot(p, 'phone-shape')
       await p.close()
     } else if (step === 'pick') {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 2500)
       for (const role of ['head', 'leg', 'tail', 'spine']) {
         const xy = await partXY(p, role)
@@ -124,7 +127,7 @@ async function run(step) {
       }
       await p.close()
     } else if (step === 'drag') {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 2500)
       const xy = await partXY(p, 'leg')
       await p.mouse.click(xy.x, xy.y); await settle(p, 2000)
@@ -143,7 +146,7 @@ async function run(step) {
       await shot(p, 'drag-after')
       await p.close()
     } else if (step === 'tabs') {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 2000)
       for (const tab of String(args.tabs ?? 'shape,skin,motion,size,breed,planet,share,inside').split(',')) {
         await p.click(`#tabs button[data-tab="${tab}"]`); await settle(p, +(args.wait ?? 2500))
@@ -164,7 +167,7 @@ async function run(step) {
       await shot(p, 'reduced')
       await p.close()
     } else if (step.startsWith('size')) {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 1500)
       await p.click('#tabs button[data-tab="size"]'); await settle(p, 800)
       for (const v of [0, 0.35, 0.7, 1]) {
@@ -173,7 +176,7 @@ async function run(step) {
       }
       await p.close()
     } else if (step === 'script') {
-      const p = await page({ width: 1440, height: 900 })
+      const p = await page({ width: W, height: H })
       await settle(p, 1500)
       report.script = await p.evaluate(String(args.js))
       await settle(p, +(args.wait ?? 2500))

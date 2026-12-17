@@ -1,109 +1,99 @@
-// Turns a worker's mesh into a living Creature without meshing on the main
-// thread, and carries the walk across rebuilds so editing never resets it.
+// Turns a worker build (the runtime's own geometry and plan, as plain arrays)
+// into a living Creature without growing or meshing on the main thread, and
+// carries the walk across rebuilds so editing never resets it.
 
-import * as THREE from 'three/webgpu'
+import { Group, SkinnedMesh, BufferGeometry, BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Vector3, Quaternion, Sphere } from 'three'
 import { Creature } from '../src/runtime/creature.js'
-import { grow } from '../src/genome/genome.js'
+import { Chain } from '../src/core/plan.js'
 import { Motion } from '../src/motion/index.js'
 import { resolveLook } from '../src/materials/look.js'
-import { stockMaterials, DRAWS } from '../src/materials/stock.js'
-import { SLOT } from '../src/body/sink.js'
+import { stockMaterials } from '../src/materials/stock.js'
 
-const KNOWN = { position: 3, normal: 3, uv: 2, skinIndex: 4, skinWeight: 4, field: 4, chainT: 4 }
-
-/**
- * A BufferGeometry from a worker build, laid out as buildGeometry() in src/runtime/creature.js does:
- * the same attributes and one draw group per entry in DRAWS.
- */
-export function geometryFrom(result) {
-  const { mesh, paints } = result, a = mesh.arrays, n = mesh.count, g = new THREE.BufferGeometry()
-  for (const [k, size] of Object.entries(KNOWN)) if (a[k]) g.setAttribute(k, new THREE.BufferAttribute(k === 'skinIndex' ? Uint16Array.from(a[k]) : a[k], size))
-  const attr = (name, array, size) => g.setAttribute(name, new THREE.BufferAttribute(array, size))
-  attr('groundColor', paints.color, 3)
-  attr('color', paints.bake ?? paints.color, 3)
-  attr('patternColor', paints.patternColor ?? paints.color, 3)
-  attr('pattern', paints.pattern ?? new Float32Array(n).fill(1), 1)
-  attr('patternGlow', paints.patternGlow ?? new Float32Array(n), 1)
-  attr('surface', paints.surface, 4)
-  const bySlot = new Map(mesh.groups.map(gr => [gr.slot, a.index.subarray(gr.start, gr.start + gr.count)]))
-  const index = new (n > 65535 ? Uint32Array : Uint16Array)(a.index.length)
-  let o = 0
-  DRAWS.forEach((d, m) => {
-    const start = o
-    for (const s of d.slots) { const part = bySlot.get(SLOT[s]); if (part) { index.set(part, o); o += part.length } }
-    if (o > start) g.addGroup(start, o - start, m)
-  })
-  g.setIndex(new THREE.BufferAttribute(index, 1))
-  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality: result.quality, painted: result.info?.painted, info: a.info, part: a.part }
+/** A BufferGeometry from packGeometry() in the worker. */
+export function unpackGeometry(p) {
+  const g = new BufferGeometry(), inter = p.inter.map(x => new InterleavedBuffer(x.array, x.stride))
+  for (const [name, a] of Object.entries(p.attrs)) {
+    g.setAttribute(name, a.inter != null ? new InterleavedBufferAttribute(inter[a.inter], a.itemSize, a.offset, a.normalized) : new BufferAttribute(a.array, a.itemSize, a.normalized))
+  }
+  if (p.index) g.setIndex(new BufferAttribute(p.index, 1))
+  for (const gr of p.groups) g.addGroup(gr.start, gr.count, gr.materialIndex)
+  g.userData = { ...p.userData }
   return g
 }
 
+/** A plan that crossed from the worker: chains get their methods back. */
+export function rehydrate(plan) {
+  for (const c of plan.chains) if (!(c instanceof Chain)) Object.setPrototypeOf(c, Chain.prototype)
+  return plan
+}
+
 function jointReach(plan, g) {
-  const reach = new Float32Array(plan.joints.length), pos = g.attributes.position.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array
-  for (let v = 0; v < pos.length / 3; v++) for (let k = 0; k < 4; k++) {
-    if (sw[v * 4 + k] <= 0) continue
-    const j = si[v * 4 + k], b = plan.joints[j].pos
-    const d = Math.hypot(pos[v * 3] - b[0], pos[v * 3 + 1] - b[1], pos[v * 3 + 2] - b[2])
+  const reach = new Float32Array(plan.joints.length), P = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight
+  for (let v = 0; v < P.count; v++) for (let k = 0; k < 4; k++) {
+    const w = sw.getComponent(v, k)
+    if (w <= 0) continue
+    const j = si.getComponent(v, k), b = plan.joints[j].pos
+    const d = Math.hypot(P.getX(v) - b[0], P.getY(v) - b[1], P.getZ(v) - b[2])
     if (d > reach[j]) reach[j] = d
   }
   return reach
 }
 
 /**
- * A Creature from a genome and a finished worker build.
- * @param {object} genome  resolved genome
- * @param {object} result  worker build answer
- * @param {object} o  { plan, ground, water, quality, materials (reuse), uniforms (reuse), from (a creature whose walk to continue) }
+ * A Creature from a finished worker build. Built as the Creature constructor does,
+ * with the plan and geometry the worker made.
+ * @param {object} result  worker build answer: { genome, plan, geometry, pick, quality }
+ * @param {object} o  { ground, water, material, from (a creature whose walk to continue), uniforms }
  */
-export function assemble(genome, result, o = {}) {
-  const plan = o.plan ?? grow(genome)
-  // Build the object as Creature does, but with a mesh made elsewhere.
-  const c = Reflect.construct(THREE.Group, [], Creature)
+export function assemble(result, o = {}) {
+  const genome = result.genome, plan = rehydrate(result.plan), quality = result.quality ?? 'game'
+  const c = Reflect.construct(Group, [], Creature)
   c.isCreature = true
   c.name = genome.name?.common ?? genome.clade
   c.genome = genome
-  c.options = { ground: o.ground, water: o.water }
+  c.options = { ground: o.ground, water: o.water, material: o.material }
   c.plan = plan
+  c.env = { ground: o.ground, water: o.water }
   const from = o.from?.motion
-  c.motion = new Motion(plan, { ground: o.ground, water: o.water, pos: from?.state.pos, heading: from?.state.heading })
+  c.motion = new Motion(plan, { ...c.env, pos: from?.state.pos, heading: from?.state.heading })
   if (from) {
     const s = c.motion.state, f = from.state
     s.vel = [...f.vel]; s.speed = f.speed; s.phase = f.phase
     Object.assign(c.motion.input, from.input)
   }
   c.uniforms = o.uniforms ?? { time: { value: 0 }, glow: { value: 0 }, glowDriven: { value: 0 }, blink: { value: 0 }, flush: { value: 0 }, breath: { value: 0 } }
-  c.quality = o.quality ?? 'game'
+  c.quality = quality
   c.materialKind = null
   c._makeSkeleton()
-  const geometry = geometryFrom(result)
+  const geometry = unpackGeometry(result.geometry)
+  geometry.userData.info = result.pick?.info
+  geometry.userData.part = result.pick?.part
   c.look = resolveLook(plan, geometry.userData.painted)
-  c.mesh = new THREE.SkinnedMesh(geometry, o.materials ?? stockMaterials(c.look))
+  c.mesh = new SkinnedMesh(geometry, stockMaterials(c.look))
   c.mesh.name = c.name + '.mesh'
   c.mesh.castShadow = c.mesh.receiveShadow = true
   for (const b of c.rootBones) c.mesh.add(b)
-  c.mesh.bind(c.skeleton, new THREE.Matrix4())
-  c.mesh.boundingSphere = new THREE.Sphere()
+  c.mesh.bind(c.skeleton, new Matrix4())
+  c.mesh.boundingSphere = new Sphere()
   c.add(c.mesh)
-  c.reach = jointReach(plan, geometry)
+  c.reach = geometry.userData.reach = jointReach(plan, geometry)
   c.sockets = new Map()
   c.hitVolumes = c._makeHitVolumes()
-  c._root = new THREE.Vector3()
-  if (o.materials) c.materialKind = o.materialKind ?? 'shared'
-  if (from) c.position.fromArray(from.state.pos)
+  if (o.material) c.setMaterial(o.material).catch(() => c.setMaterial('stock'))
+  if (typeof c._beforeRender === 'function') c.mesh.onBeforeRender = (renderer, scene, camera) => c._beforeRender(renderer, camera)
+  c.lod = null
+  c._levels = new Map([[quality, geometry]])
+  c._root = new Vector3()
+  c._rootQ = new Quaternion()
   c.update(0)
-  c.studio = { info: result.info, ms: result.ms, triangles: result.mesh.triangles }
+  c.studio = { info: result.info, ms: result.ms, triangles: result.triangles }
   return c
 }
 
-/** Free a creature's GPU memory, keeping materials that another creature now uses. */
-export function release(c, keep) {
+/** Free a creature's GPU memory. */
+export function release(c) {
   c.removeFromParent()
-  c.mesh.geometry.dispose()
-  if (!keep) for (const m of [].concat(c.mesh.material)) m.dispose()
+  for (const g of c._levels?.values() ?? [c.mesh.geometry]) g.dispose()
+  for (const m of [].concat(c.mesh.material)) m.dispose()
   c.skeleton.dispose()
-}
-
-/** Same look, so materials can be shared across a rebuild. */
-export function sameLook(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b)
 }

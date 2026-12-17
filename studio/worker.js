@@ -7,9 +7,11 @@
 
 import { resolveGenome, grow } from '../src/genome/genome.js'
 import '../src/clades/index.js'
+import '../src/wild/index.js'
 import { buildBody } from '../src/body/build.js'
 import * as skinPaint from '../src/skin/paint.js'
 import { renderThumb, bounds } from './raster.js'
+import { packGeometry, pickChannels, plainOf } from './pack.js'
 
 let voiceModule = null
 
@@ -41,6 +43,9 @@ function run(job) {
   if (job.type === 'probe') return probe(job)
   if (job.type === 'voice') return voice(job)
   if (job.type === 'glb') return glb(job)
+  if (job.type === 'invent') return inventJob(job)
+  if (job.type === 'planet') return planetJob(job)
+  if (job.type === 'breed') return breedJob(job)
   throw new Error('Unknown job ' + job.type)
 }
 
@@ -54,18 +59,43 @@ function body(genome, quality) {
   return { plan, mesh, skin, ms: { grow: t1 - t0, mesh: t2 - t1, paint: t3 - t2 } }
 }
 
-const isArray = v => ArrayBuffer.isView(v) && !(v instanceof DataView)
+// The runtime's own buildGeometry, so worker bodies match createCreature exactly. In a browser
+// worker the import map does not apply, so its graph is loaded through remap.js; buildBody is
+// wrapped on the way to keep the mesh, whose chain and part channels the picker needs.
+let runtime = null, lastMesh = null
+self.__studioKeep = m => { lastMesh = m }
+function runtimeModule() {
+  if (runtime) return runtime
+  const entry = new URL('../src/runtime/creature.js', import.meta.url).href
+  if (typeof WorkerGlobalScope === 'undefined') {
+    runtime = import('../src/body/build.js').then(b => { void b; return import(entry) })
+    return runtime
+  }
+  const build = new URL('../src/body/build.js', import.meta.url).href
+  const shim = `import { buildBody as b } from '${build}'\nexport * from '${build}'\nexport function buildBody(...a) { const m = b(...a); self.__studioKeep?.(m); return m }\n`
+  const map = JSON.parse(new URL(import.meta.url).searchParams.get('map') ?? '{}')
+  runtime = import('./remap.js').then(m => m.importMapped(entry, map, { [build]: shim }))
+  return runtime
+}
 
-function build(job) {
-  const { mesh, skin, ms } = body(job.genome, job.quality)
-  const arrays = {}, transfer = []
-  for (const [k, v] of Object.entries(mesh)) if (isArray(v)) { arrays[k] = v; transfer.push(v.buffer) }
-  const paints = {}
-  for (const [k, v] of Object.entries(skin)) if (isArray(v)) { paints[k] = v; transfer.push(v.buffer) }
-  const info = { painted: { material: plainOf(skin.material), palette: plainOf(skin.palette), covering: plainOf(skin.covering) }, layers: plainOf(skin.layers) }
+async function build(job) {
+  const t0 = performance.now(), { buildGeometry } = await runtimeModule(), t1 = performance.now()
+  const genome = resolveGenome(job.genome), plan = grow(genome), t2 = performance.now()
+  lastMesh = null
+  const geo = buildGeometry(plan, job.quality), t3 = performance.now()
+  // Without the wrapped buildBody (node), build the mesh again for its channels.
+  const mesh = lastMesh ?? buildBody(plan, job.quality)
+  const { packed, transfer } = packGeometry(geo)
+  const pick = pickChannels(mesh, geo)
+  transfer.push(pick.info.buffer, pick.part.buffer)
   let image = null
-  if (job.thumb) image = picture(mesh, paints.bake ?? paints.color, job.thumb)
-  self.postMessage({ id: job.id, mesh: { arrays, groups: mesh.groups, count: mesh.count, triangles: mesh.triangles, stats: plainOf(mesh.stats) }, paints, info, ms, image }, transfer)
+  if (job.thumb) image = picture(mesh, geo.attributes.color?.array ?? null, job.thumb)
+  const painted = geo.userData.painted ?? {}
+  self.postMessage({
+    id: job.id, genome, plan, geometry: packed, pick, quality: job.quality, triangles: geo.index ? geo.index.count / 3 : 0,
+    info: { painted: { palette: plainOf(painted.palette), covering: plainOf(painted.covering), material: plainOf(painted.material) } },
+    ms: { load: t1 - t0, grow: t2 - t1, mesh: t3 - t2, paint: 0 }, image
+  }, transfer)
 }
 
 function thumb(job) {
@@ -135,13 +165,33 @@ async function voice(job) {
   self.postMessage({ id: job.id, samples: data, sampleRate: job.sampleRate ?? 48000 }, [data.buffer])
 }
 
+let wildModule = null
+const wildOf = () => wildModule ??= import('../src/wild/index.js')
+
+// A new wild animal: invented, judged and resolved, so the main thread never runs the generator.
+async function inventJob(job) {
+  const W = await wildOf(), t0 = performance.now()
+  const design = W.wild(job.seed, job.wish ?? {})
+  self.postMessage({ id: job.id, genome: resolveGenome(W.wildGenome(design, job.extra ?? {})), ms: performance.now() - t0 })
+}
+
+// Children of two wild designs, or kin of one.
+async function breedJob(job) {
+  const W = await wildOf()
+  const designs = job.b ? Array.from({ length: job.count ?? 6 }, (_, i) => W.breedWild(job.a, job.b, { seed: job.seed + i })) : W.kin(job.a, job.count ?? 6, { seed: job.seed })
+  self.postMessage({ id: job.id, genomes: designs.map(d => resolveGenome(W.wildGenome(d, job.extra ?? {}))) })
+}
+
+// A planet's wild species, adapted to its world.
+async function planetJob(job) {
+  const W = await wildOf()
+  const p = W.planet(job.seed, { count: job.count ?? 7, world: job.world ?? {}, generations: job.generations ?? 2 })
+  self.postMessage({ id: job.id, seed: p.seed, world: p.world, genomes: p.species.map(d => resolveGenome(W.wildGenome(d))) })
+}
+
 async function glb(job) {
   const { exportGLB } = await import('../src/runtime/export.js')
   const { glb, stats } = exportGLB(job.genome, { quality: job.quality ?? 'game' })
   self.postMessage({ id: job.id, glb, stats: plainOf(stats) }, [glb.buffer])
 }
 
-function plainOf(v) {
-  if (v === undefined) return null
-  try { return JSON.parse(JSON.stringify(v, (k, x) => isArray(x) ? Array.from(x) : x)) } catch { return null }
-}
