@@ -5,6 +5,7 @@
 import { Rng } from '../core/rng.js'
 import { clamp, lerp, smoothstep } from '../core/math.js'
 import { oklch, toHex, toOklch, linear, hueDelta, mixLab } from './color.js'
+import { layoutFor, ALL_COVERINGS } from './coverings.js'
 
 /** Every colour role a palette fills. */
 export const ROLES = ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'accent', 'inner', 'socket', 'hard', 'hardTip',
@@ -271,9 +272,10 @@ export function govern(lch, S = {}) {
     if (!c) continue
     const bold = S.bold && (r === 'mark' || r === 'mark2' || r === 'accent')
     let cap = GOVERNOR[r] * (bold ? 2.2 : 1)
-    if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
-    // Violet and magenta skins read as toys unless they stay close to grey.
-    if ((BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
+    if (S.show && (BODY.includes(r) || r === 'mark' || r === 'mark2' || r === 'accent')) cap = Math.max(cap, r === 'ventral' || r === 'extremity' ? 0.12 : 0.17)
+    else if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
+    // Violet and magenta skins read as toys unless they stay close to grey, or are worn on purpose to be seen.
+    if (!S.show && (BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
     c[1] = Math.min(c[1], cap)
   }
   // One animal, one hand: limbs, feet and the dust on them stay near the body's own value and colour.
@@ -286,7 +288,7 @@ export function govern(lch, S = {}) {
     if (c[1] > 0.02 && Math.abs(hueDelta(f[2], c[2])) > 35) c[2] = wrap(f[2] + Math.sign(hueDelta(f[2], c[2])) * 35)
   }
   // Pale bodies keep room for shading: the back stays below 0.66, flanks and limbs below 0.72.
-  lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68)
+  if (!S.show) { lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68) }
   if (lch.ventral[0] < lch.dorsal[0] + 0.1 && !S.flat) lch.ventral[0] = Math.min(0.92, lch.dorsal[0] + 0.14)
   lch.iris[0] = clamp(lch.iris[0], 0.3, 0.6)
   lch.inner[0] = clamp(lch.inner[0], 0.26, 0.52)
@@ -316,7 +318,8 @@ const PREY = new Set(['plant', 'filter', 'grazer', 'browser'])
  * opts: { planet, seed, hueShift }. Returns the same shape as palette(): { scheme: 'living', roles, lch, linear, patterns, flags }.
  */
 export function livingPalette(life = {}, opts = {}) {
-  const home = life.home ?? life.life?.home, r = new Rng(opts.seed ?? life.seed ?? 1).fork('living'), T = HOME_TONES[home] ?? HOME_TONES.forest
+  // Seeded by the design itself when there is one, so every caller gets the same colours and purpose.
+  const home = life.home ?? life.life?.home, seed = life.seed ?? opts.seed ?? 1, r = new Rng(seed).fork('living'), T = HOME_TONES[home] ?? HOME_TONES.forest
   const cover = typeof life.covering === 'object' ? life.covering?.base : life.covering ?? life.skin?.covering ?? 'hide'
   const size = life.size ?? 1, big = smoothstep(3, 20, size), warning = life.defend === 'warning'
   const blood = bloodHue(opts.planet), shift = (opts.hueShift ?? 0) + r.bell() * 4
@@ -348,14 +351,78 @@ export function livingPalette(life = {}, opts = {}) {
   lch.gill = [0.44, 0.16, blood]
   const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
   lch.membrane = viaLab([clamp(lch.flank[0] * 0.9 + 0.05, 0.3, 0.55), lch.flank[1] * 0.8, lch.flank[2]], [0.45, 0.1, blood], 0.15)
-  const S = { flat: !!T.flat || warning, bold: warning }
+  // Purpose: most animals hide; some warn, some show off, some glow in the dark. strange widens the choice.
+  const strange = clamp(life.strange ?? opts.strange ?? 0.5), lay = layoutFor({ ...life, covering: cover }, { strange, seed })
+  const material = ALL_COVERINGS[lay.main], purpose = life.purpose ?? purposeOf(life, T, r.fork('purpose'), strange)
+  if (purpose !== 'hide') dressFor(purpose, lch, r.fork('dress'), strange, { H, blood, T, cover })
+  // A strange material brings its own body colours; purpose still decides the marks and the accent.
+  for (const k in material?.palette ?? {}) lch[k] = material.palette[k].slice()
+  const show = purpose === 'show' || purpose === 'warn' || purpose === 'mimic', S = { flat: !!T.flat || warning || show, bold: show || purpose === 'glow', show }
   // Roles a module or a person chose win, but pass the same governor as the rest.
   for (const k in opts.roles ?? {}) if (ROLES.includes(k)) lch[k] = toOklch(linear(opts.roles[k]))
   govern(lch, S)
   const lin = {}, roles = {}
   for (const k of ROLES) { lin[k] = oklch(...lch[k]); roles[k] = toHex(lin[k]) }
-  const patterns = life.defend === 'camouflage' ? ['marbling', 'speckle', 'reticulated'] : warning ? ['bands', 'spots', 'tailRings'] : ['speckle', 'stripes', 'spots', 'saddle']
-  return { scheme: 'living', about: `made from ${home ?? 'its home'}, ${cover} and its blood`, patterns, lch, roles, linear: lin, flags: { flat: S.flat, bold: warning, markGlow: T.ember && !warning ? 0.5 : 0, sheen: null } }
+  const patterns = PURPOSE_PATTERNS[purpose] ?? (life.defend === 'camouflage' ? ['marbling', 'speckle', 'reticulated'] : ['speckle', 'stripes', 'spots', 'saddle'])
+  return { scheme: 'living', purpose, strange, layout: lay, about: `made from ${home ?? 'its home'}, ${cover} and its blood, to ${purpose}`, patterns, lch, roles, linear: lin,
+    flags: { flat: S.flat, bold: S.bold, show, purpose, markGlow: purpose === 'glow' ? 0.85 : T.ember && !warning ? 0.5 : 0, sheen: lch._sheen ?? null } }
+}
+
+const PURPOSE_PATTERNS = { show: ['bands', 'saddle', 'mask', 'ocelli', 'bellyLine'], warn: ['bands', 'spots', 'tailRings'], mimic: ['bands', 'tailRings'], glow: ['speckle', 'ocelli', 'veins', 'bands'] }
+
+/** Why an animal wears its colours. Warning comes from its defence; showing off and glowing from its life and strange. */
+export function purposeOf(life, T, r, strange = 0.5) {
+  if (life.defend === 'warning') return 'warn'
+  if (T.dark) return r.chance(0.55) ? 'glow' : 'hide'
+  if (life.defend === 'camouflage') return r.chance(0.04 + strange * 0.08) ? 'mimic' : 'hide'
+  const x = r.next()
+  return x < 0.12 + strange * 0.32 ? 'show' : x < 0.15 + strange * 0.34 ? 'mimic' : 'hide'
+}
+
+/*
+ * Palettes by purpose. Two or three colours placed cleanly beat ten: a dominant body colour, a second for
+ * the marks, a third for belly or throat. Harmonies come from real animals at low strange and range freely
+ * at high strange.
+ */
+const SHOWS = [
+  { name: 'kingfisher', w: 1, A: [0.46, 0.13, 215], B: [0.62, 0.14, 55], C: [0.86, 0.02, 85] },
+  { name: 'mandarin', w: 1, A: [0.56, 0.15, 50], B: [0.4, 0.13, 250], C: [0.7, 0.12, 140] },
+  { name: 'paradise', w: 1, A: [0.12, 0.006, 280], B: [0.8, 0.16, 95], C: [0.55, 0.15, 200], velvet: true },
+  { name: 'peacock', w: 1, A: [0.24, 0.02, 260], B: [0.48, 0.14, 240], C: [0.56, 0.16, 32], iridescent: true },
+  { name: 'nudibranch', w: 0.8, A: [0.58, 0.12, 300], B: [0.68, 0.16, 55], C: [0.9, 0.02, 90] },
+  { name: 'sunbird', w: 0.8, A: [0.4, 0.12, 150], B: [0.55, 0.17, 25], C: [0.82, 0.12, 95] },
+  { name: 'pearl', w: 0.6, A: [0.86, 0.025, 200], B: [0.72, 0.06, 300], C: [0.92, 0.02, 80], iridescent: true, strange: 0.6 },
+  { name: 'ember', w: 0.6, A: [0.1, 0.004, 30], B: [0.7, 0.17, 40], C: [0.3, 0.02, 30], strange: 0.5 },
+  { name: 'split', w: 0.8, split: true, strange: 0.4 }
+]
+const WARNS = [
+  { A: [0.2, 0.01, 270], B: [0.8, 0.16, 92] }, { A: [0.18, 0.01, 30], B: [0.6, 0.18, 30] },
+  { A: [0.5, 0.15, 250], B: [0.16, 0.01, 260] }, { A: [0.62, 0.16, 55], B: [0.16, 0.01, 40] }, { A: [0.2, 0.01, 140], B: [0.72, 0.16, 140] }
+]
+function dressFor(purpose, lch, r, strange, { H, blood }) {
+  const set = (k, v) => { lch[k] = [clamp(v[0], 0.04, 0.95), Math.max(0, v[1]), wrap(v[2])] }
+  let A, B, C
+  if (purpose === 'show') {
+    const pool = SHOWS.filter(h => (h.strange ?? 0) <= strange + 0.05), total = pool.reduce((s, h) => s + h.w, 0)
+    let x = r.next() * total, h = pool[0]
+    for (const p of pool) { x -= p.w; if (x <= 0) { h = p; break } }
+    const turn = r.bell() * (8 + strange * 60)
+    if (h.split) { const h0 = r.range(0, 360); A = [0.42, 0.13, h0]; B = [0.6, 0.16, h0 + 150]; C = [0.7, 0.13, h0 + 210] }
+    else { A = [h.A[0], h.A[1], h.A[2] + turn]; B = [h.B[0], h.B[1], h.B[2] + turn]; C = [h.C[0], h.C[1], h.C[2] + turn * 0.5] }
+    if (h.iridescent) lch._sheen = 'iridescent'
+    if (h.velvet) lch._sheen = 'velvet'
+  } else if (purpose === 'warn' || purpose === 'mimic') {
+    const w = r.pick(WARNS), k = purpose === 'mimic' ? 0.7 : 1
+    A = [w.A[0], w.A[1] * k, w.A[2] + r.bell() * 6]; B = [w.B[0], w.B[1] * k, w.B[2] + r.bell() * 6]; C = [0.3, 0.02, A[2]]
+  } else {
+    // Glow: a dark body that lets a few living lights carry the colour.
+    A = [0.16, 0.02, H]; B = [0.5, 0.06, lch.glow[2]]; C = [0.24, 0.02, H]
+  }
+  set('dorsal', A); set('flank', [A[0] + 0.05, A[1] * 0.95, A[2] + 6]); set('limb', [A[0] - 0.02, A[1] * 0.85, A[2]])
+  set('extremity', [A[0] - 0.06, A[1] * 0.6, A[2]]); set('ventral', C); set('mark', B); set('mark2', [Math.max(C[0], 0.6), C[1], C[2]])
+  set('accent', [B[0], Math.max(B[1], 0.12), B[2]]); set('socket', [Math.max(0.06, A[0] * 0.4), 0.01, A[2]])
+  set('callus', [clamp(A[0] + 0.15), 0.012, A[2]]); set('dust', [(A[0] + 0.5) / 2, 0.02, 60])
+  if (purpose === 'glow') set('mark', [0.78, 0.15, lch.glow[2]])
 }
 
 /** Just the roles of livingPalette, as hex numbers, for a genome's skin.palette. */

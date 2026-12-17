@@ -231,7 +231,7 @@ test('colours made by rule from a way of life land in the hand-made range', () =
   const covers = ['fur', 'hide', 'scale', 'plate', 'feather', 'slick', 'chitin', 'gel']
   let n = 0
   for (const home of homes) for (const covering of covers) for (const seed of [1, 2]) {
-    const p = palette({ life: { home, covering, diet: seed === 1 ? 'meat' : 'plant', size: seed * 3 }, seed })
+    const p = palette({ life: { home, covering, diet: seed === 1 ? 'meat' : 'plant', size: seed * 3, purpose: 'hide', strange: 0 }, seed })
     assert.equal(p.scheme, 'living'); n++
     assert.ok(Object.keys(p.roles).length >= 12)
     const [dL, dC] = p.lch.dorsal, [vL] = p.lch.ventral, [mL] = p.lch.mark, [fL] = p.lch.flank
@@ -241,7 +241,7 @@ test('colours made by rule from a way of life land in the hand-made range', () =
     assert.ok(p.lch.accent[1] >= 0.11)
   }
   // Control: a different home gives a different animal.
-  assert.notEqual(palette({ life: { home: 'desert', covering: 'fur' }, seed: 1 }).roles.dorsal, palette({ life: { home: 'jungle', covering: 'fur' }, seed: 1 }).roles.dorsal)
+  assert.notEqual(palette({ life: { home: 'desert', covering: 'fur', purpose: 'hide' }, seed: 1 }).roles.dorsal, palette({ life: { home: 'jungle', covering: 'fur', purpose: 'hide' }, seed: 1 }).roles.dorsal)
   assert.equal(palette({ life: { home: 'warning' }, seed: 1, scheme: 'forest' }).scheme, 'forest', 'a scheme still wins when given')
   assert.ok(n > 200)
 })
@@ -257,4 +257,23 @@ test('a partial palette is completed by rule from its own roles', () => {
   assert.ok(Math.abs(((gi[2] - 235 + 540) % 360) - 180) < 20, `gill hue ${gi[2].toFixed(0)} from cyanin blood`)
   // Control: a different flank changes the derived roles.
   assert.notEqual(completeRoles({ ...partial, flank: 0x3c5a44 }).callus, full.callus)
+})
+
+test('colour with purpose: about a third of animals are worth a second look, and they are bold', () => {
+  const homes = ['forest', 'jungle', 'savanna', 'desert', 'canyon', 'tundra', 'marsh', 'reef', 'ocean', 'sky']
+  const n = {}, total = 400
+  for (let s = 0; s < total; s++) {
+    const p = palette({ life: { home: homes[s % homes.length], covering: 'scale', defend: s % 12 === 0 ? 'warning' : s % 4 === 0 ? 'camouflage' : 'flee', seed: s } })
+    n[p.purpose] = (n[p.purpose] ?? 0) + 1
+    if (p.purpose === 'show') {
+      const c = [p.lch.dorsal[1], p.lch.mark[1], p.lch.ventral[1]].sort((a, b) => b - a)
+      assert.ok(c[0] > 0.1, `a display palette carries strong colour (${c[0].toFixed(3)})`)
+      assert.ok(p.flags.bold, 'display marks are bold')
+    }
+  }
+  const loud = (n.show ?? 0) + (n.warn ?? 0) + (n.glow ?? 0) + (n.mimic ?? 0)
+  assert.ok(loud / total > 0.22 && loud / total < 0.45, `${loud} of ${total} not hiding: ${JSON.stringify(n)}`)
+  // Control: at strange 0 fewer animals show off than at strange 1.
+  const shows = st => { let k = 0; for (let s = 0; s < 200; s++) if (palette({ life: { home: 'forest', covering: 'fur', seed: s, strange: st } }).purpose === 'show') k++; return k }
+  assert.ok(shows(1) > shows(0) + 20)
 })
