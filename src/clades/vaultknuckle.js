@@ -66,7 +66,7 @@ export default defineClade({
     const ys = [0, 0.24, 0.55, 0.85, 1.02, 0.98].map(f => lerp(hipY, shY, f))
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 5, points: zs.map((z, i) => [0, ys[i], z]),
-      radius: [0.14, 0.17, 0.22, 0.28, 0.3, 0.26].map((r, i) => r * bulk * (i > 2 ? broad : 1)), width: [1.05, 1.0, 1.0, 1.05, 1.08, 1.1], height: [1.0, 1.0, 1.0, 0.95, 0.9, 0.85],
+      radius: [0.17, 0.18, 0.22, 0.28, 0.3, 0.26].map((r, i) => r * bulk * (i > 2 ? broad : 1)), width: [1.05, 1.0, 1.0, 1.05, 1.08, 1.1], height: [1.0, 1.0, 1.0, 0.95, 0.9, 0.85],
       square: 0.1, blend: 0.05, limits: [{ max: 0.22, twist: 0.12 }]
     })
     // chest: a deep barrel under the shoulders, the pale shag hangs from it
