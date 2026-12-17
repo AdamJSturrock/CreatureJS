@@ -119,8 +119,12 @@ export class Body {
     // what the straight fit leaves over bends the waist: each girdle reaches its own ground
     this.bendTo = P.map((p, i) => off[i] - lift - slope * (p.z - this.pivot[2]))
     // the pivot's lift from bind, as a spring that carries the footfall dips
-    // never squat or stretch further than a body can, whatever its feet are doing over an edge
-    const target = clamp(lift, -a.hip * 0.45, a.hip * 0.25)
+    // never squat or stretch further than a body can, whatever its feet are doing over an edge: measured from
+    // the ground under the body's pivot, which on a slope is well above or below the root
+    let under = 0, un = 0
+    P.forEach((p, i) => { let gy = 0, w = 0; for (const l of p.legs) { gy += ground[l.i]; w++ } under += gy / w; un++ })
+    under = un ? under / un + (P.length > 1 ? slope * (this.pivot[2] - P.reduce((s, p) => s + p.z, 0) / P.length) : 0) : 0
+    const target = under + clamp(lift - under, -a.hip * 0.45, a.hip * 0.25)
     // the stride's bob goes straight on the body; the spring carries the slower lift and the footfall dips
     this.bob += (bob - this.bob) * k(30)
     // implicit, so a tiny animal's stiff spring stays steady at any frame step
@@ -132,10 +136,10 @@ export class Body {
     const tp = Math.tan(this.pitch)
     let ceil = Infinity
     P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
-    ceil = Math.max(ceil, -a.hip * 0.45)
+    ceil = Math.max(ceil, under - a.hip * 0.45)
     this.ceil = ceil
     if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
-    if (this.y < -a.hip * 0.5) { this.y = -a.hip * 0.5; if (this.vy < 0) this.vy = 0 }
+    if (this.y < under - a.hip * 0.5) { this.y = under - a.hip * 0.5; if (this.vy < 0) this.vy = 0 }
     // and a hard floor: no planted leg is folded tighter than its joints allow, unless that breaks the ceiling
     let flo = -Infinity
     P.forEach((p, i) => { if (floors[i] > -Infinity) flo = Math.max(flo, floors[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
@@ -273,6 +277,12 @@ export class Body {
         pen = Math.max(pen, (k ? under * 0.4 : under) - d)
       }
     }
+    // horns, tusks and spikes carried high on the legs (from the built body, where the legs stood last frame)
+    if (m.mesh && !this.legProbes) this.legProbes = legProbes(m.mesh, m.plan, this.a.legs)
+    for (const { j, off } of this.legProbes ?? []) {
+      const q = pose.worldP(j), w = qRotate(pose.worldQ(j), off), p = [q[0] + w[0], q[1] + w[1], q[2] + w[2]], s = surfaceAt(m, p, up, m.plan.size)
+      pen = Math.max(pen, -dot([p[0] - s.point[0], p[1] - s.point[1], p[2] - s.point[2]], s.normal))
+    }
     // but never higher than the planted legs reach: a body cannot stand taller than its legs
     if (Number.isFinite(this.ceil)) pen = Math.min(pen, Math.max(0, this.ceil - this.y - this.bob))
     this.raise = Math.max(pen, this.raise * (dt > 0 ? Math.exp(-dt * 3) : 1), 0)
@@ -313,4 +323,23 @@ export class Body {
     }
     this.lift = this.y
   }
+}
+
+/** The lowest vertices that ride on each leg above its foot (upper bones, and what they carry), as joint offsets. */
+function legProbes(mesh, plan, legs) {
+  const owner = new Map(), out = []
+  for (const l of legs) for (const j of l.legJoints.slice(0, -2)) owner.set(j, [])
+  const P = mesh.position
+  for (let v = 0; v < mesh.count; v++) {
+    const list = owner.get(mesh.skinIndex[v * 4])
+    if (!list || mesh.skinWeight[v * 4] < 0.6) continue
+    list.push({ y: P[v * 3 + 1], v })
+    if (list.length > 24) { list.sort((a, b) => a.y - b.y); list.length = 3 }
+  }
+  for (const [j, list] of owner) {
+    list.sort((a, b) => a.y - b.y)
+    const o = plan.joints[j].pos
+    for (const { v } of list.slice(0, 3)) out.push({ j, off: [P[v * 3] - o[0], P[v * 3 + 1] - o[1], P[v * 3 + 2] - o[2]] })
+  }
+  return out
 }

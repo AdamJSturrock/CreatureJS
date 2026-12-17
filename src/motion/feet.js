@@ -386,16 +386,23 @@ export function createFeet(m) {
 export function soleProbes(mesh, plan, l, count = 6) {
   const own = new Set(l.joints.slice(-3))
   for (const c of descend(plan, l.chain.id)) for (const j of c.joints) own.add(j)
-  const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = Math.max(l.radius * 3, l.length * 0.25), found = []
+  const P = mesh.position, found = []
   for (let v = 0; v < mesh.count; v++) {
     const j = mesh.skinIndex[v * 4]
     if (!own.has(j) || mesh.skinWeight[v * 4] < 0.6) continue
-    const x = P[v * 3] - tip[0], z = P[v * 3 + 2] - tip[2]
-    if (x * x + z * z > r * r) continue
+    // anything the lower leg carries counts, however far it reaches: a claw laid forward along the ground too
     found.push({ y: P[v * 3 + 1], j, v })
   }
   found.sort((a, b) => a.y - b.y)
-  return found.slice(0, count).map(({ j, v }) => { const o = plan.joints[j].pos; return { j, off: [P[v * 3] - o[0], P[v * 3 + 1] - o[1], P[v * 3 + 2] - o[2]] } })
+  // the lowest, and the furthest reaching fore, aft and to each side among the low ones: on a slope any can touch first
+  const low = found.length ? found[0].y + l.length * 0.12 : 0, base = found.filter(f => f.y <= low)
+  const pick = new Set(found.slice(0, count))
+  for (const [k, sg] of [[0, 1], [0, -1], [2, 1], [2, -1]]) {
+    let best = null
+    for (const f of base) if (!best || sg * P[f.v * 3 + k] > sg * P[best.v * 3 + k]) best = f
+    if (best) pick.add(best)
+  }
+  return [...pick].map(({ j, v }) => { const o = plan.joints[j].pos; return { j, off: [P[v * 3] - o[0], P[v * 3 + 1] - o[1], P[v * 3 + 2] - o[2]] } })
 }
 
 /** Every chain that hangs, at any depth, from chain `id`. */
