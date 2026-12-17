@@ -94,6 +94,8 @@ export function buildBody(plan, quality = 'game') {
     size = cellSize(plan, field, q.triangles)
   }
   const t1 = performance.now()
+  // Limbs touching each other are kept a little under a cell apart, so the grid sees two surfaces.
+  field.slit = size.h * 0.8
   const charts = new Charts(plan), stats = meshField(plan, field, sink, { ...q, h: size.h, coarse: size.grid, charts })
   const t2 = performance.now()
   // Without flesh, tubes still need a sense of scale for swelling.

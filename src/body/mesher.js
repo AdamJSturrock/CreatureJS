@@ -224,37 +224,46 @@ export function weigh(plan, loc, out = { joints: [], weights: [] }) {
  */
 export function skinMix(plan, field, loc, x, y, z, work) {
   const a = loc.a, A = plan.chains[a], p = A.parent, self = field.self
-  const k = c => { const ch = plan.chains[c], t = c === a ? loc.A.t : 0; return Math.max(ch.blend, ch.radiusAt(clamp(t)) * 1.2) }
+  const k = c => { const ch = plan.chains[c], t = c === a ? loc.A.t : 0; return Math.max(ch.blend, ch.radiusAt(clamp(t)) * 2.0) }
   const share = (d, kk) => 0.5 * (1 - smooth((d - loc.da) / kk))
-  let mp = 0, ms = 0, best = -1, mc = 0, sib = -1, mo = 0
+  // Every child near the point takes its own share, so skin between two limbs (the chest between the
+  // forelegs) mixes both evenly instead of jumping from one to the other at the midline.
+  let mp = 0, ms = 0, mc = 0, sib = -1, mo = 0
+  const kids = [], touch = []
   for (const g of work.groups) {
     const c = g.c
     if (c === a) continue
     if (c === p) mp = Math.max(mp, share(self[c], k(a)))
-    else if (plan.chains[c].parent === a) { const m = share(self[c], k(c)); if (m > mc) { mc = m; best = c } }
-    else if (plan.chains[a].parent !== c) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > ms) { ms = m; sib = c } }
+    else if (plan.chains[c].parent === a) { const m = share(self[c], k(c)); if (m > 1e-3) kids.push([c, m]) }
+    else if (plan.chains[a].parent !== c) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > 1e-3) touch.push([c, m]); if (m > ms) { ms = m; sib = c } }
   }
   if (p < 0) mp = 0
   // A limb shares with its parent only round its root, and a child only near its own root: further
   // out, a short thick leg would otherwise follow the trunk and swell like a balloon when it bends.
   if (mp > 0 || ms > 0) {
-    const f = 1 - smooth(loc.A.t * chainLength(A) / (rootRadius(A) * 1.5))
+    const f = 1 - smooth(loc.A.t * chainLength(A) / (rootRadius(A) * 2.5))
     mp *= f
     // Where another chain touches this one: near the roots the shared parent takes the seam; further
     // out the two parts move apart, so the touching skin is shared half and half and stretches evenly.
     mo = ms * (1 - f) * 0.5
     ms = p >= 0 && plan.chains[sib]?.parent === p ? ms * f : 0
   }
-  let tc = 0
-  if (mc > 0) { tc = field.along(best, x, y, z, work.groups.find(g => g.c === best)?.s).t; const C = plan.chains[best]; mc *= 1 - smooth(tc * chainLength(C) / (rootRadius(C) * 1.5)) }
-  if (mp + mc > 0.75) { const f = 0.75 / (mp + mc); mp *= f; mc *= f }
+  for (const kid of kids) {
+    const C = plan.chains[kid[0]], tc = field.along(kid[0], x, y, z, work.groups.find(g => g.c === kid[0])?.s).t
+    kid[1] *= 1 - smooth(tc * chainLength(C) / (rootRadius(C) * 2.5)); kid.push(tc)
+  }
+  mc = kids.reduce((s, x) => s + x[1], 0)
+  if (mc > 0.5) { for (const kid of kids) kid[1] *= 0.5 / mc; mc = 0.5 }
+  if (mp + mc > 0.75) { const f = 0.75 / (mp + mc); mp *= f; mc *= f; for (const kid of kids) kid[1] *= f }
   // On a seam with a sibling both sides belong wholly to the parent, so they move as one.
-  if (ms > mp) { mp = ms; mc = Math.min(mc, 1 - mp) }
+  if (ms > mp) { mp = ms; if (mc > 1 - mp) { const f = (1 - mp) / mc; mc *= f; for (const kid of kids) kid[1] *= f } }
   if (mp + mc + mo > 1) mo = Math.max(0, 1 - mp - mc)
   const mixes = [[a, loc.A.t, Math.max(0, 1 - mp - mc - mo)]]
+  // The touching skin's share goes to every chain it touches, by closeness, so it never jumps between them.
+  const tsum = touch.reduce((s, x) => s + x[1], 0)
+  if (mo > 1e-3) for (const [c, m] of touch) { const w = mo * m / tsum; if (w > 1e-3) mixes.push([c, field.along(c, x, y, z, work.groups.find(g => g.c === c)?.s).t, w]) }
   if (mp > 1e-3) mixes.push([p, field.along(p, x, y, z, work.groups.find(g => g.c === p)?.s).t, mp])
-  if (mc > 1e-3) mixes.push([best, tc, mc])
-  if (mo > 1e-3) mixes.push([sib, field.along(sib, x, y, z, work.groups.find(g => g.c === sib)?.s).t, mo])
+  for (const [c, w, tc] of kids) if (w > 1e-3) mixes.push([c, tc, w])
   return mixes
 }
 

@@ -10,6 +10,8 @@ import { sub, dot, cross, scale, norm, perp, qRotate } from '../core/math.js'
 
 const SEG = 63, MASS = 24
 const SHAPE = { ellipsoid: 0, box: 1, capsule: 2, crease: 3, hollow: 4, wedge: 5 }
+// Roles that move on their own, so two of them touching must not fuse.
+const LIMBS = ['leg', 'arm', 'wing', 'fin', 'digit', 'tentacle', 'antenna', 'stalk']
 
 function smin(a, b, k) {
   const h = k - Math.abs(a - b)
@@ -229,10 +231,14 @@ export class Field {
    * opts.skip   a Set of mass indices to leave out;  opts.skipCarves  the same for carves
    * opts.tubes  count swept chains as flesh too (for checks, not for meshing)
    * opts.floor  per chain id, a least thickness in metres: a thin stretch is kept that thick, not cut
+   * opts.slit   width of the gap kept between sibling limbs that touch away from their parent (0: none)
    */
-  constructor(plan, { upto = null, skip = null, skipCarves = null, tubes = false, floor = null } = {}) {
+  constructor(plan, { upto = null, skip = null, skipCarves = null, tubes = false, floor = null, slit = 0 } = {}) {
     this.plan = plan
     this.floor = floor ?? {}
+    this.slit = slit
+    this.limb = plan.chains.map(c => LIMBS.includes(c.role))
+    this.parentOf = plan.chains.map(c => c.parent)
     /** Numbers per packed mass or carve: work lists hold offsets, offset / stride is the index. */
     this.stride = MASS
     const chains = plan.chains, n = chains.length
@@ -379,7 +385,7 @@ export class Field {
     groups.forEach((g, i) => slot.set(g.c, i))
     groups.forEach((g, i) => { const p = slot.get(chains[g.c].parent); if (p !== undefined) groups[p].kids.push(i) })
     const glob = reach === Infinity ? this.globalCarves : from.glob.filter(o => prim(C, o, x, y, z) * 0.8 < reach + C[o + 13])
-    return { groups, glob, gv: new Float64Array(groups.length) }
+    return { groups, glob, gv: new Float64Array(groups.length), slot }
   }
 
   /** The cached work list for the patch of space round a point. */
@@ -412,6 +418,26 @@ export class Field {
       for (let i = 0; i < kids.length; i++) { const q = kids[i], e = smin(d, gv[q], G[q].b); if (e < v) v = e }
       gv[w] = v
       if (v < best) best = v
+    }
+    // Sibling limbs that touch away from their parent are kept a slit apart, so they move freely and
+    // never fuse into a loop. Inside the parent's own flesh nothing is cut.
+    if (this.slit > 0 && best < this.slit) {
+      const gap = this.slit, limb = this.limb, par = this.parentOf
+      for (let i = 0; i < G.length; i++) {
+        const A = G[i].c
+        if (!limb[A]) continue
+        for (let j = i + 1; j < G.length; j++) {
+          const B = G[j].c
+          if (!limb[B] || par[A] !== par[B]) continue
+          const a = gv[i], b = gv[j]
+          if (a > gap || b > gap) continue
+          let cutAt = gap - Math.abs(a - b)
+          // Only clear of the parent and of the limbs' blends into it, so the body itself is never notched.
+          const p = work.slot?.get(par[A]), clear = p === undefined ? Infinity : self[par[A]] - Math.max(G[i].b, G[j].b) - gap
+          if (clear < cutAt) cutAt = clear
+          if (cutAt > best) best = cutAt
+        }
+      }
     }
     const glob = work.glob
     for (let i = 0; i < glob.length; i++) best = cut(C, glob[i], best, x, y, z)
