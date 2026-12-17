@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { palette, SCHEMES, ROLES, discipline } from '../src/skin/palette.js'
+import { palette, SCHEMES, ROLES, discipline, completeRoles } from '../src/skin/palette.js'
 import { oklch, toOklch, toHex, hex } from '../src/skin/color.js'
 import { PATTERNS, layerSpec } from '../src/skin/patterns.js'
 import { covering, COVERINGS } from '../src/skin/coverings.js'
@@ -244,4 +244,17 @@ test('colours made by rule from a way of life land in the hand-made range', () =
   assert.notEqual(palette({ life: { home: 'desert', covering: 'fur' }, seed: 1 }).roles.dorsal, palette({ life: { home: 'jungle', covering: 'fur' }, seed: 1 }).roles.dorsal)
   assert.equal(palette({ life: { home: 'warning' }, seed: 1, scheme: 'forest' }).scheme, 'forest', 'a scheme still wins when given')
   assert.ok(n > 200)
+})
+
+test('a partial palette is completed by rule from its own roles', () => {
+  const partial = { dorsal: 0x4e3d31, flank: 0x5b4e44, ventral: 0x8e8375, limb: 0x5e5146, accent: 0xff7b1c }
+  const full = completeRoles(partial, { planet: { blood: 'cyanin' } })
+  assert.ok(Object.keys(full).length >= 19)
+  for (const k in partial) assert.equal(full[k], partial[k], `${k} kept`)
+  // Derived roles follow the animal: its callus is near its own flank hue, its gills take its blood.
+  const fl = toOklch(hex(partial.flank)), ca = toOklch(hex(full.callus)), gi = toOklch(hex(full.gill))
+  assert.ok(Math.abs(((ca[2] - fl[2] + 540) % 360) - 180) < 25, `callus hue ${ca[2].toFixed(0)} vs flank ${fl[2].toFixed(0)}`)
+  assert.ok(Math.abs(((gi[2] - 235 + 540) % 360) - 180) < 20, `gill hue ${gi[2].toFixed(0)} from cyanin blood`)
+  // Control: a different flank changes the derived roles.
+  assert.notEqual(completeRoles({ ...partial, flank: 0x3c5a44 }).callus, full.callus)
 })

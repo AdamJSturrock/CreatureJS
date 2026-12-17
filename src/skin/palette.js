@@ -350,3 +350,44 @@ export function livingPalette(life = {}, opts = {}) {
 
 /** Just the roles of livingPalette, as hex numbers, for a genome's skin.palette. */
 export const livingRoles = (life, opts) => livingPalette(life, opts).roles
+
+/**
+ * Complete a partial set of chosen colour roles by rule, from the roles the animal already has and its blood,
+ * never from a generic scheme: membranes from flank and blood, calluses from the flank, sockets from the back,
+ * pale marks from the belly, tips of hard parts from the hard parts, and so on. Chosen roles are kept.
+ * partial: { role: hex }. opts: { planet, life, covering, seed }. Returns { role: hex } for every role in ROLES.
+ */
+export function completeRoles(partial = {}, opts = {}) {
+  const have = {}
+  for (const k in partial) if (ROLES.includes(k)) have[k] = toOklch(linear(partial[k]))
+  if (!Object.keys(have).length) return livingRoles(opts.life ?? {}, opts)
+  const blood = bloodHue(opts.planet), get = k => have[k]
+  const pick = (...ks) => ks.map(get).find(Boolean)
+  const back = pick('dorsal', 'flank', 'limb') ?? [0.35, 0.02, 60], side = pick('flank', 'dorsal') ?? back
+  const out = { ...have }
+  const set = (k, v) => { if (!out[k]) out[k] = v }
+  set('dorsal', [side[0] - 0.07, side[1], side[2]])
+  set('flank', [back[0] + 0.07, back[1] * 1.1, back[2]])
+  set('ventral', [clamp(back[0] + 0.28, 0.56, 0.74), 0.024, 75])
+  set('limb', [back[0] + 0.02, back[1] * 0.9, back[2]])
+  set('extremity', [back[0] - 0.05, back[1] * 0.6, back[2]])
+  set('mark', [clamp(back[0] - 0.1, 0.14, 0.4), back[1] * 1.4, wrap(back[2] + 12)])
+  set('mark2', [clamp(out.ventral[0] - 0.06, 0.5, 0.7), 0.03, out.ventral[2]])
+  set('accent', [0.55, 0.15, blood])
+  set('inner', [0.42, 0.12, blood])
+  set('socket', [Math.max(0.1, out.dorsal[0] * 0.45), 0.015, out.dorsal[2]])
+  set('hard', [0.3, 0.02, 60])
+  set('hardTip', [clamp(out.hard[0] + 0.4, 0.6, 0.85), 0.03, out.hard[2]])
+  set('tooth', [0.84, 0.025, 85])
+  set('iris', [0.5, 0.07, 75])
+  set('sclera', [0.2, 0.015, out.dorsal[2]])
+  set('glow', [0.82, 0.13, opts.planet?.glow ?? 60])
+  set('dust', [(out.flank[0] + 0.5) / 2, 0.025, opts.planet?.soil ?? 65])
+  set('callus', [clamp(out.flank[0] + 0.15), 0.012, out.flank[2]])
+  set('gill', [0.44, 0.16, blood])
+  if (!out.membrane) out.membrane = toOklch(mixLab(oklch(clamp(out.flank[0] * 0.9 + 0.05, 0.3, 0.55), out.flank[1] * 0.8, out.flank[2]), oklch(0.45, 0.1, blood), 0.15))
+  govern(out, {})
+  const roles = {}
+  for (const k of ROLES) roles[k] = k in partial ? (typeof partial[k] === 'number' ? partial[k] : toHex(linear(partial[k]))) : toHex(oklch(...out[k]))
+  return roles
+}
