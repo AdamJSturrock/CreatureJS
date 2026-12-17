@@ -16,21 +16,21 @@ const D = Math.PI / 180
 // each and webbing part of the way along. `yaw` turns the fan out from straight ahead. Toes and
 // webs are parts, because they are thinner than the flesh grid at game detail.
 function foot(b, leg, at, s, yaw, { FS, LB, web }) {
-  const pr = 0.065 * FS
-  b.mass({ on: leg, at: [at[0], 0.032 * FS, at[2] + 0.01], r: [pr, 0.034 * FS, pr * 1.1], rot: qEuler(0, s * yaw, 0), blend: 0.03 })
-  const lens = [0.14, 0.18, 0.19, 0.16], spread = 115 * D, toes = []
+  const pr = 0.085 * FS
+  b.mass({ on: leg, at: [at[0], 0.034 * FS, at[2] + 0.015], r: [pr, 0.036 * FS, pr * 1.1], rot: qEuler(0, s * yaw, 0), blend: 0.03 })
+  const lens = [0.18, 0.23, 0.245, 0.2], spread = 115 * D, toes = []
   for (let i = 0; i < 4; i++) {
     const a = s * yaw + lerp(-spread / 2, spread / 2, i / 3) * s, d = [Math.sin(a), 0, Math.cos(a)]
-    const r0 = 0.026 * FS * Math.sqrt(LB), l = lens[i] * FS, base = mad([at[0], r0 * 1.1, at[2] + 0.01], d, pr * 0.45)
+    const r0 = 0.033 * FS * Math.sqrt(LB), l = lens[i] * FS, base = mad([at[0], r0 * 1.05, at[2] + 0.015], d, pr * 0.45)
     b.part('tusk', { on: leg, at: base, dir: norm(add(d, [0, -0.12, 0])), bend: [0, -1, 0], length: l, radius: r0, curve: 0.2, blunt: 0.55, flat: 1.25,
       ridge: 0.06, ridges: 3, base: 0.15, thin: -0.25, slot: 'flesh', collar: false, joint: leg.tip, sides: 8, rings: 8 })
     const tip = mad(mad(base, d, l * 0.94), [0, -1, 0], l * 0.06)
-    b.part('claw', { on: leg, at: mad(tip, [0, 1, 0], r0 * 0.2), dir: norm(add(d, [0, -0.45, 0])), bend: [0, -1, 0], length: 0.032 * FS, radius: r0 * 0.42, curve: 0.7, joint: leg.tip, collar: false })
+    b.part('claw', { on: leg, at: mad(tip, [0, 1, 0], r0 * 0.2), dir: norm(add(d, [0, -0.45, 0])), bend: [0, -1, 0], length: 0.04 * FS, radius: r0 * 0.42, curve: 0.7, joint: leg.tip, collar: false })
     toes.push({ base, d, l })
   }
   // webbing: a fan between each pair of toes that widens to a soft edge two thirds of the way out
   if (web > 0.05) for (let i = 0; i < 3; i++) {
-    const A = toes[i], C = toes[i + 1], d = norm(add(A.d, C.d)), reach = (0.3 + 0.55 * web) * Math.min(A.l, C.l)
+    const A = toes[i], C = toes[i + 1], d = norm(add(A.d, C.d)), reach = (0.35 + 0.55 * web) * Math.min(A.l, C.l)
     const gap = Math.sin(spread / 6) * reach
     b.part('spike', { on: leg, at: mad(mix(A.base, C.base, 0.5), [0, -1, 0], 0.008 * FS), dir: d, bend: [0, 1, 0], length: reach, radius: 0.007 * FS,
       flat: gap / (0.007 * FS) / 2.6, flare: 1.6, curve: -0.08, slot: 'flesh', collar: false, joint: leg.tip, sides: 10, rings: 6 })
@@ -50,7 +50,7 @@ export default defineClade({
     'legs.bulk': gene(0.8, 1.3, 1),
     'legs.splay': gene(0.8, 1.2, 1),
     'feet.size': gene(0.8, 1.35, 1),
-    'feet.web': gene(0.2, 1, 0.65, 'Foot webbing'),
+    'feet.web': gene(0.25, 1, 0.8, 'Foot webbing'),
     'head.size': gene(0.85, 1.3, 1),
     'head.width': gene(0.78, 1.35, 1, 'Spade width'),
     'snout.length': gene(0.82, 1.25, 1),
@@ -110,7 +110,7 @@ export default defineClade({
     for (let i = 1; i < 5; i++) { const a = (ang[i - 1] + ang[i]) / 2; q = [0, q[1] + Math.sin(a) * seg, q[2] - Math.cos(a) * seg]; arc.push(q) }
     const tail = b.chain({
       name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: arc,
-      radius: [0.16 * B, 0.13, 0.16 * TH, 0.2 * TH, 0.19 * TH], width: [1.0, 0.62, 0.3 / TH, 0.22 / TH, 0.2 / TH], height: [0.88, 1.08, 1.18, 1.24, 1.2],
+      radius: [0.16 * B, 0.14, 0.2 * TH, 0.26 * TH, 0.25 * TH], width: [1.0, 0.58, 0.23 / TH, 0.17 / TH, 0.15 / TH], height: [0.88, 1.08, 1.18, 1.24, 1.2],
       blend: 0.12, soft: 1, limits: [{ max: 0.5, twist: 0.1 }]
     })
     // the root of the tail swells into the hips
@@ -257,6 +257,14 @@ export default defineClade({
       }
     })
 
+    // flanks: a fleshy lateral fold from shoulder to hip, and costal grooves between the legs
+    b.pair(s => {
+      b.mass({ on: spine, shape: 'capsule', at: [s * 0.27 * B, Y0 - 0.03, 0.54 * BL], to: [s * 0.26 * B, Y0 - 0.05, 0.12 * BL], r: [0.03, 0.026], blend: 0.03 })
+      for (let i = 0; i < 7; i++) {
+        const z = lerp(0.5, 0.14, i / 6) * BL
+        fold(b, spine, [spine], [[s * 0.12, Y0 + 0.1, z], [s * 0.2, Y0 - 0.02, z - 0.01], [s * 0.14, Y0 - 0.14, z - 0.02]], [s, -0.15, 0], { width: 0.016, depth: 0.007 })
+      }
+    })
     // --- dorsal warts: paired rows down the back, a single row on to the tail
     const WS = g('warts.size')
     if (WS > 0.05) {
@@ -274,6 +282,12 @@ export default defineClade({
       }
     }
 
+    // fine warts over the back, the crown and the tops of the limbs; they survive any level of detail
+    if (WS > 0.05) {
+      b.part('growths', { on: spine, from: 0.04, to: 0.97, theta: 0, spread: 1.9, type: 'bead', size: [0.011, 0.014, 0.013].map(v => v * WS), spacing: 2.6, jitter: 0.55, count: 110 })
+      b.part('growths', { on: tail, from: 0.02, to: 0.5, theta: 0, spread: 1.3, type: 'bead', size: [0.011, 0.006].map(v => v * WS), spacing: 2.6, jitter: 0.5, count: 30 })
+      b.part('growths', { on: head, from: 0.05, to: 0.9, theta: 0, spread: 1.4, type: 'bead', size: 0.008 * WS, spacing: 2.8, jitter: 0.5, count: 30 })
+    }
     b.focus(P(0, 0, 0.6), 0.9 * HL, 2.2)
     b.socket('mouth', { on: head, at: P(0, -0.22, 0.98), dir: fr.F })
     b.socket('eyes', { on: head, at: P(0, 0.14, 0.52), dir: fr.F })
@@ -299,7 +313,7 @@ export default defineClade({
     return {
       scheme: 'marsh', covering: wet,
       palette: {
-        dorsal: '#33362a', flank: '#40442f', ventral: '#b4b0a4', limb: '#3b3e2f', extremity: '#2c2e24', mark: '#50532f', mark2: '#6e6e45',
+        dorsal: '#33362a', flank: '#40442f', ventral: '#878475', limb: '#3b3e2f', extremity: '#2c2e24', mark: '#50532f', mark2: '#6e6e45',
         accent: '#b3262e', membrane: '#7c1a26', inner: '#6a1820', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
       },
       patterns: [{ kind: 'marbling', size: 0.45, coverage: 0.3 }, { kind: 'speckle', size: 0.7, coverage: 0.25, color: 'mark' }]
