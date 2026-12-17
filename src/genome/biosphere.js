@@ -169,9 +169,14 @@ export function createBiosphere({ seed = 1, world = 'garden', count = 10, clades
     const temper = {}
     for (const k of Object.keys(TEMPER)) temper[k] = roundTo(clamp(t[k] + (k === 'calm' || k === 'bold' ? big * 0.15 : 0) + r.fork(k).bell() * 0.05), 3)
     const sib = sisters.get(c.id) ?? []
-    const types = c.archetypes?.length ? c.archetypes.map(a => a.name) : [undefined]
-    const free = types.filter(a => !sib.some(x => x.archetype === a))
-    const archetype = (free.length ? free : types)[r.int(0, (free.length ? free : types).length - 1)]
+    // The archetype that suits this habitat and size best, and that no sister species took.
+    let archetype, best = -Infinity
+    for (const a of c.archetypes?.length ? c.archetypes : [{ name: undefined }]) {
+      const media = skinPalette.SCHEMES?.[a.skin?.scheme]?.media
+      const score = -(a.size ? Math.abs(Math.log(a.size / sp.size)) : 0.5) - (media && !media.includes(medium) ? 1.5 : 0)
+        - (sib.some(x => x.archetype === a.name) ? 2 : 0) + r.fork('arch:' + a.name).range(0, 0.6)
+      if (score > best) { best = score; archetype = a.name }
+    }
     const axes = { robust: roundTo(clamp(r.bell() * 0.4 + (sp.niche === 'grazer' && sp.size > 5 ? 0.3 : 0) + (PREDATOR.includes(sp.niche) ? -0.15 : 0), -1, 1), 2), ornate: roundTo(clamp(r.bell() * 0.45, -1, 1), 2) }
     for (const x of sib) if (Math.abs(x.axes.robust - axes.robust) < 0.5) axes.robust = roundTo(clamp(x.axes.robust > 0 ? x.axes.robust - 0.7 : x.axes.robust + 0.7, -1, 1), 2)
     sib.push({ archetype, axes }); sisters.set(c.id, sib)

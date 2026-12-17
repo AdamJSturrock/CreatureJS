@@ -152,7 +152,8 @@ export function fieldGuide(input, { planet } = {}) {
   if (f.eyes >= 4) notes.push(`${cap(num(f.eyes / 2 | 0))} pairs of eyes give it an unusually wide view`)
   if (f.horns >= 2) notes.push(`its ${num(f.horns)} horns ${rng.chance() ? 'keep growing through life, so the oldest animals carry the longest' : 'are used more for shoving than for show'}`)
   if (f.domes >= 2) notes.push(`the ${num(f.domes)} domes along its back are resonators, not armour`)
-  if (f.arms && !f.walksOnArms && f.legs) notes.push(`it keeps ${num(f.arms)} arms folded against the chest until they are needed`)
+  if (f.arms && !f.walksOnArms && f.legs >= 6) notes.push(`it carries ${num(f.arms)} claws ahead of its legs, and uses them for everything`)
+  else if (f.arms && !f.walksOnArms && f.legs) notes.push(`it keeps ${num(f.arms)} arms folded against the chest until they are needed`)
   if (f.tentacles >= 4) notes.push(`it has ${num(f.tentacles)} arms, each with a mind of its own as far as an observer can tell`)
   if (f.glow) notes.push('its lights are worth waiting for after dark')
   const blood = g?.planet?.ancestry?.blood?.id
