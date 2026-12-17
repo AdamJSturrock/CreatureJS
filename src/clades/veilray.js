@@ -68,6 +68,8 @@ export function emitSheet2(sink, P, H, rows, cols, opts) {
  *   o (copy of `at` before scaling, to recover the plan's offset).
  *   ribs, cross (counts of raised veins along and across the sheet), ribEvery, crossEvery (veins on every nth grid column
  *   and row instead, crisp at any detail), ribH (their height), veinShade (how much darker they are),
+ *   wedge, wedgeTo (per station): a thick wedge from the leading edge to wedgeTo of the chord, painted with the spar,
+ *   so a fleshy wing root thins smoothly into the membrane.
  *   helm { edge, reach, dome }: a thick blade instead of a membrane, spar giving the half thickness at the base and edge at the rim
  *   (dome: an exponent for a rounded section instead of a linear fall),
  *   closed all round. slot (one slot for the whole sheet), along [base, rim] for the along channel (hard colour).
@@ -127,6 +129,7 @@ function veilwing(ctx, spec) {
     if (helm) h = helm.dome ? helm.edge * u + (R - helm.edge * u) * Math.sqrt(Math.max(0, 1 - v ** helm.dome)) : lerp(R, helm.edge * u, smoothstep(0, helm.reach ?? 0.65, v))
     else if (dle < R) h = R * Math.sqrt(Math.max(0, 1 - ((R - dle) / R) ** 2))
     else { const q = (dle - R) / (taper * R); h = q < 1 ? R * (1 - q * q) ** 1.5 : 0 }
+    if (spec.wedge) { const wt = sampleList(spec.wedgeTo, s), w0 = sampleList(spec.wedge, s) * u; if (v < wt) h = Math.max(h, w0 * (1 - v / wt) ** 1.4) }
     const e = win.length ? ell(s, v, x.chord).e : 9
     let rim = e < 1.6 ? rimH * (1 - smoothstep(1, 1.55, e)) : 0, vein = 0
     if (ribs) { const f = (v * (ribs + 0.5) + 0.06 * Math.sin(s * 11 + v * 5)) % 1; vein = smoothstep(0.82, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.02, 0.15, s) * (1 - smoothstep(0.92, 1, v)) }
@@ -138,7 +141,7 @@ function veilwing(ctx, spec) {
     rim = Math.max(rim, ribH * vein)
     h = Math.max(h, mem) + rim
     if (!helm && (k === cols - 1 || s >= 0.999)) h = Math.min(h, rim * 0.5)
-    P.push(p); H.push(h); info.push({ s, v, R, spar: dle < R * 2.4, e, vein })
+    P.push(p); H.push(h); info.push({ s, v, R, spar: dle < R * 2.4 || (spec.wedge && v < sampleList(spec.wedgeTo, s) * 0.78), e, vein })
   }
   const R0 = (spec.spar[0] ?? 0.02) * u
   const skins = new Map(), bodyMix = spec.bodyMix ?? [0]
@@ -217,7 +220,7 @@ export default defineClade({
     'wings.dihedral': gene(-0.1, 0.16, 0.04),
     'wings.camber': gene(0, 0.07, 0.035),
     'membrane.extent': gene(0.25, 0.7, 0.45, { axes: { robust: -0.4 } }),
-    'windows.count': count(0, 9, 7, { axes: { ornate: 0.8, mature: 0.4 } }),
+    'windows.count': count(0, 11, 9, { axes: { ornate: 0.8, mature: 0.4 } }),
     'windows.size': gene(0.6, 1.5, 1, { axes: { ornate: 0.5 } }),
     'tail.length': gene(0.6, 1.9, 1.15),
     'tail.width': gene(0.6, 1.6, 1),
@@ -232,13 +235,13 @@ export default defineClade({
     'gills.count': count(5, 11, 8),
     'keel.size': gene(0.5, 1.6, 1),
     'belly.size': gene(0.6, 1.5, 1),
-    'fin.size': gene(0, 1.5, 0.8),
-    'shoulders.size': gene(0.6, 1.5, 1)
+    'fin.size': gene(0, 1.5, 0.3),
+    'shoulders.size': gene(0.3, 1.2, 0.6)
   },
   archetypes: [
     { name: 'sunveil', size: 6, genes: {},
-      skin: { scheme: 'slate', pattern: [{ kind: 'reticulated', coverage: 0.2, size: 1.7, invert: true, color: 'mark' }, { kind: 'bellyLine', coverage: 0.14, color: 'mark2' }],
-        palette: { dorsal: '#1e2430', flank: '#4c5664', ventral: '#BFB6AA', limb: '#232a36', extremity: '#a39d94', membrane: '#b3aea6', accent: '#B54B3A', inner: '#8e2f28', hard: '#9A9FA6', hardTip: '#d9d3c8', mark: '#76808e', mark2: '#c4bbae', iris: '#a8782c', sclera: '#2c2a28' } } },
+      skin: { scheme: 'slate', pattern: [{ kind: 'marbling', coverage: 0.22, size: 1.1, color: 'mark' }, { kind: 'bellyLine', coverage: 0.14, color: 'mark2' }],
+        palette: { dorsal: '#1e2430', flank: '#3f4856', ventral: '#a9a196', limb: '#232a36', extremity: '#2a303a', membrane: '#9ea6ae', accent: '#B54B3A', inner: '#8e2f28', hard: '#6a2f2a', hardTip: '#c06552', mark: '#343e4c', mark2: '#aaa296', iris: '#a8782c', sclera: '#2c2a28' } } },
     { name: 'stormkite', size: 9, genes: { 'wings.span': 1.28, 'wings.sweep': 0.95, 'wings.chord': 0.84, 'windows.count': 9, 'windows.size': 1.3, 'tail.length': 1.8, 'tail.width': 0.75, 'tail.twist': 3.2, 'lobes.length': 0.7, 'body.bulk': 0.82, 'membrane.extent': 0.55, 'fin.size': 0.3 },
       skin: { scheme: 'oilslick', pattern: [{ kind: 'marbling', coverage: 0.4 }, { kind: 'bellyLine', coverage: 0.2, color: 'mark2' }], palette: { membrane: '#8f969e', sclera: '#24262a', extremity: '#7d848c' } } },
     { name: 'abyssbarge', size: 30, genes: { 'body.bulk': 1.3, 'body.width': 1.2, 'wings.span': 0.86, 'wings.sweep': 0.2, 'wings.chord': 1.22, 'windows.count': 2, 'windows.size': 0.75, 'tail.length': 0.75, 'tail.width': 1.45, 'tail.twist': 1, 'lobes.length': 1.45, 'gills.count': 11, 'belly.size': 1.45, 'keel.size': 1.45, 'membrane.extent': 0.3, 'eyes.size': 0.85 },
@@ -260,12 +263,14 @@ export default defineClade({
     // Spine: a flattened diamond from the rear notch to the shoulders, arched a little.
     const spine = b.chain({ name: 'spine', role: 'spine', joints: 5,
       points: [[0, -0.005, 0], [0, 0.035, 0.24], [0, 0.05, 0.48], [0, 0.035, 0.72]],
-      radius: [0.038, 0.08, 0.1, 0.092].map(r => r * bulk), width: [3.9, 3.7, 3.35, 3.0].map(w => w * wide / Math.sqrt(bulk)),
+      radius: [0.034, 0.072, 0.092, 0.088].map(r => r * bulk), width: [3.4, 2.7, 2.4, 2.3].map(w => w * wide / Math.sqrt(bulk)),
       height: [1, 1, 1, 1], square: 0.12 })
-    // Tail stock behind the notch, where the streamers root.
-    const stock = b.chain({ name: 'tailstock', role: 'tail', on: spine, at: 0, points: [[0, -0.005, 0.02], [0, 0.0, -0.08], [0, 0.01, -0.15]],
-      radius: [0.034 * bulk, 0.022, 0.013], width: [2.4, 1.9, 1.6], blend: 0.05, style: { spring: { hz: 2.4, zeta: 0.6, sag: 0.02 } },
-      limits: [{ max: 0.35 }] })
+    // Two tapered roots behind the disc, one per streamer, with an arched bay between them.
+    const roots = b.pair((sd, n) => b.chain({ name: 'tailroot' + n, role: 'tail', on: spine, at: 0, points: [[sd * 0.045, -0.004, 0.05], [sd * 0.065, -0.004, -0.03], [sd * 0.08, -0.003, -0.09]],
+      radius: [0.026 * bulk, 0.019, 0.013], width: [1.9, 1.8, 1.7], height: [0.65, 0.6, 0.55], blend: 0.05, style: { spring: { hz: 2.4, zeta: 0.6, sag: 0.02 } },
+      limits: [{ max: 0.35 }] }))
+    b.carve({ on: spine, at: [0, 0.0, -0.035], r: [0.042, 0.08, 0.07], blend: 0.02 })
+    const stock = roots[0]
 
     // Head: the front of the disc, a flat prow that slopes down over the mouth.
     const HS = g('head.size') * (allo.head ?? 1) ** 0.5, SN = g('snout.length')
@@ -284,12 +289,12 @@ export default defineClade({
     const teZ = [0.04, 0.07, 0.13, 0.13, 0.03, -0.06].map((z, i) => lerp(leZ[i], z - back * ST[i] ** 2.2, chordK))
     teZ[ST.length - 1] = leZ[ST.length - 1]
     const chord = ST.map((_, i) => leZ[i] - teZ[i])
-    const ys = ST.map(s => 0.025 + dih * s * span * 0.5 + 0.12 * Math.sin(Math.PI * s * 0.85) - 0.16 * s ** 2.4 + 0.06 * s ** 6)
+    const ys = ST.map(s => 0.025 + dih * s * span * 0.5 + 0.16 * Math.sin(Math.PI * s * 0.85) - 0.2 * s ** 2.4 + 0.1 * s ** 6)
     const LEp = (sd, i) => [sd * xs[i], ys[i], leZ[i]], TEp = (sd, i) => [sd * xs[i], ys[i] + 0.004, teZ[i]]
     // How much of the chord is flesh: most of it at the root, a thin spar at the tip.
-    const fleshK = ST.map((s, i) => chord[i] * lerp(1 - extent * 0.6, 0.14, s ** 0.85))
-    const halfT = ST.map(s => lerp(0.07, 0.006, s ** 0.7) * bulk)
-    const spar = ST.map(s => lerp(0.03, 0.004, s ** 0.9) * Math.sqrt(bulk))
+    const fleshK = ST.map((s, i) => chord[i] * lerp(0.55, 0.12, s ** 0.8))
+    const halfT = ST.map(s => lerp(0.058, 0.004, s ** 0.7) * bulk)
+    const spar = ST.map(s => lerp(0.022, 0.003, s ** 0.9) * Math.sqrt(bulk))
     const wings = b.pair((sd, n) => {
       const pts = ST.map((s, i) => { const l = LEp(sd, i); return [l[0], l[1], l[2] - Math.max(fleshK[i], 0.012) * 0.5] })
       const wing = b.chain({ name: 'wing' + n, role: 'wing', on: spine, at: 0.62, joints: 4, points: pts,
@@ -297,7 +302,7 @@ export default defineClade({
         limits: [{ max: 0.9, twist: 0.35 }, { max: 0.6, twist: 0.3 }, { max: 0.55, twist: 0.3 }, { max: 0.5, twist: 0.3 }] })
       // Pectoral muscle where the wing roots, so the shoulder reads under the skin.
       const sh = g('shoulders.size')
-      b.mass({ on: wing, at: [sd * 0.25, 0.05 * bulk, 0.52], r: [0.16 * sh, 0.03 * bulk * sh, 0.2], rot: qEuler(0, sd * 0.4, 0), blend: 0.1 })
+      void sh
       // Leading edge: a firm brow that runs from the prow, over the eye and out along the wing.
       b.mass({ on: wing, shape: 'capsule', at: [sd * 0.13, 0.03, 0.82], to: LEp(sd, 2).map((v, k) => k === 2 ? v - 0.014 : v), r: [0.02 * bulk, 0.012], blend: 0.06 })
       const win = []
@@ -311,7 +316,7 @@ export default defineClade({
       }
       const o = LEp(sd, 0)
       b.part('veilwing', { on: wing, at: o, o, le: ST.map((_, i) => LEp(sd, i)), te: ST.map((_, i) => TEp(sd, i)), t: ST,
-        spar, skin: 0.004, camber: g('wings.camber'), windows: win, rim: 0.0045, ribs: 0, taper: 3.2,
+        spar, skin: 0.004, camber: g('wings.camber'), windows: win, rim: 0.005, wedge: ST.map(s => lerp(0.048, 0.003, s ** 0.75) * bulk), wedgeTo: ST.map(s => lerp(1 - extent * 0.3, 0.28, s ** 0.8)), ribs: 0, crossEvery: 4, ribH: 0.0015, veinShade: 0.14, taper: 3.2,
         body: spine.id, bodyT: [0.9, 0.05], bodyMix: [0.85, 0.25, 0, 0, 0, 0], sparSlot: 'flesh', rows: 56, cols: 22 })
       return wing
     })
@@ -339,17 +344,17 @@ export default defineClade({
     const K = g('keel.size')
     b.mass({ on: spine, shape: 'capsule', at: [0, 0.03, 0.06], to: [0, 0.135 * bulk, 0.52], r: [0.01, 0.014 * K], blend: 0.04 })
     const fin = g('fin.size') * orn
-    if (fin > 0.05) b.mass({ on: stock, shape: 'capsule', at: [0, 0.02, 0.0], to: [0, 0.02 + 0.06 * fin, -0.07], r: [0.02, 0.004], blend: 0.03 })
+    if (fin > 0.05) b.mass({ on: spine, shape: 'capsule', at: [0, 0.03, 0.12], to: [0, 0.035 + 0.05 * fin, 0.03], r: [0.018, 0.004], blend: 0.03 })
 
     // Rostral keel down the middle of the prow, and a brow ridge from the prow over each eye into the wing.
-    b.mass({ on: head, shape: 'capsule', at: [0, 0.03 + 0.05 * bulk, 0.76], to: [0, -0.03, tipZ - 0.012], r: [0.016 * K, 0.006], blend: 0.03 })
+    b.mass({ on: head, shape: 'capsule', at: [0, 0.03 + 0.05 * bulk, 0.76], to: [0, -0.042, tipZ + 0.012], r: [0.014 * K, 0.0035], blend: 0.022 })
     const L = 0.4 * HS, P = (x, y, z) => [x * L, 0.03 + y * L, hz0 + z * L], V = (x, y, z) => norm([x, y, z])
     const er = 0.066 * g('eyes.size') * (allo.eye ?? 1) ** 0.5
     const eyeAt = [0.26 * wide, -0.085, 0.55], gaze = [0.88, -0.12, 0.46]
     b.pair(sd => {
       const over = P(sd * (eyeAt[0] - 0.01), eyeAt[1] + er * 1.25, eyeAt[2])
       b.mass({ on: head, shape: 'capsule', at: [sd * 0.035, -0.022, tipZ - 0.035], to: over, r: [0.008, 0.016 * K], blend: 0.025 })
-      b.mass({ on: head, shape: 'capsule', at: over, to: [sd * 0.14 * wide, 0.028, 0.8], r: [0.016 * K, 0.02], blend: 0.025 })
+      b.mass({ on: head, shape: 'capsule', at: mad(over, [0, 0, 1], 0.02), to: [sd * 0.15 * wide, 0.024, 0.8], r: [0.012 * K, 0.016], blend: 0.016 })
     })
     const c = { b, P, V, L, head, temper: { ...TEMPERS.menacing, cover: 0.4, lower: 0.74, tilt: -0.12, arch: 0.5 } }
     const eyes = b.pair((sd, n) => cameraEye(c, sd, n, eyeAt, gaze, er, 'round', true))
@@ -375,7 +380,7 @@ export default defineClade({
       const loc = [[0, 0, 0], [0.024, -0.05, 0.015], [0.038, -0.095, 0.055], [0.034, -0.105 - 0.012 * curl, 0.105], [0.012, -0.08 - 0.015 * curl, 0.14 + 0.01 * curl], [-0.012, -0.045 * curl, 0.125 + 0.025 * curl]]
       const pts = loc.map(([x, y, z]) => [base[0] + sd * x * LL, base[1] + y * LL, base[2] + z * LL])
       const lobe = b.chain({ name: 'lobe' + n, role: 'tentacle', on: head, at: 0.9, joints: 4, points: pts,
-        radius: [0.026, 0.023, 0.02, 0.017, 0.014, 0.01].map(r => r * Math.sqrt(LL)), width: 0.75, blend: 0.02,
+        radius: [0.034, 0.029, 0.024, 0.019, 0.015, 0.01].map(r => r * Math.sqrt(LL)), width: 0.78, blend: 0.035,
         style: { spring: { hz: 2.6, zeta: 0.55, sag: 0.04 } }, limits: [{ max: 0.6 }, { max: 0.45 }] })
       // The comb: a shallow groove along the inside of the curl, lined red.
       for (let i = 0; i < 6; i++) {
@@ -384,6 +389,12 @@ export default defineClade({
         const inward = norm(sub(q, mid)), r = lobe.radiusAt((t0 + t1) / 2)
         b.mass({ on: lobe, shape: 'crease', at: mad(p0, inward, r * 0.9), to: mad(p1, inward, r * 0.9), r: r * 0.55, depth: r * 0.22, region: 'gill' })
       }
+      // Comb ridges along the inside of the curl: soft hard plates, dark at the root and coral at the edge.
+      for (let i = 0; i < 9; i++) {
+        const t = 0.14 + i * 0.09, p = lobe.point(t), q = scale(add(lobe.point(Math.max(0, t - 0.06)), lobe.point(Math.min(1, t + 0.06))), 0.5)
+        const inward = norm(sub(q, p)), r = lobe.radiusAt(t)
+        b.part('spine', { on: lobe, at: mad(p, inward, r * 0.55), dir: inward, length: r * 0.9, radius: r * 0.42, flat: 0.25, curve: 0.2, bend: lobe.dir(t), slot: 'hard', joint: lobe.boneAt(t), collar: false, sides: 5, rings: 3 })
+      }
       b.part('claw', { on: lobe, at: pts[5], dir: norm(sub(pts[5], pts[4])), bend: [0, -1, -0.3], length: 0.03 * LL, radius: 0.0095 * Math.sqrt(LL), curve: 1, joint: lobe.tip })
       return lobe
     })
@@ -391,14 +402,14 @@ export default defineClade({
     // Streamers: two ribbons from the notch, rising in slow waves.
     const TL = g('tail.length') * (1 - young * 0.35) * (1 + elder * 0.1), TW = g('tail.width'), wave = g('tail.wave'), spread = g('tail.spread')
     b.pair((sd, n) => {
-      const root = [sd * 0.035, 0.012, -0.14]
+      const root = [sd * 0.08, -0.003, -0.09]
       const pts = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((f, i) => [
         root[0] + sd * (0.1 * spread * Math.sin(Math.PI * f * 0.9) + 0.03 * wave * Math.sin(f * 9 + sd)),
         root[1] + TL * (0.34 * f ** 0.8 + 0.1 * wave * Math.sin(f * 7.5 + 0.4 + (sd > 0 ? 0 : 0.9))),
         root[2] - TL * 1.45 * f])
-      const st = b.chain({ name: 'streamer' + n, role: 'tail', build: 'bones', on: stock, at: 1, joints: 8, points: pts, radius: 0.012,
+      const st = b.chain({ name: 'streamer' + n, role: 'tail', build: 'bones', on: roots[sd > 0 ? 0 : 1], at: 1, joints: 8, points: pts, radius: 0.012,
         style: { ignoreSize: true, spring: { hz: 1.1, zeta: 0.25, sag: 0.03, fall: 0.6 } }, limits: [{ max: 0.5 }] })
-      b.part('veilribbon', { on: st, width: [0.007, 0.026, 0.045, 0.056, 0.054, 0.042, 0.024, 0.0].map(w => w * TW * (1 + 0.2 * (TL - 1))),
+      b.part('veilribbon', { on: st, width: [0.006, 0.024, 0.044, 0.054, 0.05, 0.036, 0.018, 0.007, 0.0025, 0].map(w => w * TW * (1 + 0.2 * (TL - 1))),
         twist: g('tail.twist') * Math.PI * (sd > 0 ? 1 : -1), phase: sd > 0 ? 0.4 : -0.9, skin: 0.003, rib: 0.004, rows: 52, cols: 6 })
     })
 
@@ -419,7 +430,7 @@ export default defineClade({
 
   skin(g, ctx) {
     const glow = ctx.allo?.glow ?? 0
-    return { covering: { base: 'slick' }, medium: 'air', glowAmount: glow }
+    return { covering: { base: 'slick', roughness: 0.42, clearcoat: 0.3 }, medium: 'air', glowAmount: glow }
   }
 })
 
