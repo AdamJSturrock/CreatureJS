@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Xenofauna: fur</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="importmap">{ "imports": {
+  "three": "../node_modules/three/build/three.webgpu.js",
+  "three/webgpu": "../node_modules/three/build/three.webgpu.js",
+  "three/tsl": "../node_modules/three/build/three.tsl.js",
+  "three/addons/": "../node_modules/three/examples/jsm/",
+  "xenofauna": "../src/index.js" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #1c1d20; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden }
+  canvas { display: block }
+  #panel { position: absolute; top: 10px; left: 10px; background: rgba(20, 21, 24, 0.82); padding: 10px 12px; border-radius: 6px; line-height: 1.9 }
+  #panel label { display: flex; gap: 8px; align-items: center; justify-content: space-between }
+  #panel select, #panel input { width: 120px }
+  #stats { position: absolute; bottom: 10px; left: 10px; font: 12px ui-monospace, monospace; color: #aab }
+</style>
+</head>
+<body>
+<div id="panel">
+  <label>Animal <select id="clade"><option>vaultknuckle</option><option>tuftling</option></select></label>
+  <label>Herd <select id="count"><option>1</option><option>10</option><option>40</option></select></label>
+  <label>Light <select id="light"><option>studio</option><option>rim</option><option>side</option></select></label>
+  <label>Wet <input id="wet" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <label>Wind <input id="wind" type="range" min="0" max="1" step="0.01" value="0.2"></label>
+  <label>Walk <input id="walk" type="checkbox"></label>
+  <label>Fur <input id="fur" type="checkbox" checked></label>
+</div>
+<div id="stats"></div>
+<script type="module">
+import * as THREE from 'three/webgpu'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { createCreature } from 'xenofauna'
+import { Fur } from '../src/fur/gpu.js'
+
+// Lights relative to the camera: [right, up, towards the camera].
+const LIGHTS = {
+  studio: { bg: 0x5b5c5f, env: 0.3, key: [0xffe3c8, 3.0, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.4, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.3] },
+  rim: { bg: 0x16181c, env: 0.06, key: [0xffe2c4, 0.6, [-0.6, 0.6, 0.8]], rim: [0xffd6a8, 7, [0.1, 0.5, -1.2]], fill: [0x6070a0, 0x101010, 0.1] },
+  side: { bg: 0x2a2b2e, env: 0.12, key: [0xfff0dc, 4.2, [-1.2, 0.35, -0.05]], rim: [0x9fb4ff, 0.8, [1, 0.3, -0.6]], fill: [0x7080a0, 0x201a16, 0.18] }
+}
+
+const renderer = new THREE.WebGPURenderer({ antialias: true, trackTimestamp: true })
+await renderer.init()
+renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+renderer.setSize(innerWidth, innerHeight)
+renderer.toneMapping = THREE.AgXToneMapping
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+document.body.append(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), rim = new THREE.DirectionalLight()
+key.castShadow = true
+key.shadow.mapSize.set(2048, 2048)
+key.shadow.bias = -0.0004
+key.shadow.normalBias = 0.01
+scene.add(hemi, key, key.target, rim, rim.target)
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.4 }))
+floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
+scene.add(floor)
+
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.01, 500)
+const controls = new OrbitControls(camera, renderer.domElement)
+const fur = new Fur(renderer)
+scene.add(fur.object)
+
+let herd = [], walking = false, furOn = true, lightName = 'studio'
+
+function setLight(name, centre, span) {
+  const L = LIGHTS[name] ?? LIGHTS.studio
+  lightName = name
+  scene.background = new THREE.Color(L.bg)
+  scene.environmentIntensity = L.env
+  hemi.color.set(L.fill[0]); hemi.groundColor.set(L.fill[1]); hemi.intensity = L.fill[2]
+  key.color.set(L.key[0]); key.intensity = L.key[1]
+  rim.color.set(L.rim[0]); rim.intensity = L.rim[1]
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), back = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).setY(0).normalize()
+  const place = (l, d) => { l.position.copy(centre).addScaledVector(right, d[0] * span * 2).addScaledVector(new THREE.Vector3(0, 1, 0), d[1] * span * 2).addScaledVector(back, d[2] * span * 2); l.target.position.copy(centre) }
+  place(key, L.key[2]); place(rim, L.rim[2])
+  const sc = key.shadow.camera, r = span * 0.75
+  sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.near = 0.01; sc.far = span * 8; sc.updateProjectionMatrix()
+  floor.position.set(centre.x, 0, centre.z); floor.scale.setScalar(span * 30)
+}
+
+/** A herd of n animals of one genome, in rows. */
+async function setup({ clade = 'vaultknuckle', seed = 2, count = 1, archetype, size, quality = 'game' } = {}) {
+  for (const c of herd) { fur.remove(c); c.dispose() }
+  herd = []
+  for (let i = 0; i < count; i++) {
+    const c = createCreature({ clade, seed, archetype, size }, { quality, renderer })
+    await c.setMaterial('tsl')
+    herd.push(c)
+  }
+  const s = herd[0].genome.size * 1.6, side = Math.ceil(Math.sqrt(count))
+  herd.forEach((c, i) => { c.position.set((i % side - (side - 1) / 2) * s, 0, -Math.floor(i / side) * s); c.update(0); scene.add(c); fur.add(c) })
+  for (let f = 0; f < 60; f++) for (const c of herd) c.update(1 / 60)
+  frame('quarter')
+  return { animals: herd.length, genome: herd[0].genome, coats: fur.stats }
+}
+
+/** Point the camera: 'head', 'head-side', 'quarter', 'side', 'front', 'rear', 'herd', 'far'. */
+function frame(view = 'quarter', zoom = 1) {
+  const c = herd[0]
+  c.updateMatrixWorld(true)
+  const box = new THREE.Box3()
+  if (view === 'herd' || view === 'far') for (const h of herd) box.expandByObject(h.mesh, true)
+  else box.setFromObject(c.mesh, true)
+  let centre = box.getCenter(new THREE.Vector3()), span = box.getSize(new THREE.Vector3()).length()
+  const dirs = { quarter: [0.75, 0.3, 0.85], side: [1, 0.08, 0], front: [0, 0.12, 1], rear: [-0.7, 0.35, -0.8], herd: [0.3, 0.5, 1], far: [0.3, 0.3, 1] }
+  let dir = new THREE.Vector3(...(dirs[view] ?? dirs.quarter)).normalize(), dist = span * 1.15
+  if (view.startsWith('head')) {
+    const hc = c.plan.chains.find(k => k.role === 'head')
+    const pts = hc.joints.map(j => c.bones[j].getWorldPosition(new THREE.Vector3()))
+    const hb = new THREE.Box3().setFromPoints(pts).expandByScalar(Math.max(hc.radiusAt(0.3), hc.radiusAt(0.6)) * 1.5)
+    centre = hb.getCenter(new THREE.Vector3()); span = hb.getSize(new THREE.Vector3()).length()
+    dir = new THREE.Vector3(...(view === 'head-side' ? [1, 0.1, 0.25] : view === 'head-rim' ? [0.2, 0.1, 1] : [0.55, 0.15, 1])).normalize()
+    dist = span * 1.2
+  }
+  if (view === 'far') dist *= 3.5
+  dist /= zoom
+  camera.position.copy(centre).addScaledVector(dir, dist)
+  camera.near = Math.max(0.005, dist * 0.02); camera.far = dist * 20
+  camera.lookAt(centre); camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+  controls.target.copy(centre)
+  setLight(lightName, centre, Math.max(span, c.genome.size))
+}
+
+let last = performance.now(), gpuMs = 0, frames = 0
+function step(dt) {
+  for (const c of herd) c.update(dt, walking ? { velocity: [0, 0, c.motion.gears?.walk ?? 0.6] } : undefined)
+  fur.object.visible = furOn
+  if (furOn) fur.update(camera, dt, gpuMs || undefined)
+  renderer.render(scene, camera)
+}
+
+/** Render one picture after settling. Returns a PNG data URL and stats. */
+async function shot({ view = 'quarter', light = 'studio', wet = 0, width = 900, height = 700, furOn: on = true, share = null, settle = 6, zoom = 1, walk = false, time = 0 } = {}) {
+  renderer.setPixelRatio(1); renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix()
+  lightName = light; fur.wet = wet; fur.share = share; furOn = on; walking = walk
+  if (walk) for (let i = 0; i < Math.round(time * 60); i++) for (const c of herd) c.update(1 / 60, { velocity: [0, 0, c.motion.gears?.walk ?? 0.6] })
+  frame(view, zoom)
+  await renderer.compileAsync(scene, camera)
+  for (let i = 0; i < settle; i++) { step(1 / 60); await new Promise(r => requestAnimationFrame(r)) }
+  const stats = { ...fur.stats, drawn: on ? await fur.countDrawn() : 0 }
+  step(1 / 60)
+  await new Promise(r => requestAnimationFrame(r))
+  return { png: renderer.domElement.toDataURL('image/png'), stats }
+}
+
+/** Frame times with the herd walking: GPU ms from timestamps and wall ms per frame. */
+async function bench({ frames: n = 120, view = 'herd', width = 1600, height = 900, on = true } = {}) {
+  renderer.setPixelRatio(1); renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix()
+  furOn = on; walking = true; fur.share = null
+  frame(view)
+  await renderer.compileAsync(scene, camera)
+  for (let i = 0; i < 20; i++) { step(1 / 60); await new Promise(r => requestAnimationFrame(r)) }
+  let gpu = 0, comp = 0, wall = 0, k = 0
+  const t0 = performance.now()
+  for (let i = 0; i < n; i++) {
+    step(1 / 60)
+    const g = await renderer.resolveTimestampsAsync('render'), c = await renderer.resolveTimestampsAsync('compute')
+    if (g > 0) { gpu += g; comp += c ?? 0; k++ }
+    await new Promise(r => requestAnimationFrame(r))
+  }
+  wall = (performance.now() - t0) / n
+  return { animals: herd.length, wallMs: +wall.toFixed(2), gpuRenderMs: +(gpu / Math.max(1, k)).toFixed(2), gpuComputeMs: +(comp / Math.max(1, k)).toFixed(2), stats: { ...fur.stats, drawn: on ? await fur.countDrawn() : 0 } }
+}
+
+window.xfur = { setup, shot, bench, fur, scene, renderer, get herd() { return herd } }
+
+if (!new URLSearchParams(location.search).has('auto')) {
+  const $ = id => document.getElementById(id)
+  const rebuild = async () => { await setup({ clade: $('clade').value, count: +$('count').value }); frame(+$('count').value > 1 ? 'herd' : 'quarter') }
+  $('clade').onchange = rebuild; $('count').onchange = rebuild
+  $('light').onchange = () => { lightName = $('light').value; frame(+$('count').value > 1 ? 'herd' : 'quarter') }
+  $('wet').oninput = () => { fur.wet = +$('wet').value }
+  $('wind').oninput = () => { fur.wind.set(+$('wind').value * 0.25, 0, +$('wind').value * 0.08) }
+  $('walk').onchange = () => { walking = $('walk').checked }
+  $('fur').onchange = () => { furOn = $('fur').checked }
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() })
+  await rebuild()
+  fur.wind.set(0.05, 0, 0.016)
+  renderer.setAnimationLoop(async () => {
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now
+    controls.update()
+    step(dt)
+    if (++frames % 10 === 0) {
+      gpuMs = await renderer.resolveTimestampsAsync('render') || 0
+      const s = fur.stats
+      $('stats').textContent = `${s.animals} animals  ${(s.threads / 1000).toFixed(0)}k strands tried  share x${s.scale.toFixed(2)}  frame ${(dt * 1000).toFixed(1)} ms  GPU ${gpuMs.toFixed(2)} ms`
+    }
+  })
+}
+</script>
+</body>
+</html>
