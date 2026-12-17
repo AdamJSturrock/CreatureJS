@@ -64,7 +64,7 @@ test('the back climbs to the hump and the head hangs below it, horn wider than t
 test('the plate count follows its gene and the plates glow at the seams', () => {
   const plates = n => grow({ clade: 'hexhorn', seed: 2, units: { 'plates.count': n, 'vents.glow': 0.8 } })
   const centre = plan => plan.parts.filter(p => p.kind === 'plate' && p.chain === 0 && p.theta === 0).length
-  assert.equal(centre(plates(4)), 4)
+  assert.equal(centre(plates(5)), 5)
   assert.equal(centre(plates(7)), 7)
   assert.ok(plates(5).parts.some(p => p.slot === 'gel'))
   assert.ok(!grow({ clade: 'hexhorn', seed: 2, units: { 'vents.glow': 0 } }).parts.some(p => p.slot === 'gel'))
