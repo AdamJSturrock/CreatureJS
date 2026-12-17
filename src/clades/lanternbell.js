@@ -15,6 +15,26 @@ const REF = allometry(TYPICAL, { medium: 'sea' })
 
 const scale3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
 
+// Shared roles, then each archetype's glass, light and silk.
+const BASE = { hard: '#0e1211', hardTip: '#27302d', iris: '#2a2f2b', socket: '#dbe6e6' }
+const LOOKS = {
+  // Smoky blue-grey glass, a pale glassy rim, warm coral light in the organs, rose silk.
+  coilcrown: { scheme: 'fungal', palette: { dorsal: '#2a3140', flank: '#323d4c', ventral: '#38475a', limb: '#36424f', extremity: '#557b82',
+    mark: '#4de3c3', mark2: '#ff8c78', glow: '#ff8a68', membrane: '#c08e9a', inner: '#e0b2b8', callus: '#bcd3d4' } },
+  // Wine-dark glass from the deep, cold cyan light, smoke-grey veils.
+  drifthalo: { scheme: 'abyss', palette: { dorsal: '#231a22', flank: '#2c2129', ventral: '#33262f', limb: '#2b2229', extremity: '#4a3a46',
+    mark: '#3a2c35', mark2: '#6a5a63', glow: '#5ef2ff', membrane: '#5a4a56', inner: '#8a7a86', callus: '#6a5a66' } },
+  // Twilight violet glass, magenta light, long lilac veils.
+  veilmonk: { scheme: 'dusk', palette: { dorsal: '#2e2738', flank: '#382f44', ventral: '#41374f', limb: '#3a3146', extremity: '#6b5c80',
+    mark: '#4a3d58', mark2: '#8a7a9a', glow: '#ff6fcf', membrane: '#9c84b0', inner: '#c8b0d8', callus: '#a898bc' } },
+  // Pale ice glass, white-cyan light, frost-blue veils.
+  stormbell: { scheme: 'glacier', palette: { dorsal: '#4d6372', flank: '#5c7383', ventral: '#6b8292', limb: '#587080', extremity: '#a8c4d0',
+    mark: '#7a92a2', mark2: '#c0d4de', glow: '#bff6ff', membrane: '#8aa8b8', inner: '#c6dce6', callus: '#cfe0e8' } },
+  // Smoked amber glass, ember light, rust veils.
+  emberbell: { scheme: 'volcanic', palette: { dorsal: '#2c241e', flank: '#372d25', ventral: '#40342a', limb: '#382e26', extremity: '#6a5440',
+    mark: '#4a3a2c', mark2: '#8a6a4c', glow: '#ff7a30', membrane: '#a86a4a', inner: '#d89a70', callus: '#9a8270' } }
+}
+
 export default defineClade({
   id: 'lanternbell', name: 'Lanternbell', medium: 'sea', measure: 'span',
   size: { min: 0.3, max: 25, typical: TYPICAL },
@@ -190,7 +210,7 @@ export default defineClade({
         b.part('fin', { on: arm, from: 0.02, to: 0.98, theta: s * Math.PI / 2, height: [0.06, 0.11, 0.13, 0.11, 0.07, 0.02].map(x => x * AF), lean: 0.04,
           pleats: Math.round(3 + 2 * AF), pleat: 0.5 * AF, scallop: 0.1, rays: Math.round(7 + 3 * AF), cup: 0.45 * s, thickness: 0.0018, rows: 20, cols: 3 })
         b.part('fin', { on: arm, from: 0.1, to: 0.95, theta: s * Math.PI * 0.62, height: [0.03, 0.06, 0.07, 0.05, 0.02].map(x => x * AF), lean: -0.05,
-          pleats: Math.round(6 + 2 * AF), pleat: 0.35 * AF, scallop: 0.18, rays: 9, cup: 0.6 * s, thickness: 0.0015, rows: 20, cols: 2 })
+          pleats: Math.round(4 + 1.5 * AF), pleat: 0.22 * AF, scallop: 0.18, rays: 9, cup: 0.6 * s, thickness: 0.0015, rows: 20, cols: 2 })
       }
       arms.push(arm)
     }
@@ -234,17 +254,11 @@ export default defineClade({
     return { ground: false }
   },
 
-  skin(g, { allo }) {
-    // Smoky violet-teal glass, a pale cyan glassy rim, warm coral light only in the organs, rose silk.
-    const glow = g('glow.amount') * (1 + (allo.glow ?? 0) * 0.3)
+  skin(g, { allo, genome }) {
+    const look = LOOKS[genome?.archetype] ?? LOOKS.coilcrown, glow = g('glow.amount') * (1 + (allo.glow ?? 0) * 0.3)
     return {
-      scheme: 'fungal', covering: { base: 'gel', translucency: 0.9 }, glow, gelGlow: 0.6 + 0.35 * glow, gelTint: 0.88,
-      palette: {
-        dorsal: '#2a3140', flank: '#323d4c', ventral: '#38475a', limb: '#36424f', extremity: '#557b82',
-        mark: '#4de3c3', mark2: '#ff8c78', accent: '#4de3c3', glow: '#ff8a68', membrane: '#c08e9a', inner: '#e0b2b8',
-        hard: '#0e1211', hardTip: '#27302d', iris: '#2a2f2b', socket: '#dbe6e6', callus: '#bcd3d4'
-      },
-      pattern: 'none'
+      scheme: look.scheme, covering: { base: 'gel', translucency: 0.9 }, glow, gelGlow: 0.6 + 0.35 * glow, gelTint: 0.88,
+      palette: { ...BASE, ...look.palette, accent: look.palette.glow }, pattern: 'none'
     }
   }
 })
