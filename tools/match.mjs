@@ -333,8 +333,8 @@ export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
   return best
 }
 
-// Nearest-label fill: every painting pixel takes the region of the closest pixel of ours.
-function voronoi(lab, W, H) {
+/** Nearest-label fill: every pixel takes the region of the closest labelled pixel of ours. */
+export function voronoi(lab, W, H) {
   const out = lab.slice(), q = []
   for (let i = 0; i < W * H; i++) if (lab[i]) q.push(i)
   for (let h = 0; h < q.length; h++) {
@@ -479,6 +479,8 @@ export function match({ genome, paintPath, W = 384, H = 288, quality = 'far', fi
     camera: { yaw: best.angles.yaw * deg, pitch: best.angles.pitch * deg, roll: best.angles.roll * deg, fov: best.angles.fov * deg, distance: cam.dist, target: cam.target, facing: fwd > 0 ? 'right' : 'left' },
     iou: { all: iouAll, core: iouCore, limbs: iouLimbs }, regions, colour,
     ms: { build: t1 - t0, search: t2 - t1, total: performance.now() - t0 },
+    // for tools that draw more from the same camera: camera in world terms, our labels and the painting's mask at W x H, the painted mesh
+    view: { dir: cam.dir, up: cam.up, right: cam.right, target: cam.target, height: cam.height, dist: cam.dist }, labels: lab, mask: M, size: [W, H], model: fmodel,
     sheet: { width: W * 3, height: H, rgb: out }
   }
 }
@@ -509,6 +511,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const out = args.out ?? `${homedir()}/xeno/out/lookdev/match-${clade}.png`
   mkdirSync(dirname(out), { recursive: true })
   png(out, r.sheet.width, r.sheet.height, r.sheet.rgb)
-  if (args.json) { const { sheet, ...rest } = r; console.log(JSON.stringify(rest, null, 1)) }
+  if (args.json) { const { sheet, labels, mask, model, ...rest } = r; console.log(JSON.stringify(rest, null, 1)) }
   else console.log(`${clade}/${genome.archetype} seed ${genome.seed}\n${describe(r)}\nwrote ${out}`)
 }
