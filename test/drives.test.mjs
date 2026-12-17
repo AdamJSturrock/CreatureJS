@@ -190,3 +190,95 @@ test('slither: every part of the body passes through the curve the head drew (th
   const y = m.pose.worldP(mid)[1]
   assert.ok(y > 0 && y < 0.05 * L, `belly height ${y.toFixed(3)}`)
 })
+
+const plans = { snake: snakePlan, fish: fishPlan, whale: whalePlan, ray: rayPlan, jelly: jellyPlan, flier: flierPlan, octopus: octopusPlan }
+const side = (m, j) => { const p = m.pose.worldP(j), r = m.pose.root.pos, h = m.state.heading; return (p[0] - r[0]) * Math.cos(h) - (p[2] - r[2]) * Math.sin(h) }
+
+test('undulate: the wave grows towards the tail and beats faster with speed (Strouhal)', () => {
+  const plan = fishPlan(), tail = tipOf(plan, 'tail'), head = tipOf(plan, 'head')
+  const beat = speed => {
+    const m = alone(new Motion(plan), ['travel', 'swim'])
+    let prev = 0, crossings = 0, hmax = 0, tmax = 0
+    for (let i = 0; i < 600; i++) {
+      m.update(1 / 60, { velocity: [0, 0, speed] })
+      if (i < 240) continue
+      const x = side(m, tail)
+      if (prev < 0 && x >= 0) crossings++
+      prev = x; tmax = Math.max(tmax, Math.abs(x)); hmax = Math.max(hmax, Math.abs(side(m, head)))
+    }
+    return { f: crossings / 6, tmax, hmax }
+  }
+  const slow = beat(0.6), fast = beat(1.8)
+  assert.ok(fast.f > slow.f * 1.6, `beat ${slow.f.toFixed(2)} Hz slow, ${fast.f.toFixed(2)} Hz fast`)
+  assert.ok(fast.tmax > fast.hmax * 3, `tail ${fast.tmax.toFixed(3)} m, head ${fast.hmax.toFixed(3)} m`)
+})
+
+test('flap: wings fold on the ground, take off when asked to climb, and beat in the air', () => {
+  const plan = flierPlan(), m = new Motion(plan), tip = tipOf(plan, 'forewing.L'), bindTip = plan.joints[tip].pos
+  for (let i = 0; i < 120; i++) m.update(1 / 60)
+  const folded = m.pose.worldP(tip), r = m.pose.root.pos
+  assert.equal(m.state.airborne, 0)
+  assert.ok(Math.abs(folded[0] - r[0]) < Math.abs(bindTip[0]) * 0.6, 'folded wing tip comes in towards the body')
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < 240; i++) {
+    m.update(1 / 60, { velocity: [0, i < 60 ? 1.5 : 0, 3] })
+    if (i > 120) { const y = m.pose.worldP(tip)[1] - m.pose.root.pos[1]; lo = Math.min(lo, y); hi = Math.max(hi, y) }
+  }
+  assert.equal(m.state.airborne, 1)
+  assert.ok(m.state.pos[1] > 0.3, `climbed to ${m.state.pos[1].toFixed(2)} m`)
+  assert.ok(hi - lo > 0.2, `wing tip sweeps ${(hi - lo).toFixed(2)} m`)
+})
+
+test('jet: the bell squeezes quickly and refills slowly', () => {
+  const plan = jellyPlan(), m = alone(new Motion(plan), ['travel', 'jet']), j = plan.chains.find(c => c.role === 'bell').joints[0]
+  const s = []
+  for (let i = 0; i < 900; i++) { m.update(1 / 120, { velocity: [0, 0.2, 0] }); s.push(m.pose.s[j]) }
+  // time spent getting narrower against time spent getting wider
+  let down = 0, up = 0
+  for (let i = 300; i < s.length; i++) { if (s[i] < s[i - 1] - 1e-6) down++; else if (s[i] > s[i - 1] + 1e-6) up++ }
+  assert.ok(Math.min(...s.slice(300)) < 0.85, 'the bell contracts')
+  assert.ok(up > down * 1.5, `squeeze ${down} steps, refill ${up} steps`)
+})
+
+test('arms: a planted arm holds its ground while the body walks over it', () => {
+  const plan = octopusPlan(), m = alone(new Motion(plan), ['travel', 'arms'])
+  const arm = plan.chains.find(c => c.name.startsWith('arm')), tip = arm.joints[arm.joints.length - 3]
+  const layer = m.layer('arms')
+  let worst = 0, held = 0, last = null
+  for (let i = 0; i < 600; i++) {
+    m.update(1 / 60, { velocity: [0, 0, 0.25] })
+    const p = m.pose.worldP(tip)
+    if (last && i > 60) {
+      const moved = Math.hypot(p[0] - last[0], p[2] - last[2])
+      if (moved < 0.002) held++
+      else if (moved < 0.02 && held > 10) worst = Math.max(worst, moved)
+    }
+    last = p
+  }
+  void layer
+  assert.ok(held > 120, `outer arm held still for ${held} frames`)
+})
+
+test('drives: deterministic, finite at any step, and cheap', () => {
+  for (const [name, make] of Object.entries(plans)) {
+    const go = () => {
+      const m = new Motion(make())
+      for (let i = 0; i < 200; i++) m.update([1 / 60, 0.1, 0.001, 1 / 30][i % 4], { velocity: [Math.sin(i * 0.05), Math.cos(i * 0.03) * 0.3, 1 + Math.sin(i * 0.02)] })
+      return m
+    }
+    const a = go(), b = go()
+    assert.ok(finite(a.pose), `${name} stays finite`)
+    assert.deepEqual(Array.from(a.pose.q), Array.from(b.pose.q), `${name} is deterministic`)
+    // time each of our layers
+    const m = new Motion(make()), mine = ['swim', 'fly', 'slither', 'jet', 'arms', 'springs']
+    for (const l of m.layers) if (mine.includes(l.name)) {
+      const inner = l.update.bind(l); l.cost = 0; l.update = dt => { const t0 = performance.now(); inner(dt); l.cost += performance.now() - t0 }
+    }
+    for (let i = 0; i < 300; i++) m.update(1 / 60, { velocity: [0.2, 0, 1] })
+    for (const l of m.layers) if (l.cost !== undefined) {
+      const ms = l.cost / 300
+      if (process.env.XENO_COST) console.log(`${name} ${l.name} ${(ms * 1000).toFixed(1)} us`)
+      assert.ok(ms < 0.25, `${name} ${l.name} costs ${ms.toFixed(3)} ms`)
+    }
+  }
+})

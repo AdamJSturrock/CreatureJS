@@ -110,33 +110,60 @@ const boneOf = (pose, j) => { const o = j * 3; return [pose.offset[o] + pose.p[o
  * Returns the frame of the last joint.
  */
 export function aimRun(pose, run, targets, parentQ, P0, { weight = 1, write = false } = {}) {
-  let Q = parentQ, P = P0
-  for (let k = 0; k < run.length; k++) {
-    const j = run[k], local = pose.get(j)
-    let W = qMul(Q, local)
-    if (k < run.length - 1) {
-      const c = run[k + 1], off = boneOf(pose, c), cur = qRotate(W, off), L = len3(off)
-      const t = targets[k + 1]
-      let des = [t[0] - P[0], t[1] - P[1], t[2] - P[2]]
-      // a short bone aimed at a target that the chain cannot quite reach would kink: follow the target curve instead
-      const tk = targets[k]
-      if (tk && k > 0) { const err = len3(sub3(P, tk)); if (L < err * 2) des = sub3(t, tk) }
-      const dl = len3(des)
-      if (dl > 1e-9 && L > 1e-9) {
-        let R = qFromTo([cur[0] / L, cur[1] / L, cur[2] / L], [des[0] / dl, des[1] / dl, des[2] / dl])
-        if (weight < 1) R = qSlerp([0, 0, 0, 1], R, weight)
-        W = qMul(R, W)
-        pose.set(j, qMul(qInv(Q), W))
-      }
-      if (write) { pose.Q.set(W, j * 4); pose.P.set(P, j * 3) }
-      const step = qRotate(W, off)
-      Q = W; P = [P[0] + step[0], P[1] + step[1], P[2] + step[2]]
-    } else {
-      if (write) { pose.Q.set(W, j * 4); pose.P.set(P, j * 3) }
-      Q = W
+  // scalar maths throughout: this runs for every joint of every drive, every frame
+  const q = pose.q, off = pose.offset, dp = pose.p
+  let qx = parentQ[0], qy = parentQ[1], qz = parentQ[2], qw = parentQ[3], px = P0[0], py = P0[1], pz = P0[2]
+  const last = run.length - 1
+  for (let k = 0; k <= last; k++) {
+    const j = run[k], o4 = j * 4, lx = q[o4], ly = q[o4 + 1], lz = q[o4 + 2], lw = q[o4 + 3]
+    let wx = qw * lx + qx * lw + qy * lz - qz * ly, wy = qw * ly - qx * lz + qy * lw + qz * lx
+    let wz = qw * lz + qx * ly - qy * lx + qz * lw, ww = qw * lw - qx * lx - qy * ly - qz * lz
+    if (write) { pose.Q[o4] = wx; pose.Q[o4 + 1] = wy; pose.Q[o4 + 2] = wz; pose.Q[o4 + 3] = ww; pose.P[j * 3] = px; pose.P[j * 3 + 1] = py; pose.P[j * 3 + 2] = pz }
+    if (k === last) { qx = wx; qy = wy; qz = wz; qw = ww; break }
+    const c3 = run[k + 1] * 3, ox = off[c3] + dp[c3], oy = off[c3 + 1] + dp[c3 + 1], oz = off[c3 + 2] + dp[c3 + 2]
+    const L = Math.sqrt(ox * ox + oy * oy + oz * oz)
+    // current bone direction: W applied to the offset
+    let tx = 2 * (wy * oz - wz * oy), ty = 2 * (wz * ox - wx * oz), tz = 2 * (wx * oy - wy * ox)
+    let cx = ox + ww * tx + wy * tz - wz * ty, cy = oy + ww * ty + wz * tx - wx * tz, cz = oz + ww * tz + wx * ty - wy * tx
+    const t = targets[k + 1]
+    let dx = t[0] - px, dy = t[1] - py, dz = t[2] - pz
+    // a short bone aimed at a target the chain cannot quite reach would kink: follow the target curve instead
+    const tk = targets[k]
+    if (tk && k > 0) {
+      const ex = px - tk[0], ey = py - tk[1], ez = pz - tk[2]
+      if (L * L < (ex * ex + ey * ey + ez * ez) * 4) { dx = t[0] - tk[0]; dy = t[1] - tk[1]; dz = t[2] - tk[2] }
     }
+    const dl = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    if (dl > 1e-9 && L > 1e-9) {
+      cx /= L; cy /= L; cz /= L; dx /= dl; dy /= dl; dz /= dl
+      const d = cx * dx + cy * dy + cz * dz
+      let rx, ry, rz, rw
+      if (d < -0.999999) {
+        // half turn about any axis at right angles
+        rx = 0; ry = -cz; rz = cy; rw = 0
+        if (ry * ry + rz * rz < 1e-6) { rx = cz; ry = 0; rz = -cx }
+        const l = Math.sqrt(rx * rx + ry * ry + rz * rz); rx /= l; ry /= l; rz /= l
+      } else {
+        rx = cy * dz - cz * dy; ry = cz * dx - cx * dz; rz = cx * dy - cy * dx; rw = 1 + d
+        const l = Math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw); rx /= l; ry /= l; rz /= l; rw /= l
+      }
+      if (weight < 1) { rx *= weight; ry *= weight; rz *= weight; rw = 1 - weight + rw * weight; const l = Math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw); rx /= l; ry /= l; rz /= l; rw /= l }
+      // W = R * W
+      const nx = rw * wx + rx * ww + ry * wz - rz * wy, ny = rw * wy - rx * wz + ry * ww + rz * wx
+      const nz = rw * wz + rx * wy - ry * wx + rz * ww, nw = rw * ww - rx * wx - ry * wy - rz * wz
+      wx = nx; wy = ny; wz = nz; ww = nw
+      // local = conj(Q) * W
+      q[o4] = qw * wx - qx * ww - qy * wz + qz * wy
+      q[o4 + 1] = qw * wy + qx * wz - qy * ww - qz * wx
+      q[o4 + 2] = qw * wz - qx * wy + qy * wx - qz * ww
+      q[o4 + 3] = qw * ww + qx * wx + qy * wy + qz * wz
+      if (write) { pose.Q[o4] = wx; pose.Q[o4 + 1] = wy; pose.Q[o4 + 2] = wz; pose.Q[o4 + 3] = ww }
+    }
+    tx = 2 * (wy * oz - wz * oy); ty = 2 * (wz * ox - wx * oz); tz = 2 * (wx * oy - wy * ox)
+    px += ox + ww * tx + wy * tz - wz * ty; py += oy + ww * ty + wz * tx - wx * tz; pz += oz + ww * tz + wx * ty - wy * tx
+    qx = wx; qy = wy; qz = wz; qw = ww
   }
-  return { Q, P }
+  return { Q: [qx, qy, qz, qw], P: [px, py, pz] }
 }
 
 /**
@@ -221,9 +248,12 @@ export function createSprings(motion) {
 
   function setup(it, dt) {
     const cl = claimOf(motion, it.c) ?? {}, b = it.base
-    const hz = (cl.hz ?? 1) * b.hz / lag, zeta = clamp((cl.zeta ?? b.zeta) * Math.pow(lag, -0.15), 0.12, 3)
     it.weight = cl.weight ?? 1
     it.sag = cl.sag ?? b.sag
+    const key = dt + ':' + cl.hz + ':' + cl.zeta + ':' + cl.drag
+    if (key === it.key) return
+    it.key = key
+    const hz = (cl.hz ?? 1) * b.hz / lag, zeta = clamp((cl.zeta ?? b.zeta) * Math.pow(lag, -0.15), 0.12, 3)
     it.M = []; it.w = []
     for (let k = 1; k <= it.n; k++) {
       // stiffness falls towards the tip
@@ -253,8 +283,10 @@ export function createSprings(motion) {
           // hold the current offsets
           for (let k = 0; k <= n; k++) for (let i = 0; i < 3; i++) { const d = P[J[k] * 3 + i] - a[k * 3 + i]; a[k * 3 + i] += d; x[k * 3 + i] += d }
         } else {
-          if (it.dt !== dt || it.stale !== motion.time) { setup(it, dt); it.stale = motion.time }
+          setup(it, dt)
           const gs = g * it.sag * (1 - 0.85 * sub)
+          // far above the ground nothing can touch it
+          const clearance = P[J[0] * 3 + 1] - motion.sample(P[J[0] * 3], P[J[0] * 3 + 2]).height > it.total * 1.05
           let px = P[J[0] * 3], py = P[J[0] * 3 + 1], pz = P[J[0] * 3 + 2], arc = 0
           const ox = x[0], oy = x[1], oz = x[2]
           x[0] = px; x[1] = py; x[2] = pz
@@ -280,7 +312,7 @@ export function createSprings(motion) {
             let bx = nx - px, by = ny - py, bz = nz - pz, bl = Math.hypot(bx, by, bz) || 1
             nx = px + bx / bl * len[k]; ny = py + by / bl * len[k]; nz = pz + bz / bl * len[k]
             // rest gently on the ground
-            const floor = motion.sample(nx, nz).height + it.r[k] * 0.8
+            const floor = clearance ? -Infinity : motion.sample(nx, nz).height + it.r[k] * 0.8
             if (ny < floor) {
               ny += (floor - ny) * 0.85
               bx = nx - px; by = ny - py; bz = nz - pz; bl = Math.hypot(bx, by, bz) || 1
@@ -292,8 +324,8 @@ export function createSprings(motion) {
           }
         }
         // turn the joints to the particles
-        const targets = []
-        for (let k = 0; k <= n; k++) targets.push([x[k * 3], x[k * 3 + 1], x[k * 3 + 2]])
+        const targets = it.targets ?? (it.targets = Array.from({ length: n + 1 }, () => [0, 0, 0]))
+        for (let k = 0; k <= n; k++) { const tg = targets[k]; tg[0] = x[k * 3]; tg[1] = x[k * 3 + 1]; tg[2] = x[k * 3 + 2] }
         const parent = plan.joints[J[0]].parent
         const Qp = parent < 0 ? pose.root.q : pose.worldQ(parent)
         aimRun(pose, J, targets, Qp, pose.worldP(J[0]), { weight: it.weight, write: true })
