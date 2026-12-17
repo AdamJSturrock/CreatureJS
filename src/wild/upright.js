@@ -16,7 +16,7 @@ export const UPRIGHT_FORMS = {
   bear: { lean: [0.02, 0.1], legs: [0.72, 0.88], arms: [0.85, 1.0], girth: [1.25, 1.45], shoulders: [1.3, 1.45], fingers: 4, thumb: true, heel: 'plantigrade', tail: null, head: ['flat', 'dome', 'round'], covering: ['fur', 'hide'], neck: [0.2, 0.26] },
   bird: { lean: [0.14, 0.26], legs: [1.0, 1.25], arms: [0.65, 0.85], girth: [0.95, 1.1], shoulders: [1.0, 1.15], fingers: 3, thumb: true, heel: 'digitigrade', tail: 'fan', head: ['casque'], covering: ['feather', 'scale'], neck: [0.25, 0.38] },
   lizard: { lean: [0.22, 0.36], legs: [1.0, 1.2], arms: [0.8, 1.0], girth: [0.95, 1.1], shoulders: [1.05, 1.2], fingers: 4, thumb: true, heel: 'plantigrade', tail: 'prop', head: ['predator', 'serpent', 'flat'], covering: ['scale', 'hide'], neck: [0.2, 0.3] },
-  insect: { lean: [0.1, 0.25], legs: [1.05, 1.3], arms: [0.95, 1.15], girth: [0.7, 0.85], shoulders: [1.0, 1.15], fingers: 2, thumb: true, heel: 'digitigrade', tail: null, head: ['insect'], covering: ['chitin'], neck: [0.16, 0.22] },
+  insect: { lean: [0.1, 0.22], legs: [0.95, 1.15], arms: [0.9, 1.05], girth: [0.88, 1.0], shoulders: [1.0, 1.15], fingers: 2, thumb: true, heel: 'digitigrade', tail: null, head: ['insect'], covering: ['chitin'], neck: [0.16, 0.22] },
   fourarm: { lean: [0.06, 0.16], legs: [1.0, 1.18], arms: [0.9, 1.1], girth: [1.0, 1.15], shoulders: [1.25, 1.4], fingers: 3, thumb: true, heel: 'plantigrade', tail: null, head: ['predator', 'dome', 'flat'], covering: ['hide', 'scale'], neck: [0.2, 0.28], arms2: true }
 }
 
@@ -55,7 +55,7 @@ function pickForm(T, L) {
     bear: size > 1.6 && diet !== 'insect' ? 0.9 : 0.15,
     bird: ['savanna', 'desert', 'steppe', 'tundra'].includes(home) ? 0.9 : 0.4,
     lizard: ['desert', 'canyon', 'volcanic', 'marsh', 'jungle'].includes(home) ? 0.9 : 0.35,
-    insect: size < 1.4 ? 0.7 : 0.1,
+    insect: size < 1.4 ? 0.25 : 0.05,
     fourarm: 0.45
   }
   const list = Object.entries(w), total = list.reduce((s, [, v]) => s + v, 0)

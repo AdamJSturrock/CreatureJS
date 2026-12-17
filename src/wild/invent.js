@@ -131,9 +131,9 @@ export function invent(seed, wish = {}, { modules = true } = {}) {
   const pace = wish.pace ?? {
     upright: 'steady', swimmer: 'swim', bell: 'drift', flier: 'glide', serpent: 'crawl', segmented: 'crawl', radial: 'crawl', octopod: 'crawl'
   }[plan] ?? (domain === 'marsh' ? 'lurk' : choose(f('pace'), big ? { heavy: 0.8, stride: size < 14 ? 0.12 : 0 }
-    : hunt === 'chase' || defend === 'flee' ? { fleet: 0.85, leap: small ? 0.3 : 0.05, stride: 0.06 }
+    : hunt === 'chase' || defend === 'flee' ? { fleet: 0.85, leap: small ? 0.3 : 0.05, stride: size > 2 ? 0.06 : 0 }
     : hunt === 'ambush' ? { lurk: 0.6, steady: 0.4 }
-    : { fleet: 0.32, steady: 0.36, lurk: 0.12, leap: small ? 0.2 : 0.05, stride: 0.04 }))
+    : { fleet: 0.32, steady: 0.36, lurk: 0.12, leap: small ? 0.2 : 0.05, stride: size > 2 ? 0.04 : 0 }))
 
   const body = { quadruped: legged, biped: legged, hexapod: legged, octopod: legged, centaur: legged, segmented: legged }[plan]
   const shape = plan === 'upright' ? uprightBody(f('body'), { ...L, form: wish.form }, why) : (body ?? other)(f('body'), L, pace, why, wish)
@@ -233,9 +233,11 @@ function legged(T, L, pace, why, wish) {
     legs, crawler, tail: true,
     fields: {
       legs, torso: {
-        type: torso, arch: u(-0.03, 0.12), ribs: diet === 'meat' ? u(0.4, 0.8) : u(0, 0.4), ridge: u(0.1, 0.7), hump: pace === 'heavy' && T.chance(0.6) ? u(0.5, 1) : undefined, segments: many ? 4 : undefined,
+        type: torso, arch: u(-0.03, 0.12), ribs: diet === 'meat' ? u(0.4, 0.8) : u(0, 0.4), ridge: u(0.1, 0.7), hump: pace === 'heavy' ? u(0.3, 0.7) : undefined, segments: many ? 4 : undefined,
         // big animals carry their gut high and tight; a hanging sack reads as fat, not heavy
-        belly: torso === 'heavy' ? u(0.25, 0.5) : undefined, sag: torso === 'heavy' ? u(0.1, 0.3) : undefined, depth: plan === 'biped' ? u(0.36, 0.44) : undefined
+        belly: torso === 'heavy' ? u(0.15, 0.3) : undefined, sag: torso === 'heavy' ? u(0, 0.15) : undefined, depth: plan === 'biped' ? u(0.36, 0.44) : undefined,
+        // a giant reads as heavy, not fat, by structure: high withers over a tucked flank and a visible spine
+        ...(torso === 'heavy' ? { tuck: u(0.3, 0.5), slope: u(0.12, 0.2), ridge: u(0.5, 0.8) } : {})
       },
       asym, legLength: plan === 'biped' ? Math.max(legLength, 0.75) : legLength, crouch: pace === 'fleet' ? u(0.2, 0.6) : u(0, 0.35), limbs
     }
@@ -324,7 +326,7 @@ function headOf(D, L, shape, hero, why) {
   return {
     family, length: (shape.crawler ? D.range(0.22, 0.32) : plan === 'serpent' ? D.range(0.5, 0.7) : D.range(0.27, 0.38)) * (hero === 'head' ? 1.35 : 1),
     width: D.range(0.85, 1.2), muzzle: D.range(0.8, 1.3), temper, diet: ['insect', 'filter', 'carrion'].includes(diet) ? diet === 'insect' ? 'insect' : diet === 'filter' ? 'plant' : 'meat' : diet,
-    pairs, stalks, count: twin ? 2 : 1, feelers: sense === 'touch' && !shape.crawler && !trunk ? D.range(0.6, 1.2) : 0, trunk
+    pairs, stalks, count: twin ? 2 : 1, feelers: sense === 'touch' && HOMES[home].light < 0.5 && !shape.crawler && !trunk ? D.range(0.6, 1.2) : 0, trunk
   }
 }
 
