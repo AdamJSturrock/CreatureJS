@@ -353,17 +353,18 @@ export function skullPlanes(c, { bridge, cheek, temple, angle } = {}) {
  * cut through head and jaw (only a shadow line if `jaw` is given, since a jaw modelled open already
  * parts the lips), a rolled upper lip rim over it and a lower lip rim under it. Points
  * [x, y, z] in head lengths on the line where the lips meet. The line should fall a little
- * towards the corner. depth: how far the slot cuts in (head lengths).
+ * towards the corner. Or give line: a list of points from the tip back to the corner, for a mouth
+ * that curves. depth: how far the slot cuts in (head lengths).
  */
-export function jawLine(c, { jaw, tip, corner, depth = 0.03, rim = 0.016 } = {}) {
-  const { b, L, head } = c, at = skinOf(c), n = 4
+export function jawLine(c, { jaw, tip, corner, line, depth = 0.03, rim = 0.016 } = {}) {
+  const { b, L, head } = c, at = skinOf(c), pts = line ?? [0, 1, 2, 3, 4].map(k => [0, 1, 2].map(j => lerp(tip[j], corner[j], k / 4))), n = pts.length - 1
   b.pair(s => {
     for (let i = 0; i < n; i++) {
-      const p = k => [0, 1, 2].map(j => lerp(tip[j], corner[j], k)), a = p(i / n), e = p((i + 1) / n), w = 1 - 0.35 * (i / n)
+      const a = pts[i], e = pts[i + 1], w = 1 - 0.35 * (i / n)
       const A = at(s * a[0], a[1], a[2]), E = at(s * e[0], e[1], e[2])
       // With a jaw chain the lips already part, so the slot is only a shadow line in the upper lip;
       // on a skull carved from one mass it is the mouth itself, cut through everything.
-      if (jaw) b.carve({ on: head, shape: 'crease', at: A, to: E, r: rim * 0.6 * L, depth: rim * 0.35 * L, region: 'lip' })
+      if (jaw) b.carve({ on: head, all: true, shape: 'crease', at: A, to: E, r: rim * 0.7 * L, depth: rim * 0.8 * L, region: 'lip' })
       else b.carve({ on: head, all: true, shape: 'crease', at: A, to: E, r: rim * 0.9 * L, depth: depth * w * L, region: 'mouth' })
       b.carve({ on: head, shape: 'crease', at: at(s * a[0], a[1] + rim * 1.6, a[2]), to: at(s * e[0], e[1] + rim * 1.6, e[2]), r: rim * 0.8 * L, depth: rim * 0.25 * L, region: 'lip' })
       // lip rims: a thin roll just above (on the skull) and just below (on the jaw)
@@ -405,6 +406,130 @@ export function throatFrame(c, { chain, chin, throat, count = 3, spread = 0.12, 
     out.push({ at: j, dir: c.V(s, -0.2, -0.4) })
   })
   return out
+}
+
+/**
+ * A face frame read from any head chain: origin at its base, z along it (kept in the midplane),
+ * y up, lengths in units of the chain's own length. Gives the context the face helpers take, so a
+ * recipe means the same thing whether a clade calls it or a test applies it to a finished skull.
+ */
+export function faceFrame(b, head, { jaw, temper } = {}) {
+  const O = head.point(0), e = head.point(1), d = [0, e[1] - O[1], e[2] - O[2]], F = norm(d), U = perp([0, 1, 0], F), S = [1, 0, 0]
+  let L = 0
+  for (let i = 0; i < 16; i++) { const a = head.point(i / 16), q = head.point((i + 1) / 16); L += Math.hypot(a[0] - q[0], a[1] - q[1], a[2] - q[2]) }
+  const P = (x, y, z) => [O[0] + (S[0] * x + U[0] * y + F[0] * z) * L, O[1] + (S[1] * x + U[1] * y + F[1] * z) * L, O[2] + (S[2] * x + U[2] * y + F[2] * z) * L]
+  const V = (x, y, z) => norm([S[0] * x + U[0] * y + F[0] * z, S[1] * x + U[1] * y + F[1] * z, S[2] * x + U[2] * y + F[2] * z])
+  const local = p => { const q = [p[0] - O[0], p[1] - O[1], p[2] - O[2]]; return [dot(q, S) / L, dot(q, U) / L, dot(q, F) / L] }
+  return { b, P, V, L, head, jaw, local, temper: temper ?? TEMPERS.wary, O, F, U, S }
+}
+
+/**
+ * A nose pad: a broad, flattened pad of flesh standing off the face, nostril pits in its lower
+ * front, a rim round each, a philtrum down to the lip and the folds from the nose wings to the
+ * corners of the mouth. Ape, boar, rodent and trunk-tip noses. at [x(0), y, z] is the centre of
+ * the pad on the face; width and height its half sizes; stand how far it stands off (head
+ * lengths); lip [y] where the philtrum ends; corner [x, y, z] the mouth corners for the folds.
+ */
+export function nosePad(c, { at: p, width = 0.08, height = 0.05, stand = 0.04, nostril = 0.032, flare = 0.4, lip, corner, depth = 0.012 } = {}) {
+  const { b, L, head } = c, at = skinOf(c), q = at(0, p[1], p[2]), n = c.V(0, -0.15, 1)
+  b.mass({ on: head, at: mad(q, n, stand * 0.25 * L), r: [width * L, height * L, stand * L], rot: qLook(n, c.V(0, 1, 0)), blend: stand * 0.6 * L })
+  b.pair(s => {
+    const np = mad(at(s * width * 0.5, p[1] - height * 0.45, p[2]), n, stand * 0.9 * L)
+    b.carve({ on: head, at: np, r: [nostril * 0.85 * L, nostril * 0.55 * L, nostril * 1.1 * L], rot: qLook(c.V(s * flare, -0.45, 1), c.V(0, 1, 0)), region: 'nostril', blend: nostril * 0.25 * L })
+    // the wing of the nose: a rim round the outer side of the nostril
+    b.mass({ on: head, shape: 'capsule', at: mad(np, c.V(s, 0.5, -0.3), nostril * 1.1 * L), to: mad(np, c.V(s, -0.7, -0.2), nostril * 1.05 * L), r: nostril * 0.5 * L, blend: nostril * 0.4 * L })
+    if (corner) b.carve({ on: head, shape: 'crease', at: at(s * width * 1.05, p[1] - height * 0.2, p[2] - stand * 0.2), to: at(s * corner[0], corner[1], corner[2]), r: depth * 1.7 * L, depth: depth * L })
+  })
+  if (lip !== undefined) b.carve({ on: head, shape: 'crease', at: at(0, p[1] - height * 0.9, p[2] + stand * 0.6), to: at(0, lip, p[2]), r: depth * 1.4 * L, depth: depth * 0.6 * L })
+}
+
+/**
+ * Rows of knobs: tubercles on a snout, bosses along a jaw, warts round an eye. Each knob is a
+ * small mass snapped on to the skin. from and to [x, y, z] in head lengths (pairs mirrored unless
+ * x is 0 at both ends); count along the row; size the radius of the largest; jitter 0..1.
+ */
+export function tubercles(c, { from, to, count = 6, size = 0.025, jitter = 0.4, rng, chain } = {}) {
+  const { b, L, head } = c, at = skinOf(c), mid = from[0] === 0 && to[0] === 0
+  const one = s => {
+    for (let i = 0; i < count; i++) {
+      const k = count === 1 ? 0.5 : i / (count - 1), j = rng ? rng.range(-1, 1) : Math.sin(i * 12.9898 + s) * 0.9
+      const q = at(s * lerp(from[0], to[0], k), lerp(from[1], to[1], k) + j * jitter * size, lerp(from[2], to[2], k)), r = size * (0.7 + 0.3 * Math.abs(Math.cos(i * 2.3))) * L
+      b.mass({ on: chain ?? head, at: q, r: [r, r * 0.75, r * 1.1], rot: qLook(c.V(0, 0, 1), c.V(0, 1, 0)), blend: r * 0.5 })
+    }
+  }
+  if (mid) one(1); else b.pair(one)
+}
+
+/**
+ * Folds of a face, the middle-sized forms between the skull and the fine skin relief. All
+ * optional, points in head lengths, pairs mirrored:
+ *   eye     { at: [x, y, z], r, count, depth }   arcs of skin folds under and behind the eye
+ *   cheek   { from, to, count, spread, depth }    parallel folds down the cheek or jowl
+ *   muzzle  { from: [y, z], to: [y, z], count, width, depth }  transverse wrinkles across the bridge
+ *   ring    { chain, from, to, count, depth }   rings round a trunk, snout or neck chain between
+ *           t = from and t = to on it, cut all the way round (no snapping needed)
+ */
+export function faceFolds(c, { eye, cheek, muzzle, ring } = {}) {
+  const { b, L, head } = c, at = skinOf(c)
+  if (eye) b.pair(s => {
+    const n = eye.count ?? 3, r0 = eye.r ?? 0.06, dp = eye.depth ?? 0.006
+    for (let i = 0; i < n; i++) {
+      const r = r0 * (1.25 + 0.42 * i), a0 = 0.55 * Math.PI + i * 0.08, a1 = 1.45 * Math.PI - i * 0.05, seg = 3
+      for (let k = 0; k < seg; k++) {
+        const u = a0 + (a1 - a0) * k / seg, v = a0 + (a1 - a0) * (k + 1) / seg
+        const p = a => at(s * (eye.at[0] + r * 0.25 * Math.abs(Math.sin(a))), eye.at[1] + r * Math.sin(a), eye.at[2] + r * Math.cos(a))
+        b.carve({ on: head, shape: 'crease', at: p(u), to: p(v), r: dp * 1.6 * L, depth: dp * (1 - i * 0.18) * L })
+      }
+    }
+  })
+  if (cheek) b.pair(s => {
+    const n = cheek.count ?? 3, sp = cheek.spread ?? 0.05, dp = cheek.depth ?? 0.008, f = cheek.from, t = cheek.to
+    for (let i = 0; i < n; i++) {
+      const o = (i - (n - 1) / 2) * sp
+      b.carve({ on: cheek.chain ?? head, shape: 'crease', at: at(s * f[0], f[1] + o, f[2] - o * 0.4), to: at(s * t[0], t[1] + o, t[2] - o * 0.4), r: dp * 1.8 * L, depth: dp * (1 - Math.abs(o) / (sp * n)) * L })
+    }
+  })
+  if (muzzle) {
+    const n = muzzle.count ?? 4, w = muzzle.width ?? 0.08, dp = muzzle.depth ?? 0.005
+    for (let i = 0; i < n; i++) {
+      const k = n === 1 ? 0.5 : i / (n - 1), y = lerp(muzzle.from[0], muzzle.to[0], k), z = lerp(muzzle.from[1], muzzle.to[1], k), bow = 0.15 * w * Math.sin(i * 2.1)
+      b.carve({ on: head, shape: 'crease', at: at(-w, y - w * 0.3, z + bow), to: at(w, y - w * 0.3, z - bow), r: dp * 1.6 * L, depth: dp * L })
+    }
+  }
+  if (ring) {
+    const n = ring.count ?? 6, dp = ring.depth ?? 0.006, on = ring.chain ?? head, t0 = ring.from ?? 0.2, t1 = ring.to ?? 0.9
+    for (let i = 0; i < n; i++) {
+      const t = lerp(t0, t1, n === 1 ? 0.5 : i / (n - 1)), lift = 0.98, k = 6
+      for (let j = 0; j < k; j++) b.carve({ on, shape: 'crease', at: on.skin(t, j / k * TAU, lift), to: on.skin(t + 0.006 * Math.sin(j * 1.7), (j + 1) / k * TAU, lift), r: dp * 1.6 * L, depth: dp * L })
+    }
+  }
+}
+
+/**
+ * A heavy brow shelf across both eyes: a bar of bone that overhangs them, an undercut beneath it
+ * so it throws a hard shadow, and a notch at the midline. at [x, y, z] is the outer end over the
+ * eye; thick its radius and overhang how far it stands forward (head lengths). across: false gives
+ * one ridge over each eye, span wide on either side of it, for eyes set far apart.
+ */
+export function browShelf(c, { at: p, thick = 0.05, overhang = 0.04, notch = true, across = true, span = 0.08 } = {}) {
+  const { b, L, head } = c, at = skinOf(c)
+  if (!across) {
+    // one ridge over each eye, for eyes set far apart on a broad head
+    b.pair(s => {
+      const a = at(s * (p[0] - span), p[1] + thick * 0.2, p[2] + overhang * 0.5), e = at(s * (p[0] + span), p[1] - thick * 0.3, p[2] - overhang * 0.3)
+      b.mass({ on: head, shape: 'capsule', at: mad(a, c.V(0, 0, 1), overhang * 0.6 * L), to: mad(e, c.V(s * 0.4, 0, 1), overhang * 0.4 * L), r: [thick * L, thick * 0.8 * L], blend: thick * 0.8 * L })
+      b.carve({ on: head, shape: 'crease', at: at(s * (p[0] - span), p[1] - thick * 1.2, p[2] + overhang * 0.4), to: at(s * (p[0] + span * 1.1), p[1] - thick * 1.4, p[2] - overhang * 0.3), r: thick * 0.6 * L, depth: thick * 0.4 * L, region: 'socket' })
+    })
+    return
+  }
+  const outer = s => at(s * p[0], p[1], p[2]), mid = at(0, p[1] + thick * 0.4, p[2] + overhang * 0.5)
+  // the sloping forehead the shelf grows out of, so it reads as bone and not as a bar laid on
+  b.mass({ on: head, at: at(0, p[1] + thick * 1.6, p[2] - thick * 2.2), r: [p[0] * 1.05 * L, thick * 1.3 * L, thick * 2.6 * L], rot: qLook(c.V(0, 0.45, 1), c.V(0, 1, 0)), blend: thick * 1.2 * L })
+  b.pair(s => {
+    b.mass({ on: head, shape: 'capsule', at: mad(mid, c.V(0, 0, 1), overhang * L * 0.6), to: mad(outer(s), c.V(s * 0.3, 0, 1), overhang * L), r: [thick * 0.85 * L, thick * L], blend: thick * 0.8 * L })
+    b.carve({ on: head, shape: 'crease', at: at(s * p[0] * 0.25, p[1] - thick * 1.1, p[2] + overhang * 0.6), to: at(s * p[0] * 1.05, p[1] - thick * 1.2, p[2] - overhang * 0.2), r: thick * 0.6 * L, depth: thick * 0.4 * L, region: 'socket' })
+  })
+  if (notch) b.carve({ on: head, shape: 'crease', at: at(0, p[1] + thick, p[2] - thick), to: at(0, p[1] - thick * 0.6, p[2] + overhang), r: thick * 0.35 * L, depth: thick * 0.2 * L })
 }
 
 // --- mouths ----------------------------------------------------------------
@@ -648,14 +773,17 @@ export function eyeSize(radius, size) {
 
 /**
  * Eye plan by way of life and size: radius (head lengths), gaze (x outwards), temper and pupil.
+ * shoulder: height at the shoulder in metres (default about a third of the length).
  * Hunters look forward 15 to 30 degrees off the nose under a hard brow; prey look out sideways
  * 65 to 80 degrees with calm lids; deep and filter feeders have small, side-set eyes.
  */
-export function eyeLook({ diet = 'omni', niche, size = 2 } = {}) {
+export function eyeLook({ diet = 'omni', niche, size = 2, shoulder } = {}) {
   const role = niche === 'hunter' || niche === 'ambusher' || diet === 'meat' ? 'hunter' : niche === 'filterer' || diet === 'filter' ? 'filter' : diet === 'plant' || niche === 'grazer' || niche === 'browser' ? 'prey' : 'omni'
-  const k = clamp((size / 2) ** -0.18, 0.6, 1.6)
+  const k = clamp((size / 2) ** -0.18, 0.6, 1.6), low = (shoulder ?? size * 0.35) < 0.42
+  // Banks and others 2015: slits belong to ambushers with shoulders under about 42 cm, big hunters
+  // have round pupils, grazers horizontal bars with eyes at the side.
   const base = {
-    hunter: { radius: 0.042, angle: 22, lift: 0.02, temper: 'menacing', pupil: niche === 'ambusher' ? 'slit' : 'round' },
+    hunter: { radius: 0.042, angle: 22, lift: 0.02, temper: 'menacing', pupil: low && niche !== 'pursuer' ? 'slit' : 'round' },
     prey: { radius: 0.05, angle: 72, lift: 0.12, temper: 'calm', pupil: 'bar' },
     omni: { radius: 0.046, angle: 40, lift: 0.05, temper: 'wary', pupil: 'round' },
     filter: { radius: 0.034, angle: 78, lift: 0, temper: 'calm', pupil: 'round' }

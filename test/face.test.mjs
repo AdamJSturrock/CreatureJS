@@ -6,7 +6,7 @@ import { buildBody } from '../src/body/build.js'
 import { Pose, skinMesh } from '../src/motion/pose.js'
 import { qAxis } from '../src/core/math.js'
 import { SLOT } from '../src/body/sink.js'
-import { head, headFrame, cameraEye, TEMPERS, FAMILY_NAMES, eyeSize, eyeLook, skullPlanes, jawLine, nostrils, throatFrame } from '../src/clades/kit/head.js'
+import { head, headFrame, cameraEye, TEMPERS, FAMILY_NAMES, eyeSize, eyeLook, skullPlanes, jawLine, nostrils, throatFrame, faceFrame, faceFolds, browShelf, nosePad, tubercles } from '../src/clades/kit/head.js'
 import { margin, pupilShape, eyeShade } from '../src/body/parts/eyes.js'
 
 const D = Math.PI / 180
@@ -214,4 +214,26 @@ test('face helpers cut hollows and dress a sculpted skull', () => {
   const f = new Field(b)
   for (const k of b.carves.slice(carves)) if (k.shape === 'crease') assert.ok(Math.abs(f.eval(...k.c)) < 0.03, 'crease on the skin')
   assert.ok(buildBody(b.finish({ size: 1, ground: false }), 'far').triangles > 300)
+})
+
+test('face frame, folds, brows, noses and knobs build on any head chain', () => {
+  const { b, c } = sculpted()
+  const f = faceFrame(b, c.head)
+  const q = f.local(f.P(0.1, -0.2, 0.7))
+  assert.ok(Math.abs(q[0] - 0.1) < 1e-9 && Math.abs(q[1] + 0.2) < 1e-9 && Math.abs(q[2] - 0.7) < 1e-9, 'local undoes P')
+  const n0 = b.carves.length, m0 = b.masses.length
+  faceFolds(f, { eye: { at: [0.12, 0.05, 0.5], r: 0.05, count: 3 }, cheek: { from: [0.13, -0.05, 0.5], to: [0.1, -0.15, 0.75], count: 3 }, muzzle: { from: [0.05, 0.7], to: [0.02, 0.9], count: 3 }, ring: { chain: c.head, from: 0.6, to: 0.9, count: 3 } })
+  // eye arcs 3 x 3 segments a side, cheek 3 a side, muzzle 3, rings 3 x 6
+  assert.equal(b.carves.length - n0, 18 + 6 + 3 + 18)
+  const n1 = b.carves.length
+  browShelf(f, { at: [0.12, 0.1, 0.5], across: false })
+  assert.equal(b.carves.length - n1, 2, 'one undercut per eye, no midline notch')
+  const m1 = b.masses.length
+  tubercles(f, { from: [0.05, 0.12, 0.6], to: [0.03, 0.08, 0.9], count: 5 })
+  tubercles(f, { from: [0, 0.14, 0.5], to: [0, 0.1, 0.8], count: 4 })
+  assert.equal(b.masses.length - m1, 10 + 4, 'pairs mirrored, the midline row once')
+  nosePad(f, { at: [0, 0, 0.98], lip: -0.08, corner: [0.1, -0.1, 0.85] })
+  jawLine(f, { line: [[0.04, -0.05, 0.95], [0.1, -0.07, 0.8], [0.13, -0.1, 0.6]] })
+  assert.ok(b.regions.includes('nostril') && b.regions.includes('mouth'))
+  assert.ok(b.masses.length > m0 && buildBody(b.finish({ size: 1, ground: false }), 'far').triangles > 300)
 })
