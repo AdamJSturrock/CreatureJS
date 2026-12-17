@@ -166,7 +166,7 @@ export function paint(plan, mesh, opts = {}) {
       // No animal is one flat colour: without marks the mottle carries the skin (skin.plain = true keeps it calm).
       mul(base, 1 + drift * 0.1 + mot * (layers.length || skin.plain ? 0.1 : 0.2) - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.08)
       // Cool back, warm thin skin: blood shows where skin is thin, the back takes the sky.
-      const thin = Math.max(1 - smoothstep(0.03, 0.22, thick), limb * smoothstep(0.85, 1, ext) * 0.5, role === 'ear' ? 0.8 : 0)
+      const thin = Math.max(1 - smoothstep(0.03, 0.22, thick), role === 'ear' ? 0.8 : 0)
       if (thin > 0) mixTo(base, WARM, thin * 0.16)
       if (dorsalW > 0) { const l = base[0] * 0.3 + base[1] * 0.59 + base[2] * 0.11; tmp[0] = l * 0.93; tmp[1] = l * 0.99; tmp[2] = l * 1.09; mixTo(base, tmp, dorsalW * 0.1) }
       // A soft region layer goes into the ground first.
