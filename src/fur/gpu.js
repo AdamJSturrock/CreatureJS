@@ -288,6 +288,26 @@ class CoatSet {
 
 const _m = new Matrix4(), _f = new Frustum(), _v = new Vector3(), _c = new Vector3()
 
+// A real coat replaces the body's tuft cards: they are the last triangles of the body's draw group,
+// after the flesh, so the group simply ends before them. showCards puts them back.
+const isCard = (g, v) => (g.attributes.field && g.attributes.field.getW(v) > 1e-4) || (g.attributes.uv && (g.attributes.uv.getX(v) !== 0 || g.attributes.uv.getY(v) !== 0))
+function hideCards(g) {
+  if (g.userData.furCards !== undefined) return
+  const body = g.groups.find(x => x.materialIndex === 0), ix = g.index
+  if (!body) { g.userData.furCards = 0; return }
+  let end = body.start + body.count
+  while (end - 3 >= body.start && isCard(g, ix.getX(end - 1)) && isCard(g, ix.getX(end - 2)) && isCard(g, ix.getX(end - 3))) end -= 3
+  g.userData.furCards = body.start + body.count - end
+  body.count = end - body.start
+}
+function showCards(g) {
+  const n = g.userData.furCards
+  if (!n) { delete g.userData.furCards; return }
+  const body = g.groups.find(x => x.materialIndex === 0)
+  if (body) body.count += n
+  delete g.userData.furCards
+}
+
 /**
  * Fur for every furred creature in a scene, on WebGPURenderer with the WebGPU backend.
  *
@@ -308,10 +328,11 @@ export class Fur {
    * @param {number} [options.spacing]      pixels between visible roots (default 1.4)
    * @param {boolean} [options.shadows]     strands cast shadows (default true)
    * @param {number} [options.tufts]        tufts per coat on WebGL2 (default 24000)
+   * @param {boolean} [options.cards]       keep the body's own tuft cards under the coat (default false)
    */
   constructor(renderer, options = {}) {
     this.renderer = renderer
-    this.options = { budget: 4, maxInstances: 64, capacity: 1200000, points: 12, spacing: 1.4, shadows: true, tufts: 24000, ...options }
+    this.options = { budget: 4, maxInstances: 64, capacity: 1200000, points: 12, spacing: 1.4, shadows: true, tufts: 24000, cards: false, ...options }
     this.object = new Group()
     this.object.name = 'xeno.fur'
     this.sets = new Map()
@@ -363,6 +384,7 @@ export class Fur {
     if (!e) return
     const list = e.set.instances
     list.splice(list.indexOf(e.inst), 1)
+    for (const g of new Set([creature.mesh.geometry, ...(creature._levels?.values() ?? [])])) showCards(g)
     list.forEach((x, i) => { x.index = i })
     this.byCreature.delete(creature)
   }
@@ -404,6 +426,7 @@ export class Fur {
   // Bones for this frame, and follow-through: the coat lags behind the body's acceleration and springs back.
   _follow(it, dt) {
     const c = it.creature
+    if (this.options.cards === false) hideCards(c.mesh.geometry)
     c.updateWorldMatrix(true, true)
     c.skeleton.update()
     const pos = c.getWorldPosition(_v)

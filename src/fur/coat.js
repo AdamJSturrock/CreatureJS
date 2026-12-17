@@ -62,7 +62,7 @@ export const COATS = {
 /** Chain roles whose skin never grows hair. */
 const BARE = new Set(['digit', 'tentacle', 'antenna', 'stalk', 'fin', 'wing', 'frill', 'shell', 'bell', 'trunk'])
 /** Carved regions with bare skin. */
-const BARE_REGION = /mouth|lip|nostril|gill|socket|pore|vent|slit/
+const BARE_REGION = /mouth|lip|nostril|gill|pore|vent|slit/
 
 /**
  * The coat for a plan, or null when its skin is not fur. `skin.coat` on the plan (an object of
@@ -211,7 +211,7 @@ export function regionOf(role, t, theta, spec, front = true) {
   } else if (role === 'leg' || role === 'arm') {
     len = lerp(1, R.lowerLeg, smoothstep(0.38, 0.62, t)); len = lerp(len, R.foot, smoothstep(0.8, 0.95, t))
   } else if (role === 'tail') len = R.tail * (1 - 0.3 * t)
-  else if (role.startsWith('ear')) len = R.ear * (1 - smoothstep(0.3, 0.8, t))
+  else if (role.startsWith('ear')) len = R.ear * (1 - smoothstep(0.08, 0.35, t))
   else if (role === 'lid') len = R.face * 0.35
   else len = 0.5
   return { len: Math.max(0, len), lift }
@@ -257,7 +257,9 @@ export function coatField(plan, skin, spec = resolveCoat(plan), { maxStrands = 1
     if (!used[v]) continue
     const T = tables[joints[j]?.chain ?? 0], role = T.c.role, at = place(T, p)
     const reg = regionOf(role, at.t, at.theta, spec, T.front)
-    let len = guard * reg.len, lift = spec.lift + reg.lift
+    // hair on a thin part is short: never much longer than the part is thick
+    const thick = T.c.radiusAt(at.t) * Math.max(T.c.widthAt(at.t), T.c.heightAt(at.t))
+    let len = Math.min(guard * reg.len, thick * 2.5), lift = spec.lift + reg.lift
     for (const e of eyes) {
       const d = Math.hypot(p[0] - e.at[0], p[1] - e.at[1], p[2] - e.at[2]) / e.r
       if (d < 3) { len *= lerp(0.08, 1, smoothstep(1.3, 3, d)); lift -= 0.2 * (1 - smoothstep(1.3, 3, d)) }

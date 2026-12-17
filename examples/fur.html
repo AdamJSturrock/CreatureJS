@@ -44,7 +44,8 @@ const LIGHTS = {
   side: { bg: 0x2a2b2e, env: 0.12, key: [0xfff0dc, 4.2, [-1.2, 0.35, -0.05]], rim: [0x9fb4ff, 0.8, [1, 0.3, -0.6]], fill: [0x7080a0, 0x201a16, 0.18] }
 }
 
-const renderer = new THREE.WebGPURenderer({ antialias: true, trackTimestamp: true })
+const params = new URLSearchParams(location.search)
+const renderer = new THREE.WebGPURenderer({ antialias: true, trackTimestamp: true, forceWebGL: params.has('webgl') })
 await renderer.init()
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 renderer.setSize(innerWidth, innerHeight)
@@ -223,7 +224,7 @@ async function compare({ view = 'side', steps = [1, 2, 4, 8, 16, 32], width = 64
 
 window.xfur = { setup, shot, bench, compare, fur, scene, renderer, get herd() { return herd } }
 
-if (!new URLSearchParams(location.search).has('auto')) {
+if (!params.has('auto')) {
   const $ = id => document.getElementById(id)
   const rebuild = async () => { await setup({ clade: $('clade').value, count: +$('count').value }); frame(+$('count').value > 1 ? 'herd' : 'quarter') }
   $('clade').onchange = rebuild; $('count').onchange = rebuild

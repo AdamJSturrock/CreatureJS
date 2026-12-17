@@ -20,23 +20,24 @@ export function strandSlots(coat, share = 1) {
 }
 
 /**
- * Strands as polylines. Returns { count, points (per strand), position Float32Array, width (per point, metres), color (per strand, linear RGB) }.
+ * Strands as polylines. Returns { count, points (per strand), position Float32Array, width (per point, metres),
+ * color and normal (the skin's at the root) per strand }.
  * @param {object} coat  from coatField
  * @param {object} [o]   { share 0..1, points per strand, env (see curvePoint), widthScale }
  */
 export function strandCurves(coat, { share = 0.25, points = 8, env, widthScale = 1 / Math.max(share, 1e-6) } = {}) {
   const slots = strandSlots(coat, share).filter(s => strandAt(coat, s).length > 0)
-  const position = new Float32Array(slots.length * points * 3), width = new Float32Array(slots.length * points), color = new Float32Array(slots.length * 3)
+  const position = new Float32Array(slots.length * points * 3), width = new Float32Array(slots.length * points), color = new Float32Array(slots.length * 3), normal = new Float32Array(slots.length * 3)
   slots.forEach((slot, i) => {
     const st = strandAt(coat, slot), c = colorAt(st, 0.6, coat.spec.agouti)
-    color.set(c, i * 3)
+    color.set(c, i * 3); normal.set(st.normal, i * 3)
     for (let k = 0; k < points; k++) {
       const s = k / (points - 1), p = curvePoint(st, s, env)
       position.set(p, (i * points + k) * 3)
       width[i * points + k] = Math.min(widthAt(st, s, coat.spec.taper) * widthScale, st.length * 0.3)
     }
   })
-  return { count: slots.length, points, position, width, color }
+  return { count: slots.length, points, position, width, color, normal }
 }
 
 /** A groom as USD text (BasisCurves, linear, widths per point, colour per curve). Save as .usda. */
@@ -70,9 +71,10 @@ def BasisCurves "${name}"
 
 /**
  * Strands as flat ribbons facing `toward` (a direction, or a point when `eye` is true), as triangles.
- * minWidth keeps them visible at a given pixel size. Returns { position, normal, color, along, index }.
+ * minWidth keeps them visible at a given pixel size; skinNormal lights them with the skin's normal at the root.
+ * Returns { position, normal, color, along, index }.
  */
-export function strandRibbons(coat, { share = 0.25, points = 6, env, toward = [0, 0, 1], eye = false, minWidth = 0 } = {}) {
+export function strandRibbons(coat, { share = 0.25, points = 6, env, toward = [0, 0, 1], eye = false, minWidth = 0, skinNormal = false } = {}) {
   const c = strandCurves(coat, { share, points, env }), n = c.count * points * 2
   const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), color = new Float32Array(n * 3), along = new Float32Array(n)
   const index = new Uint32Array(c.count * (points - 1) * 6)
@@ -85,7 +87,7 @@ export function strandRibbons(coat, { share = 0.25, points = 6, env, toward = [0
       const t = unit([c.position[qb] - c.position[qa], c.position[qb + 1] - c.position[qa + 1], c.position[qb + 2] - c.position[qa + 2]])
       const v = eye ? unit([toward[0] - p[0], toward[1] - p[1], toward[2] - p[2]]) : unit(toward)
       const side = unit(cross(t, v)), w = Math.max(minWidth, c.width[i * points + k]) * 0.5, s = k / (points - 1)
-      const col = colorAt(st, s, coat.spec.agouti), nn = unit(cross(side, t))
+      const col = colorAt(st, s, coat.spec.agouti), nn = skinNormal ? [c.normal[i * 3], c.normal[i * 3 + 1], c.normal[i * 3 + 2]] : unit(cross(side, t))
       for (const sgn of [-1, 1]) {
         const vi = (i * points + k) * 2 + (sgn > 0 ? 1 : 0)
         position.set([p[0] + side[0] * w * sgn, p[1] + side[1] * w * sgn, p[2] + side[2] * w * sgn], vi * 3)
