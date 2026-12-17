@@ -161,7 +161,8 @@ export function paint(plan, mesh, opts = {}) {
       // Slow colour drift and a body-following mottle, so large areas never look flat.
       const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 2)
       const W = coords.A, o5 = v * 5, mot = noise3(W[o5] * 2.6, W[o5 + 1] * 2.6, W[o5 + 2] * 2.6, (seed >>> 4) & 0xffff) * 0.5 + noise3(W[o5] * 7, W[o5 + 1] * 7, W[o5 + 2] * 7, (seed >>> 6) & 0xffff) * 0.25
-      mul(base, 1 + drift * 0.1 + mot * 0.1 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.08)
+      // No animal is one flat colour: without marks the mottle carries the skin (skin.plain = true keeps it calm).
+      mul(base, 1 + drift * 0.1 + mot * (layers.length || skin.plain ? 0.1 : 0.2) - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.08)
       // Cool back, warm thin skin: blood shows where skin is thin, the back takes the sky.
       const thin = Math.max(1 - smoothstep(0.03, 0.22, thick), limb * smoothstep(0.85, 1, ext) * 0.5, role === 'ear' ? 0.8 : 0)
       if (thin > 0) mixTo(base, WARM, thin * 0.16)
