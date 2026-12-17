@@ -57,7 +57,7 @@ async function page(viewport, opts = {}) {
   if (failed) throw new Error('Studio failed: ' + failed)
   return p
 }
-const shot = async (p, name) => { const f = join(out, name + '.png'); await p.screenshot({ path: f }); console.log('wrote', f); return f }
+const shot = async (p, name) => { const f = join(out, name + '.png'); await p.screenshot({ path: f, timeout: args.soft ? 180000 : 30000 }); console.log('wrote', f); return f }
 const settle = (p, ms) => p.waitForTimeout(ms)
 const stats = p => p.evaluate(() => ({ fps: Math.round(studio.stats.fps), name: document.querySelector('#name').textContent, genome: studio.genome.clade + '/' + studio.genome.seed, tris: studio.stats.build.triangles, quality: studio.stats.build.quality, ms: studio.stats.build.ms, motionMs: +studio.stats.motionMs.toFixed(3), backend: studio.stage.backend, material: studio.creature.materialKind }))
 
@@ -170,9 +170,10 @@ async function run(step) {
       await p.close()
     } else if (step === 'tabs') {
       const p = await page({ width: W, height: H })
-      await settle(p, 2000)
-      for (const tab of String(args.tabs ?? 'shape,skin,motion,size,breed,planet,share,inside').split(',')) {
-        await p.click(`#tabs button[data-tab="${tab}"]`); await settle(p, +(args.wait ?? 2500))
+      await settle(p, args.soft ? 8000 : 2000)
+      for (const tab of String(args.tabs ?? 'edit,skin,motion,size,breed,planet,share,inside').split(',')) {
+        await p.click(`#tabs button[data-tab="${tab}"]`, { timeout: args.soft ? 120000 : 30000 }); await settle(p, +(args.wait ?? 2500))
+        report['tab-' + tab] = await p.evaluate(() => ({ fps: Math.round(studio.stats.fps), crowd: studio.crowd.items.filter(i => i.creature).length, motionMs: +studio.stats.motionMs.toFixed(2) }))
         await shot(p, 'tab-' + tab)
       }
       await p.close()

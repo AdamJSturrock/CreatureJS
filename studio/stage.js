@@ -230,6 +230,7 @@ export class Stage {
     cam.near = Math.max(0.002, d * 0.02); cam.far = d * 40
     cam.updateProjectionMatrix()
     this._moveDust(dt)
+    this._makeRoom(dt)
   }
 
   _moveDust(dt) {
@@ -251,6 +252,22 @@ export class Stage {
   }
 
   render() { this.renderer.render(this.scene, this.camera) }
+
+  // An open panel takes the right of the screen (or the bottom on a phone); slide the picture
+  // so the animal stays in the free part, without changing the perspective.
+  _makeRoom(dt) {
+    const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight, panel = document.getElementById('panel')
+    let x = 0, y = 0
+    if (panel && !panel.hidden) {
+      const r = panel.getBoundingClientRect()
+      if (r.width < w * 0.7) x = Math.min(r.width * 0.55, (w - r.left + 20) / 2)
+      else y = Math.min(r.height * 0.5, h * 0.25)
+    }
+    const k = 1 - Math.exp(-dt * 5), o = this.room ??= { x: 0, y: 0 }
+    o.x += (x - o.x) * k; o.y += (y - o.y) * k
+    if (Math.abs(o.x) < 0.5 && Math.abs(o.y) < 0.5) { if (this.camera.view?.enabled) this.camera.clearViewOffset(); return }
+    this.camera.setViewOffset(w, h, o.x, o.y, w, h)
+  }
 }
 
 const fract = x => x - Math.floor(x)

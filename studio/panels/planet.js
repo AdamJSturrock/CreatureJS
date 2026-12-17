@@ -4,21 +4,39 @@
 import * as THREE from 'three/webgpu'
 import { el, h2, h3, slider, chips, note } from '../ui.js'
 import { createBiosphere, WORLDS } from '../../src/genome/biosphere.js'
-import { resolveWorld } from '../../src/genome/planet.js'
+import { resolveWorld, makePlanet } from '../../src/genome/planet.js'
 import { CLADES } from '../../src/genome/genome.js'
 import { adopt, freshSeed, show, commit } from '../main.js'
-import { fmtSize } from '../naming.js'
+import { fmtSize, named } from '../naming.js'
 
 const LABEL = { garden: 'Garden', heavy: 'Heavy', lowGravity: 'Low gravity', redDwarf: 'Red dwarf', ocean: 'Ocean', deepFreeze: 'Deep freeze', denseAir: 'Dense air', twilightRim: 'Twilight rim', scorch: 'Scorch' }
 const STARS = [['M', 'Red dwarf'], ['K', 'Orange'], ['G', 'Yellow'], ['F', 'White'], ['A', 'Blue-white'], ['B', 'Blue giant']]
 const COUNT = 7
 
+// A planet's animals: wild species with one ancestor, adapted to the world in a worker.
+// The painted families fill in if the wild generator is not available.
+async function speciesOf(app, seed, world) {
+  const name = makePlanet({ seed, world }).name
+  try {
+    const light = Math.min(1, world.light.flux / 1.5)
+    const r = await app.builder.send({ type: 'planet', seed, world: { gravity: world.gravity, air: world.air, temperature: world.temperature, water: world.water, light }, count: COUNT, lane: 'planet' })
+    if (r?.genomes?.length) return { name, species: r.genomes.map(g => named(g)) }
+  } catch (e) { console.warn(e) }
+  const b = createBiosphere({ seed, world, count: COUNT })
+  return { name: b.name, species: b.species }
+}
+
 export function open(app, root) {
+  let closed = false
   let world = resolveWorld(app.genome.planet?.world ?? 'garden'), seed = app.genome.planet?.seed ?? freshSeed() % 100000, bio = null, timer = 0
   const title = el('div.big-number'), sub = note('')
   const lineup = async () => {
+    lineup.n ??= 0
     app.crowd.clear()
-    try { bio = createBiosphere({ seed, world, count: COUNT }) } catch (e) { sub.textContent = e.message; return }
+    const my = ++lineup.n
+    sub.textContent = 'Evolving its animals…'
+    try { bio = await speciesOf(app, seed, world) } catch (e) { console.warn(e); sub.textContent = 'This world grew no animals. Try another.'; return }
+    if (my !== lineup.n || closed) return
     title.textContent = bio.name
     sub.textContent = `${bio.species.length} species · ${Math.round(world.temperature)} °C · ${world.gravity.toFixed(2)} g`
     app.hideMain = true
@@ -99,6 +117,7 @@ export function open(app, root) {
   }
   app.planetTip = P => { const it = app.crowd.hit(P); return it ? `${it.genome.name?.common ?? it.genome.clade}<i>${fmtSize(it.genome.size)}</i>` : null }
   const close = () => {
+    closed = true; lineup.n++
     clearInterval(timer); clearTimeout(lineup.t)
     app.crowd.clear(); app.clickHook = null; app.planetTip = null; app.hideMain = false; app.frameCrowd = false
     const c = app.creature

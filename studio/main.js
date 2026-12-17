@@ -54,7 +54,7 @@ async function boot() {
   app.history.push(app.genome, 'Start')
   syncButtons()
   wire()
-  renderer.setAnimationLoop(frame)
+  renderer.setAnimationLoop(safeFrame)
   hint(matchMedia('(pointer: coarse)').matches ? 'Tap New animal for another, or drag to look around' : 'Space for a new animal · drag to look around')
   setTimeout(() => { if (!app.touched) hint('') }, 9000)
   // Optional tools load after the first frame so the animal appears at once.
@@ -111,8 +111,13 @@ export async function show(genome, { reason = 'edit', quality, lane } = {}) {
  */
 export async function invent(seed = freshSeed(), wish = app.wish?.() ?? {}) {
   const from = app.genome?.skin?.design
-  const r = await app.builder.send({ type: 'invent', seed, wish, from: from?.keep?.length ? from : null, lane: 'invent' })
-  return named(r.genome)
+  try {
+    const r = await app.builder.send({ type: 'invent', seed, wish, from: from?.keep?.length ? from : null, lane: 'invent' })
+    if (r?.genome) return named(r.genome)
+  } catch (e) { console.warn('The wild generator failed for this seed; showing a painted family instead.', e) }
+  // Never an empty stage: one of the painted families stands in.
+  const clades = [...CLADES.keys()].filter(k => k !== 'wild' && k !== 'stalker')
+  return named({ clade: clades[seed % clades.length], seed })
 }
 
 /** While dragging, use the finest quality that rebuilds in about a fifth of a second here. */
@@ -362,6 +367,9 @@ export async function openTab(name) {
   if (name === 'shape') name = 'edit'
   app.panel?.close?.()
   app.panel = null
+  // Whatever a tool changed on the stage goes back when it closes.
+  app.crowd.clear(); app.hideMain = false; app.still = false; app.frameCrowd = false; app.clickHook = null; app.planetTip = null
+  app.figures.on = false
   app.tab = name
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name)
   const el = $('#panel')
@@ -382,10 +390,17 @@ export async function openTab(name) {
 const clock = { last: performance.now(), fps: 60 }
 const lookAt = new THREE.Vector3(), ray = new THREE.Raycaster(), plane = new THREE.Plane(), centre = new THREE.Vector3()
 
+// One bad frame must not stop the loop: report it once and keep drawing.
+function safeFrame() {
+  app.frames = (app.frames ?? 0) + 1
+  try { frame() } catch (e) { if (!app.frameError) { app.frameError = e; console.error('Studio frame failed:', e) } }
+}
+
 function frame() {
-  const now = performance.now(), dt = Math.min(0.05, (now - clock.last) / 1000)
+  // Motion steps at most 50 ms; the camera eases on real time, so slow machines still frame well.
+  const now = performance.now(), real = Math.min(1, (now - clock.last) / 1000), dt = Math.min(0.05, real)
   clock.last = now
-  clock.fps += ((1 / Math.max(dt, 1e-3)) - clock.fps) * 0.05
+  clock.fps += ((1 / Math.max(real, 1e-3)) - clock.fps) * 0.05
   app.stats.fps = clock.fps
   const c = app.creature, stage = app.stage
   const t0 = performance.now()
@@ -424,8 +439,8 @@ function frame() {
     view.groundAt = (x, z) => stage.terrain.height(x, z)
     frameFigure(view)
     frameCrowd(view)
-    stage.update(dt, view)
-  } else stage.update(dt, null)
+    stage.update(real, view)
+  } else stage.update(real, null)
   if (app.hoverDirty && app.pick) { app.hoverDirty = false; app.pick.hover(app.pointer) }
   stage.render()
 }
@@ -460,7 +475,7 @@ function frameFigure(view) {
 // Walk a wide ring round the origin, so the ground and props pass under the animal.
 function steer(c) {
   const st = c.motion.state, g = c.motion.gears, R = app.stage.path, size = c.genome.size
-  if (app.still || app.pace < 0.05) return [0, 0, 0]
+  if (app.still || app.hideMain || app.pace < 0.05) return [0, 0, 0]
   const walk = g?.walk ?? size * 0.4, trot = g?.trot ?? walk * 2, run = g?.run ?? trot * 1.8, v = app.pace
   const speed = (v <= 1 ? walk * v : v <= 2 ? walk + (trot - walk) * (v - 1) : trot + (run - trot) * (v - 2)) * (app.growing ? 0.8 : 1)
   const p = st.pos, a = Math.atan2(p[2], p[0]), ahead = a - Math.max(size * 1.2, 0.2) / R
