@@ -48,7 +48,8 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const W = p.breadth, yh = H + 0.07 * L, yw0 = yh + p.slope * L
   // keep daylight under the chest: the brisket may come down to a fifth of the shoulder height
   const sh = yw0 - p.depth * L * 0.5
-  const depth = Math.min(p.depth, (yw0 - 0.22 * sh) / (0.98 * L))
+  const clear = { cursorial: 0.42, heavy: 0.36, hunched: 0.36, sprawled: 0.12 }[type] ?? 0.3
+  const depth = Math.min(p.depth, (yw0 - clear * sh) / (0.98 * L))
   const yw = yw0 + p.hump * 0.03 * L, A = p.arch * L
   const zs = [-0.62, -0.42, -0.16, 0.1, 0.36, 0.56].map(z => z * L)
   const ys = [yh - 0.035 * L, yh, yh + A + p.slope * 0.28 * L, yh + A * 0.55 + p.slope * 0.68 * L, yw, yw - 0.05 * L]
@@ -70,7 +71,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
 
   // abdomen: tucked to the loin in runners, hanging below the chest in heavy animals
   const yl = yAt(-0.14 * L), drop = 0.4 + p.belly * 0.24 - p.tuck * 0.22, ry = 0.36 + p.belly * 0.22 - p.tuck * 0.17
-  b.mass({ on: spine, at: [0, yl - D * drop, -0.13 * L], r: [0.135 * W * (1 + p.belly * 0.3) * L, D * ry, 0.25 * L], rot: qEuler(-0.08 * p.tuck, 0, 0), blend: 0.12 * L })
+  b.mass({ on: spine, at: [0, yl - D * drop, -0.13 * L], r: [0.11 * W * (1 + p.belly * 0.45) * L, D * ry, 0.25 * L], rot: qEuler(-0.08 * p.tuck, 0, 0), blend: 0.12 * L })
 
   // pelvis, croup and the bony points of the hip
   b.mass({ on: spine, at: [0, yh - 0.02 * L, -0.42 * L], r: [0.115 * W * P * L, 0.11 * P * L, 0.17 * L], rot: qEuler(-0.32, 0, 0), blend: 0.06 * L })
@@ -82,10 +83,15 @@ function quadruped(b, p, L, H, name, ctx, type) {
 
   // withers and hump over the shoulder blades
   b.mass({ on: spine, at: [0, yw + 0.06 * L, 0.3 * L], r: [0.035 * L, 0.055 * L, 0.13 * L], rot: qEuler(0.18, 0, 0), blend: 0.04 * L })
-  if (p.hump > 0.02) b.mass({ on: spine, at: [0, yw + (0.04 + 0.11 * p.hump) * L, (0.26 - p.slope * 0.2) * L], r: [0.12 * W * (0.55 + p.hump * 0.6) * L, (0.06 + 0.13 * p.hump) * L, (0.15 + 0.13 * p.hump) * L], rot: qEuler(0.25, 0, 0), blend: 0.1 * L })
+  // a hump is long and low, highest over the withers and running out along the back
+  if (p.hump > 0.02) {
+    const hz = (0.3 - p.slope * 0.15) * L, hh = (0.035 + 0.075 * p.hump) * L
+    b.mass({ on: spine, at: [0, yw + hh * 0.35, hz], r: [0.1 * W * (0.7 + p.hump * 0.4) * L, hh + 0.05 * L, (0.2 + 0.1 * p.hump) * L], rot: qEuler(0.18, 0, 0), blend: 0.12 * L })
+    b.mass({ on: spine, at: [0, yw - 0.01 * L, hz - 0.22 * L], r: [0.1 * W * L, 0.06 * L + hh * 0.4, 0.2 * L], rot: qEuler(0.1, 0, 0), blend: 0.12 * L })
+  }
 
   // shoulder blades: flat, sloping back from the point of the shoulder to the withers
-  const shoulderY = yw - D * 0.52, sx = 0.135 * W * C * L
+  const shoulderY = yw - D * 0.52, sx = 0.145 * W * C * L
   const shoulderAt = s => side(s, [sx, shoulderY, 0.47 * L])
   b.pair(s => {
     const top = side(s, [0.06 * W * L, yw + 0.06 * L, 0.24 * L]), foot = mad(shoulderAt(s), [0, 1, 0], 0.04 * L)
@@ -94,7 +100,12 @@ function quadruped(b, p, L, H, name, ctx, type) {
   })
 
   // keel along the brisket
-  if (p.keel > 0.02) b.mass({ on: spine, shape: 'capsule', at: [0, chestBottom + D * 0.06, 0.48 * L], to: [0, chestBottom + D * 0.02, 0.06 * L], r: [0.02 * L * (0.5 + p.keel), 0.035 * L * (0.4 + p.keel)], blend: 0.03 * L })
+  if (p.keel > 0.02) {
+    const kr = 0.022 * L * (0.4 + p.keel), under = z => mad(skinHit(b, [spine], [0, chestY, z], [0, -1, 0], L), [0, 1, 0], kr * 0.9)
+    const k0 = under(0.44 * L), k1 = under(0.28 * L), k2 = under(0.12 * L)
+    b.mass({ on: spine, shape: 'capsule', at: k0, to: k1, r: [kr * 0.8, kr], blend: 0.03 * L })
+    b.mass({ on: spine, shape: 'capsule', at: k1, to: k2, r: [kr, kr * 0.5], blend: 0.03 * L })
+  }
 
   // vertebral ridge, faint in runners, a row of knuckles in reptiles
   if (p.ridge > 0.02) {
@@ -130,7 +141,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const hipAt = s => side(s, [0.092 * W * P * L, H, -0.4 * L])
   const at = (z, s) => ({ pos: side(s, [lerp(0.1, 0.13, tOf(z)) * W * L, lerp(H, shoulderY, tOf(z)), z]), t: tOf(z), r: 0.1 * W * L })
   return {
-    type, spine, L, H, depth: D, breadth: W, chestBottom, belly: yl - D * (drop + ry),
+    type, spine, L, H, depth: D, breadth: W, chestBottom, belly: yl - D * (drop + ry), bulk: { fore: Math.sqrt(W * C / 0.8), hind: Math.sqrt(W * P / 0.8) },
     hip: s => ({ pos: hipAt(s), t: tOf(-0.4 * L), r: 0.11 * W * P * L, top: yh + 0.08 * L }),
     shoulder: s => ({ pos: shoulderAt(s), t: tOf(0.47 * L), r: 0.12 * W * C * L, top: yw + 0.06 * L }),
     girdle: (t, s) => at(lerp(zs[0], zs[5], t), s),

@@ -4,6 +4,8 @@
 export { torso, TORSOS, TORSO_RANGES } from './torso.js'
 export { limb, LIMBS, LIMB_TYPES, LIMB_RANGES } from './limbs.js'
 export { foot, FEET, FOOT_RANGES } from './feet.js'
+export { tail, TAILS, TAIL_TYPES, TAIL_RANGES } from './tails.js'
+export { horns, crest, spines, sail, plates, throatSac, dewlap, mane, ruff, glow, dress, HORN_SETS, ORNAMENTS } from './ornaments.js'
 export { slab, belly, fold, skinHit, side } from './shape.js'
 
 import { limb } from './limbs.js'

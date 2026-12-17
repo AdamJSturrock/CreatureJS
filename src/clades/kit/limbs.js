@@ -11,11 +11,11 @@ import { foot as makeFoot } from './feet.js'
 const S = (d, l, r) => ({ d, l, r })
 export const LIMBS = {
   digitigrade: {
-    hind: [S([0.1, 1, 0.62], 0.36, 0.07), S([0.02, 1, -0.72], 0.42, 0.045), S([-0.02, 1, 0.2], 0.27, 0.03), S([0, 0.14, 1], 0.1, 0.028)], end: 0.026,
-    fore: [S([0.04, 1, -0.42], 0.33, 0.065), S([0, 1, 0.05], 0.38, 0.042), S([0, 1, 0.28], 0.14, 0.03), S([0, 0.14, 1], 0.09, 0.028)], dress: 'mammal', foot: 'padded'
+    hind: [S([0.06, 1, 0.34], 0.34, 0.07), S([0.02, 1, -0.82], 0.44, 0.036), S([-0.02, 1, 0.26], 0.27, 0.025), S([0, 0.14, 1], 0.1, 0.03)], end: 0.032,
+    fore: [S([-0.05, 1, -0.4], 0.3, 0.06), S([0, 1, 0.06], 0.4, 0.034), S([0, 1, 0.3], 0.13, 0.026), S([0, 0.14, 1], 0.09, 0.03)], dress: 'mammal', foot: 'padded'
   },
   plantigrade: {
-    hind: [S([0.05, 1, 0.28], 0.45, 0.08), S([0.02, 1, -0.2], 0.42, 0.05), S([0, 0.1, 1], 0.22, 0.036)], end: 0.03,
+    hind: [S([0.05, 1, 0.28], 0.45, 0.08), S([0.02, 1, -0.2], 0.42, 0.05), S([0, 0.1, 1], 0.22, 0.04)], end: 0.038,
     fore: [S([0.04, 1, -0.16], 0.45, 0.072), S([0, 1, 0.12], 0.42, 0.046), S([0, 0.14, 1], 0.15, 0.032)], dress: 'mammal', foot: 'clawed'
   },
   unguligrade: {
@@ -89,7 +89,7 @@ export function limb(b, body, o = {}, ctx = {}) {
   const segs = (spec[where] ?? spec.hind ?? spec.fore).map(g => ({ ...g, d: g.d.slice() }))
   const free = spec.free?.[where], grounded = o.grounded ?? !free, role = o.role ?? (grounded ? 'leg' : spec.role ?? 'arm')
   const yaw = fit('yaw', o.yaw) ?? spec.yaw?.[where] ?? 0
-  const load = grounded ? allo.limb ?? 1 : 1, R = L * thick * load
+  const load = grounded ? allo.limb ?? 1 : 1, R = L * thick * load * (body.bulk?.[where === 'fore' ? 'fore' : 'hind'] ?? 1)
 
   // posture: crouch deepens the zigzag, splay pushes the feet out
   segs.forEach((g, i) => {
@@ -193,7 +193,7 @@ const DRESS = {
     } else {
       const [hu, fa] = B, sh = hu.a, elbow = hu.c, wrist = fa.c
       // deltoid caps the point of the shoulder and laps onto the blade
-      belly(b, chain, mad(mad(sh, hu.out, 0.02 * R), up, 0.02 * L), norm(add(hu.d, [0, 0.6, 0])), hu.front, [0.05 * R * m, 0.06 * R * m, 0.11 * R * m], 0.04 * L)
+      slab(b, chain, mad(mad(sh, up, 0.11 * L), hu.front, -0.05 * L), mad(mix(sh, elbow, 0.4), hu.out, 0.01 * R), { wide: 0.05 * R * m, thick: 0.03 * R * m, face: hu.out, blend: 0.035 * L })
       // triceps fills the angle between the blade and the elbow
       const back = mad(mad(sh, up, 0.07 * L), hu.front, -0.09 * L)
       slab(b, chain, back, mad(elbow, hu.front, -0.035 * R), { wide: 0.075 * R * m, thick: 0.06 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })

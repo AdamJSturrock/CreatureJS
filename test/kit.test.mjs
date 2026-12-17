@@ -1,0 +1,115 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PlanBuilder } from '../src/core/plan.js'
+import { buildBody } from '../src/body/build.js'
+import { allometry } from '../src/genome/allometry.js'
+import * as kit from '../src/clades/kit/index.js'
+import { qRotate } from '../src/core/math.js'
+
+const ctx = { allo: allometry(2) }
+const legsFor = { cursorial: 'digitigrade', heavy: 'pillar', hunched: 'knuckle', sprawled: 'sprawled', segmented: 'arched', dome: 'arched' }
+
+function creature(type, o = {}) {
+  const b = new PlanBuilder(), body = kit.torso(b, { type, hip: type === 'sprawled' ? 0.3 : 0.8, ...o.torso }, ctx)
+  const leg = o.leg ?? legsFor[type], legs = []
+  legs.push(...kit.pair(b, body, { type: leg, at: 'hind', ...o.limb }, ctx))
+  legs.push(...kit.pair(b, body, { type: leg, at: 'fore', ...o.limb }, ctx))
+  if (type === 'segmented' || type === 'dome') legs.push(...kit.pair(b, body, { type: leg, at: 0.5, name: 'mid', ...o.limb }, ctx))
+  const tail = kit.tail(b, body, { type: o.tail ?? 'whip' }, ctx)
+  return { b, body, legs, tail }
+}
+const finite = plan => plan.joints.every(j => j.pos.every(Number.isFinite)) && plan.masses.every(m => m.c.every(Number.isFinite) && m.r.every(v => v > 0))
+
+test('every torso builds, grounds its feet and meshes', () => {
+  for (const type of Object.keys(kit.TORSOS)) {
+    const { b, legs } = creature(type), plan = b.finish({ size: 2 })
+    assert.ok(finite(plan), type)
+    assert.equal(plan.contacts.length, legs.length, `${type}: one contact per leg`)
+    const floor = Math.min(...plan.contacts.map(c => plan.joints[c.joint].pos[1] - c.radius))
+    assert.ok(Math.abs(floor) < 1e-6, `${type}: feet on the ground`)
+    const mesh = buildBody(plan, 'far')
+    assert.ok(mesh.triangles > 200, `${type}: meshed`)
+    assert.ok(mesh.position.every(Number.isFinite), `${type}: finite vertices`)
+  }
+})
+
+test('every limb, foot and tail type builds', () => {
+  for (const type of kit.LIMB_TYPES) {
+    const { b } = creature('cursorial', { leg: type })
+    assert.ok(finite(b.finish({ size: 2 })), type)
+  }
+  for (const type of Object.keys(kit.FEET)) {
+    const { b } = creature('cursorial', { limb: { foot: type } })
+    assert.ok(finite(b.finish({ size: 2 })), type)
+  }
+  for (const type of kit.TAIL_TYPES) {
+    const { b, tail } = creature('cursorial', { tail: type })
+    assert.equal(tail.chain.role, 'tail')
+    assert.ok(finite(b.finish({ size: 2 })), type)
+  }
+})
+
+test('options at both ends of their ranges stay finite', () => {
+  for (const end of [0, 1]) {
+    const pick = ranges => Object.fromEntries(Object.entries(ranges).map(([k, r]) => [k, r[end]]))
+    const torso = pick(kit.TORSO_RANGES), limb = pick(kit.LIMB_RANGES)
+    delete limb.reach
+    for (const type of ['cursorial', 'heavy', 'segmented']) {
+      const { b } = creature(type, { torso, limb })
+      assert.ok(finite(b.finish({ size: 2 })), `${type} at ${end ? 'max' : 'min'}`)
+    }
+  }
+})
+
+test('runners tuck the belly up and heavy animals let it hang', () => {
+  const run = creature('cursorial').body, heavy = creature('heavy').body
+  assert.ok(run.belly > run.chestBottom + 0.1 * run.L, 'tucked waist above the brisket')
+  assert.ok(heavy.belly < heavy.chestBottom + 0.02 * heavy.L, 'heavy belly at or below the brisket')
+})
+
+test('knees fold the way they are bent', () => {
+  const { legs } = creature('cursorial')
+  const hind = legs[0], knee = hind.chain.limits[1], hock = hind.chain.limits[2]
+  // the stifle and hock bend in opposite senses about the side axis
+  assert.ok(Math.abs(knee.axis[0]) > 0.9 && Math.abs(hock.axis[0]) > 0.9)
+  assert.ok(Math.sign(knee.axis[0]) !== Math.sign(hock.axis[0]), 'zigzag leg')
+  // each joint can fold further than it can straighten
+  for (const l of [knee, hock]) assert.ok(l.max > -l.min)
+})
+
+test('thighs and shoulders start high on the body, not from the belly', () => {
+  const { b, body, legs } = creature('cursorial')
+  for (const leg of legs) {
+    // the highest point of each ellipsoid after its rotation
+    const reach = m => Math.hypot(...[0, 1, 2].map(k => qRotate(m.rot, [+(k === 0), +(k === 1), +(k === 2)])[1] * m.r[k]))
+    const top = Math.max(...b.masses.filter(m => m.chain === leg.chain.id && m.shape === 'ellipsoid').map(m => m.c[1] + reach(m)))
+    assert.ok(top > leg.root.pos[1] + 0.03 * body.L, `${leg.chain.name}: muscle reaches above the joint`)
+  }
+})
+
+test('free limbs do not stand on the ground', () => {
+  const b = new PlanBuilder(), body = kit.torso(b, { hip: 0.8 }, ctx)
+  kit.pair(b, body, { type: 'digitigrade', at: 'hind' }, ctx)
+  const arms = kit.pair(b, body, { type: 'raptorial', at: 'fore' }, ctx)
+  const plan = b.finish({ size: 2 })
+  assert.equal(plan.contacts.length, 2)
+  assert.ok(arms.every(a => a.chain.role === 'arm'))
+})
+
+test('the same options give the same plan', () => {
+  const a = creature('heavy', { tail: 'club' }).b.finish({ size: 3 }), c = creature('heavy', { tail: 'club' }).b.finish({ size: 3 })
+  assert.equal(JSON.stringify(a), JSON.stringify(c))
+})
+
+test('dress keeps one accent and one rhythm', () => {
+  const { b, body } = creature('cursorial')
+  const head = b.chain({ name: 'head', role: 'head', on: body.spine, at: 1, points: [body.neck.pos, [0, body.neck.pos[1] + 0.1, body.neck.pos[2] + 0.3]], radius: 0.08 })
+  const out = kit.dress(b, [
+    { kind: 'horns', type: 'swept', on: head, tier: 'accent' },
+    { kind: 'horns', type: 'nasal', on: head, tier: 'accent' },
+    { kind: 'spines', on: body.spine, tier: 'rhythm' },
+    { kind: 'plates', on: body.spine, tier: 'rhythm' }
+  ], ctx)
+  assert.deepEqual(out.map(o => o.tier), ['accent', 'rhythm', 'calm', 'calm'])
+  assert.ok(b.parts.filter(p => p.kind === 'horn').length === 3)
+})
