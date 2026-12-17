@@ -35,10 +35,10 @@ export default defineModule({
     b.pair(s => {
       for (let i = 0; i < cheeks; i++) {
         const t = clamp(0.62 - i * 0.16), f = head.frame(t), r = head.radiusAt(t)
-        const top = mad(mad(f.pos, f.side, s * r * head.widthAt(t) * 0.8), f.up, -r * 0.15)
-        const hang = hr * (0.9 + i * 0.25) * length * (1 + (rng.next() - 0.5) * 0.16)
+        const top = mad(mad(f.pos, f.side, s * r * head.widthAt(t) * 0.95), f.up, -r * 0.35)
+        const hang = hr * (1.2 + i * 0.3) * length * (1 + (rng.next() - 0.5) * 0.16)
         const low = mad(add(top, [0, -hang, 0]), f.dir, hr * 0.1)
-        drape(b, head, top, low, add(scale(f.side, s), scale(f.dir, 0.4 - i * 0.25)), hr * (0.32 + i * 0.04), Math.max(hr * 0.12, 0.016), depth)
+        drape(b, head, top, low, add(scale(f.side, s), scale(f.dir, 0.4 - i * 0.25)), hr * (0.34 + i * 0.04), Math.max(hr * 0.13, 0.018), depth)
       }
     })
     // the throat: a curtain of narrower sheets across the underside of the neck

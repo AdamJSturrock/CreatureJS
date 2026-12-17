@@ -23,24 +23,26 @@ export function beak(ctx, spec) {
   const dir = spec.dir ? norm(spec.dir) : f.dir, up = perp(f.up, dir)
   // the tomium runs a little below the chain's centre line, so the upper half holds most of the head
   const base = mad(f.pos, up, -sign * D * (spec.edge ?? 0.25)), back = R * 0.5
-  const line = curveLine(mad(base, dir, -back), dir, scale(up, -sign), L + back, { curve: hook, spiral: spec.spiral ?? 0.9, steps: rows })
+  const line = curveLine(mad(base, dir, -back), dir, scale(up, -sign), L + back, { curve: hook, spiral: spec.spiral ?? 0.5, steps: rows })
   const P = [], M = [], cl = chainLen(chain)
   for (let i = 0; i <= rows; i++) {
     const s = i / rows, c = line.p[i], d = line.d[i], upv = perp(scale(line.b[i], -sign), d), lat = cross(d, upv)
     // a power cone like every pointed part: (distance from the tip)^power
     const taper = Math.max(0, 1 - s) ** (spec.power ?? (spec.blunt ? 0.42 : 0.68))
     let w = W * taper * (lower ? 0.93 : 1), h = D * (lower ? 0.55 : 1) * taper ** 0.8 * lerp(1, 0.75, s)
-    // where flesh is still inside, the sheath must cover it
-    const tt = t + (s * (L + back) - back) / cl, cap = chain.radiusAt(1) / cl
-    if (tt > 0 && tt < 1 + cap) {
+    // Where flesh is still inside, the sheath covers it: measured on the head's own straight axis (a hook
+    // must not inflate it), only near the root, and never past a third over the beak's own size.
+    const tt = t + (s * (L + back) - back) / cl, cover = 1 - smoothstep(0.22, 0.5, s)
+    if (cover > 0 && tt > 0 && tt < 1) {
       let top = 0, half = 0
       for (const e of [-0.6, 0, 0.6]) {
-        const q = clamp(tt + e * (L + back) / rows / cl), over = Math.max(0, tt - 1) / cap, k = Math.sqrt(Math.max(0, 1 - over * over))
-        const fc = chain.point(q)
-        top = Math.max(top, dot(sub(ctx.surf(chain, q, lower ? Math.PI : 0).pos, c), upv) * sign * k)
-        half = Math.max(half, Math.abs(dot(sub(ctx.surf(chain, q, Math.PI / 2).pos, fc), lat)) * k)
+        const q = clamp(tt + e * (L + back) / rows / cl), fq = chain.frame(q)
+        top = Math.max(top, dot(sub(ctx.surf(chain, q, lower ? Math.PI : 0).pos, fq.pos), fq.up) * sign + D * (spec.edge ?? 0.25))
+        half = Math.max(half, Math.abs(dot(sub(ctx.surf(chain, q, Math.PI / 2).pos, fq.pos), fq.side)))
       }
-      w = Math.max(w, half * 1.12); h = Math.max(h, top * 1.1)
+      // the lower half sits inside the upper; its sideways probe can leave through the cheek, so it keeps its own width
+      const wMax = lower ? W * 0.95 : W * 1.33, hMax = lower ? D * 0.62 : D * 1.33
+      w = Math.max(w, Math.min(half * 1.1, wMax) * cover); h = Math.max(h, Math.min(top * 1.06, hMax) * cover)
     }
     // the sheath starts just inside the face and swells out of it, so there is no step at the seam
     const seat = lerp(0.9, 1, smoothstep(0, 0.16, s)); w *= seat; h *= seat
@@ -92,8 +94,8 @@ export function casque(ctx, spec) {
   const heightAt = s => { const x = s < peak ? s / peak : (1 - s) / (1 - peak); return H * Math.sin(Math.PI / 2 * clamp(x)) ** 0.8 }
   // the crest's own plane: s along the head, y up its height (0 skin .. 1 top edge)
   const N0 = 24, frames = []
-  for (let i = 0; i <= N0; i++) { const s = i / N0, t = lerp(from, to, s), g = ctx.surf(chain, t, theta), d = chain.dir(t); frames.push({ pos: g.pos, n: g.normal, d, side: norm(cross(g.normal, d)), h: heightAt(s), t }) }
-  const frame = s => { const x = clamp(s) * N0, i = Math.min(N0 - 1, Math.floor(x)), f = x - i, a = frames[i], b = frames[i + 1]; return { pos: mix3(a.pos, b.pos, f), n: norm(mix3(a.n, b.n, f)), d: norm(mix3(a.d, b.d, f)), side: norm(mix3(a.side, b.side, f)), h: lerp(a.h, b.h, f), t: lerp(a.t, b.t, f) } }
+  for (let i = 0; i <= N0; i++) { const s = i / N0, t = lerp(from, to, s), g = ctx.surf(chain, t, theta), d = chain.dir(t); frames.push({ pos: g.pos, n: g.normal, d, side: norm(cross(g.normal, d)), h: heightAt(s), t, wmax: chain.radiusAt(t) * chain.widthAt(t) * 0.55 }) }
+  const frame = s => { const x = clamp(s) * N0, i = Math.min(N0 - 1, Math.floor(x)), f = x - i, a = frames[i], b = frames[i + 1]; return { pos: mix3(a.pos, b.pos, f), n: norm(mix3(a.n, b.n, f)), d: norm(mix3(a.d, b.d, f)), side: norm(mix3(a.side, b.side, f)), h: lerp(a.h, b.h, f), t: lerp(a.t, b.t, f), wmax: lerp(a.wmax, b.wmax, f) } }
   const place = (s, y) => { const F = frame(s), yy = y * (F.h + T); return { p: mad(mad(F.pos, F.n, yy - T * 1.2), F.d, -lean * yy), F } }
   const slot = SLOT[spec.slot ?? 'hard']
   const P = [], M = [], S = []
@@ -102,7 +104,8 @@ export function casque(ctx, spec) {
     S.push(ctx.skinAt(chain, F.t))
     for (let k = 0; k < cols; k++) {
       const ph = k / cols * TAU, y = (0.5 - 0.5 * Math.cos(ph)) * band, yy = y * (F.h + T)
-      const w = T * Math.sqrt(Math.max(0, 1 - y ** 4)) * lerp(1.5, 1, y) * (1 - crest * y ** 6) * (lattice ? lerp(1.25, 1, y / band) : 1)
+      // it stands on the head: its foot is never wider than the skull under it
+      const w = Math.min(T * lerp(1.5, 1, y) * (lattice ? lerp(1.25, 1, y / band) : 1), F.wmax) * Math.sqrt(Math.max(0, 1 - y ** 4)) * (1 - crest * y ** 6)
       P.push(mad(mad(mad(F.pos, F.n, yy - T * 1.2), F.side, Math.sin(ph) * w), F.d, -lean * yy))
       M.push({ s, y })
     }

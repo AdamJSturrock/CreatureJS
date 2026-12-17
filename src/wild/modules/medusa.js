@@ -162,7 +162,7 @@ export default defineModule({
     b.socket('sting', { on: core, t: 1, dir: [0, -1, 0] })
     void cross
     return {
-      body: { spine: bell, L: 1 }, head: null, limbs: [], end: { ground: false, measure: 'span' },
+      body: { spine: bell, L: 1 }, head: null, limbs: [], end: { ground: false, measure: 'span' }, ornaments: 'own',
       skin: {
         covering: { base: 'gel', translucency: 0.9 }, pattern: 'none', gelGlow: glowHero ? 0.95 : 0.75, gelTint: 0.88,
         // silk curtains and the crown stay light whatever the home's colours: a pale tint of the glass

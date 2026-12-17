@@ -86,7 +86,7 @@ export default defineModule({
 
     // ---- survey: back line for the crest and lures, the throat for pleats
     const backTop = z => z > Z(0.05) ? skinHit(b, [spine], [0, 0.5, z], [0, 1, 0], 1) : skinHit(b, [tail], [0, tailPts[1][1], z], [0, 1, 0], 1)
-    const NR = d.hero === 'crest' || d.hero === 'spines' ? Math.max(p.crest, 9) : p.crest
+    const NR = ['crest', 'spines', 'plates'].includes(d.hero) ? Math.max(p.crest, 9) : p.crest
     const ridge = Array.from({ length: NR }, (_, i) => { const f = i / Math.max(1, NR - 1), z = lerp(Z(0.74), tz(0.12), f ** 0.9); return { f, z, p: backTop(z), on: z > Z(0.05) ? spine : tail } })
     const glow = d.hero === 'glow' || dark
     const NL = glow ? 5 + Math.round(rng.next() * 4) : 0
@@ -96,7 +96,7 @@ export default defineModule({
     // ---- back: a crest of curved fins of skin, a sail, or a small dorsal fin set back
     if (d.hero === 'sail') b.part('fin', { on: spine, from: 0.12, to: 0.88, theta: 0, height: [0.02, 0.16, 0.28, 0.32, 0.26, 0.12, 0.02].map(h => h * (Bd.fins ?? 1)), lean: 0.45, rays: 13, scallop: 0.16, pleats: 0, thickness: 0.009, rows: 30 })
     else if (!NR) b.part('fin', { on: spine, from: 0.06, to: 0.3, theta: 0, height: [0.01, 0.06, 0.08, 0.04].map(h => h * (Bd.fins ?? 1)), lean: 0.9, rays: 6, scallop: 0.05, thickness: 0.01, rows: 14 })
-    const step = (Z(0.74) - tz(0.12)) / Math.max(1, NR), lean = norm([0, 1, -0.8]), RS = d.hero === 'crest' ? 1.2 : 0.8
+    const step = (Z(0.74) - tz(0.12)) / Math.max(1, NR), lean = norm([0, 1, -0.8]), RS = d.hero === 'crest' ? 1.2 : d.hero === 'plates' ? 0.55 : 0.8
     for (const r of ridge) {
       const h = lerp(0.12, 0.035, r.f) * RS, w = lerp(0.055, 0.022, r.f) * Math.sqrt(RS)
       b.mass({ on: r.on, at: mad(r.p, [0, 1, -0.2], -h * 0.05), r: [w * 1.1, h * 0.3, step * 0.52], rot: qEuler(-0.15, 0, 0), blend: 0.02 })
@@ -128,7 +128,7 @@ export default defineModule({
       : { kind: 'speckle', coverage: 0.45, size: 0.5, strength: 0.45 }
     const patterns = [{ kind: 'bellyLine', coverage: 0.35 + 0.15 * rng.next() }, second]
     return {
-      body: { spine, L: 1 }, head, jaw, neck, tail, limbs: [...fore, ...hind].map(chain => ({ chain, job: 'swim' })), end: { ground: false },
+      body: { spine, L: 1 }, head, jaw, neck, tail, limbs: [...fore, ...hind].map(chain => ({ chain, job: 'swim' })), end: { ground: false }, ornaments: 'own', lures: NL > 0, crust: old > 0.15,
       skin: big ? { scheme, patterns, covering: { base: 'hide', roughness: 0.68, depth: 0.7, reliefs: [['fold', 0.05, 0.55, 'back'], ['pleat', 0.028, filter ? 0.95 : 0.4, 'belly'], ['pore', 0.004, 0.4, 'all']] }, gelGlow: 0.95, gelTint: 0.9 }
         : { scheme, patterns, gelGlow: 0.95, gelTint: 0.9 }
     }

@@ -15,14 +15,14 @@ export default defineModule({
     if (form === 'tandem' || form === 'glider') return 0.1
     return 0.88   // a walker whose arms are wings
   },
-  params: { span: [1.25, 1.95], sweep: [0.15, 0.7], raise: [0.2, 0.6], fingers: { int: [1, 3] }, pitch: [0.18, 0.5], windows: { int: [0, 3] }, keel: [0.8, 1.25] },
+  params: { span: [1.25, 1.95], sweep: [0.15, 0.7], raise: [0.2, 0.6], fingers: { int: [1, 2] }, pitch: [0.18, 0.5], windows: { int: [0, 3] }, keel: [0.8, 1.25] },
   why: 'skin stretched between long fingers makes its wings',
   grow(b, parts, d, ctx) {
     const p = ctx.params, g = ctx.g, size = d.size ?? 1
     // big fliers carry relatively shorter legs and broader wings
     const hip = clamp(0.32 + 0.22 * (d.legLength ?? 0.6), 0.36, 0.52) * (size > 4 ? 0.9 : 1)
     const body = flierTrunk(b, { length: 0.8, hip, pitch: p.pitch, bulk: g('body.bulk'), keel: p.keel })
-    const legs = landingLegs(b, body, d, g, ctx, { thick: 0.8 })
+    const legs = landingLegs(b, body, d, g, ctx, { thick: 0.8, talons: false })
     const rw = ctx.rng('skin-wing'), wins = []
     for (let i = 0; i < p.windows; i++) wins.push([0.55 + 0.12 * i + rw.range(-0.03, 0.03), 0.62 + rw.range(-0.08, 0.08), 0.03 + rw.range(0, 0.02), 0.018 + rw.range(0, 0.01)])
     const wings = skinWings(b, body, d, ctx, { span: p.span * (size > 3 ? 1.1 : 1), sweep: p.sweep, raise: p.raise, fingers: p.fingers, windows: wins })

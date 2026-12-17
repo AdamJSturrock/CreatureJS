@@ -174,9 +174,22 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   return { line, radii, dir }
 }
 
+// How much each kind varies from the spec when nothing says otherwise: grown things are never identical,
+// so a row of spines never reads as a comb. Paired horns differ only a little.
+const VARY = { horn: 0.05, spike: 0.16, spine: 0.16, tusk: 0.04, claw: 0.06, tooth: 0.1, nail: 0.05 }
+
 const hornKind = name => (ctx, spec) => {
   const o = { ...HORN_PRESETS[name], ...spec }
   if (spec.collar && HORN_PRESETS[name].collar) o.collar = { ...HORN_PRESETS[name].collar, ...spec.collar }
+  // horns and tusks are never wires: their root is at least this share of their length
+  const stout = { horn: 0.07, tusk: 0.085, claw: 0.12, tooth: 0.12 }[name]
+  if (stout && !spec.wire) o.radius = Math.max(o.radius, o.length * stout)
+  const v = spec.vary ?? VARY[name] ?? 0
+  if (v) {
+    const r = ctx.rng('vary'), j = () => (r.next() - 0.5) * 2
+    o.length *= 1 + v * j(); o.radius *= 1 + v * 0.5 * j(); o.curve = (o.curve ?? 0) * (1 + v * j())
+    if (!spec.dir) { o.lean = (o.lean ?? 0) + v * 0.8 * j(); o.splay = (o.splay ?? 0) + v * 0.6 * j() }
+  }
   hornGeom(ctx, o, ctx.anchor(spec))
 }
 

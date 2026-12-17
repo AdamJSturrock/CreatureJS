@@ -20,8 +20,8 @@
 //        limits[0].max, if given, is how far the eye can turn (radians, default 0.4).
 //   lid  build 'bones'. Base joint at the eyeball centre (the pivot); the chain points to the middle of
 //        the lid margin. Closing swings the margin to just below the gaze line, or by style.close radians.
-//   jaw  opens by turning its base joint about +X (or about limits[0].axis, towards the larger limit).
-//        style.gape: widest opening in radians (default 0.75).
+//   jaw  opens by turning its base joint about style.axis, else +X (or limits[0].axis, towards the larger limit).
+//        style.gape: widest opening in radians (default from the limit, 0.75).
 
 import { clamp, lerp, smooth, add, sub, scale, dot, cross, len, norm, qAxis, qMul, qInv, qRotate, TAU } from '../core/math.js'
 
@@ -120,8 +120,11 @@ export function readRig(plan) {
     return { joint: c.joints[0], axis: len(axis) > 1e-4 ? norm(axis) : (upper ? X : scale(X, -1)), close: (c.style?.close ?? Math.acos(clamp(dot(m, meet), -1, 1)) * 1.03) * (upper ? 1 : 0.8), upper, eye }
   })
   const jaws = role('jaw').map(c => {
-    const lim = c.limits?.[0], axis = lim?.axis ? norm(lim.axis) : X, sign = lim?.axis && (lim.max ?? 1) < -(lim.min ?? 0) ? -1 : 1
-    return { joint: c.joints[0], axis: scale(axis, sign), gape: c.style?.gape ?? 0.75, main: head ? c.parent === head.id : true }
+    // the kit writes the opening axis in style.axis (hinged jaws, split halves, mandibles, petals)
+    const lim = c.limits?.[0], given = c.style?.axis, axis = given ? norm(given) : lim?.axis ? norm(lim.axis) : X
+    const sign = !given && lim?.axis && (lim.max ?? 1) < -(lim.min ?? 0) ? -1 : 1
+    const gape = c.style?.gape ?? clamp(lim?.axis ? Math.abs(lim.max ?? 0.75) : lim?.max ?? 0.75, 0.3, 1)
+    return { joint: c.joints[0], axis: scale(axis, sign), gape, main: head ? c.parent === head.id : true, kind: c.style?.mandible ? 'mandible' : c.style?.petal !== undefined ? 'petal' : c.style?.split ? 'split' : 'jaw' }
   })
   rig = {
     plan, root, rootJoint, spine, spineBones, frontBones, chest, belly, head, headBone, neck, neckBones, base, basePos,

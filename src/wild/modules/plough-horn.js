@@ -21,7 +21,9 @@ export default defineModule({
   fits(d) {
     if (!walks(d) || d.size < 0.6) return 0
     if (d.ornaments?.some(o => o.kind === 'horns')) return 0      // one horn family per animal
-    if (['insect', 'turret', 'serpent', 'casque'].includes(d.head?.family)) return 0
+    if (['insect', 'turret', 'serpent', 'casque', 'predator', 'shovel'].includes(d.head?.family)) return 0
+    // a plough needs a head carried clear of the ground on upright legs; on a sprawler it reads as tusks
+    if (d.limbs?.some(l => ['sprawled', 'hopper', 'stilt'].includes(l.type))) return 0
     let f = 0.1
     if (d.diet === 'plant' && (d.pace === 'heavy' || d.pace === 'steady')) f = 0.7
     if (d.life?.defend === 'armour' || d.life?.defend === 'bluff') f += 0.25

@@ -49,20 +49,22 @@ const R = [
   ['abyssarch', 'gravekeel', 62, 'Gravekeel', 'Vorabythus sepulcralis', 'filterer', 'sea', 'ash', 'deep', 'eerie majestic'],
   ['abyssarch', 'icekeel', 22, 'Icekeel', 'Isabythus glacialis', 'hunter', 'sea', 'glacier', 'ice open sea', 'stoic'],
 
-  ['stiltweaver', null, 32, 'Cathedral Stiltweaver', 'Thesobates altissimus', 'browser', 'land', 'savanna', 'plain', 'majestic'],
-  ['stiltweaver', null, 18, 'Mist Strider', 'Thesobates nebularis', 'filterer', 'land', 'marsh', 'marsh', 'eerie'],
-  ['stiltweaver', null, 12, 'Ashen Stiltwalker', 'Thesobates cinereus', 'browser', 'land', 'ash', 'volcanic plain', 'stoic'],
-  ['stiltweaver', null, 24, 'Thread-bearded Strider', 'Thesobates barbatus', 'filterer', 'land', 'forest', 'forest', 'gentle majestic'],
+  ['stiltweaver', 'saltmast', 30, 'Salt Mast', 'Thesobates altissimus', 'browser', 'land', 'bone', 'desert plain', 'majestic'],
+  ['stiltweaver', 'veilstrider', 18, 'Veil Strider', 'Thesobates nebularis', 'filterer', 'land', 'savanna', 'plain', 'majestic gentle'],
+  ['stiltweaver', 'mirelamp', 11, 'Mire Lamp', 'Thesobates lampadarius', 'filterer', 'land', 'marsh', 'marsh', 'eerie'],
+  ['stiltweaver', 'spirecomb', 26, 'Spirecomb', 'Thesobates pectinatus', 'browser', 'land', 'forest', 'forest', 'majestic'],
+  ['stiltweaver', 'ashwader', 14, 'Ash Wader', 'Thesobates cinereus', 'browser', 'land', 'ash', 'volcanic plain', 'stoic'],
 
   ['vaultknuckle', null, 2.8, 'Greyback Vaultknuckle', 'Grausocheirus canus', 'browser', 'land', 'slate', 'highland forest', 'stoic'],
   ['vaultknuckle', null, 3.6, 'Shieldmother', 'Grausocheirus scutatus', 'engineer', 'land', 'tundra', 'tundra', 'majestic'],
   ['vaultknuckle', null, 1.8, 'Ember Knuckler', 'Grausocheirus rufus', 'scavenger', 'land', 'canyon', 'canyon', 'curious'],
   ['vaultknuckle', null, 2.4, 'Lichen Vaultknuckle', 'Grausocheirus muscosus', 'browser', 'land', 'lichen', 'highland', 'gentle'],
 
-  ['tuftling', null, 0.3, 'Seedtail Tuftling', 'Pirrolagus pappifer', 'grazer', 'land', 'savanna', 'steppe plain', 'skittish'],
-  ['tuftling', null, 0.45, 'Snow Tuftling', 'Pirrolagus nivalis', 'grazer', 'land', 'tundra', 'tundra', 'gentle'],
-  ['tuftling', null, 0.2, 'Dusk Hopper', 'Pirrolagus crepuscularis', 'browser', 'burrower', 'dusk', 'forest', 'skittish'],
-  ['tuftling', null, 0.6, 'Great-eared Tuftling', 'Pirrolagus auritus', 'browser', 'land', 'desert', 'desert scrub', 'curious'],
+  ['tuftling', 'emberwisp', 0.3, 'Ember Wisp', 'Pirrolagus igneus', 'grazer', 'land', 'volcanic', 'volcanic scrub', 'skittish'],
+  ['tuftling', 'frostmote', 0.24, 'Frost Mote', 'Pirrolagus nivalis', 'grazer', 'land', 'tundra', 'tundra', 'gentle'],
+  ['tuftling', 'duskhopper', 0.34, 'Dusk Hopper', 'Pirrolagus crepuscularis', 'browser', 'burrower', 'dusk', 'forest', 'skittish'],
+  ['tuftling', 'sandleaf', 0.28, 'Sandleaf Tuftling', 'Pirrolagus auritus', 'browser', 'land', 'desert', 'desert scrub', 'curious'],
+  ['tuftling', 'mossling', 0.4, 'Mossling', 'Pirrolagus muscosus', 'grazer', 'land', 'forest', 'forest steppe', 'gentle'],
 
   ['lashwalker', 'turretlash', 1.4, 'Turret Lashwalker', 'Vashteuthis turrita', 'hunter', 'amphibious', 'marsh', 'shore marsh', 'eerie'],
   ['lashwalker', 'reefhood', 1.1, 'Reef Hood', 'Vashteuthis reticulata', 'hunter', 'sea', 'reef', 'reef', 'eerie'],
@@ -82,15 +84,17 @@ const R = [
   ['veilray', 'emberwing', 5, 'Emberwing', 'Ondopteryx ignita', 'hunter', 'air', 'canyon', 'sky canyon', 'majestic'],
   ['veilray', 'abyssbarge', 30, 'Abyss Barge', 'Thallopteryx abyssicola', 'filterer', 'sea', 'abyss', 'deep open sea', 'majestic eerie'],
 
-  ['casquewing', null, 1.2, 'Hollowhelm', 'Vascorys galeata', 'hunter', 'air', 'forest', 'forest', 'curious'],
-  ['casquewing', null, 0.6, 'Pincer Casquewing', 'Vascorys forcipata', 'browser', 'air', 'jungle', 'jungle', 'skittish'],
-  ['casquewing', null, 3.5, 'Cliff Helmwing', 'Vascorys rupestris', 'hunter', 'air', 'slate', 'cliff highland', 'menacing'],
-  ['casquewing', null, 2, 'Carrion Hoverbeak', 'Vascorys necrophaga', 'scavenger', 'air', 'savanna', 'plain', 'stoic'],
+  ['casquewing', 'helmkite', 1.6, 'Helm Kite', 'Vascorys galeata', 'hunter', 'air', 'slate', 'cliff highland', 'curious'],
+  ['casquewing', 'sawbill', 1.2, 'Sawbill', 'Vascorys serrirostris', 'hunter', 'air', 'forest', 'forest', 'menacing'],
+  ['casquewing', 'lanternhelm', 2.2, 'Lanternhelm', 'Vascorys lucerna', 'browser', 'air', 'dusk', 'forest', 'eerie'],
+  ['casquewing', 'needlewing', 0.55, 'Needlewing', 'Vascorys acicularis', 'browser', 'air', 'oilslick', 'jungle', 'skittish'],
+  ['casquewing', 'ashbaron', 4.2, 'Ash Baron', 'Vascorys baronialis', 'scavenger', 'air', 'ash', 'volcanic plain', 'regal menacing'],
 
-  ['lanternbell', null, 1.5, 'Dusk Lanternbell', 'Phaolychnus crepuscularis', 'filterer', 'sea', 'abyss', 'open sea', 'eerie'],
-  ['lanternbell', null, 8, 'Sky Lantern', 'Phaolychnus aerius', 'filterer', 'air', 'dusk', 'sky', 'majestic eerie'],
-  ['lanternbell', null, 20, 'Abyssal Bell', 'Phaolychnus abyssalis', 'ambusher', 'sea', 'abyss', 'deep', 'eerie'],
-  ['lanternbell', null, 0.4, 'Glass Drifter', 'Phaolychnus hyalinus', 'filterer', 'sea', 'reef', 'reef', 'gentle']
+  ['lanternbell', 'coilcrown', 2.4, 'Coilcrown', 'Phaolychnus coronatus', 'filterer', 'sea', 'reef', 'reef open sea', 'gentle'],
+  ['lanternbell', 'drifthalo', 6, 'Drift Halo', 'Phaolychnus abyssalis', 'ambusher', 'sea', 'abyss', 'deep', 'eerie'],
+  ['lanternbell', 'veilmonk', 1.2, 'Veil Monk', 'Phaolychnus crepuscularis', 'filterer', 'sea', 'dusk', 'open sea', 'eerie gentle'],
+  ['lanternbell', 'stormbell', 14, 'Storm Bell', 'Phaolychnus aerius', 'filterer', 'air', 'glacier', 'sky', 'majestic eerie'],
+  ['lanternbell', 'emberbell', 0.6, 'Ember Bell', 'Phaolychnus igneus', 'ambusher', 'sea', 'volcanic', 'deep', 'eerie']
 ]
 
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

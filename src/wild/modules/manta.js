@@ -84,6 +84,8 @@ export default defineModule({
     const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, build: 'sweep', joints: 8, points: tp, radius: [0.03 * G, 0.012, 0.006, 0.0025], width: 1.2, height: 0.9, style: { sides: 6, ignoreSize: true }, limits: [{ max: 0.5, twist: 0.1 }] })
     if (sting) b.part('spine', { on: tail, t: 0.25, theta: 0, length: 0.07, radius: 0.008, lean: -1.3, curve: 0.1, flat: 0.4, sides: 5, rings: 4, collar: { width: 0.8, height: 0.3 } })
     else if (d.hero === 'glow' || d.life?.home === 'abyss') glowBead(b, tail, tp[3], [0, 0, -1], 0.008)
+    // a thorny back for a ray that defends itself with spines
+    if (d.hero === 'spines' || d.life?.defend === 'spines') for (let i = 0; i < 9; i++) b.part('spike', { on: spine, t: 0.9 - i * 0.1, theta: 0, length: 0.03 - i * 0.002, radius: 0.012, lean: -0.6, sides: 6, rings: 3 })
     // small pelvic fins either side of the tail root
     b.pair(s => b.part('fan', { on: spine, at: [s * 0.07 * G, Y - 0.01, -0.27], dir: [s * 0.5, -0.1, -1], length: 0.08, spread: 0.7, rays: 5, scallop: 0.1, cup: 0.05 }))
 
@@ -95,7 +97,7 @@ export default defineModule({
     void lerp; void add; void norm; void rng
     const glowy = d.skin?.scheme === 'abyss' || d.skin?.scheme === 'fungal'
     return {
-      body: { spine, L: 1 }, head, tail, limbs: wings.map(chain => ({ chain, job: 'swim' })), end: { ground: false },
+      body: { spine, L: 1 }, head, tail, limbs: wings.map(chain => ({ chain, job: 'swim' })), end: { ground: false }, ornaments: 'own',
       skin: { patterns: [{ kind: 'bellyLine', coverage: 0.55 }, glowy ? { kind: 'marbling', coverage: 0.3, keep: true, strength: 0.4 } : { kind: d.skin?.pattern === 'spots' || d.skin?.pattern === 'rosettes' ? 'spots' : 'speckle', coverage: 0.4, size: 0.6, strength: 0.5 }], gelGlow: 0.95, gelTint: 0.9,
         // the wings are the body's own skin, a shade lighter so the light through them reads
         palette: tuneRoles(d, ctx.genome?.seed ?? 1, { membrane: ['dorsal', 0.04], inner: ['dorsal', -0.06] }) }

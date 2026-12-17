@@ -25,7 +25,7 @@ const TAU = Math.PI * 2
 export function membraneSkin(d, ctx, kind = 'skin') {
   const pal = palette({ scheme: d.skin?.scheme, seed: hash(`${ctx.genome?.seed ?? 1}:wild:skin`), medium: 'air' })
   const [L, C, H] = pal.lch.limb ?? pal.lch.flank, [, , Hb] = pal.lch.inner
-  const lch = kind === 'glass' ? [clamp(L * 0.6 + 0.2, 0.4, 0.52), 0.014, 75] : kind === 'parchment' ? [clamp(L * 0.5 + 0.34, 0.5, 0.64), Math.min(C, 0.025), H] : [clamp(L * 0.72, 0.2, 0.36), clamp(C * 0.8 + 0.02, 0.02, 0.07), H + ((((Hb - H) % 360) + 540) % 360 - 180) * 0.3]
+  const lch = kind === 'glass' ? [clamp(L * 0.6 + 0.2, 0.4, 0.52), 0.014, 75] : kind === 'parchment' ? [clamp(L * 0.5 + 0.34, 0.5, 0.64), Math.min(C, 0.025), H] : [clamp(L * 0.6, 0.18, 0.32), clamp(C * 0.6 + 0.015, 0.015, 0.045), H + ((((Hb - H) % 360) + 540) % 360 - 180) * 0.25]
   return { palette: { membrane: '#' + toHex(oklch(...lch)).toString(16).padStart(6, '0') } }
 }
 
@@ -83,7 +83,8 @@ export function flierTrunk(b, o) {
 /** Legs that land: digitigrade, with talons when it hunts, grounded so the toes touch y 0. */
 export function landingLegs(b, body, d, g, ctx, o = {}) {
   const hunter = ['meat', 'carrion', 'insect'].includes(d.diet)
-  const foot = o.foot ?? (hunter ? 'bird3' : 'clawed')
+  // bird toes are chains (about 11 joints a foot): only raptors that hunt with them get them
+  const foot = o.foot ?? (hunter && d.diet !== 'insect' && o.talons !== false ? 'bird3' : 'clawed')
   return kit.pair(b, body, { at: 'hind', type: 'digitigrade', thick: (o.thick ?? 0.75) * g('legs.thick'), crouch: 0.35, splay: 0.15, foot: { type: foot, claw: hunter ? 2.6 : 1.4 }, order: 2 }, ctx)
 }
 
@@ -129,8 +130,8 @@ export function skinWings(b, body, d, ctx, p) {
     const hip = body.girdle(0.18, sd, 0.1).pos, rays = []
     for (let i = 0; i < fingers; i++) {
       const f = (i + 1) / (fingers + 1), end = mix(mix(tip, hip, 0.45), add(hip, [sd * 0.3 * S, -0.02, -0.12 * S]), f)
-      const ray = b.chain({ name: `finger${i}${n}`, role: 'digit', build: 'sweep', on: arm, at: 0.67, points: [wrist, mix(wrist, end, 0.5), end],
-        radius: [0.012 * body.T, 0.006 * body.T, 0.003 * body.T], style: { sides: 5 }, limits: [{ max: 0.6 }] })
+      const ray = b.chain({ name: `finger${i}${n}`, role: 'digit', build: 'sweep', on: arm, at: 0.67, points: [wrist, end],
+        radius: [0.011 * body.T, 0.003 * body.T], style: { sides: 5 }, limits: [{ max: 0.6 }] })
       rays.push({ chain: ray, end })
     }
     // the membrane: leading edge along the arm, trailing edge from the tip in scallops between the fingers to the flank

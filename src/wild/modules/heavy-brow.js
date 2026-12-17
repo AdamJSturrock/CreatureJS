@@ -3,6 +3,7 @@
 // visor. It finds the eyes the head already has, so it dresses any skull with camera eyes.
 
 import { defineModule } from './index.js'
+import { hollow } from '../../clades/kit/shape.js'
 import { sub, norm, cross, scale, add, mad, perp, clamp, lerp, qLook, len } from '../../core/math.js'
 
 export default defineModule({
@@ -31,6 +32,8 @@ export default defineModule({
       const t = Math.max(R * 0.8, hr * 0.17) * brow
       const inner = mad(mad(mad(C, up, R + t * 0.7), gaze, R * 0.5), out2, -R * 0.9), outer = mad(mad(mad(C, up, R * 0.9 + t * 0.5), gaze, -R * 0.3), out2, R * 1.2)
       b.mass({ on: head, shape: 'capsule', at: inner, to: outer, r: [t, t * 0.8], blend: t * 0.6 })
+      // a dark wrinkled socket round the small eye, so the eye is found at once from far away
+      hollow(b, head, [head], C, gaze, { r: [R * 1.9, R * 1.3, R * 1.5], depth: R * 0.35, along: up, region: 'socket' })
       // a bag under the eye and creases fanning back from its corner
       b.mass({ on: head, shape: 'capsule', at: mad(mad(C, up, -R * 1.25), out2, -R * 0.5), to: mad(mad(C, up, -R * 1.15), out2, R * 0.9), r: Math.max(R * 0.4, hr * 0.06), blend: R * 0.4 })
       const w = Math.max(R * 0.22, 0.01)

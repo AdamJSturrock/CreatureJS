@@ -4,6 +4,7 @@
 // Placement (every kind): on (chain), then either t + theta (grounded on the finished flesh) or at + dir
 // (an exact place). joint binds the whole part to one bone. Lengths are builder units (scaled by plan.unit).
 // collar: false | { width, height, region } on every hard part: a raised ring of skin at the root.
+// vary: how much a pointed part departs from its spec (seeded); 0 keeps it exact.
 //
 // | kind      | spec fields (all optional unless marked)                                                          |
 // | --------- | ------------------------------------------------------------------------------------------------- |

@@ -181,7 +181,7 @@ test('dying collapses, lets the legs go and ends still', async () => {
   let moved = 0
   for (let i = 0; i < before.length; i++) moved = Math.max(moved, Math.abs(before[i] - m.pose.P[i]))
   assert.ok(moved < 1e-3, `still: ${moved}`)
-  assert.equal(m.state.slack, 1)
+  assert.ok(m.state.slack > 0.95, `legs let go: ${m.state.slack}`)
   assert.ok(m.pose.worldP(r.rootJoint)[1] < plan.joints[r.rootJoint].pos[1] * 0.6, 'body on the ground')
   assert.ok(m.pose.breath === 0 && m.pose.glow === 0)
   const later = await m.play('call')

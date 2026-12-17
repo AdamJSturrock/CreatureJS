@@ -79,6 +79,7 @@ export default defineModule({
       const n = Math.max(4, p.crest)
       for (let i = 0; i < n; i++) b.part('spine', { on: head, t: 0.12 - i * 0.012, theta: 0, length: R * lerp(4.5, 2, i / n), radius: R * 0.06, lean: -0.55 - i * 0.05, curve: 0.3, flat: 0.5, sides: 4, rings: 6, slot: 'membrane', collar: false })
     }
+    if (d.hero === 'spines') for (let i = 0; i < 12; i++) b.part('spine', { on: spine, t: 0.92 - i * 0.075, theta: 0, length: R * 1.4, radius: R * 0.09, lean: -0.7, curve: 0.2, flat: 0.5, sides: 4, rings: 4, collar: false })
     if (dark || d.hero === 'glow') glowBead(b, tail, tp[3], [0, 0, -1], R * 0.18)
 
     b.drive('undulate', { plane: 'side', from: 0.05, amplitude: 0.1 })
@@ -91,7 +92,7 @@ export default defineModule({
       : ['spots', 'rosettes', 'reticulated', 'marbling', 'bands'].includes(asked) && (small || asked !== 'bands') ? { kind: asked, coverage: 0.4, size: 0.7, strength: small ? 0.7 : 0.45 }
       : { kind: 'speckle', coverage: 0.45, size: 0.5, strength: 0.45 }
     return {
-      body: { spine, L: 1 }, head, jaw, tail, limbs: [], end: { ground: false },
+      body: { spine, L: 1 }, head, jaw, tail, limbs: [], end: { ground: false }, ornaments: 'own',
       skin: { scheme: d.skin?.scheme === 'warning' && !small ? 'reef' : d.skin?.scheme, patterns: [{ kind: 'bellyLine', coverage: 0.4 }, second], gelGlow: 0.95, gelTint: 0.9 }
     }
   }
