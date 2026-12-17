@@ -256,8 +256,49 @@ function fit(model, angles, target, W, H, M, adj = { s: 1, dx: 0, dy: 0 }, passe
   return { cam, img, score: ok ? iou(img, M) : 0, ok }
 }
 
-// Best 2D scale and shift of our outline (already centred on the painting's centroid).
+// Outline pixels of a mask, as flat [x, y, ...], every `step`th one.
+function outline(mask, W, H, step = 1) {
+  const out = []
+  let n = 0
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x
+    if (!mask[i]) continue
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1 || !mask[i - 1] || !mask[i + 1] || !mask[i - W] || !mask[i + W]) { if (n++ % step === 0) out.push(x, y) }
+  }
+  return out
+}
+// Distance in pixels to the nearest outline pixel (two-pass 3-4 chamfer).
+function distanceTo(pts, W, H) {
+  const d = new Float32Array(W * H).fill(1e6)
+  for (let k = 0; k < pts.length; k += 2) d[pts[k + 1] * W + pts[k]] = 0
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x
+    let v = d[i]
+    if (x > 0) v = Math.min(v, d[i - 1] + 3)
+    if (y > 0) { v = Math.min(v, d[i - W] + 3); if (x > 0) v = Math.min(v, d[i - W - 1] + 4); if (x < W - 1) v = Math.min(v, d[i - W + 1] + 4) }
+    d[i] = v
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x
+    let v = d[i]
+    if (x < W - 1) v = Math.min(v, d[i + 1] + 3)
+    if (y < H - 1) { v = Math.min(v, d[i + W] + 3); if (x < W - 1) v = Math.min(v, d[i + W + 1] + 4); if (x > 0) v = Math.min(v, d[i + W - 1] + 4) }
+    d[i] = v
+  }
+  for (let i = 0; i < d.length; i++) d[i] /= 3
+  return d
+}
+const PAINT = new WeakMap()
+function paintingOf(M, W, H) {
+  if (!PAINT.has(M)) { let n = 0; for (const v of M) n += v; const o = outline(M, W, H, 2); PAINT.set(M, { o, dt: distanceTo(outline(M, W, H), W, H), scale: Math.sqrt(n) }) }
+  return PAINT.get(M)
+}
+
+// Best 2D scale and shift of our outline (already centred on the painting's centroid). The score is
+// overlap minus the mean distance between the two outlines, so a fat body cannot win by swelling
+// over a slim painting, nor a slim one by shrinking inside it.
 function align(img, M, W, H, c) {
+  const P = paintingOf(M, W, H), ours = outline(img, W, H, 2), dto = distanceTo(outline(img, W, H), W, H)
   const at = (s, dx, dy) => {
     let i = 0, u = 0
     for (let y = 0; y < H; y++) {
@@ -267,7 +308,17 @@ function align(img, M, W, H, c) {
         if (a && b) i++; if (a || b) u++
       }
     }
-    return u ? i / u : 0
+    let A = 0, B = 0
+    for (let k = 0; k < ours.length; k += 2) {
+      const X = Math.floor(c.x + (ours[k] + 0.5 - c.x) * s + dx), Y = Math.floor(c.y + (ours[k + 1] + 0.5 - c.y) * s + dy)
+      A += X >= 0 && Y >= 0 && X < W && Y < H ? P.dt[Y * W + X] : P.scale
+    }
+    for (let k = 0; k < P.o.length; k += 2) {
+      const x = Math.floor(c.x + (P.o[k] + 0.5 - c.x - dx) / s), y = Math.floor(c.y + (P.o[k + 1] + 0.5 - c.y - dy) / s)
+      B += (x >= 0 && y >= 0 && x < W && y < H ? dto[y * W + x] : P.scale) * s
+    }
+    const chamfer = (A / Math.max(1, ours.length / 2) + B / Math.max(1, P.o.length / 2)) / 2
+    return (u ? i / u : 0) - chamfer / P.scale
   }
   let best = { s: 1, dx: 0, dy: 0, score: at(1, 0, 0) }, step = { s: 0.12, dx: W * 0.06, dy: H * 0.06 }
   for (let it = 0; it < 5; it++) {
@@ -474,6 +525,9 @@ export function match({ genome, paintPath, W = 384, H = 288, quality = 'far', fi
     const a = M[i], b = lab[i] > 0, g = lum(bigBytes[o], bigBytes[o + 1], bigBytes[o + 2]) * 0.5
     put(2, a && b ? [g + 40, g + 40, g + 40] : a ? [235, 60, 150] : b ? [40, 200, 235] : [g * 0.6, g * 0.6, g * 0.6])
   }
+  // our outline in white over the overlay
+  const edge = outline(lab, W, H)
+  for (let k = 0; k < edge.length; k += 2) { const q = (edge[k + 1] * W * 3 + 2 * W + edge[k]) * 3; out[q] = out[q + 1] = out[q + 2] = 255 }
   const deg = 180 / Math.PI
   return {
     camera: { yaw: best.angles.yaw * deg, pitch: best.angles.pitch * deg, roll: best.angles.roll * deg, fov: best.angles.fov * deg, distance: cam.dist, target: cam.target, facing: fwd > 0 ? 'right' : 'left' },
