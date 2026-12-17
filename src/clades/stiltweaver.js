@@ -100,7 +100,7 @@ export default defineClade({
     const BS = g('body.size'), BK = g('body.bulk'), DM = g('body.dome'), FD = g('folds.depth') * (0.8 + allo.fold * 0.3)
     const LL = g('legs.length') * allo.limbLength, LT = g('legs.thick') * (allo.limb / REF.limb) ** 0.5, SP = g('legs.splay'), KN = g('knobs.size')
     const H = 1.85 * LL, rng = ctx.rng('body')
-    const Z = v => v * BS * 1.2, Y = v => H + v * BS
+    const Z = v => v * BS, Y = v => H + v * BS
 
     // ---- body: a teardrop, domed high behind the middle, narrow at the rump, tapering into the neck
     const spine = b.chain({
@@ -133,9 +133,12 @@ export default defineClade({
       for (const [where, zr, zf, f1, f2, xr] of [['fore', 0.72, 1.16, 0.22, 0.78, 0.2], ['hind', 0.02, -0.74, 0.43, 0.82, 0.17]]) {
         const reach = (zf - zr) * LL * lerp(0.85, 1.25, (SP - 0.7) / 0.75)
         const root = [s * xr * BS * BK, Y(-0.03), Z(zr)], fz = root[2] + reach
-        const foot = [s * (0.58 + 0.25 * (SP - 1)) * LL, 0.035 * LT, fz]
-        const k1 = [lerp(root[0], foot[0], 0.42) + s * 0.03, 0.73 * H, lerp(root[2], fz, f1)]
-        const k2 = [lerp(root[0], foot[0], 0.86), 0.35 * H, lerp(root[2], fz, f2)]
+        const foot = [s * (0.44 + 0.2 * (SP - 1)) * LL, 0.035 * LT, fz]
+        // no two legs quite alike: the knobs sit a little higher or lower, the foot a little out
+        const a1 = 1 + (rng.next() - 0.5) * 0.05, a2 = 1 + (rng.next() - 0.5) * 0.06
+        foot[0] *= 1 + (rng.next() - 0.5) * 0.08
+        const k1 = [lerp(root[0], foot[0], 0.42) + s * 0.03, 0.73 * H * a1, lerp(root[2], fz, f1)]
+        const k2 = [lerp(root[0], foot[0], 0.86), 0.35 * H * a2, lerp(root[2], fz, f2)]
         const pts = [root, k1, k2, foot]
         const knobR = 0.082 * KN * LT ** 0.5, shaft = [0.03, 0.026, 0.023].map(r => r * LT)
         const leg = b.chain({
@@ -236,16 +239,10 @@ export default defineClade({
         drops.push(b.part('horn', { on: c, at: mad(p, [0, 1, 0], R * 0.6), dir: [0, -1, 0], length: R * 2.2, radius: R, blunt: 0.6, thin: -0.4, base: 0, sides: 6, rings: 4, slot: 'gel', collar: false, droplet: true }))
       }
     }
-    // the rest of the veil: fine hairs rooted in the throat pouch, fanning and tapering to nothing
-    {
-      const r = rng.fork('veil'), n = Math.round(30 * Math.min(1.4, BC / 9))
-      for (let i = 0; i < n; i++) {
-        const f = r.range(-0.5, 0.5), L = 1.05 * BRL * (0.4 + 0.6 * Math.cos(f * 2.2)) * r.range(0.45, 1.05)
-        const at = add(top, [f * 0.08, r.range(0.0, 0.02), r.range(-0.03, 0.03)])
-        b.part('spine', { on: head, at, dir: norm([f * 0.6 + r.range(-0.08, 0.08), -1, r.range(-0.02, 0.16)]), bend: norm([r.range(-1, 1), 0, r.range(-1, 1)]), length: L, radius: 0.0016,
-          curve: r.range(0.05, 0.35), twist: r.range(-1.5, 1.5), flat: 1, keel: 0, thin: 0.5, base: 0, sink: 0.4, sides: 3, rings: 7, slot: 'gel', collar: false })
-      }
-    }
+    // the rest of the veil: a fringe of fine filaments from the throat pouch that droop, wave
+    // and taper to nothing, each ending in a lit bead
+    b.part('tendril', { on: head, t: 0.62, theta: Math.PI, spread: 1.3, count: Math.round(36 * Math.min(1.4, BC / 9)), length: [0.55, 1.05, 0.55].map(v => v * BRL), radius: 0.0018,
+      droop: 1.4, curl: 0.35, lift: 0.6, flow: [0, -1, 0.3], vary: 0.6, glow: true, bead: 2.4, slot: 'gel', rows: 10 })
 
     // ---- the dorsal bead row
     const BD = g('beads.size')
@@ -276,7 +273,7 @@ export default defineClade({
   skin(g, ctx) {
     const S = SKINS[ctx.genome.archetype] ?? SKINS.veilstrider, k = g('beard.glow')
     const dim = (h, f) => '#' + [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => Math.round(v * f).toString(16).padStart(2, '0')).join('')
-    return { covering: { base: 'hide', roughness: 0.84 }, reliefs: [{ map: 'fold', repeat: 10, depth: 0.6, mask: 1 }, { map: 'pore', repeat: 18, depth: 0.45, mask: 0 }, { map: 'pebble', repeat: 14, depth: 0.7, mask: 2 }], pattern: S.pattern, palette: { ...S.palette, glow: dim(S.glow, 0.5 + 0.5 * k), accent: dim(S.glow, 0.5 + 0.5 * k) } }
+    return { gelGlow: 0.3 + 0.5 * k, covering: { base: 'hide', roughness: 0.84 }, reliefs: [{ map: 'fold', repeat: 10, depth: 0.6, mask: 1 }, { map: 'pore', repeat: 18, depth: 0.45, mask: 0 }, { map: 'pebble', repeat: 14, depth: 0.7, mask: 2 }], pattern: S.pattern, palette: { ...S.palette, glow: dim(S.glow, 0.5 + 0.5 * k), accent: dim(S.glow, 0.5 + 0.5 * k) } }
   }
 })
 

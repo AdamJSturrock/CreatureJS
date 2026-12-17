@@ -5,10 +5,11 @@ import '../src/clades/index.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { meshProblems } from '../src/body/check.js'
+import { validateBody, describe } from '../src/body/validate.js'
 
 // Share of the surface area whose three corners all glow.
 function glowShare(mesh, painted) {
-  const P = mesh.position, I = mesh.index, G = v => painted.surface[v * 4 + 1] > 0.5
+  const P = mesh.position, I = mesh.index, G = v => painted.surface[v * 4 + 1] > 0.05
   let lit = 0, all = 0
   for (let i = 0; i < I.length; i += 3) {
     const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], u = [0, 1, 2].map(k => P[b + k] - P[a + k]), w = [0, 1, 2].map(k => P[c + k] - P[a + k])
@@ -43,7 +44,12 @@ test('sampled seeds grow at game and herd quality, feet down, joints in budget',
       const mesh = buildBody(plan, q)
       assert.ok(mesh.triangles > 1000, `seed ${seed} ${q}: ${mesh.triangles} triangles`)
       // open or doubled edges come from the mesher's cell cases and are reported there, not here
-      if (q === 'game') assert.deepEqual(meshProblems(mesh, plan.joints.length, plan).filter(p => !/open edges|used twice/.test(p)), [], `seed ${seed} ${q}`)
+      if (q === 'game') {
+        assert.deepEqual(meshProblems(mesh, plan.joints.length, plan).filter(p => !/open edges|used twice/.test(p)), [], `seed ${seed} ${q}`)
+        // a tendril's glowing tip beads are built apart from their filaments, so they are skipped as islands
+        const bad = validateBody(plan, mesh).filter(p => ['island', 'root', 'finite', 'stab'].includes(p.kind) && !(p.kind === 'island' && (plan.parts[p.part]?.kind === 'tendril' || /^and \d+ more/.test(p.message))))
+        assert.deepEqual(describe(bad), [], `seed ${seed}`)
+      }
       else for (const v of mesh.position) assert.ok(Number.isFinite(v))
     }
   }
