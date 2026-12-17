@@ -78,28 +78,24 @@ export function worldModifiers(world) {
     wingArea: r(clamp(a ** -0.42, 0.5, 1.6)),
     maxFlier: r(clamp((a / g) ** 0.55, 0.3, 3)),
     eye: r(clamp(f ** -0.28, 0.8, 1.5)),
-    bulk: r(clamp(1 - (T - 15) * 0.004, 0.86, 1.18)),
-    appendage: r(clamp(1 + (T - 15) * 0.006, 0.78, 1.25)),
+    bulk: r(clamp(1 - (T - 18) * 0.004, 0.86, 1.18)),
+    appendage: r(clamp(1 + (T - 18) * 0.006, 0.78, 1.25)),
     dark: r(clamp(STARS[w.light.star] + clamp(-Math.log2(f), -1, 2) * 0.12, -1, 1)),
     glow: r(clamp(0.15 + (1 - f) * 0.45 + w.water * 0.2, 0, 1))
   }
 }
 
 // Blood pigments tint mouths, gills and membranes. `cold` favours copper bloods.
+// hue is in OKLCH degrees, the form the skin palette reads.
 const BLOOD = [
-  { id: 'crimson', hex: '#8c1d22', cold: 0 }, { id: 'cobalt', hex: '#24468f', cold: 1 }, { id: 'violet', hex: '#5e2a72', cold: 0.5 },
-  { id: 'verdigris', hex: '#2c6a55', cold: 0.6 }, { id: 'amber', hex: '#a3621a', cold: -0.5 }, { id: 'ink', hex: '#2a1d33', cold: 0.3 }]
+  { id: 'haem', hue: 24, hex: 0x8c1d22, cold: 0 }, { id: 'cyanin', hue: 235, hex: 0x24468f, cold: 1 },
+  { id: 'erythrin', hue: 335, hex: 0x7a2a62, cold: 0.4 }, { id: 'chloro', hue: 145, hex: 0x2c6a45, cold: 0.6 },
+  { id: 'vanadin', hue: 85, hex: 0x8f7a1c, cold: -0.5 }]
 const PUPILS = ['slit', 'round', 'bar', 'w', 'ring', 'cross', 'pinhole']
 const PORTS = ['nostrils', 'spiracles', 'slits', 'vents']
 const PATTERNS = ['bands', 'saddle', 'stripes', 'spots', 'rosettes', 'marbling', 'reticulated', 'ocelli', 'speckle', 'flankStripe', 'veins']
 const GLOW_MODES = ['pulse', 'wave', 'flicker', 'steady']
 const GLOW_PLACES = ['lures', 'lines', 'spots', 'throat', 'eyes']
-
-function hsl(h, s, l) {
-  const k = n => (n + h * 12) % 12, a = s * Math.min(l, 1 - l)
-  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))
-  return '#' + [f(0), f(8), f(4)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('')
-}
 
 /**
  * What every creature of a planet shares: blood pigment, eye plan, breathing
@@ -119,15 +115,16 @@ export function makeAncestry(seed, world) {
   if (second === first) second = PATTERNS[(PATTERNS.indexOf(first) + 3) % PATTERNS.length]
   const gl = rng.fork('glow')
   // Water and dim light push glow towards blue-green; red dwarf worlds towards amber and red.
-  const hue = w.light.star === 'M' ? gl.range(0.0, 0.12) : w.water > 0.8 ? gl.range(0.45, 0.6) : gl.range(0, 1)
+  const hue = Math.round(w.light.star === 'M' ? gl.range(15, 60) : w.water > 0.8 ? gl.range(160, 215) : gl.range(0, 360))
   const t = rng.fork('tone')
   return {
-    blood: { id: blood.id, hex: blood.hex },
+    blood: { id: blood.id, hue: blood.hue, hex: blood.hex },
     eyes: { pairs, pupil },
     breath: port,
     pattern: { family: first, second },
-    glow: { hex: hsl(hue, 0.85, 0.58), mode: gl.pick(GLOW_MODES), place: gl.pick(GLOW_PLACES), amount: mods.glow },
-    tone: { dark: mods.dark, hueShift: roundTo(t.range(-0.08, 0.08), 3) }
+    glow: { hue, mode: gl.pick(GLOW_MODES), place: gl.pick(GLOW_PLACES), amount: mods.glow },
+    tone: { dark: mods.dark, hueShift: Math.round(t.range(-12, 12)) },
+    soil: Math.round(rng.fork('soil').range(w.temperature > 25 ? 40 : 55, w.temperature > 25 ? 75 : 95))
   }
 }
 
@@ -141,14 +138,16 @@ function weighted(rng, weights) {
 
 /**
  * The planet record carried by genomes. Plain JSON:
- * { v, seed, name, world, mods, ancestry }
- * `seed` may be a number or a string.
+ * { v, seed, name, world, mods, ancestry, glow, soil }
+ * glow and soil are hues in OKLCH degrees for the skin palette (the same as
+ * ancestry.glow.hue and ancestry.soil). `seed` may be a number or a string.
  */
 export function makePlanet({ seed = 1, world = 'garden', name } = {}) {
   const w = resolveWorld(world), key = typeof seed === 'number' ? seed >>> 0 : String(seed)
+  const ancestry = makeAncestry(key, w)
   return {
     v: 1, seed: key, name: name ?? capital(inventWord(new Rng(hash('planet-name/' + key)), { syllables: 2 + (hash(key) % 2) })),
-    world: w, mods: worldModifiers(w), ancestry: makeAncestry(key, w)
+    world: w, mods: worldModifiers(w), ancestry, glow: ancestry.glow.hue, soil: ancestry.soil
   }
 }
 

@@ -23,6 +23,8 @@ export const CLADES = new Map()
 export const AXES = ['robust', 'ornate']
 export const NICHES = ['grazer', 'browser', 'hunter', 'ambusher', 'scavenger', 'filterer', 'engineer']
 export const DOMAINS = ['land', 'sea', 'air', 'amphibious', 'burrower']
+/** Temperament every individual carries, each 0 to 1 (read by the life layer). */
+export const TEMPER = { bold: 0.5, calm: 0.5, curious: 0.5, social: 0.5 }
 
 // The fifth argument (or an object in place of the label) holds optional extras:
 // { label, group, axes: { robust, ornate, mature }, planet: 'limbLength' | 'bulk' | 'appendage' | 'wing' | false }
@@ -265,7 +267,7 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
   if (input.temper) temper = plain(input.temper, 'temper')
   else {
     temper = {}
-    const base = { ...clade.temper, ...type.temper }, r = rng.fork('temper')
+    const base = { ...TEMPER, ...clade.temper, ...type.temper }, r = rng.fork('temper')
     for (const k of Object.keys(base).sort()) {
       const v = base[k], d = r.bell() * 0.08 * spread
       if (typeof v === 'number' && v >= 0 && v <= 1) temper[k] = roundTo(clamp(v + d), 3)
