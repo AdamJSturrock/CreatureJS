@@ -232,7 +232,7 @@ export function discipline(lch, S = {}) {
  * for one small accent and for light organs. Applied after clade overrides too.
  */
 export const GOVERNOR = { dorsal: 0.07, flank: 0.07, ventral: 0.05, limb: 0.065, extremity: 0.06, mark: 0.08, mark2: 0.08, membrane: 0.06,
-  inner: 0.13, socket: 0.04, hard: 0.05, hardTip: 0.04, tooth: 0.03, sclera: 0.03, iris: 0.1, accent: 0.16, glow: 0.18, dust: 0.05, callus: 0.03 }
+  inner: 0.13, socket: 0.04, hard: 0.05, hardTip: 0.04, tooth: 0.03, sclera: 0.03, iris: 0.1, accent: 0.16, glow: 0.13, dust: 0.05, callus: 0.03 }
 
 /** The pigment governor. Mutates OKLCH triplets: caps chroma by role, keeps pale skin near neutral, keeps eyes earthy. */
 export function govern(lch, S = {}) {

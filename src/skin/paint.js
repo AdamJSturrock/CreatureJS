@@ -69,7 +69,8 @@ export function paint(plan, mesh, opts = {}) {
     const spots = layerSpec({ kind: 'spots', color: 'mark2', coverage: 0.15 + 0.45 * young, size: 0.75 }, seed, 7)
     if (layers.length < 2) layers.push(spots); else layers[1] = spots
   }
-  for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.85; l.color = 'glow' }
+  // Light organs stay small: a fraction of the marks glow, at a lower coverage.
+  for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.6; l.color = 'glow'; l.coverage *= 0.5 }
   if (pal.flags.markGlow) for (const l of layers) if (l.kind === 'reticulated' || l.kind === 'veins') { l.glow = pal.flags.markGlow; l.invert = l.kind === 'reticulated' }
 
   const n = mesh.count, slotOf = new Uint8Array(n).fill(SLOT.flesh)

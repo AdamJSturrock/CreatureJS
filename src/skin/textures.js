@@ -234,7 +234,7 @@ const MAKERS = {
     const D = pts(8, s, 0.9), P = pts(32, s + 1, 0.9), S = pts(2, s + 2, 0.85), F = lat(32, s + 3), H = octaves(16, s + 4, 2)
     return (x, y, o) => {
       const d = cells(D, x, y, A), p = cells(P, x, y, B), su = cells(S, x, y, Cc)
-      const dimple = (1 - Math.min(1, d.f1 / 0.75) ** 2) * 0.16
+      const dimple = (1 - Math.min(1, d.f1 / 0.75) ** 2) * 0.32
       const pit = p.id > 0.72 ? smooth(1 - p.f1 / 0.13) : 0
       const suture = (1 - smooth((su.f2 - su.f1) / 0.02)) * 0.6
       o.h = 0.85 - dimple - pit * 0.35 - suture * 0.25 + fbm(H, x, y) * 0.03 + noise(F, x, y) * 0.01
@@ -345,25 +345,30 @@ export function reliefMap(name, { size = 512, seed = 1 } = {}) {
   if (cache.has(key)) return cache.get(key)
   if (!MAKERS[name]) throw new RangeError(`Unknown relief "${name}". Known: ${RELIEFS.join(', ')}`)
   const n = size, fn = MAKERS[name](seed * 7919 | 0), height = new Float32Array(n * n), extra = new Uint8Array(n * n * 4), o = P0
-  let lo = Infinity, hi = -Infinity
+  const rough = new Float32Array(n * n), value = new Float32Array(n * n)
+  let lo = Infinity, hi = -Infinity, mr = 0, mv = 0
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     o.h = 0; o.r = 0; o.c = 0; o.id = 0; o.t = 0
     fn((i + 0.5) / n, (j + 0.5) / n, o)
     const k = j * n + i
     height[k] = o.h; if (o.h < lo) lo = o.h; if (o.h > hi) hi = o.h
-    extra[k * 4] = byte(0.5 + o.r * 0.5); extra[k * 4 + 1] = byte(0.5 + o.c * 0.5); extra[k * 4 + 2] = byte(o.id); extra[k * 4 + 3] = byte(o.t)
+    rough[k] = o.r; value[k] = o.c; mr += o.r; mv += o.c
+    extra[k * 4 + 2] = byte(o.id); extra[k * 4 + 3] = byte(o.t)
   }
+  // Offsets average to zero, so a relief seen from far away keeps the skin's colour and gloss.
+  mr /= n * n; mv /= n * n
+  for (let k = 0; k < n * n; k++) { extra[k * 4] = byte(0.5 + (rough[k] - mr) * 0.5); extra[k * 4 + 1] = byte(0.5 + (value[k] - mv) * 0.5) }
   const span = hi - lo || 1
   for (let i = 0; i < n * n; i++) height[i] = (height[i] - lo) / span
   const normal = new Uint8Array(n * n * 4), m = n - 1, kz = (STRENGTH[name] ?? 3) * n / 256
-  // Cavity: how far below its surroundings a point sits, from a wrapped box blur.
+  // Cavity: 1 on open skin, darker where a point sits below its surroundings (from a wrapped box blur).
   const blur = boxBlur(height, n, Math.max(2, n >> 6))
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const o4 = (j * n + i) * 4, k = j * n + i
     const dx = (height[j * n + ((i + 1) & m)] - height[j * n + ((i - 1) & m)]) * kz, dy = (height[((j + 1) & m) * n + i] - height[((j - 1) & m) * n + i]) * kz
-    const l = 1 / Math.sqrt(dx * dx + dy * dy + 1)
+    const l = 1 / Math.sqrt(dx * dx + dy * dy + 1), low = 1 - height[k]
     normal[o4] = byte(-dx * l * 0.5 + 0.5); normal[o4 + 1] = byte(-dy * l * 0.5 + 0.5); normal[o4 + 2] = byte(height[k])
-    normal[o4 + 3] = byte(0.82 + (height[k] - blur[k]) * 2.6 - (1 - height[k]) * 0.18)
+    normal[o4 + 3] = byte(1 - Math.max(0, blur[k] - height[k]) * 3.2 - low * low * 0.3)
   }
   const out = { name, size: n, features: FEATURES[name], height, normal, extra }
   cache.set(key, out)

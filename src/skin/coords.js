@@ -21,7 +21,7 @@ const isAxial = c => AXIAL.has(c.role)
 export function chainTables(plan) {
   const chains = plan.chains, ref = refRadius(plan), out = []
   for (const c of chains) {
-    const T = { axial: isAxial(c), pos: [], dir: [], D: [], S: [], r: new Float32Array(N), L: new Float32Array(N), U: new Float32Array(N), ext: new Float32Array(N), sign: 1, offset: 0 }
+    const T = { axial: isAxial(c), pos: [], dir: [], D: [], S: [], r: new Float32Array(N), hw: new Float32Array(N), L: new Float32Array(N), U: new Float32Array(N), ext: new Float32Array(N), sign: 1, offset: 0 }
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1), p = c.point(t), d = c.dir(t)
       const r = Math.max(1e-5, c.radiusAt(t) * (c.widthAt(t) + c.heightAt(t)) / 2)
@@ -30,7 +30,7 @@ export function chainTables(plan) {
       let S = cross(D, d)
       if (S[0] < 0 && T.axial) S = scale(S, -1)
       T.pos.push(p); T.dir.push(d); T.D.push(D); T.S.push(S)
-      T.r[i] = r; T.L[i] = ref ** (1 - SHRINK) * r ** SHRINK
+      T.r[i] = r; T.hw[i] = c.heightAt(t) / Math.max(1e-3, c.widthAt(t)); T.L[i] = ref ** (1 - SHRINK) * r ** SHRINK
       if (i) { const ds = Math.hypot(...sub(p, T.pos[i - 1])); T.U[i] = T.U[i - 1] + ds * 2 / (T.L[i] + T.L[i - 1]) }
     }
     out.push(T)
@@ -97,7 +97,10 @@ export function locate(T, t, px, py, pz, out) {
   const L = T.L[i] * g + T.L[i + 1] * f, r = T.r[i] * g + T.r[i + 1] * f, rho = Math.hypot(c, s) || 1e-9
   const ends = t > 0.9 ? (t - 0.9) * 10 : t < 0.1 ? (0.1 - t) * 10 : 0
   const u = T.offset + T.sign * (T.U[i] * g + T.U[i + 1] * f + e / L * ends)
-  out.u = u; out.up = c / rho; out.side = s / rho; out.rho = rho / r; out.L = L
+  // Facing from the section's own shape: on a flat wing or a deep keel the surface faces up or sideways
+  // even far from the centre line, so use the ellipse normal rather than the angle.
+  const q = T.hw[i] * g + T.hw[i + 1] * f, ec = c / (q * q), en = Math.hypot(ec, s) || 1e-9
+  out.u = u; out.up = ec / en; out.side = s / en; out.rho = rho / r; out.L = L
   out.x = u; out.y = c / L; out.z = s / L
   // Arc round the chain from the back, in feature units. Its seam lies on the belly midline.
   out.a = Math.atan2(s, c) * r / L

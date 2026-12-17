@@ -14,7 +14,7 @@ export const COVERINGS = {
   fur: { roughness: 0.88, sheen: 0.65, clearcoat: 0, iridescence: 0, translucency: 0.12, wet: 0, detail: 'fur', size: 0.005, depth: 0.35,
     reliefs: [['grain', 0.004, 0.55, 'body'], ['fold', 0.04, 0.4, 'folds'], ['pore', 0.002, 0.35, 'face']] },
   hide: { roughness: 0.85, sheen: 0.06, clearcoat: 0, iridescence: 0, translucency: 0.18, wet: 0, detail: 'wrinkle', size: 0.035, depth: 0.55,
-    reliefs: [['cracked', 0.009, 1, 'body'], ['fold', 0.045, 0.85, 'folds'], ['pore', 0.0025, 0.45, 'face']] },
+    reliefs: [['cracked', 0.009, 1, 'body'], ['fold', 0.045, 0.85, 'folds'], ['cracked', 0.045, 0.7, 'body']] },
   scale: { roughness: 0.58, sheen: 0.03, clearcoat: 0.1, iridescence: 0.04, translucency: 0.08, wet: 0, detail: 'pebble', size: 0.011, depth: 0.6,
     reliefs: [['pebble', 0.009, 0.85, 'back'], ['scute', 0.028, 0.8, 'belly'], ['fold', 0.03, 0.5, 'folds']] },
   plate: { roughness: 0.6, sheen: 0, clearcoat: 0.15, iridescence: 0, translucency: 0.02, wet: 0, detail: 'overlap', size: 0.03, depth: 0.7,
