@@ -22,6 +22,7 @@ import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { SLOT } from '../src/body/sink.js'
 import { Motion } from '../src/motion/index.js'
+import * as GAIT from '../src/motion/gait.js'
 import { skinMesh } from '../src/motion/pose.js'
 import { slope } from '../src/motion/grounds.js'
 import { norm, cross } from '../src/core/math.js'
@@ -108,7 +109,7 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
   const fail = (gate, why, pose) => fails.push({ gate, why, owner: OWNER[gate], pose })
   const mesh = buildBody(plan, quality), L = plan.bodyLength ?? plan.size, design = plan.info?.design
   medium ??= design?.domain ?? CLADES.get(plan.genome?.clade ?? plan.clade)?.medium ?? 'land'
-  const flier = plan.chains.some(c => c.role === 'wing') && /air/.test(medium), swimmer = /sea|water/.test(medium)
+  const flier = plan.chains.some(c => c.role === 'wing') && /air/.test(medium), swimmer = /sea|water/.test(medium) || design?.plan === 'swimmer'
   // 1: one piece, no tunnel
   if (want(1)) {
     const t = topology(mesh, plan); num.topology = { pieces: t.pieces, loose: t.loose, tunnels: t.tunnels }
@@ -116,7 +117,8 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
     if (t.loose) fail(1, `${t.loose} loose piece${t.loose > 1 ? 's' : ''} of flesh floating free`)
   }
   let m = null
-  const motion = env => { try { return new Motion(plan, env) } catch (e) { fail(4, `motion fails to start: ${e.message.slice(0, 80)}`); return null } }
+  // the built body goes to Motion so feet are planted on their true soles
+  const motion = env => { try { return new Motion(plan, { ...env, mesh }) } catch (e) { fail(4, `motion fails to start: ${e.message.slice(0, 80)}`); return null } }
   // 2: tearing in walk and run
   if (want(2) && plan.grounded !== false) {
     const P = mesh.position, { id: wid } = welded(mesh), g = mesh.groups.find(g => g.slot === SLOT.flesh), E = new Map()
@@ -188,7 +190,8 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
   }
   // 5 and 6: speed against mass, stride, wingbeat; nothing hanging in the air
   if (want(5) || want(6)) {
-    const mass = (topology(mesh, plan).volume || topology(mesh).volume) * 1000, mo = m ?? motion()
+    // mass as the motion layers reckon it (a herd mesh loses most of a flat or thin body)
+    const mass = GAIT.massOf ? GAIT.massOf(plan) : (topology(mesh, plan).volume || topology(mesh).volume) * 1000, mo = m ?? motion()
     num.mass = +mass.toPrecision(3)
     if (mo && mass > 0) {
       // bells pulse like jellyfish, legless bodies slither like snakes: both well below runners and fish of their mass
