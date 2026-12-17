@@ -40,20 +40,29 @@ export function measurePlan(plan) {
   }
   // Masses overlap the chains they sit on; count about half of each.
   for (const m of plan.masses) if (!m.shape || m.shape === 'ellipsoid') volume += (4 / 3) * Math.PI * m.r[0] * m.r[1] * m.r[2] * 0.5
-  const roles = {}
-  for (const c of plan.chains) if (c.build !== 'bones') roles[c.role] = (roles[c.role] ?? 0) + 1
   const kinds = {}
   for (const p of plan.parts) kinds[p.kind] = (kinds[p.kind] ?? 0) + 1
+  const roles = {}
+  for (const c of plan.chains) if (c.build !== 'bones') roles[c.role] = (roles[c.role] ?? 0) + 1
   const legChains = new Set(plan.contacts.map(f => plan.chains[f.chain].role))
+  // Arms that walk may carry the 'leg' role for the motion system; their names still say what they are.
+  const armlike = plan.contacts.length && plan.contacts.every(f => /^(arm|tentacle)/i.test(plan.chains[f.chain].name) && !roles.arm)
+  const walksOn = legChains.has('tentacle') || armlike ? 'tentacle' : legChains.has('leg') || !legChains.size ? 'leg' : [...legChains][0]
   const spines = plan.chains.filter(c => c.role === 'spine')
   let shoulder = 0
   for (const c of spines) for (let i = 0; i <= 8; i++) shoulder = Math.max(shoulder, c.point(i / 8)[1] + c.radiusAt(i / 8) * c.heightAt(i / 8))
+  // Horns worth naming grow from the head; ridges and knobs elsewhere use the same part.
+  const horns = plan.parts.filter(p => (p.kind === 'horn' || p.kind === 'tusk') && ['head', 'jaw'].includes(plan.chains[p.chain]?.role)).length
+  const length = b.max[2] - b.min[2]
+  // Big fliers cannot be solid: gas cells and hollow bones carry them, so density falls with size.
+  const density = medium === 'air' ? Math.max(60, Math.min(DENSITY.air, DENSITY.air * (Math.max(length, b.max[0] - b.min[0]) / 2) ** -0.6)) : DENSITY[medium] ?? 1000
+  const row = plan.drives.find(d => d.type === 'row')
   return {
-    length: b.max[2] - b.min[2], height: b.max[1] - Math.max(0, b.min[1]), span: b.max[0] - b.min[0], shoulder: shoulder || b.max[1],
-    volume, mass: volume * (DENSITY[medium] ?? 1000), medium,
-    legs: plan.contacts.length, walksOnArms: legChains.has('arm'),
+    length, height: b.max[1] - Math.max(0, b.min[1]), span: b.max[0] - b.min[0], shoulder: shoulder || b.max[1],
+    volume, mass: volume * density, density, medium, flippers: row?.chains?.length ?? (row?.chain ? 1 : 0),
+    legs: plan.contacts.length, walksOnArms: legChains.has('arm') && legChains.has('leg'), walksOn, bell: !!roles.bell,
     arms: roles.arm ?? 0, wings: (roles.wing ?? 0) + (kinds.wing ?? 0), fins: (roles.fin ?? 0) + (kinds.fin ?? 0), tentacles: roles.tentacle ?? 0,
-    eyes: kinds.eye ?? 0, horns: (kinds.horn ?? 0) + (kinds.tusk ?? 0), tail: !!roles.tail, neck: plan.chains.find(c => c.role === 'neck'),
+    eyes: kinds.eye ?? 0, horns, tail: !!roles.tail, neck: plan.chains.find(c => c.role === 'neck'),
     glow: (kinds.lure ?? 0) + (kinds.glow ?? 0) + (kinds.photophore ?? 0), domes: plan.drives.find(d => d.type === 'pulse')?.parts?.length ?? 0,
     drives: plan.drives.map(d => d.type)
   }
@@ -65,7 +74,10 @@ function fmtMass(kg) {
   if (kg < 100) return `${Math.round(kg)} kg`
   if (kg < 1000) return `${Math.round(kg / 10) * 10} kg`
   const t = kg / 1000
-  return t < 10 ? `${(Math.round(t * 10) / 10).toString()} tonnes` : `${Math.round(t)} tonnes`
+  if (t < 10) return `${(Math.round(t * 10) / 10).toString()} tonnes`
+  if (t < 1000) return `${Math.round(t)} tonnes`
+  const k = 10 ** (Math.floor(Math.log10(t)) - 1)
+  return `${(Math.round(t / k) * k).toLocaleString('en-GB')} tonnes`
 }
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 const num = n => NUM[n] ?? String(n)
@@ -92,7 +104,7 @@ const DIET = {
   hunter: ['runs its prey down in the open', 'hunts by pursuit and gives up quickly when it fails'],
   ambusher: ['waits for prey to come to it', 'can keep still for longer than most observers'],
   scavenger: ['eats what others leave', 'follows larger animals for what they leave behind'],
-  filterer: ['strains small food from the water or air', 'feeds by sieving and never seems to hurry'],
+  filterer: ['strains small food from the MEDIUM', 'feeds by sieving and never seems to hurry'],
   engineer: ['digs and builds, and other animals use what it makes', 'reshapes the ground it lives on']
 }
 const PLACE = { land: 'open ground', sea: 'open water', air: 'the air', amphibious: 'the shallows', burrower: 'loose soil' }
@@ -117,22 +129,25 @@ export function fieldGuide(input, { planet } = {}) {
   const flier = f.wings > 0 && domain === 'air', tall = f.height > f.length * 1.1
   const dims = flier ? `${fmtLen(f.span)} across the wings and ${fmtLen(f.length)} long`
     : tall ? `${fmtLen(f.height)} tall and ${fmtLen(f.length)} long`
-    : f.legs >= 2 ? `about ${fmtLen(f.length)} long and ${fmtLen(f.shoulder)} at the shoulder` : `about ${fmtLen(f.length)} long`
+    : f.legs >= 2 && f.walksOn === 'leg' ? `about ${fmtLen(f.length)} long and ${fmtLen(f.shoulder)} at the shoulder`
+    : f.legs >= 2 ? `about ${fmtLen(f.length)} across and ${fmtLen(f.height)} tall` : `about ${fmtLen(f.length)} long`
   s.push(`${article} ${cls} ${clade?.name.toLowerCase() ?? 'animal'} of ${PLACE[domain] ?? 'open ground'}${where ? ` on ${where}` : ''}, ${dims}. A grown animal weighs about ${fmtMass(f.mass)}.`)
 
   // How it moves.
   const moves = []
   if (f.legs) {
-    if (f.walksOnArms) moves.push(`walks on its knuckles${f.legs > 2 ? ` and ${f.legs - 2 > 0 ? 'hind feet' : ''}` : ''}`.replace(/ and $/, ''))
+    if (f.walksOn === 'tentacle' || (f.walksOn === 'arm' && !f.walksOnArms)) moves.push(`walks on ${num(f.legs)} of its arms`)
+    else if (f.walksOnArms) moves.push(`walks on its knuckles${f.legs > 2 ? ` and ${f.legs - 2 > 0 ? 'hind feet' : ''}` : ''}`.replace(/ and $/, ''))
     else if (f.legs === 2) moves.push(f.tail ? 'runs on two legs, balanced by its tail' : 'walks upright on two legs')
     else moves.push(`walks on ${num(f.legs)} legs`)
   }
   if (f.drives.includes('flap')) moves.push(`flies on ${num(f.wings)} wings`)
-  if (f.drives.includes('ray')) moves.push('rows through the medium on waves along its wing')
-  if (f.drives.includes('undulate') && (domain === 'sea' || domain === 'amphibious' || !f.legs)) moves.push(f.legs ? 'swims with its body and tail' : 'swims by long waves of the body')
-  if (f.drives.includes('row') && !f.legs) moves.push(`swims on ${num(f.fins || 4)} flippers`)
-  if (f.drives.includes('jet')) moves.push('travels by slow pulses of its bell')
-  if (f.drives.includes('slither')) moves.push('travels on a wave of its body')
+  if (f.drives.includes('ray')) moves.push(`rows through the ${domain === 'air' ? 'air' : 'water'} on waves along its wing`)
+  const slithers = f.drives.includes('slither') && domain !== 'sea'
+  if (f.drives.includes('undulate') && !slithers && (domain === 'sea' || domain === 'amphibious' || !f.legs)) moves.push(f.legs ? 'swims with its body and tail' : 'swims by long waves of the body')
+  if (f.drives.includes('row') && !f.legs) moves.push(f.flippers > 1 ? `rows with ${num(f.flippers)} flippers` : 'drives itself with its tail')
+  if (f.drives.includes('jet')) moves.push(f.bell ? 'travels by slow pulses of its bell' : 'jets backwards by squeezing water from its mantle')
+  if (slithers) moves.push('travels on a wave of its body')
   if (f.drives.includes('arms')) moves.push('pulls itself along on its arms')
   if (f.drives.includes('drift')) moves.push('drifts with the current')
   if (moves.length) {
@@ -142,7 +157,8 @@ export function fieldGuide(input, { planet } = {}) {
 
   // Diet and temperament.
   const d = DIET[niche] ?? DIET.grazer, t = plan.temper ?? g?.temper ?? {}
-  let diet = `${/^[aeiou]/.test(niche) ? 'An' : 'A'} ${niche}, it ${d[rng.int(0, d.length - 1)]}`
+  const pursuit = niche === 'hunter' && (domain === 'sea' || !f.legs) ? 1 : rng.int(0, d.length - 1)
+  let diet = `${/^[aeiou]/.test(niche) ? 'An' : 'A'} ${niche}, it ${d[pursuit].replace('MEDIUM', domain === 'air' ? 'air' : domain === 'land' || domain === 'burrower' ? 'soil and leaf litter' : 'water')}`
   if ((t.social ?? 0.5) > 0.7 && !['hunter', 'ambusher'].includes(niche)) diet += ', and is seldom seen alone'
   else if ((t.social ?? 0.5) < 0.3) diet += ', and keeps to itself'
   s.push(diet + '.')
@@ -150,12 +166,13 @@ export function fieldGuide(input, { planet } = {}) {
   // Notable body features.
   const notes = []
   if (f.eyes >= 4) notes.push(`${cap(num(f.eyes / 2 | 0))} pairs of eyes give it an unusually wide view`)
-  if (f.horns >= 2) notes.push(`its ${num(f.horns)} horns ${rng.chance() ? 'keep growing through life, so the oldest animals carry the longest' : 'are used more for shoving than for show'}`)
+  if (f.horns >= 2 && f.horns <= 6) notes.push(`its ${num(f.horns)} horns ${rng.chance() ? 'keep growing through life, so the oldest animals carry the longest' : 'are used more for shoving than for show'}`)
   if (f.domes >= 2) notes.push(`the ${num(f.domes)} domes along its back are resonators, not armour`)
   if (f.arms && !f.walksOnArms && f.legs >= 6) notes.push(`it carries ${num(f.arms)} claws ahead of its legs, and uses them for everything`)
   else if (f.arms && !f.walksOnArms && f.legs) notes.push(`it keeps ${num(f.arms)} arms folded against the chest until they are needed`)
   if (f.tentacles >= 4) notes.push(`it has ${num(f.tentacles)} arms, each with a mind of its own as far as an observer can tell`)
   if (f.glow) notes.push('its lights are worth waiting for after dark')
+  if (f.density < 300) notes.push('gas cells in its body carry most of its weight')
   const blood = g?.planet?.ancestry?.blood?.id
   const BLOODWORD = { haem: 'crimson', cyanin: 'blue', erythrin: 'violet', chloro: 'green', vanadin: 'yellow' }
   if (blood && rng.chance(0.5)) notes.push(`the inside of its mouth shows the ${BLOODWORD[blood] ?? blood} of its blood`)

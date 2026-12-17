@@ -147,7 +147,11 @@ export function createBiosphere({ seed = 1, world = 'garden', count = 10, clades
       if (score > bestScore) { bestScore = score; best = p }
     }
     const c = best.clade, top = Math.max(c.size.min, c.size.max * limitFor(c, s.domain))
-    const size = roundSig(clamp(target, c.size.min, top), 4)
+    let size = clamp(target, c.size.min, top)
+    // Sister species of one clade keep clearly different sizes.
+    for (const x of species.filter(x => x && x.clade === c).sort((a, b) => a.size - b.size))
+      if (Math.abs(Math.log(size / x.size)) < 0.35) size = clamp(x.size * (size * 1.5 <= top || x.size * 1.5 <= top ? 1.5 : 1 / 1.5), c.size.min, top)
+    size = roundSig(size, 4)
     used.set(c.id, (used.get(c.id) ?? 0) + 1)
     species[i] = { index: i, clade: c, eco: best.eco, domain: s.domain, niche: best.eco.niches.includes(s.niche) ? s.niche : best.eco.niches[0], size }
   }
