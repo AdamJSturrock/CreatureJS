@@ -27,8 +27,16 @@ export function exo(ctx, spec) {
     const fr = chain.frame(tm), c = Math.cos(theta), s = Math.sin(theta)
     const up = perp(add(scale(fr.up, c), scale(fr.side, s)), d), lat = cross(d, up)
     const skin = { joints: [J[j]], weights: [1] }, last = j === nb - 1 && spec.tip !== false
-    // the segment starts a little inside the previous cuff and ends a little past its own joint
-    const a0 = j ? -0.08 : -0.02, a1 = last ? 1 : 1.04
+    // the segment starts a little inside the previous cuff and ends a little past its own joint;
+    // the first one reaches back into the body, wherever the chain's root joint sits
+    let a0 = j ? -0.08 : -0.02
+    const a1 = last ? 1 : 1.04
+    if (!j) {
+      const lie = { chain: chain.id, R, work: ctx.field.near(A[0], A[1], A[2], len * 2 + R * 4 + ctx.field.kmax), tubes: ctx.tubesNear(A, len * 2), ground: true }
+      let g = 0, dd = ctx.sdf(A, lie)
+      while (dd > -0.3 * R && dd < 1e8 && g < len * 2) { g += R * 0.25; dd = ctx.sdf(mad(A, d, -g), lie) }
+      if (dd <= -0.3 * R) a0 = Math.min(a0, -g / len)
+    }
     const P = [], M = []
     for (let i = 0; i <= rows; i++) {
       const x = i / rows, at = lerp(a0, a1, x), cpos = mad(A, d, at * len)
@@ -50,15 +58,15 @@ export function exo(ctx, spec) {
       // the cuff's rim and the keel wear pale; the neck inside the previous cuff stays dark
       meta: (i, k, jj) => ({ uv: [jj / sides, M[i] * len / (TAU * R)], info: [chain.id, 0, 0, 0], chainT: [lerp(chain.jt[j], chain.jt[j + 1], M[i]), theta, 0, 0], field: [M[i] < 0.12 ? 0.35 : 0.8, smoothstep(0.85, 1, M[i]) * 0.8 + 0.4 * bump(k / sides * TAU - (k > sides / 2 ? TAU : 0), 0.6), 1, (j + M[i]) / nb] })
     })
-    // the soft joint between this segment and the next: a short dark sleeve inside the cuff
-    if (!last && ctx.detail >= 0.45) {
-      const Q = [], m = 3
+    // the soft joint: a dark rounded knuckle of skin that both segments sit in, at any angle between them
+    if (!last && ctx.detail >= 0.35) {
+      const Q = [], m = ctx.lod(4, 3, 8), Rj = R * 0.88, w = sides
       for (let i = 0; i <= m; i++) {
-        const x = i / m, cpos = mad(B, d, lerp(-0.1, 0.08, x) * len), rr = R * lerp(0.95, 0.78, x) * (1 + 0.06 * Math.sin(x * Math.PI * 3))
-        for (let k = 0; k < sides; k++) { const ph = k / sides * TAU; Q.push(add(cpos, add(scale(up, rr * Math.cos(ph)), scale(lat, rr * Math.sin(ph) * flat)))) }
+        const a = i / m * Math.PI, rr = Math.sin(a) * Rj, h = -Math.cos(a) * Rj
+        for (let k = 0; k < w; k++) { const ph = k / w * TAU; Q.push(add(mad(B, d, h), add(scale(up, rr * Math.cos(ph)), scale(lat, rr * Math.sin(ph) * flat)))) }
       }
-      const NQ = gridNormals(Q, m + 1, sides, true), fl = dot(NQ[sides], sub(Q[sides], B)) < 0
-      emitGrid(ctx.sink, Q, m + 1, sides, { wrap: true, normals: NQ, flip: fl, slot: SLOT.flesh, skin: ctx.mixSkin([[skin, 0.5], [{ joints: [J[j + 1]], weights: [1] }, 0.5]]), meta: () => ({ info: [chain.id, 0, 0, joint], chainT: [chain.jt[j + 1], theta, 0, 0], field: [0.3, -0.5, 0.4, 0] }) })
+      const NQ = gridNormals(Q, m + 1, w, true), fl = dot(NQ[(m >> 1) * w], sub(Q[(m >> 1) * w], B)) < 0
+      emitGrid(ctx.sink, Q, m + 1, w, { wrap: true, normals: NQ, flip: fl, slot: SLOT.flesh, skin: ctx.mixSkin([[skin, 0.5], [{ joints: [J[j + 1]], weights: [1] }, 0.5]]), meta: () => ({ info: [chain.id, 0, 0, joint], chainT: [chain.jt[j + 1], theta, 0, 0], field: [0.3, -0.5, 0.4, (j + 1) / nb] }) })
     }
     // a row of spines along the keel, leaning towards the tip
     const n = Math.round(prof(spec.spines, f, 0)), sl = (spec.spine ?? 0.9) * R / u

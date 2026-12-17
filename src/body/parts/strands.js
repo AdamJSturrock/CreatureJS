@@ -176,7 +176,7 @@ export function gill(ctx, spec) {
 function plume(ctx, spec, a, index) {
   const u = ctx.plan.unit, L = (spec.length ?? 0.15) * u, R = (spec.radius ?? (spec.length ?? 0.15) * 0.05) * u, sign = a.theta < 0 ? -1 : 1
   const barbs = ctx.lod(spec.barbs ?? 9, 4, 24), B = (spec.barb ?? 0.28) * L, rows = ctx.lod(6, 3, 12), sides = ctx.lod(5, 3, 8)
-  const dir = spec.dir ? norm(spec.dir) : norm(mad(mad(a.normal, a.along, spec.lean ?? -0.9), a.side, (spec.splay ?? 0) * sign))
+  const dir = ctx.outward(a, spec.dir ? norm(spec.dir) : norm(mad(mad(a.normal, a.along, spec.lean ?? -0.9), a.side, (spec.splay ?? 0) * sign)), L, L * 0.3)
   const line = curveLine(mad(a.pos, dir, -R * 2), dir, spec.bend ?? [0, -1, 0], L, { curve: spec.curve ?? 0.9, curl: 0.5, steps: rows })
   // the stalk
   const P = []
@@ -232,12 +232,13 @@ export function tendril(ctx, spec) {
     const L = prof(spec.length, q.f, 0.2) * u * (1 + (r.next() - 0.5) * (spec.vary ?? 0.5)) * (1 - 0.35 * q.edge ** 2), R = prof(spec.radius, q.f, 0.006) * u
     if (L <= 0) continue
     const flow = flowOf(chain, q.t, spec), side = norm(cross(q.normal, flow)), wave = (r.next() - 0.5) * 2 * (spec.curl ?? 0.4), ph = r.next() * TAU
-    let p = mad(q.pos, q.normal, -R * 1.5), d = norm(mad(perp(flow, q.normal), q.normal, Math.tan(lift)))
+    let p = mad(q.pos, q.normal, -R * 1.5), d = norm(mad(perp(flow, q.normal), q.normal, Math.tan(lift))), tip = null
     const P = [], M = []
     for (let i = 0; i <= rows; i++) {
       const s = i / rows, b = perp(side, d), lat = cross(d, b), rr = R * Math.max(0, 1 - s) ** 1.3 * (i === rows ? 0 : 1)
       for (let k = 0; k < sides; k++) { const a = k / sides * TAU; P.push(add(p, add(scale(b, rr * Math.cos(a)), scale(lat, rr * Math.sin(a))))) }
       M.push(s)
+      if (i === rows) tip = { p, d }
       // gravity takes over along the length; a slow lateral wave keeps them from hanging like wires
       d = norm(add(mad(d, [0, -1, 0], droop * (0.25 + s) * 2 / rows), scale(side, wave * Math.sin(ph + s * 5) * 1.5 / rows)))
       p = mad(p, d, L / rows)
@@ -246,8 +247,9 @@ export function tendril(ctx, spec) {
     emitGrid(ctx.sink, P, rows + 1, sides, { wrap: true, normals: N, flip, slot, skin: q.skin, meta: (i, k, j) => ({ uv: [j / sides, M[i]], info: [chain.id, 0, 0, 0], chainT: [q.t, q.theta, 0, 0], field: [lerp(0.5, 1, M[i]), 0, clamp(0.4 - M[i] * 0.35), M[i]] }) })
     if (spec.glow) {
       // a bead at the tip in the glow slot
-      const B = R * (spec.bead ?? 1.6), c = mad(p, d, B * 0.3), Q = [], rowsB = 3
-      for (let i = 0; i <= rowsB; i++) { const a = i / rowsB * Math.PI, rr = Math.sin(a) * B, h = -Math.cos(a) * B; for (let k = 0; k < sides + 1; k++) { const ph2 = k / (sides + 1) * TAU, bb = perp(side, d), ll = cross(d, bb); Q.push(add(mad(c, d, h), add(scale(bb, rr * Math.cos(ph2)), scale(ll, rr * Math.sin(ph2))))) } }
+      // the bead sits on the tendril's own tip, swallowing its last fine rings
+      const B = R * (spec.bead ?? 1.6), c = mad(tip.p, tip.d, B * 0.2), Q = [], rowsB = 3
+      for (let i = 0; i <= rowsB; i++) { const a = i / rowsB * Math.PI, rr = Math.sin(a) * B, h = -Math.cos(a) * B; for (let k = 0; k < sides + 1; k++) { const ph2 = k / (sides + 1) * TAU, bb = perp(side, tip.d), ll = cross(tip.d, bb); Q.push(add(mad(c, tip.d, h), add(scale(bb, rr * Math.cos(ph2)), scale(ll, rr * Math.sin(ph2))))) } }
       const NB = gridNormals(Q, rowsB + 1, sides + 1, true), fl = dot(NB[sides + 1], sub(Q[sides + 1], c)) < 0
       emitGrid(ctx.sink, Q, rowsB + 1, sides + 1, { wrap: true, normals: NB, flip: fl, slot: SLOT.gel, skin: q.skin, meta: () => ({ info: [chain.id, 0, 0, 0], chainT: [q.t, q.theta, 0, 0], field: [1, 0, 0.3, 1] }) })
     }

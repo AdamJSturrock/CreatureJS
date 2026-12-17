@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PlanBuilder } from '../src/core/plan.js'
-import { buildBody } from '../src/body/build.js'
+import { buildBody, QUALITY } from '../src/body/build.js'
 import { PARTS } from '../src/body/parts/index.js'
 import { SLOT } from '../src/body/sink.js'
 
@@ -111,7 +111,9 @@ for (const quality of ['hero', 'game', 'herd', 'far']) {
       }
       assert.ok(Math.abs(Math.hypot(mesh.normal[v * 3], mesh.normal[v * 3 + 1], mesh.normal[v * 3 + 2]) - 1) < 1e-3, `part ${p} has a bad normal`)
     }
-    plan.parts.forEach((s, i) => assert.ok(made.has(i), `${s.kind} (part ${i}) made nothing at ${quality}`))
+    // parts shorter than about a flesh cell are left to finer levels, so they never read as flecks
+    const cell = plan.size * 0.012 * Math.sqrt(14000 / QUALITY[quality].triangles)
+    plan.parts.forEach((s, i) => assert.ok(made.has(i) || (s.length ?? 1) * plan.unit < cell * 0.8, `${s.kind} (part ${i}) made nothing at ${quality}`))
   })
 }
 
@@ -210,4 +212,21 @@ test('the body validator finds no loose, unrooted or broken parts', async () => 
   const { validateBody } = await import('../src/body/validate.js')
   const mesh = buildBody(plan, 'game'), bad = validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind))
   assert.deepEqual(bad.map(p => `${p.kind} ${plan.parts[p.part]?.kind ?? ''}: ${p.message}`), [])
+})
+
+test('parts smaller than a flesh cell drop out at coarse detail and return at fine detail', () => {
+  const p = body(({ b, spine }) => b.part('spike', { on: spine, t: 0.5, theta: 0.5, length: 0.014, radius: 0.003 }))
+  const count = q => { const m = buildBody(p, q); let n = 0; for (let v = 0; v < m.count; v++) if (m.part[v] === 0) n++; return n }
+  assert.equal(count('game'), 0)
+  assert.ok(count('hero') > 20)
+})
+
+test('pointed parts turn out of the body instead of stabbing back into it', () => {
+  // a spike rooted on the flank but aimed straight into the body
+  const p = body(({ b, spine }) => b.part('spike', { on: spine, t: 0.5, theta: 1.5, dir: [-1, -0.1, 0], length: 0.12, radius: 0.012 }))
+  const mesh = buildBody(p, 'game'), c = p.chains[0].point(0.5)
+  let far = 0
+  for (let v = 0; v < mesh.count; v++) if (mesh.part[v] === 0 && mesh.field[v * 4 + 3] > 0.9) far = Math.max(far, Math.hypot(mesh.position[v * 3] - c[0], mesh.position[v * 3 + 1] - c[1], mesh.position[v * 3 + 2] - c[2]))
+  // the flank's skin is 0.9 radii out; the tip must stand well clear of it
+  assert.ok(far > p.chains[0].radiusAt(0.5) * 0.9 + 0.3 * 0.12 * p.unit, `tip ${far} from the centre line`)
 })

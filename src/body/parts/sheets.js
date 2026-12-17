@@ -23,9 +23,15 @@ export function membrane(ctx, spec) {
   const rows = ctx.lod(Math.max(spec.rows ?? 10, windows ? 14 : 0), 4, 48), cols = ctx.lod(Math.max(spec.cols ?? 7, windows * 4), 3, 40), r = ctx.rng('membrane')
   const scallop = spec.scallop ?? 0.22, billow = spec.billow ?? 0.06, veins = spec.veins ?? 3, vein = spec.vein ?? 1.6
   const th = (spec.thickness ?? 0.0018) * u, wob = wobble(r, 6)
-  const edge = (e, s) => {
+  // An edge on a chain's centre line attaches at the chain's skin on the side that faces its neighbour,
+  // so a web between thick limbs grows from them instead of running through them.
+  const edge = (e, s, toward) => {
     const t = lerp(e.from ?? 0, e.to ?? 1, s)
-    return e.theta === undefined ? e.chain.point(t) : ctx.surf(e.chain, t, e.theta).pos
+    if (e.theta !== undefined) return ctx.surf(e.chain, t, e.theta).pos
+    const c = e.chain.point(t)
+    if (!toward || e.chain.build === 'bones') return c
+    const d = perp(sub(toward, c), e.chain.dir(t)), r = e.chain.radiusAt(t) * Math.min(e.chain.widthAt(t), e.chain.heightAt(t))
+    return mad(c, d, r * (e.lift ?? 0.85))
   }
   // Veins wander and fork at their own places, thinning after each fork, so no two panels match
   // and nothing lines up like grain. Each branch: where it starts, its path across the panel, its width.
@@ -61,7 +67,8 @@ export function membrane(ctx, spec) {
     for (let i = 0; i <= rows; i++) { const s = i / rows; sA.push(ctx.skinAt(A.chain, lerp(A.from ?? 0, A.to ?? 1, s))); sB.push(ctx.skinAt(B.chain, lerp(B.from ?? 0, B.to ?? 1, s))) }
     const at = (v, sn) => {
       const sag = Math.sin(Math.PI * v) ** 1.2, reach = 1 - scallop * sag * (1 + 0.15 * wob(p * 0.37 + v)), s = sn * reach
-      const q = mix3(edge(A, s), edge(B, s), v)
+      const ca = A.chain.point(lerp(A.from ?? 0, A.to ?? 1, s)), cb = B.chain.point(lerp(B.from ?? 0, B.to ?? 1, s))
+      const q = mix3(edge(A, s, cb), edge(B, s, ca), v)
       return { pos: mad(q, n0, billow * span * sag * Math.sin(Math.PI * Math.min(1, s * 1.1)) ** 0.7), s }
     }
     for (let i = 0; i <= rows; i++) for (let k = 0; k <= cols; k++) {
@@ -130,7 +137,7 @@ export function fin(ctx, spec) {
 export function fan(ctx, spec) {
   const { plan } = ctx, u = plan.unit, a = ctx.anchor(spec), sign = a.theta < 0 ? -1 : 1
   const L = spec.length * u, spread = spec.spread ?? 1.2, rays = spec.rays ?? 7, scallop = spec.scallop ?? 0.14, pleat = spec.pleat ?? 0.05, cup = spec.cup ?? 0.1
-  const d = spec.dir ? norm(spec.dir) : norm(mad(mad(a.normal, a.along, spec.lean ?? -0.8), a.side, (spec.splay ?? 0) * sign))
+  const d = ctx.outward(a, spec.dir ? norm(spec.dir) : norm(mad(mad(a.normal, a.along, spec.lean ?? -0.8), a.side, (spec.splay ?? 0) * sign)), L, L * 0.3)
   const w = perp(spec.width ?? a.along, d), nf = cross(d, w)
   const rows = ctx.lod(spec.rows ?? 6, 3, 20), cols = ctx.lod(Math.max(spec.cols ?? 10, rays * 2), 4, 64), th = (spec.thickness ?? 0.004) * u
   const rg = ctx.rng('fan'), swing = ruffle(rg, rays * 0.6, cols / 3), amp = spec.ruffle ?? 0.1

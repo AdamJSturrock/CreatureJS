@@ -17,7 +17,7 @@ export const HORN_PRESETS = {
   spine: { power: 1.4, spiral: 0.4, curve: 0.3, flat: 0.5, keel: 0.3, base: 0.15, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
   tusk: { power: 0.5, spiral: 0.3, curve: 0.75, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.04, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
   claw: { power: 0.95, spiral: 0.6, curve: 1.15, flat: 0.5, keel: 0.6, base: 0.06, sides: 8, rings: 6, sink: 0.35, cuticle: 0.9, collar: { width: 0.45, height: 0.35 } },
-  tooth: { power: 0.62, spiral: 0.2, curve: 0.25, flat: 0.72, sides: 6, rings: 3, sink: 0.3, collar: { width: 0.6, height: 0.25, region: 'gum' } },
+  tooth: { power: 0.62, spiral: 0.2, curve: 0.25, flat: 0.72, sides: 6, rings: 3, sink: 0.3, outward: false, collar: { width: 0.6, height: 0.25, region: 'gum' } },
   nail: { power: 0.3, spiral: 0, curve: 0.5, flat: 2.2, keel: 0, sides: 8, rings: 4, sink: 0.55, cuticle: 1, collar: { width: 0.35, height: 0.3 } }
 }
 
@@ -35,16 +35,40 @@ const saw = x => { const f = x - Math.floor(x); return f < 0.8 ? (f / 0.8) ** 2 
  */
 export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } = {}) {
   const u = ctx.plan.unit, L = o.length * u, R = o.radius * u, sink = (o.sink ?? 0.2) * R
+  // smaller than a flesh cell it would read as a fleck: leave it to finer detail levels
+  if (dressed && ctx.cell && L < ctx.cell * 0.8 && o.keep !== true) return null
   // small parts (claws, teeth, quills) need fewer rings and sides than a head's main horns
   const small = Math.sqrt(clamp(L / (ctx.plan.size * 0.08), 0.35, 1))
   const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 2.1 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 96)
   const sides = ctx.lod((o.sides ?? 8) * small, 4, 32), sign = a.theta < 0 ? -1 : 1
-  const dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
+  let dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
+  // A part grows out of the body, never back into it: if its tip would end inside flesh, turn it towards
+  // the skin's outward normal until the tip clears. Teeth may close into the other jaw, so they keep theirs.
+  const near = a.work && ((a.work.groups ?? a.work).length || a.tubes?.length)
+  if (dressed && o.outward !== false && near) {
+    // a root set deep inside the flesh first comes out to the skin (the buried stub keeps it rooted)
+    const d0 = ctx.sdf(a.pos, a)
+    if (d0 < -R * 1.5 && d0 > -1e8) { const g = ctx.grad(a.pos, a); a = { ...a, pos: mad(a.pos, g, -d0 - R * 0.3), ground: true, normal: g } }
+    const tipAt = d => mad(a.pos, d, L * 0.85), clear = Math.max(R * 0.3, L * 0.35)
+    if (ctx.sdf(tipAt(dir), a) < clear) {
+      const out = ctx.grad(a.pos, a)
+      for (const k of [0.25, 0.5, 0.75, 1]) { const d = norm(add(scale(dir, 1 - k), scale(out, k))); if (ctx.sdf(tipAt(d), a) >= clear) { dir = d; break } }
+    }
+  }
   let bend = perp(o.bend ?? a.along, dir)
   if (o.turn) bend = rot(bend, dir, o.turn * sign)
   const fork = o.fork ? clamp(o.forkAt ?? 0.6, 0.2, 0.9) : 1
   const pw = powerOf(o)
-  const line = curveLine(mad(a.pos, dir, -sink), dir, bend, L * fork + sink, { curve: (o.curve ?? 0) * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, spiral: o.spiral ?? 0, steps: n })
+  const lineOf = (bd, cv) => curveLine(mad(a.pos, dir, -sink), dir, bd, L * fork + sink, { curve: cv * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, spiral: o.spiral ?? 0, steps: n })
+  let line = lineOf(bend, o.curve ?? 0)
+  // a curl that carries the far half back into the body turns away from it instead, then gives up some curl
+  if (dressed && o.outward !== false && near && Math.abs(o.curve ?? 0) > 0.3) {
+    const stabs = ln => { let k = 0, m = 0; for (let i = n >> 1; i <= n; i++) { m++; if (ctx.sdf(ln.p[i], a) < 0) k++ } return k > m * 0.4 }
+    if (stabs(line)) {
+      const out = ctx.grad(a.pos, a), away = perp(out, dir)
+      for (const [bd, cv] of [[away, o.curve], [away, o.curve * 0.5], [bend, o.curve * 0.3]]) { const l2 = lineOf(bd, cv ?? 0); if (!stabs(l2)) { line = l2; bend = bd; break } }
+    }
+  }
   const flat = o.flat ?? 1, keel = o.keel ?? 0, ridge = o.ridge ?? 0, ridges = o.ridges ?? 6, face = o.ridgeFace ?? 0
   const grooves = o.grooves ?? 0, flare = o.flare ?? 0, base = o.base ?? 0.15, fib = o.fibres !== false && sides >= 14 ? Math.floor(sides / 2) : 0
   const cap = t => t < 0.78 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.78) / 0.22) ** 2))

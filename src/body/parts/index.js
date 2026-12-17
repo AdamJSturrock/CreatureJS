@@ -96,7 +96,7 @@ function tubeRow(rows, t) {
 }
 
 /** Build all parts of a plan. Unknown kinds throw, so a typo never vanishes silently. */
-export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}) {
+export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS, triangles = 14000 } = {}) {
   const tubes = new Map(), works = new Map(), seed = plan.genome?.seed ?? 1
   let charts = null
   const tube = c => { let r = tubes.get(c.id); if (!r) tubes.set(c.id, r = tubeOf(c)); return r }
@@ -113,6 +113,8 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
   }
   const ctx = {
     plan, field, sink, detail, SLOT,
+    /** About the size of a flesh cell at this quality: parts much smaller than this would only be flecks. */
+    cell: (plan.size ?? 1) * 0.012 * Math.sqrt(14000 / triangles),
     /** Where the body's own surface ends in the sink: parts sample flesh below these marks. */
     flesh: { count: sink.count, tris: sink.tris.map(t => t.length) },
     /**
@@ -126,6 +128,18 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
       else { t = tubeNear(tube(chain), p).t; const r = tubeRow(tube(chain), t), v = sub(p, r.p); theta = Math.atan2(dot(v, r.side), dot(v, r.up)) }
       charts ??= new Charts(plan)
       return { t, theta, chart: [...charts.at(c, t, theta), 0, 0], flow: charts.flow[c] }
+    },
+    /**
+     * A part grows out of the body, never back into it: if a straight reach of length L along dir from a
+     * would end inside flesh, turn dir towards the skin's outward normal until it clears. Returns dir.
+     */
+    outward(a, dir, L, clear = L * 0.35) {
+      if (!a.work || !((a.work.groups ?? a.work).length || a.tubes?.length)) return dir
+      const tip = d => mad(a.pos, d, L * 0.85)
+      if (this.sdf(tip(dir), a) >= clear) return dir
+      const out = this.grad(a.pos, a)
+      for (const k of [0.25, 0.5, 0.75, 1]) { const d = norm(add(scale(dir, 1 - k), scale(out, k))); if (this.sdf(tip(d), a) >= clear) return d }
+      return dir
     },
     /** Round a count to the detail level. */
     lod(n, min = 3, max = 1e4) { return Math.max(min, Math.min(max, Math.round(n * detail))) },
