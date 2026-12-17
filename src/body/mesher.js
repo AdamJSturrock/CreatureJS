@@ -375,7 +375,10 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     for (const gr of work.groups) for (const k of gr.k) { const i = k / field.stride, q = Math.abs(field.carveAt(i, x, y, z)); if (q < rd) { rd = q; region = plan.carves[i].region } }
     weigh(plan, loc, skin)
     const B = loc.b >= 0 ? loc.b : loc.a
-    V.push({ p: [x, y, z], n: [a, b, c], skin: { joints: skin.joints.slice(), weights: skin.weights.slice() }, loc, a: loc.a, b: B, mix: B === loc.a ? 0 : loc.mix, region,
+    // Skin past a chain's base belongs to its parent's chart: no pole where a neck or limb meets the trunk.
+    let mix = B === loc.a ? 0 : loc.mix
+    if (B !== loc.a && plan.chains[loc.a].parent === B && loc.A.over < 0) mix = Math.max(mix, smooth(-loc.A.over / (plan.chains[loc.a].radiusAt(0) * 0.6)))
+    V.push({ p: [x, y, z], n: [a, b, c], skin: { joints: skin.joints.slice(), weights: skin.weights.slice() }, loc, a: loc.a, b: B, mix, region,
       field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0], ch: new Map() })
   }
   // Skin charts. Each triangle uses one pair of chains and an unwrapped u, so vertices on chain
