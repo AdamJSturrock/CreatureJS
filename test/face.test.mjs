@@ -245,7 +245,7 @@ test('plant eaters get a face for their size, not one snout', () => {
   assert.ok(big.wide > mid.wide * 1.3, 'big grazers have broad skulls')
   assert.ok(small.eyeZ > mid.eyeZ + 0.08, 'small grazers have short faces: the eye sits further forward')
   for (const g of [small, mid, big]) assert.ok(g.b.regions.includes('nostril'), 'a nose pad with nostrils')
-  // Positive control: without a size the profile is the same whatever the allometry says.
+  // Without a size or an allometry to read it from, the default is a 2 m animal.
   const plain = rig({ family: 'grazer', allo: { eye: 1 } }, false)
-  assert.equal(plain.b.parts.find(p => p.kind === 'eye').radius / plain.h.frame.L, mid.eye)
+  assert.equal(plain.b.parts.find(p => p.kind === 'eye').radius / plain.h.frame.L, at(2).eye)
 })
