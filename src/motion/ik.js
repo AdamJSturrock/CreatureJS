@@ -165,7 +165,12 @@ export function planLimb(pose, rig, target, opts = {}) {
     p = [p[0] + dir[0] * rig.len[i], p[1] + dir[1] * rig.len[i], p[2] + dir[2] * rig.len[i]]
     points.push(p)
   }
-  return { start, u, v, nn, s, dirs, points, reached: t[0], wanted: want, limited, Qp }
+  return { start, u, v, nn, s, dirs, points, reached: t[0], wanted: want, limited, Qp, rig }
+}
+
+/** World rotation of segment i of a planned limb (what solveLimb would write), for placing things carried by it. */
+export function segmentQ(L, i) {
+  return qMul(qLook(L.dirs[i], L.nn), qInv(bindFrame(L.rig, i)))
 }
 
 /**

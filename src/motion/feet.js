@@ -14,7 +14,7 @@
 
 import { clamp, lerp, smooth, add, scale, dot, mad, qAxis, qMul, qInv, qRotate, qNorm, qSlerp } from '../core/math.js'
 import { upOf, surfaceAt, frameAhead, settleOn, toWorld } from './frame.js'
-import { solveLimb, planLimb } from './ik.js'
+import { solveLimb, planLimb, segmentQ } from './ik.js'
 import { limitsFor, applyLimits } from './limits.js'
 
 const minJerk = t => { t = clamp(t); return t * t * t * (10 - 15 * t + 6 * t * t) }
@@ -293,13 +293,30 @@ export function createFeet(m) {
   for (const j of above) solved.add(j)
   const thick = legs.map(l => Math.max(l.chain.radiusAt?.(0.5) ?? l.radius, l.radius) * 0.8)
   const clear = (f, p) => m.surface ? dot([p[0] - f.station[0], p[1] - f.station[1], p[2] - f.station[2]], f.normal) : p[1] - m.sample(p[0], p[2]).height
-  const sink = (i, f, pts) => {
+  // horns, tusks and spikes carried by a leg above its foot: where they sit on each segment in bind
+  const J = m.plan.joints
+  const carried = legs.map(l => {
+    const out = [], near = l.length * 0.3 + l.radius * 3, tip = J[l.contact.joint].pos
+    for (const p of m.plan.parts) {
+      if (p.chain !== l.chain.id || !p.dir) continue
+      const at = p.at ?? (p.t !== undefined ? l.chain.point(p.t) : null)
+      if (!at || Math.hypot(at[0] - tip[0], at[1] - tip[1], at[2] - tip[2]) < near) continue
+      const d = Math.hypot(...p.dir) || 1, len = (p.length ?? 0) * (m.plan.unit ?? 1), far = [at[0] + p.dir[0] / d * len, at[1] + p.dir[1] / d * len, at[2] + p.dir[2] / d * len]
+      let k = 0, best = Infinity
+      for (let i = 0; i < l.legJoints.length - 1; i++) { const q = J[l.legJoints[i]].pos, e = Math.hypot(at[0] - q[0], at[1] - q[1], at[2] - q[2]); if (e < best) { best = e; k = i } }
+      const o = J[l.legJoints[k]].pos
+      out.push({ k, off: [far[0] - o[0], far[1] - o[1], far[2] - o[2]] })
+    }
+    return out
+  })
+  const sink = (i, f, pts, L) => {
     let s = 0
     for (let k = 1; k < pts.length; k++) {
       const a = pts[k - 1], b = pts[k], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
       s += Math.max(0, thick[i] - clear(f, mid))
       if (k < pts.length - 1) s += Math.max(0, thick[i] - clear(f, b))
     }
+    if (L) for (const { k, off } of carried[i]) { const w = qRotate(segmentQ(L, k), off), p = pts[k]; s += Math.max(0, -clear(f, [p[0] + w[0], p[1] + w[1], p[2] + w[2]])) }
     return s
   }
   return {
@@ -326,10 +343,11 @@ export function createFeet(m) {
           }
         }
         // keep the shin out of the ground
-        if (sink(i, f, now.points) > 1e-4 || Math.abs(f.aim) > 1e-3) {
+        if (sink(i, f, now.points, now) > 1e-4 || Math.abs(f.aim) > 1e-3) {
           let best = f.aim, score = Infinity
           for (const a of SWIVELS) {
-            const sc = sink(i, f, planLimb(pose, l.ik, target, { ...opts, swivel: a }).points) * 50 / l.length + Math.abs(a) * 0.02 + Math.abs(a - f.aim) * 0.01
+            const L = planLimb(pose, l.ik, target, { ...opts, swivel: a })
+            const sc = sink(i, f, L.points, L) * 50 / l.length + Math.abs(a) * 0.02 + Math.abs(a - f.aim) * 0.01
             if (sc < score) { score = sc; best = a }
           }
           f.aim = best

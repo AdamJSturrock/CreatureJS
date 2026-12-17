@@ -21,13 +21,18 @@ export function createGround(m) {
   const J = plan.joints
   for (const p of plan.parts) {
     const gch = guard.find(g => g.c.id === p.chain)
-    if (!gch || !p.at || !p.dir) continue
-    const c = gch.c, d = Math.hypot(...p.dir) || 1, len = (p.length ?? 0) * (plan.unit ?? 1)
-    const tip = [p.at[0] + p.dir[0] / d * len, p.at[1] + p.dir[1] / d * len, p.at[2] + p.dir[2] / d * len]
+    if (!gch || !p.dir) continue
+    const c = gch.c, at = p.at ?? (p.t !== undefined ? c.point(p.t) : null)
+    if (!at) continue
     let k = 0, best = Infinity
-    for (let i = 0; i < c.joints.length - 1; i++) { const q = J[c.joints[i]].pos, e = Math.hypot(p.at[0] - q[0], p.at[1] - q[1], p.at[2] - q[2]); if (e < best) { best = e; k = i } }
-    const o = J[c.joints[k]].pos
-    gch.probes.push({ k, off: [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]] })
+    for (let i = 0; i < c.joints.length - 1; i++) { const q = J[c.joints[i]].pos, e = Math.hypot(at[0] - q[0], at[1] - q[1], at[2] - q[2]); if (e < best) { best = e; k = i } }
+    const o = J[c.joints[k]].pos, len = (p.length ?? 0) * (plan.unit ?? 1)
+    // a fan spreads either side of its direction, in the plane it lies in
+    const turns = p.spread && p.plane ? [0, p.spread / 2, -p.spread / 2] : [0]
+    for (const a of turns) {
+      const dir = norm(a ? qRotate(qAxis(norm(p.plane), a), p.dir) : p.dir), tip = [at[0] + dir[0] * len, at[1] + dir[1] * len, at[2] + dir[2] * len]
+      gch.probes.push({ k, off: [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]] })
+    }
   }
   if (!guard.length) return null
   // how far below the ground the end of bone k of chain c is, with the flesh round it (negative when clear)
