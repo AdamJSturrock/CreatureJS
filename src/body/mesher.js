@@ -287,7 +287,7 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   time.extract = performance.now() - T0 - time.sample
 
   // Slide vertices on to the surface, even out their spacing, and slide again.
-  const n = cells.length, N = new Float64Array(n * 3), P0 = Float64Array.from(P), grad = [0, 0, 0], eps = h * 0.25
+  const n = cells.length, N = new Float64Array(n * 3), P0 = Float64Array.from(P), grad = [0, 0, 0], eps = h * 0.15
   const project = v => {
     const work = g.leaves[cells[v].id].work, o = v * 3
     field.normal(P[o], P[o + 1], P[o + 2], eps, work, grad)
