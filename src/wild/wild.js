@@ -53,7 +53,13 @@ export default defineClade({
     }
     // a whole module grows the body plan itself; otherwise the plan's grower does
     const whole = uses.find(u => u.slot === 'whole' && MODULES.has(u.id))
-    let parts = whole ? run(whole, {}) : (GROWERS[d.plan] ?? GROWERS.quadruped)(b, d, g, ctx)
+    const start = snapshot(b), grower = GROWERS[d.plan] ?? GROWERS.quadruped
+    let parts = whole ? run(whole, {}) : grower(b, d, g, ctx)
+    if (!whole && (b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves)) {
+      // over budget on its own: grow it again without the optional folds, pleats and rib lines
+      restore(b, start)
+      parts = grower(b, d, g, { ...ctx, lean: true })
+    }
     tally(whole ? 'module:' + whole.id : 'plan:' + d.plan)
     const end = parts.end ?? {}, fills = new Set(whole ? parts.fills ?? MODULES.get(whole.id).fills ?? [] : [])
     const on = { head: parts.head, spine: parts.body?.spine, neck: parts.neck }
@@ -65,8 +71,9 @@ export default defineClade({
         for (const k of ['height', 'length']) if (typeof it[k] === 'number' && o.on === 'spine') it[k] *= slim
         return it
       })
+      const before = snapshot(b)
       if (items.length) kit.dress(b, items, ctx)
-      tally('ornaments')
+      if (b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves) { restore(b, before); shapes.push({ by: 'ornaments', masses: 0, carves: 0, parts: 0, dropped: true }) } else tally('ornaments')
     }
     for (const slot of AFTER) if (!fills.has(slot)) for (const use of uses.filter(u => u.slot === slot)) {
       const before = snapshot(b), partsBefore = parts, skinBefore = { ...skin }

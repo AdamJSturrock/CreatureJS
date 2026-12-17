@@ -49,8 +49,10 @@ export function legged(b, d, g, ctx) {
   const opt = l => l && ({ type: l.type, thick: l.thick * leg, reach: l.reach, crouch: d.crouch })
   const torso = { ...d.torso }
   for (const k in torso) if (torso[k] === undefined) delete torso[k]
-  // one hanging fold and a few belly pleats read as weight; more read as lumps
-  torso.folds = Math.min(torso.folds ?? 0.3, 0.3); torso.pleats = Math.min(torso.pleats ?? 0.2, 0.2)
+  // one hanging fold and a few belly pleats read as weight; more read as lumps. A lean body (over the
+  // shape budget at first) has none, and no rib lines or keel
+  torso.folds = ctx.lean ? 0 : Math.min(torso.folds ?? 0.3, 0.3); torso.pleats = ctx.lean ? 0 : Math.min(torso.pleats ?? 0.2, 0.2)
+  if (ctx.lean) Object.assign(torso, { ribs: 0, keel: 0 })
   const fore = by('fore'), arms = by('arms'), mids = d.limbs.filter(l => typeof l.at === 'number'), legs = d.legLength * g('legs.length')
   let body, limbs = []
   const twoLegs = !d.limbs.some(l => l.job === 'leg' && l.at !== 'hind')
@@ -94,15 +96,13 @@ export function legged(b, d, g, ctx) {
     const pts = [base, mad(base, [0, 0.7, 0.6], rise * 0.3), mad(base, [0, 0.95, 0.35], rise * 0.68), mad(base, [0, 1, 0.12], rise)]
     const r0 = body.neck.r * 1.7
     const chest = b.chain({ name: 'chest', role: 'neck', on: body.spine, at: 1, joints: 3, points: pts, radius: [r0, r0 * 1.05, r0 * 0.95, r0 * 0.6], width: [1.15, 1.35, 1.45, 1.1], height: [1, 0.85, 0.75, 0.8], blend: r0 * 0.9, limits: [{ max: 0.4, twist: 0.3 }] })
-    b.mass({ on: chest, at: mad(chest.point(0.5), [0, 0, 1], r0 * 0.4), r: [r0 * 1.1, r0 * 1.0, r0 * 0.75], blend: r0 * 0.5 })
-    // shoulders and collarbones: the arms hang from a yoke, so the chest reads as a torso, not a neck
-    b.pair(s => b.mass({ on: chest, shape: 'capsule', at: mad(chest.point(0.82), [0, 0, 1], r0 * 0.25), to: add(chest.point(0.8), [s * r0 * 1.45, -r0 * 0.1, 0]), r: [r0 * 0.3, r0 * 0.42], blend: r0 * 0.35 }))
+    if (!ctx.lean) b.mass({ on: chest, at: mad(chest.point(0.5), [0, 0, 1], r0 * 0.4), r: [r0 * 1.1, r0 * 1.0, r0 * 0.75], blend: r0 * 0.5 })
     const at = (t, s) => { const f = chest.frame(t); return { pos: mad(mad(f.pos, f.side, s * chest.radiusAt(t) * chest.widthAt(t) * 0.82), f.up, chest.radiusAt(t) * 0.1), t, r: chest.radiusAt(t) * 0.5 } }
     const cb = { ...pseudoBody(chest, L, at), shoulder: s => ({ ...at(0.8, s), pos: add(chest.point(0.8), [s * r0 * 1.4, -r0 * 0.15, 0]) }) }
     limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type: arms.type, thick: arms.thick * leg * (arms.type === 'knuckle' ? 0.85 : 1.25), reach: arms.reach ?? 1, order: 0 }, ctx))
     neckOn = { ...body, spine: chest, neck: { pos: chest.point(1), dir: chest.dir(1), r: r0 * 0.6, t: 1 } }
   }
-  const nopt = { ...d.neck, length: d.neck.length * g('neck.length'), pleats: 0, folds: Math.min(d.neck.folds ?? 0.3, 0.3) }
+  const nopt = { ...d.neck, length: d.neck.length * g('neck.length'), pleats: 0, folds: ctx.lean ? 0 : Math.min(d.neck.folds ?? 0.3, 0.3), ...(ctx.lean ? { crest: 0 } : {}) }
   if ((d.head.count ?? 1) > 1) {
     // two necks from one pair of shoulders, each carrying a head
     const off = s => ({ ...neckOn, neck: { ...neckOn.neck, pos: add(neckOn.neck.pos, [s * neckOn.neck.r * 0.95, 0, 0]) } })
