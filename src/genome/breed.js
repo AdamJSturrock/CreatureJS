@@ -137,7 +137,7 @@ export function individual(species, { seed = 1, spread = 1, age, sex } = {}) {
   for (const [id, def] of Object.entries(clade.genes)) {
     if (def.options) { genes[id] = g.genes[id]; continue }
     const L = geneLoadings(id, def)
-    genes[id] = roundTo(clamp(g.genes[id] + 0.2 * (L.robust * dr + L.ornate * dor + L.mature * clamp((a - g.age) / 0.25, -1, 1)) + rng.fork(id).bell() * 0.035 * spread), 3)
+    genes[id] = roundTo(clamp(g.genes[id] + 0.32 * (L.robust * dr + L.ornate * dor + L.mature * clamp((a - g.age) / 0.25, -1, 1)) + rng.fork(id).bell() * 0.035 * spread), 3)
   }
   const temper = {}
   for (const [k, v] of Object.entries(g.temper)) temper[k] = typeof v === 'number' ? roundTo(clamp(v + rng.fork('temper:' + k).bell() * 0.06 * spread), 3) : v

@@ -78,8 +78,10 @@ export function writeGene(def, v) {
   return v <= def.typical ? (v - def.min) / Math.max(1e-9, def.typical - def.min) / 2 : 0.5 + (v - def.typical) / Math.max(1e-9, def.max - def.typical) / 2
 }
 
+// How far one hidden axis at its limit moves a fully loaded gene, in normalised units.
+const AXIS = 0.32
 const words = id => id.toLowerCase().split(/[^a-z]+/).filter(Boolean)
-const ROBUST = /^(bulk|mass|girth|thick|thickness|heavy|stout|muscle|muscles|brawn|broad|breadth|wide|width|depth|deep|chest|shoulder|shoulders|hump|belly|armor|armour|plate|plates|jaw|jowl|jowls|brow|keel)$/
+const ROBUST = /^(bulk|mass|girth|thick|thickness|heavy|stout|muscle|muscles|brawn|broad|breadth|wide|width|depth|deep|chest|shoulder|shoulders|hump|belly|armor|armour|plate|plates|jaw|jowl|jowls|brow|keel|thigh|thighs|feet|foot|paw|paws|knuckle|knuckles|forearm|forearms|claw|claws|nails)$/
 const GRACILE = /^(slender|thin|lean|gracile|delicate|slim)$/
 const LONG = /^(length|long|reach|height|tall|span)$/
 const LIMB = /^(leg|legs|limb|limbs|arm|arms|neck|tail|stilt|stilts|finger|fingers|digit|digits|forearm|forearms|shin|thigh)$/
@@ -91,7 +93,7 @@ export function geneLoadings(id, def) {
   if (def.options) return { robust: 0, ornate: 0, mature: 0 }
   const w = words(id), has = re => w.some(x => re.test(x))
   let robust = 0, ornate = 0, mature = 0
-  if (has(ROBUST)) robust += 0.8
+  if (has(ROBUST) && !has(LONG)) robust += 0.8
   if (has(GRACILE)) robust -= 0.7
   if (has(LONG) && has(LIMB)) robust -= 0.35
   if (has(ORNATE)) { ornate += 0.8; mature += 0.4 }
@@ -225,7 +227,7 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
       if (def.options) x = set ? writeGene(def, type.genes[id]) : r.next()
       else {
         const L = geneLoadings(id, def), base = set ? writeGene(def, type.genes[id]) : 0.5
-        x = base + spread * (r.bell() * 0.07 + 0.2 * (L.robust * axes.robust + L.ornate * axes.ornate + L.mature * mature))
+        x = base + spread * (r.bell() * 0.07 + AXIS * (L.robust * axes.robust + L.ornate * axes.ornate + L.mature * mature))
       }
     }
     genes[id] = roundTo(clamp(x), 3)
