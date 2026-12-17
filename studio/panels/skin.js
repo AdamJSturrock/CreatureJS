@@ -48,6 +48,11 @@ export function open(app, root) {
     const cv = g.skin.design?.skin?.covering ?? g.skin.covering
     const cover = typeof cv === 'string' ? cv : painted?.covering?.name
     root.append(h3('Covering'), chips(Object.keys(COVERINGS).map(k => ({ id: k, label: nice(k) })), cover, id => set({ covering: id }, `Covering: ${id}`)))
+    // How alien the skin may be: 0 could live on Earth, 0.5 alien but believable, 1 impossible materials.
+    const strange = g.skin.strange ?? g.strange ?? d?.strange ?? 0.5
+    root.append(h3('Strangeness'), slider({ label: 'Earthly to impossible', value: strange, min: 0, max: 1, step: 0.05,
+      format: v => v < 0.25 ? 'Earthly' : v < 0.6 ? 'Alien' : v < 0.85 ? 'Uncanny' : 'Impossible',
+      onchange: v => { app.strange = v; const n = structuredClone(app.genome); n.skin = { ...n.skin, strange: v }; commit(n, 'Strangeness'); show(n, { reason: 'edit' }) } }))
     root.append(h3('Tint'), slider({ label: 'Hue shift', value: g.skin.hueShift ?? 0, min: -40, max: 40, step: 1, format: v => `${v > 0 ? '+' : ''}${v}°`,
       onchange: v => set({ hueShift: v }, 'Hue shift') }))
   }

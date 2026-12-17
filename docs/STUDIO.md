@@ -27,7 +27,7 @@ The renderer is three.js `WebGPURenderer`, with its WebGL 2 backend when WebGPU 
 | Drag, wheel, pinch | Orbit and zoom. The camera follows the animal; left alone it drifts slowly round. |
 | The address | Always holds the whole genome. Copy it to share the animal. |
 | **Edit** | Every part with its job (leg, arm, wing, flipper, tentacle). Longer, thicker, more bent, another job, move a pair, remove, roll this part, add limbs, segments and ornaments. **Keep** a part, then press Space: a new animal grows round it. |
-| **Skin** | Colour scheme, markings, covering, hue. |
+| **Skin** | Colour scheme, markings, covering, strangeness (earthly to impossible materials), hue. |
 | **Motion** | Pace from standing to running, actions (call, strike, sleep and others), temper from calm to fierce, voice. Its voice plays on the first click. |
 | **Size** | One control from 3 cm to 100 m. A coin, a person, a bus or a tower stands beside it, and the body changes with size: thicker legs, smaller eyes, slower steps. Age from newborn to old. |
 | **Breed** | A mate and six living children. Click a child to carry the line on; the family line runs along the bottom. |
@@ -128,6 +128,6 @@ node studio/check.mjs --soft --steps load,evolve,edit,tabs --out /tmp/studio
 `addLimbs` with `job: 'wing'` (src/editor/ops.js) should also put a wing module in `design.modules`, `{ slot: 'limb', id, params }`, with the id of the best fitting of `WING_MODULES` (src/wild/modules/wingkit.js: bird, bat, pterosaur, insect, moth) and `rollParams` for its params. The module grows real wings at the shoulders of any body, with the bones the flight layer folds, and the body's grower should then leave out the kit's stick wings (`hasWingModule(design)`). Then the button and hand edits both give true wings with no Studio change.
 
 
-## A "Strangeness" slider (for the handles agent)
+## Strangeness
 
-The skin reads a dial `strange` from 0 (could live on Earth) through 0.5 (the default: alien but believable) to 1 (impossible materials). Please add a slider called "Strangeness" in the creature panel, 0 to 1 in steps of 0.05, default 0.5, that writes `genome.strange` (and passes it as `wish.strange` when it asks `wild(seed, wish)` for a new animal), then repaints. Repainting is enough: `paint()` reads `skin.strange`, then `genome.strange`, then the design's. Higher values make strange materials (glass, opal, iron, porcelain, obsidian, living light) and display palettes likelier. See docs/SURFACE.md, "Strangeness".
+The **Skin** tool has a **Strangeness** slider, 0 (could live on Earth) through 0.5 (the default: alien but believable) to 1 (impossible materials), in steps of 0.05. It writes `genome.skin.strange` and repaints; `paint()` reads `skin.strange`, then `genome.strange`, then the design's. New animals keep the setting: it goes to `wild(seed, wish)` as `wish.strange`. Higher values make strange materials (glass, opal, iron, porcelain, obsidian, living light) and display palettes likelier. See docs/SURFACE.md, "Strangeness".

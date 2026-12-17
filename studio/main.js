@@ -112,11 +112,11 @@ export async function show(genome, { reason = 'edit', quality, lane } = {}) {
  * A new wild animal, invented and judged in a worker: a seed goes in, an animal nobody designed comes out.
  * wish holds parts or traits to keep (see src/wild/invent.js), e.g. from locked parts.
  */
-export async function invent(seed = freshSeed(), wish = app.wish?.() ?? {}) {
+export async function invent(seed = freshSeed(), wish = { ...(app.strange != null ? { strange: app.strange } : {}), ...app.wish?.() }) {
   const from = app.genome?.skin?.design
   try {
     const r = await app.builder.send({ type: 'invent', seed, wish, from: from?.keep?.length ? from : null, lane: 'invent' })
-    if (r?.genome) return named(r.genome)
+    if (r?.genome) return named(app.strange != null ? { ...r.genome, skin: { ...r.genome.skin, strange: app.strange } } : r.genome)
   } catch (e) { console.warn('The wild generator failed for this seed; showing a painted family instead.', e) }
   // Never an empty stage: one of the painted families stands in.
   const clades = [...CLADES.keys()].filter(k => k !== 'wild' && k !== 'stalker')
