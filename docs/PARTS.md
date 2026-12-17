@@ -194,6 +194,24 @@ The plate shows the seven horn sets, then crest, spines, sail, plates, throat sa
 
 `dress(b, items, ctx)` applies the 70/25/5 rule. Each item is `{ kind, tier, ...options }` with `tier` `'accent'` (one focal ornament, full size), `'rhythm'` (one repeated family, 0.62) or `'calm'` (0.38). A second accent is demoted to rhythm and a second rhythm to calm. It returns what it placed and at which tier.
 
+## Wings
+
+![Bird, bat, pterosaur, dragonfly, bee and moth wings on the same body, from above](parts/wings.png)
+
+Limb modules in `src/wild/modules` (builders in `wingkit.js`). Each grows a pair of true wings at the shoulders of any body with a trunk (a kit torso, a flier body, or any chain of role `spine`), on the bones the flight layer (`src/motion/fly.js`) beats and folds, and adds the matching `flap` drive. A flier body (`skin-wing`, `four-wing`) leaves the limb slot open and grows no wings of its own when the design carries one of these.
+
+| Module | Bones | Skin | Folds | Fits |
+| --- | --- | --- | --- | --- |
+| `bird-wings` | shoulder, elbow, wrist, hand (Z fold) | a plumaged surface with a shaft line per feather; primaries fanned at the hand, slotted when it soars | Z against the flank | feathered fliers |
+| `bat-wings` | the arm and three long fingers from the wrist, a thumb claw | thin skin panels between fingers, each skinned across both, the great panel to the flank | fingers close like an umbrella (`style.fold` on each digit) | furred and bare fliers under 2 m |
+| `pterosaur-wings` | the arm and one giant wing finger; three clawed fingers at the wrist | skin from arm and finger back to the flank | the finger folds back along the forearm to walk on | skin and scale fliers over 1.2 m |
+| `insect-wings` | stiff blades on one hinge | veined glass: `dragonfly` (two long pairs splayed in an X), `fly` (one broad pair and knobbed halteres), `bee` (a small hind pair), `lacewing` (two veiny pairs) | flat back over the body | four-winged fliers |
+| `moth-wings` | two broad blades a side | opaque, painted like the body and its pattern | upright over the back (clap) | small four-winged plant and nectar feeders |
+
+Params (each module's `params`): `span` (half span in trunk lengths), `raise`, `sweep`, `at` (where along the trunk), and per kind `primaries`, `slots`, `fingers`, `cup`, `droop`, `shape`, `chord`, `hind`. Membranes take their colour from the animal's own living palette: warm thin skin for bats and pterosaurs, smoky glass for insects (`membraneSkin` in `flight.js`).
+
+The sheets are the `wingsheet` part (`src/wild/modules/sheets.js`): a cambered membrane between a leading and a trailing edge with a rounded spar, a wedge that thins a fleshy root into the skin, raised veins, open windows, a sagging free edge, and skin weights that move across the chord to a second bone (`across`), so a panel follows both fingers.
+
 ## Middle-sized forms
 
 `forms(b, ctx, options)` is for bodies sculpted by hand. Call it at the end of `grow()`: it reads the roles of the chains built so far and adds the forms that sit between the big masses and the skin's relief maps.

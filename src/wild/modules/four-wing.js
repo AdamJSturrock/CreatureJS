@@ -23,7 +23,7 @@ export default defineModule({
     const p = ctx.params, g = ctx.g, size = d.size ?? 1
     const hip = clamp(0.5 + 0.25 * (d.legLength ?? 0.6), 0.55, 0.72)
     const body = flierTrunk(b, { length: 0.8, hip, pitch: p.pitch, bulk: g('body.bulk') * 1.05, keel: 1.1 })
-    const legs = landingLegs(b, body, d, g, ctx, { thick: 0.7 })
+    const legs = landingLegs(b, body, d, g, ctx, { thick: 0.7, talons: d.size > 0.6 })
     const own = !hasWingModule(d), wings = own ? bladeWings(b, body, d, ctx, { span: p.span * (size < 0.5 ? 1.1 : 1), chord: p.chord, pairs: p.pairs, raise: p.raise, hind: p.hind }).map(w => ({ ...w, dressed: true })) : []
     const { neck, head } = flierHead(b, body, d, g, ctx, { neck: 0.7, head: 1.15 })
     const tail = flierTail(b, body, d, g, ctx, { length: 1.1, fan: 1.2 })

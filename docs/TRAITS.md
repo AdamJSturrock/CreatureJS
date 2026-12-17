@@ -38,12 +38,12 @@ Paws with or without drawn claws, one to five hooves, pads, bird feet (perching,
 A wing is not one thing. Each kind needs its own bones, skin, stroke and folding.
 | Kind | Bones and joints | Stroke | Folding | Here |
 |---|---|---|---|---|
-| Fly, bee, dragonfly, beetle | a stiff blade on one hinge that twists; no muscle in the wing; one or two pairs, front pair may be hard covers | fast figure of eight, hovers, darts | flat over the back, roof, or fan under covers | part |
-| Butterfly | broad soft blade, pairs overlap | slow, uneven, claps at the top | upright | missing |
-| Bird | upper arm, forearm, hand, with feathers that spread and close | down spread and forward, up half folded; flap and glide; small birds bound; large ones soar with slotted tips | Z fold against the body, hidden by the flank | part |
+| Fly, bee, dragonfly, beetle | a stiff blade on one hinge that twists; no muscle in the wing; one or two pairs, front pair may be hard covers | fast figure of eight, hovers, darts | flat over the back, roof, or fan under covers | part: `insect-wings` (dragonfly, fly with halteres, bee, lacewing); beetle covers missing |
+| Butterfly | broad soft blade, pairs overlap | slow, uneven, claps at the top | upright | part: `moth-wings` |
+| Bird | upper arm, forearm, hand, with feathers that spread and close | down spread and forward, up half folded; flap and glide; small birds bound; large ones soar with slotted tips | Z fold against the body, hidden by the flank | part: `bird-wings` |
 | Hummingbird | short arm, long hand, the shoulder turns right over | lifts on both strokes, true hover | as a bird | missing |
-| Bat | five long fingers, thumb, skin to the leg; about twenty joints | cupped, always reshaping | fingers close like an umbrella; hangs | part |
-| Pterosaur | one giant finger carries the skin | soars, launches by vaulting on its arms | walks on folded wings | missing |
+| Bat | five long fingers, thumb, skin to the leg; about twenty joints | cupped, always reshaping | fingers close like an umbrella; hangs | part: `bat-wings` (three fingers and a thumb; hanging missing) |
+| Pterosaur | one giant finger carries the skin | soars, launches by vaulting on its arms | walks on folded wings | part: `pterosaur-wings` (vaulting missing) |
 | Gliders | skin between legs (squirrel), spread ribs (Draco), flattened body (snake), webbed feet (frog), fins (fish) | no flapping: leap, steer, flare, land | skin shrinks back | part: hangs in the air as if flying |
 | Ray and manta | fin rays along the whole body | waves from front to back | none | part |
 

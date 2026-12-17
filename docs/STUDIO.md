@@ -122,3 +122,8 @@ node studio/check.mjs --soft --steps load,evolve,edit,tabs --out /tmp/studio
 ```
 
 `studio/check.mjs` drives the page in headless Chrome: it loads, presses keys, clicks, drags and takes screenshots. `--soft` renders on the CPU in a small window; without it, it uses the GPU.
+
+## Wings for the "Pair of wings" button (for the handles agent)
+
+`addLimbs` with `job: 'wing'` (src/editor/ops.js) should also put a wing module in `design.modules`, `{ slot: 'limb', id, params }`, with the id of the best fitting of `WING_MODULES` (src/wild/modules/wingkit.js: bird, bat, pterosaur, insect, moth) and `rollParams` for its params. The module grows real wings at the shoulders of any body, with the bones the flight layer folds, and the body's grower should then leave out the kit's stick wings (`hasWingModule(design)`). Then the button and hand edits both give true wings with no Studio change.
+

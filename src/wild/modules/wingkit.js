@@ -139,14 +139,15 @@ const sampleOn = (pts, s) => { const x = clamp(s) * (pts.length - 1), i = Math.m
 export function insectWings(b, parts, o) {
   const shape = o.shape ?? 'dragonfly', out = []
   const sets = {
-    dragonfly: [{ at: 0.9, k: 1, chord: [0.1, 0.24, 0.3, 0.3, 0.22, 0], rise: 0.25, tilt: 0.25 }, { at: 0.8, k: 0.95, chord: [0.13, 0.3, 0.34, 0.32, 0.22, 0], rise: 0.2, tilt: 0.25 }],
-    lacewing: [{ at: 0.9, k: 1, chord: [0.12, 0.3, 0.38, 0.38, 0.28, 0], rise: 0.55, tilt: 1 }, { at: 0.8, k: 0.9, chord: [0.11, 0.28, 0.35, 0.34, 0.25, 0], rise: 0.35, tilt: 0.9 }],
-    bee: [{ at: 0.88, k: 1, chord: [0.12, 0.3, 0.36, 0.34, 0.24, 0], rise: 0.5, tilt: 0.8 }, { at: 0.8, k: 0.62, chord: [0.1, 0.24, 0.28, 0.26, 0.18, 0], rise: 0.35, tilt: 0.8 }],
+    dragonfly: [{ at: 0.9, k: 1, yaw: 0.12, chord: [0.1, 0.24, 0.3, 0.3, 0.22, 0], rise: 0.25, tilt: 0.25 }, { at: 0.8, k: 0.95, yaw: -0.5, chord: [0.13, 0.3, 0.34, 0.32, 0.22, 0], rise: 0.2, tilt: 0.25 }],
+    lacewing: [{ at: 0.9, k: 1, yaw: 0.05, chord: [0.12, 0.3, 0.38, 0.38, 0.28, 0], rise: 0.55, tilt: 1 }, { at: 0.8, k: 0.9, yaw: -0.45, chord: [0.11, 0.28, 0.35, 0.34, 0.25, 0], rise: 0.35, tilt: 0.9 }],
+    bee: [{ at: 0.88, k: 1, yaw: 0, chord: [0.12, 0.3, 0.36, 0.34, 0.24, 0], rise: 0.5, tilt: 0.8 }, { at: 0.8, k: 0.62, yaw: -0.35, chord: [0.1, 0.24, 0.28, 0.26, 0.18, 0], rise: 0.35, tilt: 0.8 }],
     fly: [{ at: 0.86, k: 1, chord: [0.14, 0.36, 0.42, 0.4, 0.3, 0], rise: 0.3, tilt: 0.6 }]
   }[shape] ?? []
   sets.forEach((W, pair) => b.pair((sd, n) => {
     const root = wingRoot(b, parts, W.at, sd), L = o.span * root.L * W.k * (pair && o.hind ? o.hind : 1), raise = o.raise ?? 0.5
-    const r0 = root.pos, mid = add(r0, [sd * 0.5 * L, 0.3 * L * W.rise * (0.5 + raise), -0.1 * L]), tip = add(r0, [sd * L, 0.5 * L * W.rise * (0.5 + raise), -0.28 * L])
+    // the pairs splay: the fore pair a little forward, the hind pair back, so four wings read as four
+    const yaw = W.yaw ?? -0.25, r0 = root.pos, mid = add(r0, [sd * 0.5 * L, 0.3 * L * W.rise * (0.5 + raise), (yaw * 0.5 - 0.04) * L]), tip = add(r0, [sd * L * Math.cos(yaw * 0.6), 0.5 * L * W.rise * (0.5 + raise), (yaw - 0.06) * L])
     const wing = b.chain({ name: (pair ? 'hindwing' : 'forewing') + n, role: 'wing', build: 'bones', on: root.spine, at: W.at, points: [r0, mid, tip], radius: 0.02,
       limits: [{ max: 1.6, twist: 0.7 }, { max: 0.25, twist: 0.2 }] })
     const ST = [0, 0.15, 0.4, 0.7, 0.9, 1], dir = norm(sub(tip, r0)), back = perp3([0, -W.tilt, -1], dir), C = o.chord ?? 1
