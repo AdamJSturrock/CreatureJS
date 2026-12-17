@@ -12,6 +12,17 @@ const finish = (b, size, medium, opts = {}) => {
   plan.genome = { seed: 7 }
   return plan
 }
+/** Raise a finished plan by dy metres, so swimmers and fliers start clear of the ground. */
+export function lift(plan, dy) {
+  const up = p => { p[1] += dy }
+  for (const j of plan.joints) up(j.pos)
+  for (const c of plan.chains) c.points.forEach(up)
+  for (const m of [...plan.masses, ...plan.carves]) up(m.c)
+  for (const p of plan.parts) if (p.at) up(p.at)
+  for (const k in plan.sockets) up(plan.sockets[k].pos)
+  up(plan.bounds.min); up(plan.bounds.max)
+  return plan
+}
 const line = (a, b, n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + (b[k] - v) * i / (n - 1)))
 
 /** A snake: trunk, head, long tail. Drives: slither. */
@@ -36,7 +47,7 @@ export function fishPlan({ size = 1.2, drive = { type: 'undulate' } } = {}) {
   b.chain({ name: 'caudal.bottom', role: 'fin', on: tail, at: 1, points: [[0, 0.005, -0.55], [0, -0.05, -0.62], [0, -0.1, -0.66]], radius: [0.01, 0.007, 0.003], width: 0.4, height: 2.5, build: 'sweep' })
   b.chain({ name: 'dorsal', role: 'frill', on: spine, at: 0.6, joints: 3, points: [[0, 0.1, 0.05], [0, 0.16, 0.0], [0, 0.19, -0.06]], radius: [0.012, 0.008, 0.003], width: 0.4, height: 1, build: 'sweep' })
   b.drive(drive.type ?? 'undulate', drive)
-  return finish(b, size, 'sea')
+  return lift(finish(b, size, 'sea'), size * 0.4)
 }
 
 /** A whale: deep body, head, tail with flukes, four hydrofoil flippers. Drives: vertical undulation and rowing. */
@@ -50,7 +61,7 @@ export function whalePlan({ size = 14 } = {}) {
   b.pair((s, n) => b.chain({ name: 'hind' + n, role: 'fin', on: spine, at: 0.15, points: [[s * 0.09, -0.06, -0.16], [s * 0.17, -0.09, -0.2], [s * 0.24, -0.11, -0.25]], radius: [0.025, 0.017, 0.006], width: 1, height: 0.3, build: 'sweep' }))
   b.drive('undulate', { plane: 'vertical', from: 0.45, amplitude: 0.08 })
   b.drive('row', { chains: ['fore.L', 'fore.R', 'hind.L', 'hind.R'] })
-  return finish(b, size, 'sea')
+  return lift(finish(b, size, 'sea'), size * 0.3)
 }
 
 /** A ray: flat body with three fin rays per side and a whip tail. Drives: ray. */
@@ -65,7 +76,7 @@ export function rayPlan({ size = 3 } = {}) {
   })
   b.chain({ name: 'tail', role: 'tail', on: body, at: 0, joints: 10, points: line([0, 0, -0.2], [0, 0, -0.9], 4), radius: [0.02, 0.01, 0.006, 0.003], build: 'sweep' })
   b.drive('ray', {})
-  return finish(b, size, 'sea', { measure: 'span' })
+  return lift(finish(b, size, 'sea', { measure: 'span' }), size * 0.3)
 }
 
 /** A bell with a skirt and hanging tentacles. Drives: jet, drift. */
@@ -79,7 +90,7 @@ export function jellyPlan({ size = 1 } = {}) {
   }
   b.drive('jet', {})
   b.drive('drift', {})
-  return finish(b, size, 'sea', { measure: 'height' })
+  return lift(finish(b, size, 'sea', { measure: 'height' }), size * 1.2)
 }
 
 /** A four-winged flier with a tail, perching legs and a head. Drives: flap. */

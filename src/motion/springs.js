@@ -301,3 +301,48 @@ export function createSprings(motion) {
     }
   }
 }
+
+// ---------------------------------------------------------------- attitude
+
+const ATTITUDE = new WeakMap()
+
+/**
+ * The body's pitch and bank follow the path in 3D. Several drives can ask; the first layer to
+ * claim it (in layer order) owns it, so it is applied once. Returns the shared state.
+ */
+export function attitude(motion, owner) {
+  let a = ATTITUDE.get(motion)
+  if (!a) ATTITUDE.set(motion, a = { owner, pitch: 0, roll: 0, q: [0, 0, 0, 1], time: -1 })
+  return a
+}
+
+/**
+ * Advance the shared attitude once per update: pitch towards the climb angle, bank into turns.
+ * bank 0..1 scales the coordinated-turn bank angle. lag is a time constant in seconds.
+ */
+export function steer(motion, dt, { bank = 1, pitch = 1, lag = 0.3, hold = 0 } = {}) {
+  const a = attitude(motion), st = motion.state
+  if (a.time === motion.time && dt > 0) return a
+  a.time = motion.time
+  const v = st.vel ?? motion.input.velocity ?? [0, 0, 0], h = Math.hypot(v[0], v[2]), sp = Math.hypot(h, v[1])
+  const climb = sp > 1e-3 ? Math.atan2(v[1], h) * clamp(sp / (0.15 * (motion.plan.size || 1))) : 0
+  const g = motion.gravity || 9.81, turn = st.turn ?? 0
+  const roll = -Math.atan(clamp(turn * h / g, -3, 3)) * bank
+  const k = dt > 0 ? 1 - Math.exp(-dt / Math.max(0.02, lag)) : 1
+  a.pitch += (climb * pitch + hold - a.pitch) * k
+  a.roll += (roll - a.roll) * k
+  // nose up is a negative turn about +X; left side down is a negative turn about +Z
+  const hp = -a.pitch / 2, hr = a.roll / 2
+  a.q = [Math.sin(hp) * Math.cos(hr), -Math.sin(hp) * Math.sin(hr), Math.cos(hp) * Math.sin(hr), Math.cos(hp) * Math.cos(hr)]
+  return a
+}
+
+/** Turn the whole body by q (root space) about pivot c, on top of what is there. */
+export function turnBody(pose, q, c) {
+  const o = boneOf(pose, 0), d = sub3(o, c), r = qRotate(q, d)
+  pose.move(0, [c[0] + r[0] - o[0], c[1] + r[1] - o[1], c[2] + r[2] - o[2]])
+  pose.set(0, qMul(q, pose.get(0)))
+}
+
+/** Centre of the body in root space. */
+export const centreOf = plan => { const b = plan.bounds; return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] : [0, 0, 0] }
