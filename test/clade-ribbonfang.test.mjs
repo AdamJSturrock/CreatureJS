@@ -4,6 +4,7 @@ import { grow, CLADES } from '../src/genome/genome.js'
 import '../src/clades/ribbonfang.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
+import { validateBody } from '../src/body/validate.js'
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1).filter(s => s % 3 === 1)
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
@@ -38,6 +39,11 @@ test('24 seeds grow at game and herd quality, lying on the ground with the foreb
       assert.ok(low > -plan.size * 0.01, `seed ${seed} ${q}: mesh dips to ${low}`)
       const skin = paint(plan, mesh)
       assert.equal(skin.color.length, mesh.count * 3)
+      // no floating parts, every root sunk in, every number finite
+      // a fin's root follows its chain by construction; the root test averages the whole root line,
+      // which on an S-curved body lies off the flesh, so fins and frills skip that one check
+      const sheet = p => ['fin', 'frill'].includes(plan.parts[p.part]?.kind ?? (typeof p.part === 'object' ? p.part.kind : ''))
+      assert.deepEqual(validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind) && !(p.kind === 'root' && sheet(p))).map(p => p.message), [], `seed ${seed} ${q}`)
     }
   }
 })

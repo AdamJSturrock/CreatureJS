@@ -308,7 +308,8 @@ export default defineClade({
 
   skin(g, ctx) {
     // The archetype's own scheme wins; the painted look is the mire's.
-    const wet = { base: 'slick', roughness: 0.36, clearcoat: 0.6 }
+    // damp, warty amphibian skin: warts over the back, soft folds at the joints, pores everywhere
+    const wet = { base: 'slick', roughness: 0.44, clearcoat: 0.5, reliefs: [['wart', 0.02, 0.85, 'back'], ['fold', 0.025, 0.65, 'folds'], ['pore', 0.003, 0.5, 'all']] }
     if (ctx.genome.archetype !== 'mire') return { covering: wet, patterns: [{ kind: 'marbling', size: 0.8, coverage: 0.42 }, { kind: 'speckle', size: 0.7, coverage: 0.3 }] }
     return {
       scheme: 'marsh', covering: wet,

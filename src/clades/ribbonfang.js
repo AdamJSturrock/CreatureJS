@@ -179,13 +179,13 @@ export default defineClade({
   skin(g, ctx) {
     if (ctx.genome.archetype !== 'veil') return {}
     return {
-      covering: { base: 'scale', iridescence: 0.35, roughness: 0.4 },
+      // overlapping diamond scales on the back, wide transverse scutes under the belly and up the throat
+      covering: { base: 'scale', iridescence: 0.35, roughness: 0.42, reliefs: [['shingle', 0.012, 0.9, 'back'], ['scute', 0.03, 0.85, 'belly'], ['fold', 0.03, 0.4, 'folds']] },
       palette: {
         dorsal: '#1d1a3a', flank: '#2b2752', ventral: '#8c8272', extremity: '#171530', mark: '#141230', mark2: '#3e3870',
         accent: '#d2481e', inner: '#c23d1c', membrane: '#8f6f5a', hard: '#b8924a', hardTip: '#e8d6a8', iris: '#d99a2b', socket: '#17152e'
       },
-      patterns: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }],
-      reliefs: [{ map: 'shingle', repeat: 8, depth: 0.7, mask: 0 }, { map: 'scute', repeat: 4, depth: 0.6, mask: 1 }]
+      patterns: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }]
     }
   }
 })

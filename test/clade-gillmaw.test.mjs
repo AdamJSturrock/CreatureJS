@@ -4,6 +4,7 @@ import { grow, CLADES } from '../src/genome/genome.js'
 import '../src/clades/gillmaw.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
+import { validateBody } from '../src/body/validate.js'
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1).filter(s => s % 3 === 1)
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
@@ -31,6 +32,8 @@ test('24 seeds grow at game and herd quality with four feet on the ground', () =
       for (const v of mesh.position) assert.ok(Number.isFinite(v))
       const skin = paint(plan, mesh)
       assert.equal(skin.color.length, mesh.count * 3)
+      // no floating parts, every root sunk in, every number finite
+      assert.deepEqual(validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind)).map(p => p.message), [], `seed ${seed} ${q}`)
     }
   }
 })
