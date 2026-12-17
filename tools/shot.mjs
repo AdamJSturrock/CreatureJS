@@ -100,7 +100,7 @@ try {
 
 // Lights are placed relative to the camera: [right, up, towards the camera]. key is warm and soft from the upper left, rim cool from behind.
 const LIGHTS = {
-  studio: { bg: 0x4b4c4e, floor: 0x4b4c4e, env: 0.32, key: [0xffe3c8, 3.1, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.6, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.28], exposure: 1.05, bloom: [0.45, 0.4, 1.8] },
+  studio: { bg: 0x5b5c5f, floor: 0x5b5c5f, env: 0.32, key: [0xffe3c8, 3.1, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.6, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.28], exposure: 1.05, bloom: [0.45, 0.4, 1.8] },
   rim: { bg: 0x16181c, floor: 0x1d1e21, env: 0.08, key: [0xffe2c4, 0.7, [-0.6, 0.6, 0.8]], rim: [0xffd6a8, 7, [0.1, 0.55, -1.2]], fill: [0x6070a0, 0x101010, 0.1], exposure: 1.1, bloom: [0.6, 0.5, 1.5] },
   dusk: { bg: 0x262c3a, floor: 0x2e2c2a, env: 0.2, key: [0xff9a55, 3.4, [-1, 0.35, 0.3]], rim: [0x7f9cff, 1.8, [0.9, 0.6, -0.9]], fill: [0x5a6e9a, 0x2a1e18, 0.45], exposure: 1.05, bloom: [0.6, 0.5, 1.6] }
 }
@@ -126,12 +126,8 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   const backend = gpu ? (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2 (WebGPURenderer)') : 'webgl'
 
   const scene = new THREE.Scene()
-  const bg = new THREE.Color(L.bg)
-  scene.background = bg
-  // A backdrop that is tone mapped and fogged like the floor, so the floor dissolves into it without a horizon.
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: bg, side: THREE.BackSide, fog: true }))
-  scene.add(dome)
-  scene.fog = new THREE.Fog(bg, 10, 20)
+  // A seamless backdrop: one flat grey, and a floor that only shows the shadows falling on it.
+  scene.background = new THREE.Color(L.bg)
   const pmrem = new W.PMREMGenerator(renderer)
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
   scene.environmentIntensity = L.env
@@ -144,7 +140,7 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   key.shadow.bias = -0.0003
   key.shadow.normalBias = 0.015
   scene.add(hemi, key, key.target, rim, rim.target)
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: L.floor, roughness: 0.95 }))
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.42 }))
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
@@ -154,7 +150,7 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   grad.addColorStop(0, 'rgba(0,0,0,0.55)'); grad.addColorStop(0.45, 'rgba(0,0,0,0.3)'); grad.addColorStop(1, 'rgba(0,0,0,0)')
   bctx.fillStyle = grad; bctx.fillRect(0, 0, 128, 128)
   const blobTex = new THREE.CanvasTexture(blob)
-  const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false, fog: false }))
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false }))
   contact.rotation.x = -Math.PI / 2
   contact.renderOrder = -1
   scene.add(contact)
@@ -234,14 +230,12 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
     if (human) placeHuman(human, box, it.view)
     const all = box.clone()
     if (human) all.union(new THREE.Box3().setFromObject(human))
-    const dist = frame(THREE, cam, c, it.view, all, tw / th)
+    frame(THREE, cam, c, it.view, all, tw / th)
     // Ground, shadows, fog and lights follow the creature and the camera.
     const centre = all.getCenter(new THREE.Vector3()), size = all.getSize(new THREE.Vector3()), span = size.length()
     floor.position.set(centre.x, 0, centre.z); floor.scale.setScalar(span * 40)
     contact.position.set(centre.x, 0.002 * span, centre.z); contact.scale.set(Math.max(size.x, span * 0.2) * 1.5, Math.max(size.z, span * 0.2) * 1.5, 1)
     contact.material.opacity = THREE.MathUtils.clamp(1.2 - box.min.y / Math.max(1e-3, size.y) * 4, 0, 1)
-    dome.position.copy(cam.position); dome.scale.setScalar(dist + span * 30)
-    scene.fog.near = dist + span * 0.6; scene.fog.far = dist + span * 3.5
     const sc = key.shadow.camera, r = span * 0.7
     sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.near = 0.01; sc.far = span * 6; sc.updateProjectionMatrix()
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3(0, 1, 0), back = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).setY(0).normalize()

@@ -84,8 +84,23 @@ function surfaceNodes(mat, look, u, kind) {
       fine = fine.add(amt.mul(keep))
     }
   }
-  if (kind === 'hard') {
-    // Hard parts carry no chart: a fine procedural relief in bind space, carried to screen space by the chain rule.
+  if (kind === 'hard' && layers.length) {
+    // Hard parts without a chart of their own (plates, shells, beaks): the hard relief projected three ways in bind space,
+    // its bind-space slope carried to the screen by the chain rule, then Mikkelsen's surface gradient. Same in glsl.js.
+    const map = layers[0].tex.normal, nb = normalize(varying(attribute('normal', 'vec3'))), p = pb.mul(1 / Math.max(1e-4, layers[0].tile ?? 0.1))
+    const t0 = abs(nb).pow(4), tw = t0.div(t0.x.add(t0.y).add(t0.z))
+    const tx = texture(map, p.zy), ty = texture(map, p.xz.add(0.37)), tz = texture(map, p.xy.add(0.71))
+    const ax = tx.xy.mul(2).sub(1), ay = ty.xy.mul(2).sub(1), az = tz.xy.mul(2).sub(1)
+    const amt = float(layers[0].depth).mul(float(1).sub(relief.x)).mul(surface.z)
+    const grad = vec3(0, ax.y, ax.x).mul(tw.x).add(vec3(ay.x, 0, ay.y).mul(tw.y)).add(vec3(az.x, az.y, 0).mul(tw.z)).mul(amt.mul(-0.5))
+    const dHx = dot(grad, dFdx(pb)), dHy = dot(grad, dFdy(pb)), dp1 = dFdx(positionView), dp2 = dFdy(positionView)
+    const R1 = cross(dp2, N0), R2 = cross(N0, dp1), det = dot(dp1, R1)
+    dn = dn.add(normalize(det.abs().mul(N0).sub(det.sign().mul(dHx.mul(R1).add(dHy.mul(R2))))).sub(N0))
+    const t = tx.mul(tw.x).add(ty.mul(tw.y)).add(tz.mul(tw.z))
+    shade = shade.mul(mix(float(1), t.w.mul(0.7).add(0.3), amt))
+    vari = vari.add(amt.mul(smoothstep(1, 4, length(fwidth(p)).mul(layers[0].tex.size))).mul(0.06))
+  } else if (kind === 'hard') {
+    // Hard parts with no relief map at all: a fine procedural relief in bind space, carried to screen space by the chain rule.
     const relief3 = RELIEF[DETAIL_KINDS.pores], q = pb.mul(look.body.detailScale * 1.8)
     const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q)))).mul(surface.z).mul(float(1).sub(relief.x)), h0 = relief3(q), e = 0.08
     const g = vec3(relief3(q.add(vec3(e, 0, 0))), relief3(q.add(vec3(0, e, 0))), relief3(q.add(vec3(0, 0, e)))).sub(h0).div(e).mul(fade.mul(0.05))
@@ -114,6 +129,10 @@ function surfaceNodes(mat, look, u, kind) {
   // Flush: blood rising into thin skin when the pose asks for it.
   const color = mix(albedo, vec3(...look.scatter).mul(0.7), u.flush.mul(thin).mul(0.4)).toVar('xAlbedo')
   mat.colorNode = color
+  if (kind === 'body' && look.glass) {
+    // Glassy gel: clear where it faces the eye, cloudier at the rim. Same in glsl.js.
+    mat.opacityNode = mix(float(0.3), float(0.92), float(1).sub(abs(dot(N0, positionViewDirection))).pow(2))
+  }
   // Roughness and occlusion: the same formulas as glsl.js.
   const r0 = surface.x.add(rough).clamp(0.03, 1)
   const r1 = mix(r0, float(0.12), wet.mul(0.6))
@@ -231,7 +250,8 @@ export function tslMaterials(look, uniforms) {
   const body = new MeshSSSNodeMaterial({
     roughness: b.roughness, metalness: 0, sheen: b.sheen, sheenColor: new Color(...look.sheenColor), sheenRoughness: 0.55,
     clearcoat: look.wet > 0 ? 1 : 0, clearcoatRoughness: 0.08, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.55,
-    ...(g ? { transmission: g.transmission, ior: g.ior, thickness: g.thickness, attenuationColor: new Color(...g.attenuationColor), attenuationDistance: g.attenuationDistance } : {})
+    // Glassy gel is blended, not transmitted: the organs inside show through and the draw call budget holds.
+    ...(g ? { transparent: true } : {})
   })
   thinFilm(body, 180, 520)
   surfaceNodes(body, look, u, 'body')

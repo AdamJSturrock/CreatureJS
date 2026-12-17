@@ -57,7 +57,7 @@ export function resolveLook(plan, painted = {}) {
   look.reliefs = reliefLayers(painted, look, plan, reliefName, featuresOf)
   // Horns, claws and teeth: one relief (growth rings) read in their own chart, already in tiles.
   const hr = painted.hardRelief ?? m.hardRelief
-  look.hardReliefs = hr && reliefName(hr.map) ? [{ map: hr.map, repeat: 1, depth: num(hr.depth, 0.6), mask: 0 }] : []
+  look.hardReliefs = hr && reliefName(hr.map) ? [{ map: hr.map, repeat: 1, depth: num(hr.depth, 0.6), mask: 0, tile: featuresOf(hr.map) * num(hr.size, 0.01) }] : []
   return look
 }
 

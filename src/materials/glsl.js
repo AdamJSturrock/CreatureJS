@@ -71,15 +71,15 @@ attribute vec4 chart;
 attribute vec4 relief;
 attribute vec4 xtra;
 varying vec3 xGround; varying vec3 xMark; varying vec4 xSurface; varying vec4 xField;
-varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind;
+varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind; varying vec3 xBindN;
 `
 const VERT_MAIN = /* glsl */`
 xGround = groundColor; xMark = patternColor; xSurface = surface; xField = field;
-xChart = chart; xRelief = relief; xXtra = xtra; xBind = position;
+xChart = chart; xRelief = relief; xXtra = xtra; xBind = position; xBindN = normal;
 `
 
 const FRAG_PARS = /* glsl */`
-uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength, uFlush, uTransl, uWrap, uWetMax, uHardDetail;
+uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength, uFlush, uTransl, uWrap, uWetMax, uHardDetail, uHardRepeat;
 uniform vec3 uGlowColor, uScatter, uBreak;
 #if RELIEFS > 0
 uniform sampler2D uRelN0, uRelE0;
@@ -95,7 +95,7 @@ uniform vec3 uRepeat, uDepth, uMapSize, uMask0, uMask1, uMask2;
 uniform sampler2D uBreakMap;
 #endif
 varying vec3 xGround; varying vec3 xMark; varying vec4 xSurface; varying vec4 xField;
-varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind;
+varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBind; varying vec3 xBindN;
 vec3 xDN = vec3(0.0);
 float xRough = 0.0, xVar = 0.0, xShade = 1.0, xTint = 1.0, xTrans = 0.0, xThin = 0.0, xWet = 0.0, xFine = 0.0, xAO = 1.0;
 ${NOISE}
@@ -166,8 +166,27 @@ const FRAG_COLOR = /* glsl */`
 #if RELIEFS > 2
   xLayer(uRelN2, uRelE2, uRepeat.z, uDepth.z, dot(xRelief.xyz, uMask2), uMapSize.z, TA, BA, TB, BB);
 #endif
+#if defined( HARD_TRI ) && RELIEFS > 0
+  // Hard parts without a chart of their own (plates, shells, beaks): the hard relief projected three ways in bind space,
+  // its bind-space slope carried to the screen by the chain rule, then Mikkelsen's surface gradient. Same in tsl.js.
+  {
+    vec3 nb = normalize(xBindN), p = xBind * uHardRepeat;
+    vec3 tw = pow(abs(nb), vec3(4.0)); tw /= tw.x + tw.y + tw.z;
+    vec4 tx = texture2D(uRelN0, p.zy), ty = texture2D(uRelN0, p.xz + 0.37), tz = texture2D(uRelN0, p.xy + 0.71);
+    vec2 ax = tx.xy * 2.0 - 1.0, ay = ty.xy * 2.0 - 1.0, az = tz.xy * 2.0 - 1.0;
+    float amt = uDepth.x * (1.0 - xRelief.x) * xSurface.z;
+    vec3 grad = -(tw.x * vec3(0.0, ax.y, ax.x) + tw.y * vec3(ay.x, 0.0, ay.y) + tw.z * vec3(az.x, az.y, 0.0)) * amt * 0.5;
+    float dHx = dot(grad, dFdx(xBind)), dHy = dot(grad, dFdy(xBind));
+    vec3 R1 = cross(dp2, N0), R2 = cross(N0, dp1);
+    float det = dot(dp1, R1);
+    xDN += normalize(abs(det) * N0 - sign(det) * (dHx * R1 + dHy * R2)) - N0;
+    vec4 t = tw.x * tx + tw.y * ty + tw.z * tz;
+    xShade *= mix(1.0, 0.3 + 0.7 * t.w, amt);
+    xVar += amt * smoothstep(1.0, 4.0, length(fwidth(p)) * uMapSize.x) * 0.06;
+  }
+#endif
 #if DETAIL_KIND > 0
-  // Hard parts carry no chart: a fine procedural relief in bind space instead.
+  // Hard parts with no relief map at all: a fine procedural relief in bind space instead.
   {
     vec3 q = xBind * uHardDetail;
     float fade = (1.0 - smoothstep(0.25, 0.7, length(fwidth(q)))) * (1.0 - xRelief.x);
@@ -196,6 +215,10 @@ const FRAG_COLOR = /* glsl */`
   xThin = clamp(max(1.0 - smoothstep(0.05, 0.6, xField.z), xTrans), 0.0, 1.0);
   // Flush: blood rising into thin skin when the pose asks for it (threat, effort).
   diffuseColor.rgb = mix(diffuseColor.rgb, uScatter * 0.7, uFlush * xThin * 0.4);
+#ifdef GLASS
+  // Glassy gel: clear where it faces the eye, cloudier at the rim. Same in tsl.js.
+  diffuseColor.a = mix(0.3, 0.92, pow(1.0 - abs(dot(N0, normalize(vViewPosition))), 2.0));
+#endif
   // Occlusion for the indirect light, from the baked occlusion and the relief cavities. Same in tsl.js.
   xAO = mix(0.45, 1.0, smoothstep(0.1, 0.85, xField.x)) * mix(0.7, 1.0, xShade);
 }
@@ -258,7 +281,7 @@ function common(look, uniforms, kind) {
     uGlowColor: { value: new Color(...look.glow.color) }, uScatter: { value: new Color(...look.scatter) },
     uTransl: { value: kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency },
     uWrap: { value: kind === 'hard' ? 0.05 : look.covering === 'fur' ? 0.45 : 0.25 },
-    uWetMax: { value: look.wet }, uHardDetail: { value: look.body.detailScale * 1.8 },
+    uWetMax: { value: look.wet }, uHardDetail: { value: look.body.detailScale * 1.8 }, uHardRepeat: { value: 1 },
     uRepeat: { value: new Vector3(...[0, 1, 2].map(i => pad(i)?.repeat ?? 1)) },
     uDepth: { value: new Vector3(...[0, 1, 2].map(i => layers[i]?.depth ?? 0)) },
     uMapSize: { value: new Vector3(...[0, 1, 2].map(i => pad(i)?.tex.size ?? 256)) },
@@ -268,8 +291,10 @@ function common(look, uniforms, kind) {
   layers.forEach((l, i) => { u['uRelN' + i] = { value: l.tex.normal }; u['uRelE' + i] = { value: l.tex.extra } })
   const breakup = kind === 'hard' ? null : breakupTexture()
   if (breakup) u.uBreakMap = { value: breakup }
-  const detail = kind === 'hard' ? DETAIL_KINDS.pores : 0
-  return { u, defines: { RELIEFS: layers.length, DETAIL_KIND: detail, ...(breakup ? { BREAKUP: '' } : {}), ...(kind === 'hard' ? {} : { WET_COAT: '' }) }, key: `${kind}-${layers.length}-${detail}-${breakup ? 1 : 0}` }
+  const detail = kind === 'hard' && !layers.length ? DETAIL_KINDS.pores : 0
+  if (kind === 'hard' && layers.length) u.uHardRepeat = { value: 1 / Math.max(1e-4, layers[0].tile ?? 0.1) }
+  const glass = kind === 'body' && look.glass
+  return { u, defines: { RELIEFS: layers.length, DETAIL_KIND: detail, ...(breakup ? { BREAKUP: '' } : {}), ...(kind === 'hard' ? {} : { WET_COAT: '' }), ...(glass ? { GLASS: '' } : {}), ...(kind === 'hard' && layers.length ? { HARD_TRI: '' } : {}) }, key: `${kind}-${layers.length}-${detail}-${breakup ? 1 : 0}-${glass ? 1 : 0}` }
 }
 
 function extend(mat, look, uniforms, kind) {
@@ -401,7 +426,8 @@ export function glslMaterials(look, uniforms) {
   const body = extend(thinFilm(new MeshPhysicalMaterial({
     roughness: b.roughness, metalness: 0, sheen: b.sheen, sheenColor: new Color(...look.sheenColor), sheenRoughness: 0.55,
     clearcoat: look.wet > 0 ? 1 : 0, clearcoatRoughness: 0.08, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.55,
-    ...(g ? { transmission: g.transmission, ior: g.ior, thickness: g.thickness, attenuationColor: new Color(...g.attenuationColor), attenuationDistance: g.attenuationDistance } : {})
+    // Glassy gel is blended, not transmitted: the organs inside show through and the draw call budget holds.
+    ...(g ? { transparent: true } : {})
   }), 180, 520), look, uniforms, 'body')
   const hard = extend(thinFilm(new MeshPhysicalMaterial({
     roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.2, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.6
