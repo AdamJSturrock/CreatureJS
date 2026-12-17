@@ -58,7 +58,7 @@ async function boot() {
   await show(genome, { reason: linked ? 'load' : 'evolve' })
   app.history.push(app.genome, 'Start')
   syncButtons()
-  hint(matchMedia('(pointer: coarse)').matches ? 'Tap New animal for another, or drag to look around' : 'Space for a new animal · drag to look around')
+  hint(matchMedia('(pointer: coarse)').matches ? 'Tap a part to shape it, or New animal for another' : 'Click a part to shape it · Space for a new animal')
   setTimeout(() => { if (!app.touched) hint('') }, 9000)
   // Optional tools load after the first frame so the animal appears at once.
   import('./pick.js').then(m => { app.pick = new m.Picker(app) }).catch(e => console.error(e))
