@@ -88,6 +88,13 @@ function frameOf(dir) {
 
 export function eye(ctx, spec) {
   const form = spec.form ?? 'camera'
+  // An eye smaller than about 6% of the radius of the body it sits on (a bell rim, a broad head)
+  // is a speck that cannot show a pupil or a glint; it grows to that, ball and lids together.
+  const host = ctx.plan.chains[spec.chain]
+  if (host && spec.at && form !== 'ocellus') {
+    const t = ctx.field && host.build === 'field' ? ctx.field.along(host.id, ...spec.at).t : 0.5, least = host.radiusAt(clamp(t)) * 0.06 / ctx.plan.unit
+    if (spec.radius < least) spec = { ...spec, radius: least }
+  }
   if (spec.at && ctx.field && spec.unbury !== false) spec = unbury(ctx, spec)
   if (form === 'compound') return dome(ctx, spec, 1)
   if (form === 'ocellus') return dome(ctx, spec, 2)

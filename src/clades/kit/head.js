@@ -61,7 +61,7 @@ const FAMILIES = {
     skull: [[0.06, -0.02, 0.17, 1.05, 0.95], [0.08, 0.25, 0.19, 1.2, 0.92], [0.07, 0.52, 0.155, 1.0, 0.9], [0.045, 0.76, 0.125, 0.85, 0.92], [0.025, 0.9, 0.108, 0.85, 0.92]],
     square: 0.6, jawSquare: 0.6, pitch: 0.22,
     jaw: [[-0.1, 0.16, 0.1, 1.4, 1.1], [0, 0.55, 0.08, 1.02, 0.88], [0, 0.9, 0.065, 0.92, 0.82]],
-    eye: { z: 0.5, theta: 0.72, gaze: [0.42, 0.04, 0.9], radius: 0.047, depth: 0.45 },
+    eye: { z: 0.5, theta: 0.72, gaze: [0.42, 0.04, 0.9], radius: 0.052, depth: 0.45 },
     gape: 0.62, brow: 1, cheek: 1.1, temple: 1, masseter: 1.2, crest: 0.6, muzzle: 'planes', nostril: { z: 0.97, theta: 0.55 }, ear: { z: 0.12, theta: 1.35 }
   },
   grazer: {
@@ -89,14 +89,14 @@ const FAMILIES = {
     skull: [[0.08, 0, 0.21, 1.05, 0.95], [0.12, 0.26, 0.25, 1.1, 0.92], [0.08, 0.6, 0.22, 1.06, 0.86], [0.0, 0.86, 0.17, 0.98, 0.78], [-0.05, 1, 0.13, 0.95, 0.75]],
     square: 0.3, pitch: 0.12,
     jaw: [[-0.08, 0.34, 0.12, 1.5, 0.8], [-0.17, 0.66, 0.1, 1.3, 0.72], [-0.19, 0.92, 0.08, 1.15, 0.8]],
-    eye: { z: 0.74, theta: 0.72, gaze: [0.3, 0.02, 0.95], radius: 0.043, depth: 0.5 },
+    eye: { z: 0.74, theta: 0.72, gaze: [0.3, 0.02, 0.95], radius: 0.055, depth: 0.5 },
     gape: 0.5, brow: 1.45, cheek: 1.2, temple: 0.5, masseter: 0.8, crest: 0, muzzle: 'soft', nostril: { z: 0.985, theta: 0.5 }, ear: { z: 0.3, theta: 1.4 }
   },
   casque: {
     skull: [[0.06, 0, 0.14, 0.92, 1], [0.11, 0.2, 0.155, 0.9, 1.04], [0.09, 0.42, 0.13, 0.84, 1.04], [0.02, 0.6, 0.1, 0.8, 1], [-0.04, 0.72, 0.075, 0.8, 1]],
     square: 0.15, pitch: 0.1,
     jaw: [[-0.07, 0.2, 0.075, 1.35, 0.85], [-0.12, 0.55, 0.05, 1, 0.8], [-0.17, 0.95, 0.018, 0.8, 0.7]],
-    eye: { z: 0.36, theta: 1.0, gaze: [0.75, 0.12, 0.65], radius: 0.045, depth: 0.45 },
+    eye: { z: 0.36, theta: 1.0, gaze: [0.75, 0.12, 0.65], radius: 0.055, depth: 0.45 },
     gape: 0.4, brow: 0.7, cheek: 0.45, temple: 0.3, masseter: 0.5, crest: 0, muzzle: 'beak', nostril: { z: 0.66, theta: 0.65 }, ear: null, casque: true
   },
   round: {
@@ -383,7 +383,7 @@ function casque(c) {
   const { b, L, head } = c
   // a hornbill's casque: low, over the root of the bill and in front of the eyes, never a helmet over them
   b.mass({ on: head, shape: 'capsule', at: c.surf(0.25, 0, 0.95), to: c.surf(0.62, 0, 0.95), r: [0.045 * L, 0.025 * L], blend: 0.05 * L })
-  b.part('casque', { on: head, from: c.tAt(Math.max(0.3, c.F.eye.z + 0.02)), to: c.tAt(0.72), height: (c.spec.casque ?? 0.17) * L, peak: 0.55, lean: 0.15, crest: 0.15 })
+  b.part('casque', { on: head, from: c.tAt(Math.max(0.4, c.F.eye.z + 0.12)), to: c.tAt(0.74), height: (c.spec.casque ?? 0.12) * L, peak: 0.6, lean: 0.1, crest: 0.15 })
 }
 
 function hood(c, eyes) {
@@ -868,14 +868,14 @@ function eyePlan(c, opts, def) {
 
 /**
  * Eye radius in head lengths, kept where an eye reads as an animal's: a ball much bigger than
- * about 7% of the skull is a cartoon, one under 3.8% disappears. The ceiling is soft, so a clade
+ * about 7% of the skull is a cartoon, one under 4.5% loses its pupil and its glint at a distance. The ceiling is soft, so a clade
  * that wants big eyes still gets bigger ones. size (metres, optional) moves both bounds: small
  * animals have relatively big eyes, colossal ones small eyes.
  */
 export function eyeSize(radius, size) {
   // the floor holds at every size: below it an eye cannot show a pupil or a highlight in a
   // three-quarter close-up, however big the animal
-  const k = size ? clamp((size / 2) ** -0.18, 0.6, 1.6) : 1, hi = 0.07 * k, lo = 0.038
+  const k = size ? clamp((size / 2) ** -0.18, 0.6, 1.6) : 1, hi = 0.07 * k, lo = 0.045
   return radius > hi ? hi + (radius - hi) * 0.35 : Math.max(lo, radius)
 }
 
