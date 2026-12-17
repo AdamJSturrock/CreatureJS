@@ -87,30 +87,30 @@ export default defineClade({
     const SP = g('legs.splay'), Y0 = 0.34 * LL, sag = g('body.sag')
 
     // --- trunk: rump to chest, a low wide barrel with a slight rise over the loins
-    const zs = [-0.18, 0, 0.37, 0.66, 0.8].map(z => z * BL), ys = [-0.015, 0.0, 0.055, 0.085, 0.07].map(y => Y0 + y)
+    const zs = [-0.17, 0, 0.35, 0.63, 0.76].map(z => z * BL), ys = [0.01, 0.04, 0.1, 0.125, 0.11].map(y => Y0 + y)
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
-      radius: [0.16, 0.19, 0.235, 0.245, 0.225].map(r => r * B), width: [1.12, 1.2, 1.22, 1.24, 1.2], height: [0.88, 0.86, 0.84, 0.86, 0.9],
+      radius: [0.17, 0.21, 0.26, 0.27, 0.245].map(r => r * B), width: [1.1, 1.14, 1.14, 1.15, 1.12], height: [0.9, 0.9, 0.9, 0.92, 0.95],
       square: 0.2, soft: 1
     })
     // belly slung between the legs, deepest just behind the shoulders
-    b.mass({ on: spine, at: [0, Y0 - 0.1 * sag, 0.35 * BL], r: [0.22 * B, 0.11 * B * (0.7 + 0.3 * sag), 0.33 * BL], blend: 0.1 })
+    b.mass({ on: spine, at: [0, Y0 - 0.11 * sag, 0.33 * BL], r: [0.22 * B, 0.125 * B * (0.7 + 0.3 * sag), 0.32 * BL], blend: 0.1 })
     // brisket: broad pale chest under the throat
-    b.mass({ on: spine, at: [0, Y0 - 0.07, 0.7 * BL], r: [0.22 * B, 0.15 * B, 0.16], rot: qEuler(0.15, 0, 0), blend: 0.08 })
+    b.mass({ on: spine, at: [0, Y0 - 0.06, 0.66 * BL], r: [0.23 * B, 0.18 * B, 0.18], rot: qEuler(0.15, 0, 0), blend: 0.08 })
     // loins and the low dome of the pelvis
     b.mass({ on: spine, at: [0, Y0 + 0.08, 0.06 * BL], r: [0.15 * B, 0.08, 0.2], blend: 0.08 })
     // shoulders: a rounded mass over each forelimb
     b.pair(s => b.mass({ on: spine, at: [s * 0.19 * B, Y0 + 0.04, 0.64 * BL], r: [0.11 * B, 0.13, 0.14], blend: 0.07 }))
 
     // --- tail: round where it leaves the hips, a tall thin paddle that sweeps up
-    const TL = g('tail.length'), TH = g('tail.height'), lift = g('tail.lift'), seg = 0.26 * TL
-    const arc = [], ang = [0, 6, 20, 42, 68].map(a => a * D * lift)
-    let q = [0, Y0, zs[0] + 0.02]
+    const TL = g('tail.length'), TH = g('tail.height') * 1.2, lift = g('tail.lift'), seg = 0.245 * TL
+    const arc = [], ang = [0, 5, 14, 27, 40].map(a => a * D * lift)
+    let q = [0, Y0 + 0.03, zs[0] + 0.02]
     arc.push(q)
     for (let i = 1; i < 5; i++) { const a = (ang[i - 1] + ang[i]) / 2; q = [0, q[1] + Math.sin(a) * seg, q[2] - Math.cos(a) * seg]; arc.push(q) }
     const tail = b.chain({
       name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: arc,
-      radius: [0.16 * B, 0.14, 0.2 * TH, 0.26 * TH, 0.25 * TH], width: [1.0, 0.58, 0.23 / TH, 0.17 / TH, 0.15 / TH], height: [0.88, 1.08, 1.18, 1.24, 1.2],
+      radius: [0.14 * B, 0.13, 0.2 * TH, 0.26 * TH, 0.25 * TH], width: [1.0, 0.6, 0.23 / TH, 0.17 / TH, 0.15 / TH], height: [0.88, 1.08, 1.18, 1.24, 1.2],
       blend: 0.12, soft: 1, limits: [{ max: 0.5, twist: 0.1 }]
     })
     // the root of the tail swells into the hips
@@ -127,12 +127,12 @@ export default defineClade({
     // --- neck and head
     const NL = g('neck.length'), nz = zs[4]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2,
-      points: [[0, Y0 + 0.05, nz - 0.02], [0, Y0 + 0.09, nz + 0.07 * NL], [0, Y0 + 0.13, nz + 0.13 * NL]],
+      points: [[0, Y0 + 0.09, nz - 0.02], [0, Y0 + 0.12, nz + 0.07 * NL], [0, Y0 + 0.14, nz + 0.13 * NL]],
       radius: [0.21 * B, 0.2 * B, 0.19 * B], width: 1.32, height: 0.82, blend: 0.1, limits: [{ max: 0.35, twist: 0.2 }] })
     // throat: the pale gular pouch between the jaw and the chest
-    b.mass({ on: neck, at: [0, Y0 - 0.08, nz + 0.1 * NL], r: [0.17 * B, 0.11, 0.17], blend: 0.08 })
+    b.mass({ on: neck, at: [0, Y0 - 0.04, nz + 0.08 * NL], r: [0.18 * B, 0.12, 0.16], blend: 0.08 })
 
-    const HS = g('head.size') * allo.head, HL = 0.5 * HS, HW = g('head.width'), SL = g('snout.length')
+    const HS = g('head.size') * allo.head, HL = 0.4 * HS, HW = g('head.width'), SL = g('snout.length')
     const origin = neck.point(1)
     const fr = headFrame(neck, { origin, length: HL, pitch: 0 })
     const zf = z => z <= 0.35 ? z : 0.35 + (z - 0.35) * SL
@@ -179,9 +179,9 @@ export default defineClade({
     // lower jaw: two mandible halves with a rolled lip along the top, meeting in a deep cleft at the chin
     const JD = g('jaw.depth'), open = 12 * D
     const jaws = b.pair((s, n) => {
-      const pts = [P(s * 0.4, -0.2, 0.15), P(s * 0.34, -0.33 * JD, 0.54), P(s * 0.14, -0.35 * JD, 0.95)]
+      const pts = [P(s * 0.42, -0.2, 0.15), P(s * 0.36, -0.35 * JD, 0.56), P(s * 0.15, -0.37 * JD, 0.99)]
       const jaw = b.chain({ name: 'jaw' + n, role: 'jaw', on: head, at: 0.2, joints: 1, points: pts,
-        radius: [0.17, 0.19, 0.145].map(r => r * HL), width: [1.12, 1.08, 1.0], height: [0.88, 0.95 * JD, 1.0 * JD], square: 0.35, blend: 0.05 * HL,
+        radius: [0.2, 0.23, 0.175].map(r => r * HL), width: [1.08, 1.04, 0.98], height: [0.95, 1.1 * JD, 1.15 * JD], square: 0.35, blend: 0.05 * HL,
         style: { open, split: s }, limits: [{ max: 0.85, twist: 0.3 }] })
       b.rest(jaw.base, [-open, 0, 0])
       b.mass({ on: jaw, shape: 'capsule', at: P(s * 0.46, -0.2, 0.3), to: P(s * 0.16, -0.21, 1.0), r: [0.034 * HL, 0.028 * HL], blend: 0.02 * HL })
@@ -192,9 +192,9 @@ export default defineClade({
       b.carve({ on: jaw, shape: 'crease', at: P(s * 0.34, -0.26, 0.62), to: P(s * 0.2, -0.42 * JD, 0.68), r: 0.022 * HL, depth: 0.01 * HL })
       return jaw
     })
-    b.carve({ on: head, all: true, at: P(0, -0.3 * JD, 0.98), r: [0.03 * HL, 0.12 * HL * JD, 0.08 * HL], region: 'mouth', blend: 0.01 * HL })
+    b.carve({ on: head, all: true, at: P(0, -0.3 * JD, 0.98), r: [0.03 * HL, 0.12 * HL * JD, 0.08 * HL], region: 'lip', blend: 0.01 * HL })
     // the mouth line: a dark recess under the brim all the way round to the corners
-    b.carve({ on: head, all: true, at: P(0, -0.165, 0.68), r: [0.8 * HW * HL, 0.018 * HL, 0.3 * HL], region: 'mouth', blend: 0.008 * HL })
+    b.carve({ on: head, all: true, at: P(0, -0.165, 0.68), r: [0.8 * HW * HL, 0.018 * HL, 0.3 * HL], region: 'lip', blend: 0.008 * HL })
     // throat folds
     for (let i = 0; i < 3; i++) {
       const z = -0.06 - i * 0.12, y = -0.5 + i * 0.02
@@ -203,7 +203,7 @@ export default defineClade({
 
     // eyes: on low turrets high on the skull, under an angry nodular brow
     const temper = { ...TEMPERS.menacing, cover: 0.3 }
-    const c = { b, P, V, L: HL, head, temper }
+    const c = { b, P, V, L: HL, head, temper, brow: 0, recess: 0.3 }
     const ER = 0.068 * g('eyes.size') * allo.eye ** 0.5, BR = g('brow.size')
     b.pair(s => b.mass({ on: head, at: P(s * 0.3, 0.06, 0.52), r: [0.15 * HL, 0.1 * HL, 0.18 * HL].map(r => r * wob(0.08)), blend: 0.06 * HL }))
     const eyes = b.pair((s, n) => cameraEye(c, s, n, [0.3, 0.135, 0.53], [0.62, 0.28, 0.74], ER, 'slit', true))
@@ -220,9 +220,9 @@ export default defineClade({
     const GN = g('gills.count'), GLn = g('gills.length') * allo.appendage, GS = g('gills.spread')
     b.pair((s, n) => {
       for (let i = 0; i < GN; i++) {
-        const f = GN > 1 ? i / (GN - 1) : 0.5, el = lerp(-35, 72, f) * D * GS
-        const root = P(s * (0.7 * HW - 0.08 * f), lerp(-0.24, 0.12, f), lerp(0.14, 0.02, f))
-        const out = norm([s * Math.cos(el) * 0.75, Math.sin(el) * 0.8, -0.8])
+        const f = GN > 1 ? i / (GN - 1) : 0.5, el = lerp(-25, 85, f) * D * GS
+        const root = P(s * (0.72 * HW - 0.1 * f), lerp(-0.2, 0.18, f), lerp(0.14, 0.0, f))
+        const out = norm([s * Math.cos(el) * 0.85, Math.sin(el) * 0.95, -0.5])
         const Lg = (0.32 + 0.1 * Math.sin(f * Math.PI) + 0.06 * f) * GLn * HS * wob(0.14)
         const p1 = mad(root, out, Lg * 0.36), p2 = mad(mad(root, out, Lg * 0.68), [0, -1, -0.2], Lg * 0.06), tip = mad(mad(root, out, Lg * 0.92), [0, -1, -0.3], Lg * 0.2)
         const stalk = b.chain({ name: `gill${i}${n}`, role: 'frill', on: head, at: 0.1, build: 'sweep', joints: 1, points: [root, p1, p2, tip],
@@ -235,7 +235,7 @@ export default defineClade({
     // --- legs: sprawled, elbows and knees out, big webbed feet
     const FS = g('feet.size'), fr0 = 0.028 * FS, web = g('feet.web')
     b.pair((s, n) => {
-      const fp = [[s * 0.16 * B, Y0 - 0.06, 0.66 * BL], [s * 0.38 * SP * B, Y0 - 0.14, 0.57 * BL], [s * 0.41 * SP * B, 0.1, 0.67 * BL], [s * 0.44 * SP * B, fr0, 0.78 * BL]]
+      const fp = [[s * 0.16 * B, Y0 - 0.06, 0.62 * BL], [s * 0.38 * SP * B, Y0 - 0.13, 0.55 * BL], [s * 0.43 * SP * B, 0.1, 0.71 * BL], [s * 0.47 * SP * B, fr0, 0.85 * BL]]
       const fore = b.chain({ name: 'fore' + n, role: 'leg', order: 0, on: spine, at: 0.85, points: fp,
         radius: [0.12, 0.105, 0.085, 0.055].map(r => r * LB), blend: 0.08,
         limits: [{ max: 1.0, twist: 0.4 }, { axis: [0, 0, 1], min: -1.1, max: 1.1 }, { axis: [1, 0, 0], min: -0.9, max: 0.9 }] })
@@ -313,8 +313,8 @@ export default defineClade({
     return {
       scheme: 'marsh', covering: wet,
       palette: {
-        dorsal: '#33362a', flank: '#40442f', ventral: '#878475', limb: '#3b3e2f', extremity: '#2c2e24', mark: '#50532f', mark2: '#6e6e45',
-        accent: '#b3262e', membrane: '#7c1a26', inner: '#6a1820', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
+        dorsal: '#2c2d27', flank: '#36382e', ventral: '#7c7a70', limb: '#32342b', extremity: '#262722', mark: '#4a4c34', mark2: '#5f6046',
+        accent: '#b3262e', membrane: '#9c0e20', inner: '#5e161c', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
       },
       patterns: [{ kind: 'marbling', size: 0.45, coverage: 0.3 }, { kind: 'speckle', size: 0.7, coverage: 0.25, color: 'mark' }]
     }
