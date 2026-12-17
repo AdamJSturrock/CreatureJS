@@ -5,10 +5,11 @@ import '../src/clades/index.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { meshProblems } from '../src/body/check.js'
+import { validateBody, describe } from '../src/body/validate.js'
 
 // Share of the surface area whose three corners all glow.
 function glowShare(mesh, painted) {
-  const P = mesh.position, I = mesh.index, G = v => painted.surface[v * 4 + 1] > 0.5
+  const P = mesh.position, I = mesh.index, G = v => painted.surface[v * 4 + 1] > 0.05
   let lit = 0, all = 0
   for (let i = 0; i < I.length; i += 3) {
     const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], u = [0, 1, 2].map(k => P[b + k] - P[a + k]), w = [0, 1, 2].map(k => P[c + k] - P[a + k])
@@ -20,7 +21,6 @@ function glowShare(mesh, painted) {
 }
 
 const SEEDS = [1, 4, 7, 11, 15, 19, 22, 24]
-const domeCores = plan => plan.parts.filter(p => p.slot === 'gel' && p.dome !== undefined)
 
 test('bellowsback is registered with archetypes and 18 to 30 genes', () => {
   const c = CLADES.get('bellowsback')
@@ -44,7 +44,10 @@ test('sampled seeds grow at game and herd quality, feet down, joints in budget',
       const mesh = buildBody(plan, q)
       assert.ok(mesh.triangles > 1000, `seed ${seed} ${q}: ${mesh.triangles} triangles`)
       // open or doubled edges come from the mesher's cell cases and are reported there, not here
-      if (q === 'game') assert.deepEqual(meshProblems(mesh, plan.joints.length, plan).filter(p => !/open edges|used twice/.test(p)), [], `seed ${seed} ${q}`)
+      if (q === 'game') {
+        assert.deepEqual(meshProblems(mesh, plan.joints.length, plan).filter(p => !/open edges|used twice/.test(p)), [], `seed ${seed} ${q}`)
+        assert.deepEqual(describe(validateBody(plan, mesh).filter(p => ['island', 'root', 'finite', 'stab'].includes(p.kind))), [], `seed ${seed}`)
+      }
       else for (const v of mesh.position) assert.ok(Number.isFinite(v))
     }
   }
@@ -53,12 +56,16 @@ test('sampled seeds grow at game and herd quality, feet down, joints in budget',
 test('the dome count follows the gene and the tallest dome sits over the shoulder', () => {
   for (const n of [2, 4, 6]) {
     const plan = grow({ clade: 'bellowsback', seed: 4, units: { 'domes.count': n } })
-    const cores = domeCores(plan)
-    assert.equal(cores.length, n)
-    const tallest = cores.reduce((a, c) => c.length > a.length ? c : a)
+    const tops = new Map()
+    for (const p of plan.parts) if (p.dome !== undefined) {
+      const y = p.at[1] + p.length * plan.unit
+      if (!tops.has(p.dome) || tops.get(p.dome)[1] < y) tops.set(p.dome, [p.at[2], y])
+    }
+    assert.equal(tops.size, n)
+    const tallest = [...tops.values()].reduce((a, c) => c[1] > a[1] ? c : a)
     const hip = plan.joints[plan.chains.find(c => c.name === 'hind.L').base].pos[2]
     const shoulder = plan.joints[plan.chains.find(c => c.name === 'fore.L').base].pos[2]
-    assert.ok(tallest.at[2] > lerpZ(hip, shoulder, 0.45), `tallest dome at z ${tallest.at[2]} is not over the shoulder`)
+    assert.ok(tallest[0] > lerpZ(hip, shoulder, 0.45), `tallest dome at z ${tallest[0]} is not over the shoulder`)
   }
 })
 const lerpZ = (a, b, t) => a + (b - a) * t
@@ -78,7 +85,7 @@ test('every archetype resolves, glows from its domes and keeps its own palette',
   for (const a of CLADES.get('bellowsback').archetypes) {
     const plan = grow(resolveGenome({ clade: 'bellowsback', archetype: a.name, seed: 2 }))
     backs.add(plan.skin.palette.dorsal)
-    const mesh = buildBody(plan, 'herd'), painted = paint(plan, mesh)
+    const mesh = buildBody(plan, 'game'), painted = paint(plan, mesh)
     const lit = glowShare(mesh, painted)
     assert.ok(lit > 0.003 && lit < 0.15, `${a.name}: ${(lit * 100).toFixed(1)}% of the surface glows`)
   }

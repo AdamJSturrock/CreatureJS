@@ -75,7 +75,7 @@ export default defineClade({
 
   grow(b, g, ctx) {
     const { allo } = ctx, rng = ctx.rng('body'), jit = (k = 1) => (rng.next() - 0.5) * 2 * k
-    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length') * 1.15, rise = g('shoulder.height') - 1
+    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length') * 1.35, rise = g('shoulder.height') - 1
     const LL = g('legs.length') * allo.limbLength, TK = g('legs.thick') * (allo.limb / REF.limb) ** 0.6
     const sag = g('belly.sag'), FD = g('folds.depth') * (0.7 + allo.fold * 0.4)
     const lift = (LL - 1) * 0.4 + 0.05, Y = y => y + lift
@@ -127,26 +127,26 @@ export default defineClade({
     const fr = headFrame(neck, { at: 1, length: HL, pitch: 0.24 + (drop - 1) * 0.2 })
     const P = fr.P, V = fr.V
     const head = b.chain({
-      name: 'head', role: 'head', on: neck, at: 1, joints: 2, points: [P(0, 0.08, 0), P(0, 0.08, 0.42), P(0, -0.02, 0.82)],
-      radius: [0.44 * HL, 0.43 * HL, 0.36 * HL], width: [1.08, 1.06, 1.0], height: [1.12, 1.1, 1.05], square: 0.3, blend: 0.16 * HL,
+      name: 'head', role: 'head', on: neck, at: 1, joints: 2, points: [P(0, 0.08, 0), P(0, 0.08, 0.4), P(0, -0.02, 0.7)],
+      radius: [0.44 * HL, 0.43 * HL, 0.34 * HL], width: [1.08, 1.06, 1.0], height: [1.12, 1.1, 1.05], square: 0.3, blend: 0.16 * HL,
       limits: [{ max: 0.4, twist: 0.2 }]
     })
     const BR = g('brow.size'), VW = 0.5 * (0.88 + BR * 0.12)
     // the visor: a thick lid of bone and callus, tipped down at the front and running back up into the hump
-    b.mass({ on: head, at: P(0, 0.36, 0.54), r: [VW * HL, 0.15 * HL, 0.5 * HL * (0.92 + BR * 0.1)], rot: qEuler(0.2, 0, 0), blend: 0.14 * HL })
+    b.mass({ on: head, at: P(0, 0.36, 0.48), r: [VW * HL, 0.15 * HL, 0.46 * HL * (0.92 + BR * 0.1)], rot: qEuler(0.2, 0, 0), blend: 0.14 * HL })
     b.mass({ on: neck, shape: 'capsule', at: P(0, 0.38, 0.3), to: mad(hump, [0, 0, 1], 0.04), r: [0.34 * HL, 0.15 * B], blend: 0.1 })
     // crags along the rim, worn and uneven
     for (let i = 0; i < 7; i++) {
       const a = i / 6 * 2 - 1, r = (0.075 + 0.03 * Math.abs(jit())) * HL
-      b.mass({ on: head, at: P(a * VW * 0.92 + jit(0.03), 0.33 + jit(0.03), 0.98 - a * a * 0.42 + jit(0.03)), r: [r * 1.3, r * 0.8, r], blend: 0.04 * HL })
+      b.mass({ on: head, at: P(a * VW * 0.92 + jit(0.03), 0.33 + jit(0.03), 0.9 - a * a * 0.42 + jit(0.03)), r: [r * 1.3, r * 0.8, r], blend: 0.04 * HL })
     }
     for (let i = 0; i < 4; i++) b.carve({ on: head, shape: 'crease', at: P(VW * 0.75, 0.48 - i * 0.015, 0.75 - i * 0.14 + jit(0.03)), to: P(-VW * 0.7, 0.48 - i * 0.015, 0.73 - i * 0.14 + jit(0.03)), r: 0.035 * HL, depth: 0.022 * HL * FD })
     // shadow line under the rim
-    b.carve({ on: head, shape: 'crease', at: P(VW * 0.85, 0.18, 0.92), to: P(-VW * 0.85, 0.18, 0.92), r: 0.07 * HL, depth: 0.05 * HL })
+    b.carve({ on: head, shape: 'crease', at: P(VW * 0.85, 0.18, 0.84), to: P(-VW * 0.85, 0.18, 0.84), r: 0.07 * HL, depth: 0.05 * HL })
     // the face under the visor: a deep block, folded vertically, hollow at the temples
-    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.56), r: [0.4 * HL, 0.3 * HL, 0.36 * HL], round: 0.24 * HL, blend: 0.14 * HL })
-    b.mass({ on: head, at: P(0, -0.06, 0.82), r: [0.34 * HL, 0.36 * HL, 0.26 * HL], blend: 0.12 * HL })
-    for (const x of [-0.2, -0.08, 0.08, 0.2]) b.carve({ on: head, shape: 'crease', at: P(x, 0.14, 1.0), to: P(x * 1.15, -0.32, 0.98), r: 0.035 * HL, depth: 0.024 * HL * FD })
+    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.5), r: [0.4 * HL, 0.3 * HL, 0.32 * HL], round: 0.24 * HL, blend: 0.14 * HL })
+    b.mass({ on: head, at: P(0, -0.06, 0.7), r: [0.32 * HL, 0.34 * HL, 0.2 * HL], blend: 0.12 * HL })
+    for (const x of [-0.2, -0.08, 0.08, 0.2]) b.carve({ on: head, shape: 'crease', at: P(x, 0.14, 0.86), to: P(x * 1.15, -0.32, 0.84), r: 0.035 * HL, depth: 0.024 * HL * FD })
     b.pair(s => b.carve({ on: head, at: P(s * 0.46, 0.1, 0.34), r: [0.08 * HL, 0.12 * HL, 0.14 * HL], blend: 0.06 * HL }))
 
     // small old eyes buried under folded lids
@@ -170,8 +170,8 @@ export default defineClade({
     }
     b.pair(s => {
       for (let i = 0; i < 4; i++) {
-        const z = 0.86 - i * 0.25, x = 0.4 + i * 0.035, k = (1 + jit(0.08)) * JW
-        drape(head, P(s * x, -0.02, z + 0.02), P(s * (x - 0.03), -0.55 - 0.3 * k * Math.sin((0.3 + i * 0.2) * Math.PI), z + 0.06), V(s * 0.9, 0, 0.5 - i * 0.25), (0.15 + i * 0.015) * HL, 0.1 * HL)
+        const z = 0.64 - i * 0.2, x = 0.38 + i * 0.04, k = (1 + jit(0.08)) * JW
+        drape(head, P(s * x, -0.02, z + 0.02), P(s * (x - 0.03), -0.55 - 0.3 * k * Math.sin((0.3 + i * 0.2) * Math.PI), z + 0.06), V(s * 0.9, 0, 0.45 - i * 0.25), (0.14 + i * 0.015) * HL, 0.1 * HL)
       }
     })
     const throatTop = sk[1] - 0.08, throatLow = Y(0.3 - DW * 0.12)
@@ -201,12 +201,12 @@ export default defineClade({
 
     // trunk: thick, tightly ringed, flaring into a trumpet with a wet rim
     const TL = g('snout.length'), FL = g('snout.flare')
-    const tp = [[0, -0.14, 0.88], [0, -0.22 - 0.05 * TL, 1.06 + 0.2 * TL], [0, -0.38 - 0.16 * TL, 1.14 + 0.38 * TL], [0, -0.44 - 0.24 * TL, 1.24 + 0.56 * TL]].map(q => P(...q))
-    const trunk = b.chain({ name: 'trunk', role: 'trunk', on: head, at: 1, joints: 5, points: tp, up: [0, 1, 0], radius: [0.22 * HL, 0.17 * HL, 0.145 * HL, 0.135 * HL], width: 1.05, height: 0.95, blend: 0.24 * HL,
+    const tp = [[0, -0.12, 0.74], [0, -0.24 - 0.06 * TL, 0.86 + 0.06 * TL], [0, -0.34 - 0.08 * TL, 0.92 + 0.12 * TL], [0, -0.34 - 0.1 * TL, 0.95 + 0.17 * TL]].map(q => P(...q))
+    const trunk = b.chain({ name: 'trunk', role: 'trunk', on: head, at: 1, joints: 5, points: tp, up: [0, 1, 0], radius: [0.17 * HL, 0.125 * HL, 0.11 * HL, 0.105 * HL], width: 1.05, height: 0.95, blend: 0.16 * HL,
       limits: [{ max: 0.45 }], style: { ignoreSize: true } })
     const tipDir = norm(sub(tp[3], tp[2])), tipAt = mad(tp[3], tipDir, 0.02 * HL)
-    b.mass({ on: trunk, at: tipAt, r: [0.27 * HL * FL, 0.26 * HL * FL, 0.1 * HL], rot: qLook(tipDir), blend: 0.1 * HL })
-    b.carve({ on: trunk, at: mad(tipAt, tipDir, 0.1 * HL), r: [0.2 * HL * FL, 0.19 * HL * FL, 0.11 * HL], rot: qLook(tipDir), region: 'mouth', blend: 0.04 * HL })
+    b.mass({ on: trunk, at: tipAt, r: [0.21 * HL * FL, 0.2 * HL * FL, 0.08 * HL], rot: qLook(tipDir), blend: 0.1 * HL })
+    b.carve({ on: trunk, at: mad(tipAt, tipDir, 0.08 * HL), r: [0.15 * HL * FL, 0.14 * HL * FL, 0.09 * HL], rot: qLook(tipDir), region: 'mouth', blend: 0.04 * HL })
     b.carve({ on: trunk, at: tipAt, r: [0.07 * HL, 0.07 * HL, 0.14 * HL], rot: qLook(tipDir), region: 'nostril', blend: 0.02 * HL })
     for (let i = 0; i < 13; i++) {
       const t = 0.06 + i * 0.065, c = trunk.frame(t), r = trunk.radiusAt(t) * 1.02
@@ -280,7 +280,7 @@ export default defineClade({
       const t = 0.12 + i * 0.15, c = tail.frame(t), r = tail.radiusAt(t)
       for (const a of [-1, 1]) b.mass({ on: tail, shape: 'crease', at: mad(c.pos, c.up, r), to: mad(mad(c.pos, c.up, -r * 0.2), c.side, a * r), r: 0.02, depth: 0.01 * FD })
     }
-    if (CL > 0.08) {
+    if (CL > 0.25) {
       const e = tailPts[3], d = norm(sub(tailPts[3], tailPts[2]))
       b.mass({ on: tail, at: mad(e, d, 0.01), r: [0.08 * CL + 0.03, 0.07 * CL + 0.03, 0.1 * CL + 0.04], rot: qLook(d), blend: 0.04 })
       for (let i = 0; i < 6; i++) {
@@ -294,27 +294,35 @@ export default defineClade({
     const prof = [0.46, 0.64, 1, 0.56], domes = []
     for (let i = 0; i < DC; i++) {
       const f = DC > 1 ? i / (DC - 1) : 0.66, z = lerp(0.3, 0.86, f) * SL
-      const k = DC > 1 ? sampleList(prof, f) : 1, h = 0.3 * k * DS * (DC > 4 ? 4 / DC : 1) ** 0.5, r = h * 0.56
+      const k = DC > 1 ? sampleList(prof, f) : 1, h = 0.23 * k * DS * (DC > 4 ? 4 / DC : 1) ** 0.5, r = h * 0.6
       const inside = [0, Y(0.5), z], top = skinHit(b, [spine, neck], inside, [0, 1, 0], 1)
       const dir = norm([jit(0.05), 1, 0.12 - f * 0.12])
       // the crater: a raised rim of hide round a shallow dish the bladder rises from
       b.mass({ on: spine, at: mad(top, [0, 1, 0], -r * 0.15), r: [r * 1.2, r * 0.32, r * 1.2], blend: r * 0.35 })
       const x0 = norm(cross(dir, [0, 0, 1])), y0 = cross(x0, dir)
-      for (let k2 = 0; k2 < 10; k2++) {
-        const a = k2 / 10 * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
-        b.mass({ on: spine, at: mad(mad(top, out, r * 1.0), dir, r * 0.08), r: [r * 0.22, r * 0.16, r * 0.3], rot: qLook(cross(out, dir), dir), blend: r * 0.12 })
+      // the bladder is skin stretched over a lit chamber: a dome of flesh rising out of the hide,
+      // fluted by grooves where the skin is thin enough for the light to come through
+      const up = qLook(norm(cross(x0, dir)), dir)
+      b.mass({ on: spine, at: mad(top, dir, h * 0.36), r: [r * 0.95, h * 0.66, r * 0.95], rot: up, blend: r * 0.18 })
+      b.mass({ on: spine, at: mad(top, dir, h * 0.12), r: [r * 1.0, h * 0.3, r * 1.0], rot: up, blend: r * 0.2 })
+      for (let k2 = 0; k2 < 6; k2++) {
+        const a = k2 / 6 * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
+        b.carve({ on: spine, shape: 'crease', at: mad(mad(top, dir, h * 0.5), out, r * 0.7), to: mad(mad(top, dir, h * 0.85), out, r * 0.4), r: r * 0.08, depth: r * 0.01, region: 'glow' })
       }
-      b.carve({ on: spine, at: mad(top, dir, r * 0.12), r: [r * 0.88, r * 0.2, r * 0.88], blend: r * 0.08 })
-      const base = mad(top, dir, r * 0.02)
-      // a glowing core low in the bladder under a lantern of smoky ribs; the light shows between them
-      domes.push(b.part('horn', { on: spine, at: base, dir, length: h * 0.86, radius: r * 0.82, blunt: 0.4, thin: -0.35, base: 0.2, curve: 0, sides: 16, rings: 8, flat: 1, slot: 'gel',
-        collar: false, dome: i }))
+      // ribs of hide over the lit skin, from the crater up to the crown
       const ribs = 16
       for (let k2 = 0; k2 < ribs; k2++) {
-        const a = (k2 + 0.5) / ribs * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
-        b.part('horn', { on: spine, at: mad(mad(base, out, r * 0.8), dir, -r * 0.12), dir: norm(mad(dir, out, 0.08)), bend: scale(out, -1), length: h * 1.02, radius: r * 0.085, blunt: 0.85, base: 0, curve: 1.25, curl: 1.1,
-          sides: 5, rings: 10, flat: 0.7, sink: 0.6, slot: 'membrane', collar: false, dome: i })
+        const a = (k2 + 0.25) / ribs * Math.PI * 2 + jit(0.04), out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
+        b.part('horn', { on: spine, at: mad(mad(top, out, r * 0.98), dir, h * 0.04), dir: norm(mad(dir, out, 0.06)), bend: scale(out, -1), length: h * 1.12, radius: r * 0.07, blunt: 0.85, base: 0.4, curve: 1.35, curl: 1.15,
+          sides: 5, rings: 10, flat: 0.8, sink: 0.4, slot: 'flesh', collar: false, dome: i })
       }
+      // the crater rim: a smooth roll of hide round the foot of the dome
+      for (let k2 = 0; k2 < 16; k2++) {
+        const a = k2 / 16 * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
+        b.mass({ on: spine, at: mad(mad(top, out, r * 1.02), dir, h * 0.06), r: [r * 0.24, r * 0.16, r * 0.24], rot: qLook(cross(out, dir), dir), blend: r * 0.14 })
+      }
+      b.focus(mad(top, dir, h * 0.5), Math.max(r, h) * 1.2, 2)
+      domes.push(spine.id * 100 + i)
       if (i === Math.round((DC - 1) * 0.66)) b.socket('core', { on: spine, at: mad(top, dir, h * 0.4), t: 0.8, dir })
     }
 
@@ -331,9 +339,9 @@ export default defineClade({
     b.socket('muzzle', { on: trunk, at: tipAt, t: 1, dir: tipDir })
     b.socket('eyes', { on: head, at: mix(eyes[0].at, eyes[1].at, 0.5), dir: fr.F })
     b.socket('saddle', { on: spine, at: skinHit(b, [spine], [0, Y(0.5), 0.12 * SL], [0, 1, 0], 1), t: 0.4, dir: [0, 1, 0] })
-    b.info.signature = { action: 'call', glow: domes, socket: 'core', voice: 'muzzle' }
+    b.info.signature = { action: 'call', glow: 'glow', socket: 'core', voice: 'muzzle' }
     b.info.gait = { style: 'cursorial', gaits: ['walk', 'amble'] }
-    b.drive('pulse', { parts: domes, rate: 0.12, depth: 0.6 })
+    b.drive('pulse', { region: 'glow', rate: 0.12, depth: 0.6 })
   },
 
   skin(g, ctx) {
@@ -344,7 +352,7 @@ export default defineClade({
     }
     const S = SKINS[type] ?? SKINS.stonebellow
     return {
-      covering: { base: 'hide', roughness: 0.86 }, pattern: S.pattern,
+      covering: { base: 'hide', roughness: 0.86 }, pattern: S.pattern, gelGlow: 0.35 + 0.5 * glow,
       reliefs: [{ map: 'cracked', repeat: 6, depth: 0.9, mask: 0 }, { map: 'fold', repeat: 8, depth: 0.8, mask: 1 }, { map: 'pore', repeat: 16, depth: 0.4, mask: 2 }],
       palette: { ...S.palette, glow: glowHex(S.glow, glow), accent: glowHex(S.glow, glow) }
     }
@@ -354,15 +362,15 @@ export default defineClade({
 // Painted schemes, one per archetype. The stonebellow matches the reference painting.
 const SKINS = {
   stonebellow: { glow: 0x96441a, pattern: 'none',
-    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#a85a4c', mark: '#3e3732', mark2: '#5a5148', callus: '#655c53', iris: '#8a6030', sclera: '#2e2622', membrane: '#4e4238', dust: '#5c554d' } },
+    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#8e5a4e', socket: '#3a322c', mark: '#3e3732', mark2: '#5a5148', callus: '#655c53', iris: '#8a6030', sclera: '#2e2622', membrane: '#b0581a', dust: '#5c554d' } },
   emberback: { glow: 0xa8340c, pattern: 'none',
-    palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#5e4434', dust: '#3a3430' } },
+    palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#b8401a', dust: '#3a3430' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
-    palette: { dorsal: '#5a534a', flank: '#6a6257', ventral: '#857c70', limb: '#5a5249', extremity: '#423c35', hard: '#4a4238', hardTip: '#786c5c', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#7a847e', dust: '#7a7266' } },
+    palette: { dorsal: '#5a534a', flank: '#6a6257', ventral: '#857c70', limb: '#5a5249', extremity: '#423c35', hard: '#4a4238', hardTip: '#786c5c', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#2a8a80', dust: '#7a7266' } },
   mirewallow: { glow: 0x5a7a18, pattern: { kind: 'speckle', coverage: 0.35, size: 0.35, color: 'mark' },
-    palette: { dorsal: '#2d2e25', flank: '#3a3b30', ventral: '#5e5c4a', limb: '#33342b', extremity: '#25281e', hard: '#3e3a2e', hardTip: '#6c6450', inner: '#94564a', mark: '#2a2b22', mark2: '#4a4a3c', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#686a4c', dust: '#45473a' } },
+    palette: { dorsal: '#2d2e25', flank: '#3a3b30', ventral: '#5e5c4a', limb: '#33342b', extremity: '#25281e', hard: '#3e3a2e', hardTip: '#6c6450', inner: '#94564a', mark: '#2a2b22', mark2: '#4a4a3c', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#7a8a22', dust: '#45473a' } },
   tuskwarden: { glow: 0x2c3466, pattern: { kind: 'marbling', coverage: 0.35, size: 0.5, color: 'mark' },
-    palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#5a5042', hardTip: '#9a8c72', inner: '#94544e', mark: '#2a2b2e', mark2: '#4e5054', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#62666e', dust: '#4e4e4c' } }
+    palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#5a5042', hardTip: '#9a8c72', inner: '#94544e', mark: '#2a2b2e', mark2: '#4e5054', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#3a4a9a', dust: '#4e4e4c' } }
 }
 
 // A fold of skin laid round a limb at a height: a ring of crease, or part of one with `arc` [from, to]
@@ -384,9 +392,9 @@ function footOf(b, chain, pts, s, k, nails, FD, rng) {
   const n = 4, spread = 1.25
   for (let i = 0; i < n; i++) {
     const a = lerp(-spread / 2, spread / 2, i / (n - 1)) + s * 0.1, d = [Math.sin(a) * s, 0, Math.cos(a)]
-    const at = add([c[0], R * 0.2, c[2]], scale(d, R * 0.96)), nl = R * 0.3 * nails * (1 - Math.abs(i - 1.5) * 0.1) * (1 + (rng.next() - 0.5) * 0.2)
+    const at = add([c[0], R * 0.2, c[2]], scale(d, R * 1.02)), nl = R * 0.36 * nails * (1 - Math.abs(i - 1.5) * 0.1) * (1 + (rng.next() - 0.5) * 0.2)
     // the nail sits low in the rim, worn short, under an overhanging lip of skin
-    b.part('nail', { on: chain, at: mad(at, d, -R * 0.06), dir: norm(add(d, [0, -0.2, 0])), bend: [0, -1, 0], length: nl, radius: nl * 0.4, curve: 0.25, blunt: 0.95, sink: 0.6, joint: chain.tip, rings: 4, sides: 9, collar: false })
+    b.part('nail', { on: chain, at, dir: norm(add(d, [0, -0.2, 0])), bend: [0, -1, 0], length: nl, radius: nl * 0.4, curve: 0.25, blunt: 0.95, sink: 0.5, joint: chain.tip, rings: 4, sides: 9, collar: false })
     const lat = [d[2], 0, -d[0]]
     b.mass({ on: chain, shape: 'capsule', at: add(mad(at, lat, -R * 0.2), [0, R * 0.2, 0]), to: add(mad(at, lat, R * 0.2), [0, R * 0.2, 0]), r: R * 0.1, blend: R * 0.08 })
     if (i) {
