@@ -179,25 +179,25 @@ test('a seed-only wild genome grows at the size its design asks for', () => {
   assert.equal(resolveGenome({ seed: 5 }).clade, 'wild')
 })
 
-test('the shape budget leaves off a module that piles many shapes on a full body', async () => {
+test('the shape budget leaves off a module that would take a body past it', async () => {
   const { BUDGET } = await import('../src/wild/wild.js')
   const lumps = n => ({ fits: () => 0, slot: 'organ', grow(b, parts) { for (let i = 0; i < n; i++) b.mass({ on: parts.body.spine, at: parts.body.spine.point(i / n), r: 0.01 }) } })
-  defineModule({ id: 'test-lumps', ...lumps(40) })
-  defineModule({ id: 'test-bumps', ...lumps(BUDGET.small - 2) })
-  // a body already over budget: a whole body of seventy masses
-  defineModule({ id: 'test-full', slot: 'whole', fits: () => 0, grow(b) {
+  const body = n => ({ slot: 'whole', fits: () => 0, grow(b) {
     const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, 0.3, -0.5], [0, 0.3, 0.5]], radius: 0.1 })
-    for (let i = 0; i < 70; i++) b.mass({ on: spine, at: spine.point(i / 70), r: 0.05 })
+    for (let i = 0; i < n; i++) b.mass({ on: spine, at: spine.point(i / n), r: 0.05 })
     return { body: { spine } }
   } })
+  defineModule({ id: 'test-lumps', ...lumps(10) })
+  defineModule({ id: 'test-full', ...body(BUDGET.masses - 5) })
+  defineModule({ id: 'test-room', ...body(20) })
   const d = structuredClone(wild(4122, { plan: 'quadruped', size: 15 }))
-  const withModule = id => { const x = structuredClone(d); x.modules = [{ slot: 'whole', id: 'test-full', params: {} }, { slot: 'organ', id, params: {} }]; return grow(resolveGenome(wildGenome(x))) }
-  const big = withModule('test-lumps'), small = withModule('test-bumps')
-  assert.ok(big.masses.length > BUDGET.masses, 'the body is already full')
-  assert.ok(big.info.shapes.find(x => x.by === 'module:test-lumps').dropped, 'forty more lumps are left off')
-  // positive control: a small module on the same full body is kept
-  assert.equal(small.info.shapes.find(x => x.by === 'module:test-bumps').masses, BUDGET.small - 2)
-  MODULES.delete('test-lumps'); MODULES.delete('test-bumps'); MODULES.delete('test-full')
+  const on = whole => { const x = structuredClone(d); x.modules = [{ slot: 'whole', id: whole, params: {} }, { slot: 'organ', id: 'test-lumps', params: {} }]; return grow(resolveGenome(wildGenome(x))) }
+  const full = on('test-full'), room = on('test-room')
+  assert.ok(full.info.shapes.find(x => x.by === 'module:test-lumps').dropped, 'ten more on a nearly full body are left off')
+  assert.ok(full.masses.length <= BUDGET.masses)
+  // positive control: the same module on a body with room is kept
+  assert.equal(room.info.shapes.find(x => x.by === 'module:test-lumps').masses, 10)
+  for (const id of ['test-lumps', 'test-full', 'test-room']) MODULES.delete(id)
 })
 
 test('every wild animal carries a full palette chosen by rule, and design edits win', () => {

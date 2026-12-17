@@ -15,8 +15,8 @@ import { hash } from '../core/rng.js'
 const designOf = ctx => ctx.genome.design ?? ctx.genome.skin?.design ?? wild(ctx.genome.seed, ctx.genome.skin?.wish)
 const SKINS = new WeakMap()
 
-// A body carries about this many added and cut shapes; past it, only small modules may add more.
-export const BUDGET = { masses: 60, carves: 60, small: 12 }
+// A body carries at most this many added and cut shapes; a module that would pass it is left off.
+export const BUDGET = { masses: 60, carves: 60 }
 
 // Everything a module can add to a builder, so a module that breaks the budget can be taken back.
 function snapshot(b) {
@@ -74,7 +74,7 @@ export default defineClade({
       if (got) parts = { ...parts, ...got }
       const addM = b.masses.length - before.masses, addC = b.carves.length - before.carves
       const over = b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves
-      if (over && (addM > BUDGET.small || addC > BUDGET.small)) {
+      if (over && (addM > 0 || addC > 0)) {
         // lumps on lumps: a module that piles many shapes on a body already full is left off
         restore(b, before); parts = partsBefore
         for (const k of Object.keys(skin)) delete skin[k]
