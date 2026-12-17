@@ -83,7 +83,7 @@ xToViewX = xBindToView[0]; xToViewY = xBindToView[1]; xToViewZ = xBindToView[2];
 `
 
 const FRAG_PARS = /* glsl */`
-uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength;
+uniform float uTime, uGlow, uGlowDriven, uGlowMode, uGlowSpeed, uGlowStrength, uFlush;
 uniform float uDetailScale, uDetailDepth, uTransl, uWrap;
 uniform vec3 uGlowColor, uScatter;
 varying vec3 xGround; varying vec3 xMark; varying float xPattern; varying float xPatGlow;
@@ -152,6 +152,8 @@ const FRAG_COLOR = /* glsl */`
   }
 #endif
   xThin = 1.0 - smoothstep(0.05, 0.6, xField.z);
+  // Flush: blood rising into thin skin when the pose asks for it (threat, effort).
+  diffuseColor.rgb = mix(diffuseColor.rgb, uScatter * 0.7, uFlush * xThin * 0.4);
 }
 `
 
@@ -188,7 +190,7 @@ reflectedLight.indirectSpecular *= mix(0.12, 1.0, smoothstep(0.15, 0.85, xField.
 
 function common(look, uniforms, kind) {
   const u = {
-    uTime: uniforms.time, uGlow: uniforms.glow, uGlowDriven: uniforms.glowDriven ?? { value: 0 },
+    uTime: uniforms.time, uGlow: uniforms.glow, uFlush: uniforms.flush ?? { value: 0 }, uGlowDriven: uniforms.glowDriven ?? { value: 0 },
     uGlowMode: { value: { steady: 0, pulse: 1, wave: 2 }[look.glow.mode] ?? 1 }, uGlowSpeed: { value: look.glow.speed }, uGlowStrength: { value: look.glow.strength },
     uGlowColor: { value: new Color(...look.glow.color) }, uScatter: { value: new Color(...look.scatter) },
     uDetailScale: { value: kind === 'hard' ? look.body.detailScale * 1.8 : look.body.detailScale },

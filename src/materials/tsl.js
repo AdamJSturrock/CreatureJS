@@ -37,7 +37,7 @@ const RELIEF = {
 /** Shared uniforms as TSL nodes that read the creature's plain { value } objects every frame. */
 function live(uniforms) {
   const u = {}
-  for (const k of ['time', 'glow', 'glowDriven', 'blink']) {
+  for (const k of ['time', 'glow', 'glowDriven', 'blink', 'flush']) {
     const src = uniforms[k] ?? { value: 0 }
     u[k] = uniform(src.value).onRenderUpdate(() => src.value)
   }
@@ -80,7 +80,9 @@ function surfaceNodes(mat, look, u, kind) {
     const f = pattern.add(wob.mul(surface.w)), w = max(fwidth(f).mul(0.9), 0.004)
     return surface.w.mul(float(1).sub(smoothstep(w.negate(), w, f)))
   })().toVar('xMark')
-  mat.colorNode = mix(ground, mark, markK).mul(shade)
+  // Flush: blood rising into thin skin when the pose asks for it.
+  const thinSkin = float(1).sub(smoothstep(0.05, 0.6, field.z))
+  mat.colorNode = mix(mix(ground, mark, markK).mul(shade), vec3(...look.scatter).mul(0.7), u.flush.mul(thinSkin).mul(0.4))
   mat.roughnessNode = surface.x.mul(n01(pb.mul(23)).mul(0.24).add(0.88)).add(float(1).sub(height).mul(amt).mul(0.18)).clamp(0.03, 1)
 
   // Occlusion is already in the albedo; this keeps creases from mirroring the sky.
