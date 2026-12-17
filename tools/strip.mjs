@@ -48,14 +48,17 @@ export async function filmstrip(opts) {
   const g = motion.gears, speed = typeof opts.speed === 'string' && isNaN(+opts.speed) ? g[opts.speed] ?? 0 : +(opts.speed ?? 0)
   const input = { velocity: [0, 0, speed], gait: opts.gait ?? 'auto' }
   const dt = +(opts.dt ?? 1 / 60), turn = +(opts.turn ?? 0)
-  const steer = () => { if (turn) { const h = motion.state.heading + turn * dt; input.velocity = [Math.sin(h) * speed, 0, Math.cos(h) * speed]; input.heading = speed ? null : h } }
+  let aim = motion.state.heading
+  const steer = () => { if (turn) { aim += turn * dt; input.velocity = [Math.sin(aim) * speed, 0, Math.cos(aim) * speed]; input.heading = speed ? null : aim } }
   const steps = []
   motion.on('step', e => steps.push(e))
   const warm = +(opts.warm ?? Math.max(1.5, 3 * (motion.state.period ?? 1)))
   for (let t = 0; t < warm; t += dt) { steer(); motion.update(dt, input) }
   if (opts.action && motion.play) motion.play(opts.action)
   const frames = +(opts.frames ?? 8), period = motion.state.period ?? 0
-  const every = +(opts.every ?? (speed > 0 && period > 0 ? period / frames : 0.12))
+  const plot0 = opts.plot ?? 'strip'
+  // a path plot follows two strides at least, so there is something to see
+  const every = +(opts.every ?? (speed > 0 && period > 0 ? period / frames * (plot0 === 'paths' ? Math.max(1, 16 / frames) : 1) : 0.12))
   const plot = opts.plot ?? 'strip', view = opts.view ?? 'side', mode = opts.mode ?? 'color'
   const contacts = plan.contacts.map(c => c.joint)
   const shots = [], track = contacts.map(() => [])
@@ -82,14 +85,16 @@ export async function filmstrip(opts) {
   const tiles = []
   if (plot === 'strip') {
     for (const s of shots) {
-      const c = [s.pos[0] + mid[0], mid[1] + s.pos[1], s.pos[2] + mid[2]], h0 = s.heading
+      const h0 = s.heading, mr = yawed(h0, mid), c = [s.pos[0] + mr[0], mid[1] + s.pos[1], s.pos[2] + mr[2]]
       const d = view === 'top' ? dir : yawed(h0 * (view === 'side' ? 0 : 1), dir)
       const scene = merge([s.mesh, decor(c, across * 1.4), markers(s.P, contacts, plan, motion)])
       tiles.push(render(scene, { dir: d, target: c, height, shadow: across * 2, ground: hills ? undefined : 0 }, tw, th, mode))
     }
   } else {
-    const a = shots[0].pos, z = shots[shots.length - 1].pos, c = [(a[0] + z[0]) / 2 + mid[0], mid[1] + (a[1] + z[1]) / 2, (a[2] + z[2]) / 2 + mid[2]]
-    const span = Math.hypot(z[0] - a[0], z[2] - a[2]) + across
+    const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]
+    for (const s of shots) { const mr = yawed(s.heading, mid); for (const k of [0, 2]) { lo[k / 2] = Math.min(lo[k / 2], s.pos[k] + mr[k]); hi[k / 2] = Math.max(hi[k / 2], s.pos[k] + mr[k]) } }
+    const c = [(lo[0] + hi[0]) / 2, mid[1] + shots[0].pos[1], (lo[1] + hi[1]) / 2]
+    const span = Math.max(hi[0] - lo[0], hi[1] - lo[1]) + across * 1.6
     const W = tw * Math.min(4, Math.max(1, Math.round(span / across))), H = th * 1.4, ht = Math.max(height * 1.4, span * H / W)
     const list = plot === 'onion' ? shots : [shots[shots.length - 1]]
     const parts = list.map(s => s.mesh)

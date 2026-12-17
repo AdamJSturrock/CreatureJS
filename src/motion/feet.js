@@ -9,7 +9,7 @@
 //
 // createFeet: the IK layer, run after every other layer, bends each leg to its foot.
 
-import { clamp, lerp, smooth, add, scale, qAxis, qMul, qFromTo, qRotate, qNorm } from '../core/math.js'
+import { clamp, lerp, smooth, add, scale, qAxis, qMul, qFromTo, qRotate, qNorm, qSlerp } from '../core/math.js'
 import { solveLimb } from './ik.js'
 
 const minJerk = t => { t = clamp(t); return t * t * t * (10 - 15 * t + 6 * t * t) }
@@ -176,7 +176,11 @@ export function ankleFor(l, f, W) {
   return [lerp(tipPivot[0], heelPivot[0], f.heel), lerp(tipPivot[1], heelPivot[1], f.heel), lerp(tipPivot[2], heelPivot[2], f.heel)]
 }
 
-/** The leg IK layer. */
+/**
+ * The leg IK layer. Two ways for other layers to take a leg back:
+ *   motion.state.slack 0..1   loosens every leg towards what earlier layers posed (lying down, dying)
+ *   feet[i].free 0..1         loosens one leg (a strike with a fore claw, a raised paw)
+ */
 export function createFeet(m) {
   const g = m.layer('gait')
   if (!g?.footing) return null
@@ -184,19 +188,20 @@ export function createFeet(m) {
   for (const l of legs) for (const j of l.joints) solved.add(j)
   const above = m.pose.path(...legs.map(l => m.plan.joints[l.joints[0]].parent))
   return {
-    name: 'feet',
+    name: 'feet', slack: true,
     update() {
-      const pose = m.pose, feet = g.footing.feet
+      const pose = m.pose, feet = g.footing.feet, slack = clamp(m.state.slack ?? 0)
       pose.fkList(above)
       for (let i = 0; i < legs.length; i++) {
-        const l = legs[i], f = feet[i]
-        if (f.free >= 1) continue
+        const l = legs[i], f = feet[i], loose = 1 - (1 - slack) * (1 - clamp(f.free))
+        if (loose >= 1) continue
+        const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
         if (l.foot) {
           const W = footRotation(f)
           solveLimb(pose, l.ik, ankleFor(l, f, W), { end: W })
         } else solveLimb(pose, l.ik, f.pos)
+        if (before) l.joints.forEach((j, k) => pose.set(j, qSlerp(pose.get(j), before[k], loose)))
       }
     }
   }
 }
-

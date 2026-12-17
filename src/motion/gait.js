@@ -179,7 +179,8 @@ export function createGait(m) {
       if (st.airborne > 0.5 || st.submerged > 0.5) { footing.float(dt); body.update(dt); return }
       const g = m.gears, want = Math.hypot(inp.velocity?.[0] ?? 0, inp.velocity?.[2] ?? 0)
       const moving = st.speed > g.walk * 0.12 || (want > g.walk * 0.12 && st.speed > g.walk * 0.03)
-      const tm = timing(a, Math.max(st.speed, g.walk * 0.5), m.gravity, clock.name, inp.gait)
+      // when speeding up, step for the speed about to be reached
+      const tm = timing(a, Math.max(st.speed, g.walk * 0.5, Math.min(want, st.speed + g.accel * 0.3)), m.gravity, clock.name, inp.gait)
       if (tm.gait !== clock.name) { clock.name = tm.gait; clock.target = offsets(a, tm.gait) }
       // ease duty and offsets so a change of gait flows over a few steps
       const k = 1 - Math.exp(-dt * clock.freq * 3)
