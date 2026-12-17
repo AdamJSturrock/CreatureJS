@@ -220,6 +220,8 @@ export default defineClade({
       // thigh: the mass starts at the back line and fills down to the knee
       muscle(b, leg, add(mix(hip, knee, 0.42), [s * 0.022, 0, -0.01]), sub(knee, hip), [0, 0, 1], [0.095 * TH * bulk ** 0.5, 0.12 * TH, 0.22], 0.07)
       muscle(b, leg, add(hip, [s * 0.015, 0.06, -0.04]), [0, -0.25, 1], [0, 1, 0], [0.085 * TH, 0.1, 0.16 * TH], 0.07)
+      // the hollow between thigh and ribs: the waist pinches in above the knee
+      b.carve({ on: spine, shape: 'hollow', at: add(hip, [s * 0.02, -0.04, 0.2]), r: [0.07, 0.12, 0.09], depth: 0.03, dir: [0, 0, -1], lean: 0.5 })
       // the groove in front of the thigh that sets it off from the belly
       b.mass({ on: leg, shape: 'crease', at: add(hip, [s * 0.07, 0.07, 0.12]), to: add(knee, [s * 0.02, 0.05, 0.0]), r: 0.022, depth: 0.012 })
       // drumstick: calf high on the back of the shin, a tendon down to the heel
@@ -247,7 +249,7 @@ export default defineClade({
     b.pair(s => b.mass({ on: neck, shape: 'capsule', at: add(neckPts[3], [s * 0.05, -0.03, 0.0]), to: add(at(0.7, -0.04), [s * 0.075 * bulk, 0, 0]), r: [0.02, 0.032], blend: 0.03 }))
 
     // --- head
-    const HL = 0.37 * HEAD * (1 + young * 0.25), headPitch = 0.42 - 0.1 * NC
+    const HL = 0.4 * HEAD * (1 + young * 0.25), headPitch = 0.42 - 0.1 * NC
     const h = sickleHead(b, neck, { length: HL, pitch: headPitch, snout: g('snout.length'), hook: g('beak.hook'), eye: EYE })
     const P = h.point
 
@@ -271,8 +273,8 @@ export default defineClade({
     const ML = g('mane.length') * ORN
     if (ML > 0.05) {
       // ragged proto-feather plumes in clumps, longest at the nape, sweeping back down the neck
-      b.part('tuft', { on: neck, from: 0.04, to: 1, theta: 0, spread: 0.85, length: [0.12 * ML, 0.22 * ML, 0.3 * ML, 0.32 * ML], width: 0.02, lift: 0.55, droop: 0.12, curl: 0.25, clump: 0.6, jitter: 0.55, count: 110 })
-      b.part('tuft', { on: h.head, from: 0.0, to: 0.36, theta: 0, spread: 0.8, length: [0.24 * ML, 0.16 * ML], width: 0.018, lift: 0.4, droop: 0.1, curl: 0.3, clump: 0.7, jitter: 0.5, count: 40, flow: -1 })
+      b.part('tuft', { on: neck, from: 0.02, to: 1, theta: 0, spread: 1.0, length: [0.14 * ML, 0.26 * ML, 0.34 * ML, 0.36 * ML], width: 0.026, spacing: 0.011, lift: 0.7, droop: 0.1, curl: 0.3, clump: 0.55, jitter: 0.6, count: 220 })
+      b.part('tuft', { on: h.head, from: 0.0, to: 0.4, theta: 0, spread: 0.9, length: [0.3 * ML, 0.18 * ML], width: 0.024, spacing: 0.011, lift: 0.4, droop: 0.1, curl: 0.3, clump: 0.7, jitter: 0.5, count: 40, flow: -1 })
     }
 
     // --- dorsal serration from the shoulders to the tail tip
