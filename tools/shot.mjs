@@ -49,7 +49,7 @@ const errors = [], warnings = []
 let code = 0
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 })
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); else if (args.verbose) console.log('page:', m.text()) })
+  page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); else if (args.verbose) console.log('page:', m.text()) })
   page.on('pageerror', e => errors.push(String(e.stack ?? e)))
   page.on('requestfailed', r => errors.push('request failed: ' + r.url()))
   page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) errors.push(`HTTP ${r.status()} ${r.url()}`) })
@@ -98,10 +98,11 @@ try {
   window.shoot = cfg => shoot(THREE, RoomEnvironment, X, cfg)
 } catch (e) { window.loadError = String(e.stack ?? e) }
 
+// Lights are placed relative to the camera: [right, up, towards the camera]. key is warm and soft from the upper left, rim cool from behind.
 const LIGHTS = {
-  studio: { bg: 0x6c6f73, floor: 0x5d5e60, env: 0.55, key: [0xfff3e6, 2.6, [3, 5, 4]], rim: [0xcfe0ff, 2.2, [-3, 3.5, -4]], fill: [0xbcc8d6, 0x4a4540, 0.35], exposure: 1 },
-  rim: { bg: 0x16181c, floor: 0x222326, env: 0.12, key: [0xffe2c4, 0.9, [2.5, 2, 4]], rim: [0xffd6a8, 7, [-0.5, 2.4, -5]], fill: [0x6070a0, 0x101010, 0.15], exposure: 1.1 },
-  dusk: { bg: 0x2c3548, floor: 0x3a3630, env: 0.3, key: [0xff9a55, 3.2, [-6, 1.6, 3]], rim: [0x7f9cff, 1.6, [3, 3, -4]], fill: [0x5a6e9a, 0x2a1e18, 0.5], exposure: 1.05 }
+  studio: { bg: 0x4b4c4e, floor: 0x4b4c4e, env: 0.32, key: [0xffe3c8, 3.1, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.6, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.28], exposure: 1.05, bloom: [0.55, 0.45, 0.95] },
+  rim: { bg: 0x16181c, floor: 0x1d1e21, env: 0.08, key: [0xffe2c4, 0.7, [-0.6, 0.6, 0.8]], rim: [0xffd6a8, 7, [0.1, 0.55, -1.2]], fill: [0x6070a0, 0x101010, 0.1], exposure: 1.1, bloom: [0.7, 0.5, 0.9] },
+  dusk: { bg: 0x262c3a, floor: 0x2e2c2a, env: 0.2, key: [0xff9a55, 3.4, [-1, 0.35, 0.3]], rim: [0x7f9cff, 1.8, [0.9, 0.6, -0.9]], fill: [0x5a6e9a, 0x2a1e18, 0.45], exposure: 1.05, bloom: [0.8, 0.5, 0.85] }
 }
 const VIEWS = { side: [1, 0.08, 0], front: [0, 0.1, 1], back: [0, 0.25, -1], top: [0.001, 1, 0.0001], quarter: [0.75, 0.32, 0.85], rear: [0.8, 0.4, -0.8], low: [0.6, -0.12, 0.9] }
 const GAITS = { walk: 0.25, trot: 0.9, run: 2.2, gallop: 3 }
@@ -125,7 +126,12 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   const backend = gpu ? (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2 (WebGPURenderer)') : 'webgl'
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(L.bg)
+  const bg = new THREE.Color(L.bg)
+  scene.background = bg
+  // A backdrop that is tone mapped and fogged like the floor, so the floor dissolves into it without a horizon.
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: bg, side: THREE.BackSide, fog: true }))
+  scene.add(dome)
+  scene.fog = new THREE.Fog(bg, 10, 20)
   const pmrem = new W.PMREMGenerator(renderer)
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
   scene.environmentIntensity = L.env
@@ -133,14 +139,46 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   const key = new THREE.DirectionalLight(L.key[0], L.key[1]), rim = new THREE.DirectionalLight(L.rim[0], L.rim[1])
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
-  key.shadow.radius = 5
-  key.shadow.bias = -0.0004
-  key.shadow.normalBias = 0.02
+  key.shadow.radius = 9
+  key.shadow.blurSamples = 16
+  key.shadow.bias = -0.0003
+  key.shadow.normalBias = 0.015
   scene.add(hemi, key, key.target, rim, rim.target)
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: L.floor, roughness: 0.92 }))
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: L.floor, roughness: 0.95 }))
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
+  // Soft contact shadow under the body: a dark blurred disc, darker where the body is close to the ground.
+  const blob = document.createElement('canvas'); blob.width = blob.height = 128
+  const bctx = blob.getContext('2d'), grad = bctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(0,0,0,0.55)'); grad.addColorStop(0.45, 'rgba(0,0,0,0.3)'); grad.addColorStop(1, 'rgba(0,0,0,0)')
+  bctx.fillStyle = grad; bctx.fillRect(0, 0, 128, 128)
+  const blobTex = new THREE.CanvasTexture(blob)
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false, fog: false }))
+  contact.rotation.x = -Math.PI / 2
+  contact.renderOrder = -1
+  scene.add(contact)
+
+  // Bloom for glow above 1.0.
+  const cam = new THREE.PerspectiveCamera(30, tw / th, 0.01, 2000)
+  let present
+  if (gpu) {
+    const { pass } = await import('three/tsl')
+    const { bloom } = await import('three/addons/tsl/display/BloomNode.js')
+    const Pipeline = W.RenderPipeline ?? W.PostProcessing, pipe = new Pipeline(renderer), sp = pass(scene, cam), col = sp.getTextureNode('output')
+    pipe.outputNode = col.add(bloom(col, L.bloom[0], L.bloom[1], L.bloom[2]))
+    present = () => pipe.render()
+  } else {
+    const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js')
+    const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js')
+    const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js')
+    const { OutputPass } = await import('three/addons/postprocessing/OutputPass.js')
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(tw, th, { type: THREE.HalfFloatType, samples: 4 }))
+    composer.addPass(new RenderPass(scene, cam))
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(tw, th), L.bloom[0], L.bloom[1], L.bloom[2]))
+    composer.addPass(new OutputPass())
+    present = () => composer.render()
+  }
 
   const sheet = document.createElement('canvas'), cols = cfg.columns
   const items = []
@@ -153,6 +191,19 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   const human = cfg.human ? makeHuman(THREE) : null
   if (human) scene.add(human)
 
+  // Draw calls of a scene, less what an empty scene costs.
+  const draws = (s, c) => {
+    renderer.shadowMap.enabled = false
+    renderer.info.autoReset = false
+    renderer.info.reset(); renderer.render(new THREE.Scene(), c)
+    const base = renderer.info.render.drawCalls ?? renderer.info.render.calls
+    renderer.info.reset(); renderer.render(s, c)
+    const n = (renderer.info.render.drawCalls ?? renderer.info.render.calls) - base
+    renderer.info.autoReset = true
+    renderer.shadowMap.enabled = true
+    return n
+  }
+
   for (const [n, it] of items.entries()) {
     let c = made.get(it.seed)
     if (!c) {
@@ -162,63 +213,61 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
       const want = cfg.mode === 'clay' ? 'stock' : cfg.material === 'auto' ? (gpu ? 'tsl' : 'glsl') : cfg.material
       let used = want
       try { await c.setMaterial(want) } catch (e) { used = 'stock (' + want + ' failed: ' + e.message + ')'; c.materialKind = null; await c.setMaterial('stock') }
-      if (cfg.mode === 'clay') c.mesh.material = c.mesh.material.map(() => new THREE.MeshStandardMaterial({ color: 0xa8a29a, roughness: 0.75 }))
+      if (cfg.mode === 'clay') c.mesh.material = c.mesh.material.map(() => new THREE.MeshStandardMaterial({ color: 0x9a958e, roughness: 0.78 }))
       posed(c, cfg.pose)
       checkFinite(c)
-      scene.add(c)
-      // Draw calls of the creature alone, without shadows.
-      const solo = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, tw / th, 0.01, 1000)
+      const solo = new THREE.Scene()
       solo.environment = scene.environment
-      const parent = c.parent
       solo.add(c); c.updateMatrixWorld(true)
       frame(THREE, cam, c, 'quarter', null, tw / th)
-      renderer.shadowMap.enabled = false
-      renderer.info.reset(); renderer.info.autoReset = false
-      renderer.render(solo, cam)
-      const draws = renderer.info.render.drawCalls ?? renderer.info.render.calls
-      renderer.info.autoReset = true
-      renderer.shadowMap.enabled = true
-      parent.add(c)
-      stats.push({ name: c.genome.clade + '/' + c.genome.archetype + ' seed ' + it.seed, size: +c.genome.size.toFixed(2), triangles: c.triangles, joints: c.bones.length, draws, material: used, buildMs: Math.round(t1 - t0), pose: cfg.pose })
+      const t2 = performance.now()
+      const dc = draws(solo, cam)
+      const compileMs = Math.round(performance.now() - t2)
+      scene.add(c)
+      stats.push({ name: c.genome.clade + '/' + c.genome.archetype + ' seed ' + it.seed, size: +c.genome.size.toFixed(2), triangles: c.triangles, joints: c.bones.length, draws: dc, material: used, charts: c.mesh.geometry.userData.charts, buildMs: Math.round(t1 - t0), firstFrameMs: compileMs, pose: cfg.pose })
       made.set(it.seed, c)
     }
     for (const o of made.values()) o.visible = o === c
-    const cam = new THREE.PerspectiveCamera(30, tw / th, 0.01, 2000)
     const box = new THREE.Box3()
     c.updateMatrixWorld(true); c.skeleton.update()
     box.setFromObject(c.mesh, true)
     if (human) placeHuman(human, box, it.view)
     const all = box.clone()
     if (human) all.union(new THREE.Box3().setFromObject(human))
-    frame(THREE, cam, c, it.view, all, tw / th)
-    // Ground, shadows and lights follow the creature.
-    const centre = all.getCenter(new THREE.Vector3()), span = all.getSize(new THREE.Vector3()).length()
-    floor.position.set(centre.x, 0, centre.z); floor.scale.setScalar(span * 6)
-    const sc = key.shadow.camera, r = span * 0.75
+    const dist = frame(THREE, cam, c, it.view, all, tw / th)
+    // Ground, shadows, fog and lights follow the creature and the camera.
+    const centre = all.getCenter(new THREE.Vector3()), size = all.getSize(new THREE.Vector3()), span = size.length()
+    floor.position.set(centre.x, 0, centre.z); floor.scale.setScalar(span * 40)
+    contact.position.set(centre.x, 0.002 * span, centre.z); contact.scale.set(Math.max(size.x, span * 0.2) * 1.5, Math.max(size.z, span * 0.2) * 1.5, 1)
+    contact.material.opacity = THREE.MathUtils.clamp(1.2 - box.min.y / Math.max(1e-3, size.y) * 4, 0, 1)
+    dome.position.copy(cam.position); dome.scale.setScalar(dist + span * 30)
+    scene.fog.near = dist + span * 0.6; scene.fog.far = dist + span * 3.5
+    const sc = key.shadow.camera, r = span * 0.7
     sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.near = 0.01; sc.far = span * 6; sc.updateProjectionMatrix()
-    const k = new THREE.Vector3(...L.key[2]).normalize().multiplyScalar(span * 2), rr = new THREE.Vector3(...L.rim[2]).normalize().multiplyScalar(span * 2)
-    key.position.copy(centre).add(k); key.target.position.copy(centre)
-    rim.position.copy(centre).add(rr); rim.target.position.copy(centre)
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3(0, 1, 0), back = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).setY(0).normalize()
+    const place = (light, d) => light.position.copy(centre).addScaledVector(right, d[0] * span * 2).addScaledVector(up, d[1] * span * 2).addScaledVector(back, d[2] * span * 2)
+    place(key, L.key[2]); key.target.position.copy(centre)
+    place(rim, L.rim[2]); rim.target.position.copy(centre)
     // Background plate first, then the creature, so an empty picture is caught.
     c.visible = false
     if (human) human.visible = false
-    renderer.render(scene, cam)
+    present()
     const ox = (n % cols) * tw, oy = Math.floor(n / cols) * th
     ctx.drawImage(renderer.domElement, ox, oy)
     const plate = ctx.getImageData(ox, oy, tw, th).data
     c.visible = true
     if (human) human.visible = true
-    renderer.render(scene, cam)
+    present()
     ctx.drawImage(renderer.domElement, ox, oy)
     const img = ctx.getImageData(ox, oy, tw, th).data
     let diff = 0
     for (let i = 0; i < img.length; i += 4) if (Math.abs(img[i] - plate[i]) + Math.abs(img[i + 1] - plate[i + 1]) + Math.abs(img[i + 2] - plate[i + 2]) > 18) diff++
     tiles.push({ index: n, label: it.view + ' seed ' + it.seed, coverage: diff / (tw * th) })
-    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '13px system-ui, sans-serif'
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '13px system-ui, sans-serif'
     ctx.fillText(it.view + (cfg.seeds.length > 1 ? '  seed ' + it.seed : ''), ox + 10, oy + 20)
   }
   const first = [...made.values()][0]
-  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '13px system-ui, sans-serif'
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '13px system-ui, sans-serif'
   ctx.fillText(first.genome.clade + '/' + first.genome.archetype + '  ' + first.genome.size.toFixed(2) + ' m  ' + cfg.light + '  ' + backend + '  ' + cfg.pose + (cfg.human ? '  figure 1.8 m' : ''), 10, sheet.height - 10)
   return { png: sheet.toDataURL('image/png'), width: sheet.width, height: sheet.height, backend, stats, tiles }
 }
@@ -273,8 +322,10 @@ function frame(THREE, cam, c, view, box, aspect) {
   cam.position.copy(centre).addScaledVector(dir, dist)
   cam.up.copy(Math.abs(dir.y) > 0.99 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0))
   cam.lookAt(centre)
-  cam.near = Math.max(0.005, dist - depth * 2); cam.far = dist + depth * 4 + 10
+  cam.near = Math.max(0.005, dist - depth * 2); cam.far = (dist + depth * 4) * 40 + 10
   cam.updateProjectionMatrix()
+  cam.updateMatrixWorld()
+  return dist
 }
 
 // A plain 1.8 m figure for scale.
