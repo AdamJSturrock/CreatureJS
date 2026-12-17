@@ -110,6 +110,8 @@ export default defineClade({
     // a module's covering (wet skin, a giant's hide) is the one the colours must suit
     const life = mod.covering ? { ...d, covering: mod.covering, skin: { ...d.skin, covering: mod.covering } } : d
     const rule = livingRoles(life, { planet: ctx.genome.planet, seed: hash(`wild/${d.seed}/colour`) })
-    return { ...d.skin, life: d, ...mod, palette: { ...rule, ...d.skin?.palette, ...mod.palette } }
+    // a natural coat chosen for the animal's home (variety.js) holds while it lives there; edits still win
+    const coat = d.skin?.coat && d.skin.coat.home === d.life?.home ? d.skin.coat.roles : {}
+    return { ...d.skin, life: d, ...mod, palette: { ...rule, ...coat, ...d.skin?.palette, ...mod.palette } }
   }
 })

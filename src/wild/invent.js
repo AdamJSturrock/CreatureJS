@@ -9,6 +9,7 @@ import { clamp, lerp } from '../core/math.js'
 import { pickModule, rollParams, modulesFor, fitOf, MODULES } from './modules/index.js'
 import { uprightBody } from './upright.js'
 import { shellBody } from './shell.js'
+import { vary, settle } from './variety.js'
 import './modules/all.js'
 
 /** Pick a key of { option: weight }. */
@@ -180,7 +181,10 @@ export function invent(seed, wish = {}, { modules = true } = {}) {
     ...shape.fields, neck, head, tail, ornaments, skin, modules: [], why
   }
   delete design.crawler
+  // a build from life, a head from the whole range, an extreme, a posture, a coat (src/wild/variety.js)
+  if (wish.variety !== false) vary(design, f('variety'), wish)
   design.modules = modules ? chooseModules(f('modules'), design) : []
+  if (modules && wish.variety !== false) settle(design, f('variety/settle'))
   const star = design.modules.find(u => u.hero)
   if (star) {
     // the module is the focal point now: the body's own ornaments step back to quiet spines at most

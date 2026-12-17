@@ -171,7 +171,8 @@ let POOL = null
 function pool() {
   if (POOL) return POOL
   POOL = []
-  for (let i = 0; i < 160; i++) POOL.push(descriptor(invent('pool/' + i, {}, { modules: false })))
+  // with modules, as real designs are: a star module renames the hero, which the descriptor reads
+  for (let i = 0; i < 160; i++) POOL.push(descriptor(invent('pool/' + i)))
   return POOL
 }
 const dist = (a, b) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0))
@@ -180,8 +181,9 @@ const dist = (a, b) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0))
 export function novelty(d, others = []) {
   const x = descriptor(d), all = [...pool(), ...others.map(o => Array.isArray(o) ? o : descriptor(o))]
   const near = all.map(p => dist(x, p)).sort((a, b) => a - b).slice(0, 6)
-  // saturates early: only shapes that crowd the common ones lose, extremes win nothing
-  return clamp(near.reduce((s, v) => s + v, 0) / near.length / 0.45)
+  // saturates early: only shapes that crowd the common ones lose, extremes win nothing. The scale follows
+  // the spread of the pool, which recipes (variety.js) widen by about half
+  return clamp(near.reduce((s, v) => s + v, 0) / near.length / 0.65)
 }
 
 // rough joint count of what the growers make

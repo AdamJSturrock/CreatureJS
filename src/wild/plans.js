@@ -14,8 +14,10 @@ const TAU = Math.PI * 2
 /** The head of a design on a chain, with stalked eyes and feelers when the design asks. */
 export function face(b, d, g, ctx, on, o = {}) {
   const H = d.head, eyes = H.stalks ? { kind: 'stalk', stalk: 0.4 } : H.family === 'insect' ? { kind: 'compound' } : { pairs: H.pairs }
+  // head.depth and head.eyeSize are optional: tall skulls and big night eyes (src/wild/variety.js)
+  if (H.eyeSize) eyes.size = H.eyeSize
   const h = growHead(b, {
-    on, name: o.name, origin: o.origin, pitch: o.pitch, family: H.family, length: o.length, width: H.width, muzzle: H.muzzle,
+    on, name: o.name, origin: o.origin, pitch: o.pitch, family: H.family, length: o.length, width: H.width, muzzle: H.muzzle, depth: H.depth,
     temper: H.temper, diet: H.diet, eyes, allo: ctx.allo, rng: ctx.rng('head' + (o.name ?? ''))
   })
   if (H.feelers > 0) {
