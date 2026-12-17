@@ -38,7 +38,7 @@ export const COMMANDS = {
   addLimbs: 'add a pair of limbs: { at?: 0..1 along the trunk, rump to shoulders, job?: leg|arm|wing|flipper|tentacle }',
   removeLimbs: 'remove a pair: { part }',
   moveLimb: 'slide a pair along the body: { part, at: 0..1 }',
-  bendJoint: 'bend a part, 0 straight to 1 deeply bent: { part, value | by, axis?: "twist" for horns }',
+  bendJoint: 'bend a part, 0 straight to 1 deeply bent: { part, value | by (added), axis?: "twist" for horns, "lift" for tails }',
   setLength: 'make a part longer or shorter: { part, value | by }',
   setThickness: 'make a part thicker or slimmer: { part, value | by }',
   setJob: 'give a limb a job: { part, job: leg|arm|wing|flipper|tentacle, auto?: true to clear an override }',
@@ -102,7 +102,7 @@ export function labelOf(cmd, design) {
   switch (cmd.op) {
     case 'setLength': return cap(`${cmd.by === undefined ? 'resize' : more ? 'longer' : 'shorter'} ${p}`)
     case 'setThickness': return cap(`${cmd.by === undefined ? 'reshape' : more ? 'thicker' : 'slimmer'} ${p}`)
-    case 'bendJoint': return cap(`${cmd.axis === 'twist' ? 'twist' : 'bend'} ${p}`)
+    case 'bendJoint': return cap(`${cmd.axis === 'twist' ? 'twist' : (cmd.by ?? 0) < 0 ? 'straighten' : 'bend'} ${p}`)
     case 'setJob': return cap(`${p} become ${cmd.job}s`)
     case 'moveLimb': return cap(`move ${p}`)
     case 'addLimbs': return 'Add a pair of limbs'
@@ -129,6 +129,13 @@ const no = msg => { throw new EditError(msg) }
 const fail = (design, error) => ({ design, notes: [error], changed: false, error })
 
 // A new value from { value } or { by } (a multiplier), kept in [lo, hi].
+// A bend from { value } or { by } (added, since multiplying a straight joint would never bend it).
+function bend(cmd, was, lo, hi) {
+  const v = cmd.value !== undefined ? +cmd.value : cmd.by !== undefined ? (was ?? 0) + +cmd.by : NaN
+  if (!Number.isFinite(v)) no('Give a value, or by (an amount to add, such as 0.15 or -0.15)')
+  return r3(clamp(v, lo, hi))
+}
+
 function amount(cmd, was, lo, hi) {
   const v = cmd.value !== undefined ? +cmd.value : cmd.by !== undefined ? (was ?? 1) * +cmd.by : NaN
   if (!Number.isFinite(v)) no('Give a value, or by (a multiplier such as 1.1)')
@@ -239,33 +246,33 @@ const OPS = {
         // every leg bends together, or the back would tip
         // the bones keep their length, so a deeper bend brings the body down
         const was = d.crouch ?? 0.3
-        d.crouch = amount(cmd, was, 0, 1)
+        d.crouch = bend(cmd, was, 0, 1)
         d.legLength = r3(clamp(d.legLength * (1 - 0.35 * (d.crouch - was)) / 1, 0.25, 2.5))
         notes.push(d.crouch > 0.6 ? 'It crouches low, ready to spring; all its legs bend together so its back stays level.' : 'All its legs bend together so its back stays level.')
         return p
       }
-      for (const o of limbsOf(d, p)) o.curl = amount(cmd, o.curl ?? 0.5, 0, 1.5)
+      for (const o of limbsOf(d, p)) o.curl = bend(cmd, o.curl ?? 0.5, 0, 1.5)
       return p
     }
-    if (p === 'neck') { d.neck.curve = amount(cmd, d.neck.curve ?? 0.5, 0, 1); return p }
+    if (p === 'neck') { d.neck.curve = bend(cmd, d.neck.curve ?? 0.5, 0, 1); return p }
     if (p === 'tail') {
       if (!d.tail) no('It has no tail to bend')
-      if (d.plan === 'serpent') { d.body.curve = amount(cmd, d.body.curve, 0.3, 1.6); return p }
+      if (d.plan === 'serpent') { d.body.curve = bend(cmd, d.body.curve, 0.3, 1.6); return p }
       const k = cmd.axis === 'lift' ? 'lift' : 'curl'
-      d.tail[k] = amount(cmd, d.tail[k] ?? TAILS[d.tail.type]?.[k] ?? 0.3, ...TAIL_RANGES[k])
+      d.tail[k] = bend(cmd, d.tail[k] ?? TAILS[d.tail.type]?.[k] ?? 0.3, ...TAIL_RANGES[k])
       return p
     }
     if (p === 'body') {
-      if (d.plan === 'serpent') { d.body.curve = amount(cmd, d.body.curve, 0.3, 1.6); return p }
+      if (d.plan === 'serpent') { d.body.curve = bend(cmd, d.body.curve, 0.3, 1.6); return p }
       if (!d.torso) no('This body has no back to arch')
-      d.torso.arch = amount(cmd, d.torso.arch ?? 0.05, ...TORSO_RANGES.arch)
+      d.torso.arch = bend(cmd, d.torso.arch ?? 0.05, ...TORSO_RANGES.arch)
       return p
     }
     if (p === 'horns') {
       const o = ornament(d, 'horns') ?? no('It has no horns')
       const set = HORN_SETS[o.type] ?? HORN_SETS.swept
-      if (cmd.axis === 'twist') o.twist = amount(cmd, o.twist ?? set.twist ?? 0, -2, 2)
-      else o.curve = amount(cmd, o.curve ?? set.curve ?? 0.8, -1, 4)
+      if (cmd.axis === 'twist') o.twist = bend(cmd, o.twist ?? set.twist ?? 0, -2, 2)
+      else o.curve = bend(cmd, o.curve ?? set.curve ?? 0.8, -1, 4)
       return p
     }
     no(`The ${partLabel(d, p)} does not bend`)
@@ -295,7 +302,7 @@ const OPS = {
       return p
     }
     if (p === 'body') {
-      if (d.torso && WALKERS.includes(d.plan)) d.torso.length = amount(cmd, d.torso.length ?? 1, 0.6, 1.8)
+      if (d.torso && WALKERS.includes(d.plan)) longerTrunk(d, amount(cmd, d.trunk ?? 1, 0.6, 1.8) / (d.trunk ?? 1))
       else if (d.plan === 'serpent') d.body.length = amount(cmd, d.body.length, 5, 16)
       else if (d.plan === 'swimmer') d.body.length = amount(cmd, d.body.length, 0.7, 1.6)
       else if (d.plan === 'bell' || d.plan === 'radial') d.body.dome = amount(cmd, d.body.dome, 0.6, 1.4)
@@ -429,7 +436,7 @@ const OPS = {
       return p
     }
     if (d.torso?.type === 'segmented') { d.torso.segments = clamp((d.torso.segments ?? 3) + n, 2, 4); return p }
-    if (d.torso) { d.torso.length = r3(clamp((d.torso.length ?? 1) + n * 0.12, 0.6, 1.8)); notes.push(n > 0 ? 'A longer trunk.' : 'A shorter trunk.'); return p }
+    if (d.torso) { longerTrunk(d, clamp((d.trunk ?? 1) + n * 0.12, 0.6, 1.8) / (d.trunk ?? 1)); notes.push(n > 0 ? 'A longer trunk.' : 'A shorter trunk.'); return p }
     no('This body has no segments to add')
   },
 
@@ -665,6 +672,18 @@ function settle(d, notes) {
   }
   delete notes.thickened
   if (d.legLength > 2.2 && d.size > 12) { d.legLength = 2.2; notes.push('Shortened its legs: at this size longer ones would snap.') }
+}
+
+// The grower measures neck, head, tail and legs in trunk lengths, so a longer trunk is everything
+// else a little shorter against it. d.trunk remembers how far it has been stretched.
+function longerTrunk(d, k) {
+  if (!Number.isFinite(k) || Math.abs(k - 1) < 1e-4) return
+  d.trunk = r3((d.trunk ?? 1) * k)
+  d.neck.length = r3(clamp(d.neck.length / k, 0.1, 1.5))
+  d.head.length = r3(clamp(d.head.length / k, 0.15, 0.7))
+  if (d.tail) d.tail.length = r3(clamp(d.tail.length / k, ...TAIL_RANGES.length))
+  d.legLength = r3(clamp(d.legLength / k, 0.25, 2.5))
+  for (const l of d.limbs ?? []) if (l.reach !== undefined) l.reach = r3(clamp(l.reach / k, ...LIMB_RANGES.reach))
 }
 
 const fmtSize = s => s < 1 ? `${Math.round(s * 100)} cm` : `${s < 10 ? s.toFixed(1) : Math.round(s)} m`

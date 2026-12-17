@@ -88,7 +88,7 @@ test('every command on fresh seeds gives a design that validates and grows, and 
     const keys = limbKeys(d), limb = keys[0]
     return [
       { op: 'addLimbs' }, { op: 'removeLimbs', part: keys[keys.length - 1] }, { op: 'moveLimb', part: keys.find(k => k.startsWith('mid')) ?? limb, at: 0.4 },
-      { op: 'bendJoint', part: limb, value: 0.7 }, { op: 'bendJoint', part: 'tail', by: 1.4 }, { op: 'bendJoint', part: 'neck', value: 0.2 },
+      { op: 'bendJoint', part: limb, value: 0.7 }, { op: 'bendJoint', part: 'tail', by: 0.3 }, { op: 'bendJoint', part: 'neck', value: 0.2 },
       { op: 'setLength', part: 'neck', by: 1.3 }, { op: 'setLength', part: 'tail', by: 0.7 }, { op: 'setLength', part: 'body', by: 1.2 }, { op: 'setLength', part: 'head', by: 1.2 },
       { op: 'setThickness', part: limb, by: 1.3 }, { op: 'setThickness', part: 'body', by: 0.8 },
       { op: 'setJob', part: keys.find(k => k !== 'hind') ?? limb, job: 'wing' }, { op: 'addSegment', count: 1 }, { op: 'addSegment', count: -1 },

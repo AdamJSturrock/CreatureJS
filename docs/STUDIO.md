@@ -78,6 +78,41 @@ Orbit happens only when `grab` returns false and the pointer moves more than 5 p
 
 `geometry.userData.info` and `geometry.userData.part` on `app.creature.mesh` hold each vertex's nearest chains and part, aligned with the geometry, for picking.
 
+## Shape it by hand
+
+Open the Studio as above, then click any part of the animal. The part lights up together with its mirror (both hind legs, both horns), the animal stops walking so it stays under your hand, and beads appear on the part. Pull a bead. The first few pixels of the drag choose what it does, and a tip beside the pointer says what is happening.
+
+| Bead | Pull | What changes |
+| --- | --- | --- |
+| A foot | down; up on a hind foot | Longer or shorter legs. All the legs change together, so the back stays level |
+| A front or middle foot | up | The foot holds the ground, then lets go: the pair lift off, become hands, and the animal walks on the rest |
+| The foot of a middle pair | along the body | Slides the pair. It stops short of its neighbours so the legs never cross |
+| A knee | forward or back | Bends the legs. The body drops as they fold |
+| A knee or a hand | across | Thicker or slimmer |
+| A hand or a wing tip | out | A longer reach |
+| A hand | down to the floor, then a little further | It plants: the arms become legs and the gait changes |
+| The end of the neck | along; up or down | A longer neck; a curve |
+| The snout | along; across | A longer or a broader head |
+| The tail tip | along; up or down | A longer tail; it lifts or drops |
+| The rump | along the spine | One segment more or less for each step |
+| The back | up or down; forward | A deeper or slimmer body; an arched back |
+| Horns | up; across; forward | Bigger horns; a twist; a curve |
+| Two fingers on a selected part | pinch | Thicker or slimmer |
+
+The bar above **New animal** names the part and holds:
+
+- its **job**: leg, arm, wing, flipper or tentacle. A job comes from how the limb is used, and choosing one changes the limb to match: a wing grows skin between long fingers, a leg plants a foot.
+- **both sides** or **one side**, to shape each side of a pair alone.
+- **keep**: press Space and a new animal grows round the kept parts. Roll, keep what you love, roll again.
+- **roll**: a new one of just this part, in this animal's style.
+- **free body**, when it appears: some animals are grown whole by one module (a charger, a sprawler) that shapes the part itself. Freeing the body grows it from its parts instead, so everything can be pulled.
+
+The shelf on the left holds parts for the selected place, each pictured on this animal in its own colours. Drag one on to the animal: horns, crests and heads root on the head, tails at the rump, and a pair of limbs where it lands along the trunk.
+
+Every change is a command from `src/editor` (the list is `COMMANDS` in `src/editor/ops.js`), so it can be undone, replayed, stored, or sent by a program. In the browser console, `studio.editor.run({ op: 'setJob', part: 'fore', job: 'arm' })` does what lifting the front feet does. Each command keeps the animal able to live and says what it adjusted, such as moving the hips under the weight of an animal that now stands on two legs.
+
+`app.editor` is the on-body editor: `app.editor.design` is the design on stage and `app.editor.run(cmd)` runs a command on it (commit, rebuild, message), as `edit(app, cmd)` does for the Edit panel.
+
 ## Check it
 
 ```sh
