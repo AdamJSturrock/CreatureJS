@@ -477,15 +477,16 @@ export function render(mesh, view, W, H, mode = 'color') {
       rspec = ggx(rl, nv, Math.max(0, nx * hx + ny * hy + nz * hz), Math.max(0, vx * hx + vy * hy + vz * hz), Math.max(rough, 0.25), f0)
     }
     // light through thin skin and membranes, coloured by what it passes through
-    let back = 0
+    let back = 0, backR = 0
     if (thin > 0.02) {
       const through = (L, s, I) => {
         const lx = L[0] + nx * 0.35, ly = L[1] + ny * 0.35, lz = L[2] + nz * 0.35, ll = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz)
         const bd = Math.max(0, -(vx * lx + vy * ly + vz * lz) * ll)
         return (bd * bd * bd * 1.6 + Math.max(0, -(nx * L[0] + ny * L[1] + nz * L[2])) * 0.5) * I * s
       }
-      back = through(key, Math.max(sh, 0.5), 1) + through(rim, 1, 0.6)
-      back *= thin * (slot === SLOT.membrane ? 1 : gel ? 1.6 : slot === SLOT.hard ? transl * 0.3 : transl)
+      // sky light through the far side as well, so a thin sheet glows a little even when lit from the front
+      const k = thin * (slot === SLOT.membrane ? 1 : gel ? 1.6 : slot === SLOT.hard ? transl * 0.3 : transl)
+      back = (through(key, Math.max(sh, 0.5), 1) + 0.12) * k; backR = through(rim, 1, 1.3) * k
     }
     const sky = 0.5 + 0.5 * ny, rdy = 2 * nv * ny - vy, env = 0.5 + 0.5 * rdy
     const fenv = f0 + (Math.max(1 - rough, f0) - f0) * (1 - nv) ** 5, envk = fenv * ind * (1 - rough) * (1 - rough) * 1.2
@@ -495,7 +496,7 @@ export function render(mesh, view, W, H, mode = 'color') {
     for (let j = 0; j < 3; j++) {
       const base = col[j], amb = (BOUNCE[j] + (SKY[j] - BOUNCE[j]) * sky) * ind
       const scat = Math.sqrt(base) * 0.6 + inner[j] * 0.4
-      let v = base * (KEY[j] * diff + amb + RIM[j] * rdiff * 0.35) + KEY[j] * spec + RIM[j] * rspec * 0.6 + scat * back * KEY[j] * 0.35
+      let v = base * (KEY[j] * diff + amb + RIM[j] * rdiff * 0.5) + KEY[j] * spec + RIM[j] * rspec * 0.8 + scat * (back * KEY[j] * 0.35 + backR * RIM[j] * 0.5)
       v += envk * (BOUNCE[j] + (SKY[j] * 1.6 - BOUNCE[j]) * env) + sheenK * base * (KEY[j] * Math.max(0, kl) * sh + amb * 2)
       const g = clay ? 0 : glow + pg
       if (g > 0.001) { const e = (glowColor ? glowColor[j] : base) * g * 2.2; v += e; EM[o * 3 + j] += e }
