@@ -129,16 +129,17 @@ export function paint(plan, mesh, opts = {}) {
   const nf = 1 / (ref * 2.2)
   const flat = pal.flags.flat, quiet = layers.map(l => l.strength ?? (pal.flags.bold || l.color === 'glow' || l.glow ? 1 : 0.55))
   const maskKinds = cover.reliefs.map(r => r.mask), s1 = (seed >>> 8) & 0xffff, s2 = (seed >>> 3) & 0xffff
+  const roles = plan.chains.map(c => c.role), gills = plan.chains.map((c, i) => isGill(plan, i, null, skin))
 
   for (let v = 0; v < n; v++) {
     const v3 = v * 3, v4 = v * 4, slot = slotOf[v], ao = F[v4], curv = F[v4 + 1], thick = F[v4 + 2], along = F[v4 + 3]
     const px = P[v3], py = P[v3 + 1], pz = P[v3 + 2], partIx = mesh.part[v], spec = partIx >= 0 ? plan.parts[partIx] : null
     let rough = cover.roughness, glow = 0, detail = cover.depth, pmask = 0, wet = cover.wet
-    let dust = dustH && home !== 'sea' ? 1 - smoothstep(0, dustH * (1 + noise3(px * nf * 5, 0, pz * nf * 5, s2) * 0.45), py) : 0
+    let dust = dustH && home !== 'sea' && py < dustH * 1.5 ? 1 - smoothstep(0, dustH * (1 + noise3(px * nf * 5, 0, pz * nf * 5, s2) * 0.45), py) : 0
     if (slot === SLOT.flesh || slot === SLOT.strand) {
-      const up = coords.up[v], ext = coords.ext[v], limb = coords.limb[v], role = plan.chains[coords.chA[v]]?.role
+      const up = coords.up[v], ext = coords.ext[v], limb = coords.limb[v], role = roles[coords.chA[v]]
       // Countershading with a ragged edge: three scales of noise move the line between back and belly.
-      const rag = noise3(px * nf * 2, py * nf * 2, pz * nf * 2, s1) * 0.16 + noise3(px * nf * 7, py * nf * 7, pz * nf * 7, s1 + 1) * 0.08 + noise3(px * nf * 19, py * nf * 19, pz * nf * 19, s1 + 2) * 0.04
+      const rag = noise3(px * nf * 2, py * nf * 2, pz * nf * 2, s1) * 0.17 + noise3(px * nf * 7, py * nf * 7, pz * nf * 7, s1 + 1) * 0.1
       const u2 = up + rag
       const dorsalW = smoothstep(flat ? 0.3 : 0.1, 0.85, u2), ventralW = smoothstep(flat ? -0.5 : -0.3, flat ? -0.95 : -0.62, u2)
       set(base, G.flank); mixTo(base, G.dorsal, dorsalW); mixTo(base, G.ventral, ventralW)
@@ -167,7 +168,7 @@ export function paint(plan, mesh, opts = {}) {
       if (sharp.length) {
         const L = sharp[li], k = quiet[layers.indexOf(L)] ?? 0.55
         set(mark, base); mixTo(mark, markOf[li] ?? G.mark, k)
-        if (L?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mul(mark, 1 + mot * 0.12 + noise3(W[o5] * 16, W[o5 + 1] * 16, W[o5 + 2] * 16, s2 + 5) * 0.08) }
+        if (L?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mul(mark, 1 + mot * 0.16) }
         const inner = pat.inner[v]
         if (inner > 0) {
           if (sharp.some(l => l.kind === 'ocelli')) { set(tmp, G.accent); mixTo(tmp, G.mark2, 0.35); mixTo(tmp, base, 1 - k); mixTo(base, tmp, inner * 0.85) }
@@ -216,21 +217,21 @@ export function paint(plan, mesh, opts = {}) {
         set(mark, base); pmask = 0
       }
       if (slot === SLOT.strand) { mixTo(base, G.extremity, UV[v * 2 + 1] * 0.5); mixTo(mark, G.extremity, UV[v * 2 + 1] * 0.5) }
-      if (isGill(plan, I[v4] | 0, spec, skin)) { mixTo(base, G.gill, 0.8); set(mark, base); pmask = 0; wet = 1; rough = 0.35 }
+      if (gills[I[v4] | 0] || spec?.kind === 'gill') { mixTo(base, G.gill, 0.8); set(mark, base); pmask = 0; wet = 1; rough = 0.35 }
       // Wear: ridges a little paler, creases darker and rougher.
       if (curv > 0) { mixTo(base, G.callus, curv * 0.18); mixTo(mark, G.callus, curv * 0.12) }
       else { mul(base, 1 + curv * 0.35); mul(mark, 1 + curv * 0.35); rough += -curv * 0.06 }
       // Mud on the lower body of animals that live in wet ground.
-      if (home === 'amphibious' || home === 'burrower' || pal.scheme === 'marsh') {
+      if ((home === 'amphibious' || home === 'burrower' || pal.scheme === 'marsh') && py < hip * 1.1) {
         const m = (1 - smoothstep(0, hip * (0.7 + noise3(px * nf * 4, 1, pz * nf * 4, s2 + 9) * 0.35), py)) * 0.7
         if (m > 0) { set(tmp, MUD); mixTo(base, tmp, m * 0.5); mixTo(mark, tmp, m * 0.45); wet = Math.max(wet, m * 0.6) }
       }
       detail *= lerp(1, 0.55, ventralW) * (1 - smoothstep(0.85, 1, ext) * 0.3)
       // Where each relief layer shows (docs/SURFACE.md): folds, belly scutes, plated shins, finer face.
-      const fz = N[v3 + 2] * (plan.chains[coords.chA[v]]?.side ? 1 : 1), shin = limb * smoothstep(0.45, 0.62, ext) * (1 - smoothstep(0.93, 1, ext)) * smoothstep(-0.1, 0.5, fz)
+      const fz = N[v3 + 2], shin = limb * smoothstep(0.45, 0.62, ext) * (1 - smoothstep(0.93, 1, ext)) * smoothstep(-0.1, 0.5, fz)
       const belly = (1 - limb) * smoothstep(-0.3, -0.62, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
       const neckRing = role === 'neck' ? 0.12 + 0.88 * smoothstep(0.35, -0.5, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
-      const root = limb > 0 ? smoothstep(0.3, 0.05, plan.chains[coords.chB[v]]?.role ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
+      const root = limb > 0 ? smoothstep(0.3, 0.05, coords.chB[v] >= 0 ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
       const folds = clamp(Math.max(jc.ring, neckRing, root, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
       for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face)
@@ -248,7 +249,7 @@ export function paint(plan, mesh, opts = {}) {
       mark[0] = 0.012; mark[1] = 0.012; mark[2] = 0.018
       pattern[v] = clamp(pf, -1, 1); pmask = 1
       rough = 0.03; detail = 0; dust = 0; wet = 1
-    } else if (slot === SLOT.membrane && isGill(plan, I[v4] | 0, spec, skin)) {
+    } else if (slot === SLOT.membrane && (gills[I[v4] | 0] || spec?.kind === 'gill')) {
       // Gills are the blood made visible: the one place a calm body may carry strong colour.
       set(base, G.gill); mixTo(base, G.membrane, 0.15); mul(base, lerp(0.75, 1.1, clamp(ao)))
       set(mark, base); mul(mark, 0.7)
