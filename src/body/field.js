@@ -226,10 +226,10 @@ export class Field {
   /**
    * plan   a finished BodyPlan
    * opts.upto   per chain id, where its flesh ends (0..1). Chains swept from some t on are cut there; 0 leaves them out.
-   * opts.skip   a Set of mass indices to leave out
+   * opts.skip   a Set of mass indices to leave out;  opts.skipCarves  the same for carves
    * opts.tubes  count swept chains as flesh too (for checks, not for meshing)
    */
-  constructor(plan, { upto = null, skip = null, tubes = false } = {}) {
+  constructor(plan, { upto = null, skip = null, skipCarves = null, tubes = false } = {}) {
     this.plan = plan
     /** Numbers per packed mass or carve: work lists hold offsets, offset / stride is the index. */
     this.stride = MASS
@@ -274,8 +274,8 @@ export class Field {
     // Masses and carves of a chain that is not flesh here have nothing to shape.
     this.massesOf = chains.map(() => []); this.carvesOf = chains.map(() => [])
     plan.masses.forEach((m, i) => { if (this.segsOf[m.chain].length && !skip?.has(i)) this.massesOf[m.chain].push(i * MASS) })
-    plan.carves.forEach((m, i) => { if (!m.all && this.segsOf[m.chain].length) this.carvesOf[m.chain].push(i * MASS) })
-    this.globalCarves = plan.carves.map((c, i) => c.all ? i * MASS : -1).filter(i => i >= 0)
+    plan.carves.forEach((m, i) => { if (!m.all && this.segsOf[m.chain].length && !skipCarves?.has(i)) this.carvesOf[m.chain].push(i * MASS) })
+    this.globalCarves = plan.carves.map((c, i) => c.all && !skipCarves?.has(i) ? i * MASS : -1).filter(i => i >= 0)
     this.reaches()
     this.kmax = Math.max(1e-5, ...this.blend, ...plan.masses.map(m => m.k), ...plan.carves.map(m => m.k))
     this.val = new Float64Array(n); this.self = new Float64Array(n).fill(1e9)

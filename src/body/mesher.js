@@ -455,6 +455,7 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     const o = v * 3, l = Math.hypot(fold[o], fold[o + 1], fold[o + 2])
     if (l > 0) { N[o] = fold[o] / l; N[o + 1] = fold[o + 1] / l; N[o + 2] = fold[o + 2] / l }
   }
+  const dropped = dropLoose(plan, field, tris, n, P, h)
   const copies = unpinch(tris, n, P), total = n + copies.length, V = []
   for (let v = 0; v < total; v++) {
     const src = v < n ? v : copies[v - n].of, o = src * 3, a = N[o], b = N[o + 1], c = N[o + 2], id = cells[src].id, work = g.leaves[id].work
@@ -549,7 +550,57 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   }
   time.vertices = performance.now() - T0 - time.sample - time.extract - time.project
   for (const k in time) time[k] = Math.round(time[k] * 10) / 10
-  return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, repeats, evals: g.evals, time }
+  return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, repeats, evals: g.evals, dropped, time }
+}
+
+/**
+ * Pieces of flesh that touch nothing: neither the main body, nor a tube, nor a piece that does.
+ * They are taken out of `tris`, and returned with what made them (the chain, and the mass or carve
+ * nearest their middle) so the plan's author can be told.
+ */
+function dropLoose(plan, field, tris, n, P, h) {
+  const root = Int32Array.from({ length: n }, (_, i) => i), find = x => { while (root[x] !== x) x = root[x] = root[root[x]]; return x }
+  for (let t = 0; t < tris.length; t += 3) { const a = find(tris[t]); root[find(tris[t + 1])] = a; root[find(tris[t + 2])] = find(a) }
+  const size = new Map()
+  for (let t = 0; t < tris.length; t += 3) { const r = find(tris[t]); size.set(r, (size.get(r) ?? 0) + 1) }
+  if (size.size < 2) return []
+  // Touching means a vertex within 0.7 of a cell of another piece: a wider gap shows as a crack.
+  const main = [...size].sort((a, b) => b[1] - a[1])[0][0], near = h * 0.7, cell = near, key = (i, j, k) => `${i},${j},${k}`
+  const grid = new Map(), members = new Map()
+  for (let v = 0; v < n; v++) { const r = find(v); if (!size.has(r)) continue; if (!members.has(r)) members.set(r, []); members.get(r).push(v) }
+  const mark = r => { for (const v of members.get(r)) { const k = key(Math.floor(P[v * 3] / cell), Math.floor(P[v * 3 + 1] / cell), Math.floor(P[v * 3 + 2] / cell)); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(v) } }
+  mark(main)
+  // Tubes: their centre lines, sampled, with their radius.
+  const tubes = []
+  for (const c of plan.chains) if (c.build === 'sweep' || (c.build === 'field' && field.upto[c.id] < 1)) for (let i = 0; i <= 24; i++) { const t = i / 24; tubes.push([c.point(t), c.radiusAt(t) * Math.max(c.widthAt(t), c.heightAt(t)) + h * 0.5]) }
+  const touches = (r, v) => {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], i = Math.floor(x / cell), j = Math.floor(y / cell), k = Math.floor(z / cell)
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const u of grid.get(key(i + a, j + b, k + c)) ?? []) if (find(u) !== r && Math.hypot(P[u * 3] - x, P[u * 3 + 1] - y, P[u * 3 + 2] - z) < near) return true
+    for (const [p, rad] of tubes) if (Math.hypot(x - p[0], y - p[1], z - p[2]) < rad) return true
+    return false
+  }
+  let loose = [...size.keys()].filter(r => r !== main)
+  for (let changed = true; changed;) {
+    changed = false
+    loose = loose.filter(r => { if (members.get(r).some(v => touches(r, v))) { mark(r); changed = true; return false } return true })
+  }
+  if (!loose.length) return []
+  const out = [], gone = new Set(loose)
+  for (const r of loose) {
+    let cx = 0, cy = 0, cz = 0
+    const vs = members.get(r)
+    for (const v of vs) { cx += P[v * 3]; cy += P[v * 3 + 1]; cz += P[v * 3 + 2] }
+    cx /= vs.length; cy /= vs.length; cz /= vs.length
+    const loc = field.locate(cx, cy, cz)
+    let mass = -1, carve = -1, md = Infinity
+    plan.masses.forEach((m, i) => { if (m.chain !== loc.a) return; const d = Math.hypot(m.c[0] - cx, m.c[1] - cy, m.c[2] - cz) - Math.max(...m.r); if (d < md) { md = d; mass = i } })
+    plan.carves.forEach((m, i) => { const d = Math.hypot(m.c[0] - cx, m.c[1] - cy, m.c[2] - cz) - Math.max(...m.r); if (d < md) { md = d; carve = i; mass = -1 } })
+    out.push({ chain: plan.chains[loc.a]?.name, mass, carve, at: [cx, cy, cz], triangles: size.get(r) })
+  }
+  let w = 0
+  for (let t = 0; t < tris.length; t += 3) if (!gone.has(find(tris[t]))) { tris[w++] = tris[t]; tris[w++] = tris[t + 1]; tris[w++] = tris[t + 2] }
+  tris.length = w
+  return out
 }
 
 /**

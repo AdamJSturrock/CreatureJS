@@ -15,6 +15,7 @@ import { meshProblems } from './check.js'
  *   'stab'      a part whose far half goes back into the body
  *   'sheet'     a piece collapsed to almost no area, or many triangles of zero area
  *   'terrace'   the flesh shows grid steps: many faces tilted away from the surface they sit on
+ *   'dropped'   flesh the mesher left out because it touched nothing, with the mass or carve that made it
  * opts.field may pass a Field to reuse; opts.limit caps the problems per kind (default 8).
  */
 export function validateBody(plan, mesh, opts = {}) {
@@ -28,6 +29,8 @@ export function validateBody(plan, mesh, opts = {}) {
     for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) { add('finite', `${k}[${i}] is ${a[i]}`); break }
   }
   for (const m of meshProblems(mesh, plan.joints.length, plan)) add('mesh', m)
+  // Flesh the mesher left out because it touched nothing: the plan should not make it.
+  for (const d of mesh.stats?.dropped ?? []) add('dropped', `a piece of ${d.chain} flesh touching nothing (${d.mass >= 0 ? 'mass ' + d.mass : d.carve >= 0 ? 'near carve ' + d.carve : 'the chain itself'}, ${d.triangles} triangles) was left out`)
 
   // Pieces: vertices welded by position, joined by triangles.
   const key = new Map(), id = new Int32Array(n), q = x => Math.round(x * 1e5)
