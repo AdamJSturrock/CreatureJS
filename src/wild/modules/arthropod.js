@@ -138,6 +138,11 @@ export default defineModule({
     const hunter = d.diet === 'meat' || d.diet === 'omni' || d.limbs?.some(l => l.job === 'strike')
     const dark = d.life?.sense === 'touch' || d.life?.sense === 'smell'
     const pairs = Math.max(3, Math.round((d.legs ?? 6) / 2))
+    // the design's hero, in arthropod terms: horns grow from the visor, spines line legs and plates,
+    // plates are heavier facets, glow is a row of light organs; kit ornaments are not used on this body
+    const hero = d.hero, heroSize = (d.ornaments ?? []).find(o => o.kind === hero)?.size ?? 1
+    if (hero === 'plates') P.facets = Math.max(P.facets, 0.75)
+    if (hero === 'spines') P.spines = Math.max(P.spines, 5)
 
     // ---- trunk: tagmata along one spine, rump (t 0) to the front of the thorax (t 1)
     const L = { crab: [-0.42, 0.34], spider: [-0.5, 0.2], beetle: [-0.48, 0.3], ant: [-0.52, 0.28], centipede: [-0.5, 0.42] }[lay]
@@ -297,6 +302,15 @@ export default defineModule({
       b.chain({ name: 'cercus' + n, role: 'antenna', on: spine, at: 0, joints: 2, points: [base, add(base, [s * 0.06, 0.01, -0.12]), add(base, [s * 0.1, 0.03, -0.22])], radius: [0.012, 0.008, 0.003], build: 'sweep', limits: [{ max: 0.4 }], style: { sides: 6 } })
     })
 
+    if (hero === 'horns' && lay !== 'centipede') {
+      const base = [0, visorY + 0.01, face - HL * 0.4], k = (lay === 'crab' ? 0.7 : 1) * Math.min(1.6, heroSize) * (allo.ornament ?? 1)
+      b.part('horn', { on: head, at: base, dir: norm([0, 0.75, 1]), bend: [0, 1, -0.2], length: 0.32 * k * Math.sqrt(W), radius: hw * 0.32, curve: 0.9, ridge: 0.06, ridges: 7, joint: head.base })
+    }
+    if (hero === 'spines') masses.forEach((m, i) => { if (lay !== 'centipede' || i % 2 === 0) b.pair(s => b.part('spike', { on: spine, at: [s * m.w * 0.9, m.y + m.h * 0.35, m.c[2]], dir: norm([s, 0.5, -0.2]), length: (lay === 'centipede' ? 0.06 : 0.1) * (allo.ornament ?? 1), radius: 0.012, curve: 0.3, sides: 5 })) })
+    if (hero === 'glow') masses.filter(m => !m.plate || lay === 'centipede').concat(lay === 'crab' || lay === 'beetle' ? [masses[0]] : []).forEach(m => b.pair(s => {
+      for (let j = 0; j < (lay === 'centipede' ? 1 : 3); j++) b.carve({ on: spine, at: [s * m.w * 0.82, m.y - m.h * 0.15, m.c[2] + (j - 1) * m.hz * 0.5], r: Math.min(m.w, m.hz) * 0.16, region: 'glow', blend: 0.004 })
+    }))
+
     b.focus([0, front[1], face], hw * 2.2, 2)
     b.socket('mouth', { on: head, at: [0, front[1] - hw * 0.5, face], dir: [0, -0.3, 1] })
     b.socket('eyes', { on: head, at: [0, visorY - hw * 0.35, face], dir: [0, 0, 1] })
@@ -317,7 +331,7 @@ export default defineModule({
     }
     const warn = d.skin?.scheme === 'warning'
     return {
-      body, head, tail, limbs, end: { ground: true },
+      body, head, tail, limbs, end: { ground: true }, fills: ['torso', 'limb', 'foot', 'neck', 'head', 'tail'], ornaments: 'own',
       skin: { covering: 'chitin', pattern: warn ? 'bands' : d.life?.defend === 'camouflage' ? 'speckle' : 'none', reliefs: [{ map: 'facet', repeat: 3, depth: 0.5, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }] }
     }
   }

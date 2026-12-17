@@ -108,6 +108,11 @@ export default defineModule({
       b.part('growths', { on: head, type: 'bead', from: 0, to: 0.9, theta: 0, spread: 2.3, size: [0.026 * D * kS, 0.036 * D * kS, 0.028 * D * kS], count: P.warts, spacing: 1.5, edge: 0.5, jitter: 0.5, budget: 2200 })
     }
 
+    if (d.hero === 'glow') for (let i = 0; i < 9; i++) {
+      const a = (i + 0.5) / 9 * TAU
+      b.carve({ on: head, at: [Math.sin(a) * 0.5 * D, rimY - 0.035 * D, Math.cos(a) * 0.46 * D - 0.1 * D], r: 0.035 * D, region: 'glow', blend: 0.006 * D })
+    }
+
     // ---- the ring of arms
     const hub = [0, hubY, 0.01 * D], up = [0, 1, 0]
     const walkN = sea ? 0 : Math.min(4, n), lashN = n - walkN
@@ -143,8 +148,9 @@ export default defineModule({
     lashYaws.forEach((yaw, i) => {
       const out = [Math.sin(yaw), 0, Math.cos(yaw)], s = out[0] >= 0 ? 1 : -1
       // on land: rise, then hook; at sea: fall, then coil
-      const d0 = sea ? norm(add(out, [0, -0.9, 0])) : norm(add(out, [0, 0.35 + 0.4 * rng.next(), 0]))
-      const ax = norm(cross(d0, up)), k0 = sea ? 0.4 : 1.4 + rng.range(-0.5, 0.5), k1 = (sea ? 9 : -12) * P.curl * (rng.chance(0.5) ? 1 : -1) / D * 0.54
+      const d0 = sea ? norm(add(out, [0, -0.55, 0])) : norm(add(out, [0, 0.35 + 0.4 * rng.next(), 0]))
+      // in water every arm curls the same way, in under the body like a skirt; on land each lash picks its own hook
+      const ax = norm(cross(d0, up)), k0 = sea ? 0.6 : 1.4 + rng.range(-0.5, 0.5), k1 = (sea ? -8 : -12 * (rng.chance(0.5) ? 1 : -1)) * P.curl / D * 0.54
       const pts = curl([out[0] * 0.14 * D, hubY + 0.05 * D, out[2] * 0.14 * D], d0, ax, L0 * asym.range(0.85, 1.1), 11, k0, k1, 1.8)
       const r0 = 0.12 * D * thick, rad = [1.1, 1, 0.92, 0.84, 0.74, 0.62, 0.5, 0.38, 0.25, 0.12].map(f => r0 * f)
       const lash = b.chain({ name: `lash${i}${Math.abs(out[0]) < 0.2 ? '' : s > 0 ? '.L' : '.R'}`, role: 'tentacle', on: body, at: 0.5, joints: 7, points: pts, radius: rad, width: 1.05, height: 0.94, blend: 0.08, soft: 1, limits: [{ max: 0.7, twist: 0.4 }, { max: 0.6, twist: 0.3 }], style: { kit: 'tentacle', ignoreSize: !sea } })
@@ -176,7 +182,7 @@ export default defineModule({
     const pb = { spine: body, L: 1, type: 'turret', neck: { pos: head.point(1), dir: [0, 0, 1], r: 0.2 * D, t: 1 }, tail: { pos: body.point(0), dir: [0, 0, -1], r: 0.2 * D, t: 0 }, girdle: (t, s) => ({ pos: [s * 0.25 * D, hubY, lerp(-0.15, 0.15, t) * D], t, r: 0.1 * D }) }
     pb.hip = s => pb.girdle(0.1, s); pb.shoulder = s => pb.girdle(0.9, s)
     return {
-      body: pb, head, limbs, end: sea ? { ground: false } : { ground: true },
+      body: pb, head, limbs, end: sea ? { ground: false } : { ground: true }, fills: ['torso', 'limb', 'foot', 'neck', 'head', 'tail'], ornaments: 'own',
       skin: { covering: { base: 'hide', roughness: 0.5, clearcoat: 0.35 }, pattern: d.skin?.scheme === 'warning' ? 'spots' : d.life?.defend === 'camouflage' ? 'marbling' : 'rosettes',
         reliefs: [{ map: 'wart', repeat: 4, depth: 0.5, mask: 0 }, { map: 'pore', repeat: 10, depth: 0.3, mask: 1 }, { map: 'fold', repeat: 3, depth: 0.4, mask: 2 }] }
     }
