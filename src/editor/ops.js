@@ -215,7 +215,14 @@ const OPS = {
     if (d.plan === 'serpent') no(job === 'wing' ? 'A serpent has no shoulders to carry wings; press New animal for a flier' : 'A serpent moves with its whole body; press New animal for something with legs')
     if (!WALKERS.includes(d.plan)) no(`${cap(aPlan(d))} grows no ${job}s; press New animal for a walker`)
     if (job === 'wing') return addWings(d, notes)
-    if (job === 'arm') return addArms(d, notes)
+    if (job === 'arm' && cmd.at !== 'arms') return addArms(d, notes)
+    if (job === 'arm') {
+      if (d.limbs.some(l => l.at === 'arms')) no('It already has a pair of arms on its chest; drag a hand to make them longer')
+      if (whole(d)) free(d, notes, 'a chest with arms')
+      d.limbs.push({ job: armJob(d), type: 'hopper', at: 'arms', thick: 0.85, reach: ARM_REACH })
+      notes.push('Raised a chest over its front legs with a pair of arms.')
+      return 'arms'
+    }
     const W = whole(d)
     if (W && FLIES.has(W)) no('A flier lands on one pair of legs; set its wings\' job to leg to walk on four')
     if (d.limbs.length >= MAX_PAIRS) no(`${MAX_PAIRS} pairs is the most one trunk can carry and still move`)
@@ -702,7 +709,9 @@ function addArms(d, notes) {
     for (const l of d.limbs.filter(o => o.at === 'fore')) setJob(d, l, 'arm', notes)
     return 'fore'
   }
-  // a four-legged walker: a chest rises over the front legs and carries the arms
+  // a four-legged walker stands up on its hind legs and its front legs become arms; a centaur's
+  // chest is asked for by name ({ op: 'addLimbs', at: 'arms' })
+  if (d.plan === 'quadruped' && fore) { for (const l of d.limbs.filter(o => o.at === 'fore')) setJob(d, l, 'arm', notes); return 'fore' }
   if (W) free(d, notes, 'a chest with arms')
   d.limbs.push({ job: armJob(d), type: 'hopper', at: 'arms', thick: 0.85, reach: ARM_REACH })
   notes.push('Raised a chest over its front legs with a pair of arms.')
@@ -741,11 +750,13 @@ function setJob(d, l, job, notes) {
     l.job = 'fly'; l.type = 'wing'; l.reach = Math.max(l.reach ?? 0, 1.4)
     // a bare arm bone is no wing: a flier's body stretches skin or veined blades between long fingers
     if (!(W && FLIES.has(W) && W !== 'glider')) {
-      const best = modulesFor('whole').filter(m => FLIES.has(m.id) && m.id !== 'glider' && m.id !== 'living-wing').map(m => [m, fitOf(m, d)]).sort((a, b) => b[1] - a[1])[0]
-      if (best && best[1] > 0) {
+      // a jointed, shelled body flies on veined blades like an insect; anything else on skin
+      const shelled = W === 'arthropod' || d.skin?.covering === 'chitin' || d.limbs.some(o => o.type === 'arched')
+      const id = shelled && MODULES.has('four-wing') ? 'four-wing' : MODULES.has('skin-wing') ? 'skin-wing' : null
+      if (id && fitOf(MODULES.get(id), d) > 0) {
         d.modules = (d.modules ?? []).filter(u => u.slot !== 'whole')
-        d.modules.push({ slot: 'whole', id: best[0].id, params: rollParams(best[0], new Rng(hash(`${d.id}/${best[0].id}`))) })
-        notes.push(best[0].id === 'four-wing' ? 'Grew two pairs of veined wings on its shoulders.' : 'Stretched skin between long fingers to make the wings.')
+        d.modules.push({ slot: 'whole', id, params: rollParams(MODULES.get(id), new Rng(hash(`${d.id}/${id}`))) })
+        notes.push(id === 'four-wing' ? 'It became a flier: two pairs of veined wings on a light body.' : 'It became a flier: skin wings on long fingers, on a light body.')
       }
     }
   } else if (job === 'flipper') {
