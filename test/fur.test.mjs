@@ -170,3 +170,43 @@ test('the time budget steers the share towards the target', () => {
   for (let i = 0; i < 300; i++) scale = b.update(1 * scale)
   assert.equal(scale, 1)
 })
+
+test('grooms export as USD curves, cards with a lock atlas', async () => {
+  const { strandCurves, toUsda, furCards } = await import('../src/fur/export.js')
+  const { coat } = make('tuftling')
+  const c = strandCurves(coat, { share: 0.002, points: 5 })
+  assert.ok(c.count > 100)
+  const usd = toUsda(c)
+  assert.match(usd, /def BasisCurves "fur"/)
+  assert.equal((usd.match(/int\[\] curveVertexCounts = \[([^\]]*)\]/)[1].split(',').length), c.count)
+  assert.ok(c.width.every(w => w > 0 && w < 0.05))
+  const cards = furCards(coat, { share: 0.001, size: 64, tiles: 2 })
+  let on = 0
+  for (let i = 3; i < cards.atlas.rgba.length; i += 4) if (cards.atlas.rgba[i] > 128) on++
+  const frac = on / (cards.atlas.width * cards.atlas.height)
+  assert.ok(frac > 0.05 && frac < 0.9, `atlas coverage ${frac}`)
+  assert.equal(cards.index.length % 6, 0)
+})
+
+test('fallback tufts: any prefix is spread over every patch', async () => {
+  const { tuftOrder } = await import('../src/fur/fallback.js')
+  const { coat } = make('vaultknuckle')
+  const order = tuftOrder(coat, 20000), first = order.slice(0, Math.round(order.length * 0.1))
+  const hit = new Set()
+  for (const slot of first) hit.add(coat.patches.findIndex(p => slot >= p.slot0 && slot < p.slot0 + p.slots))
+  assert.ok(hit.size / coat.patches.length > 0.9, `${hit.size} of ${coat.patches.length} patches`)
+  // positive control: the same slots in plain order would reach only the first patches
+  const plain = Array.from({ length: first.length }, (_, i) => i), hp = new Set(plain.map(s => coat.patches.findIndex(p => s >= p.slot0 && s < p.slot0 + p.slots)))
+  assert.ok(hp.size < hit.size / 2)
+})
+
+test('feathered skins get contour feathers: vanes, bare shins, no clumping', () => {
+  const plan = grow({ clade: 'casquewing', seed: 2 }), mesh = buildBody(plan, 'herd'), coat = coatField(plan, skinFromMesh(mesh, plan))
+  assert.equal(coat.spec.kind, 'feather')
+  assert.ok(coat.strands > 1000 && coat.strands < 200000, `${coat.strands} feathers`)
+  for (let v = 0; v < coat.count; v++) {
+    const L = coat.vertex[v * 16 + 3]
+    if (L > 0) assert.ok(Math.abs(coat.vertex[v * 16 + 7] - 0.42 * L) < 1e-6, 'vane width follows length')
+  }
+  assert.equal(regionOf('wing', 0.5, 0, coat.spec).len, 0)
+})

@@ -16,7 +16,8 @@ import {
 import { coatField, resolveCoat, skinFromGeometry } from './coat.js'
 import { coatLod, TimeBudget } from './lod.js'
 import { agoutiMean } from './strand.js'
-import { FurLighting } from './shade.js'
+import { ribbonGeometry, ribbonMaterial } from './ribbon.js'
+import { TuftSet } from './fallback.js'
 
 const REC = 6 // vec4s per strand record
 const TAU = Math.PI * 2
@@ -203,94 +204,17 @@ class CoatSet {
   }
 
   _mesh() {
-    const { S, u, coat, system } = this, spec = coat.spec, Pmax = system.options.points
-    // ribbon: two vertices per point, (P - 1) quads
-    const g = new BufferGeometry(), idx = []
-    for (let k = 0; k < Pmax - 1; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
-    g.setIndex(new BufferAttribute(new Uint16Array(idx), 1))
-    g.setAttribute('position', new BufferAttribute(new Float32Array(Pmax * 2 * 3), 3))
-    this.buf.args.array.set([idx.length, 0, 0, 0, 0])
+    const { coat, system } = this, Pmax = system.options.points
+    const g = ribbonGeometry(Pmax)
+    this.buf.args.array.set([g.index.count, 0, 0, 0, 0])
     g.setIndirect(this.buf.args)
-
     const R = storage(this.buf.record, 'vec4', this.capacity * REC).toReadOnly()
     const rec = q => R.element(instanceIndex.mul(REC).add(q))
-    const U = system.uniforms
-    const vT = varying(vec3(0), 'vFurT'), vN = varying(vec3(0), 'vFurN'), vS = varying(float(0), 'vFurS'), vC = varying(vec3(0), 'vFurC')
-    const vShade = varying(float(1), 'vFurShade'), vCover = varying(float(1), 'vFurCover'), vClump = varying(float(1), 'vFurClump'), vU = varying(float(0), 'vFurU')
-    const a = spec.agouti, mean = agoutiMean(a)
-    const stiff = uniform(spec.stiffness), curlU = uniform(spec.curl), wavesU = uniform(spec.waves), pullU = uniform(spec.pull), taper = uniform(spec.taper)
-
-    const position = Fn(() => {
+    const fetch = () => {
       const r0 = rec(0), r1 = rec(1), r2 = rec(2), r3 = rec(3), r4 = rec(4), r5 = rec(5)
-      const root = r0.xyz, L = r0.w, n = r1.xyz, d = r2.xyz, under = r3.w.lessThan(0), ao = abs(r3.w)
-      const P = floor(r4.w), phase = r4.w.sub(P).mul(TAU)
-      const k = min(float(vertexIndex.shiftRight(1)), P.sub(1)), side = float(vertexIndex.bitAnd(uint(1))).mul(2).sub(1)
-      const s = k.div(max(P.sub(1), 1))
-      const wet = U.wet
-      const lift = r2.w.mul(float(1).sub(wet.mul(0.7))), cl = cos(lift), sl = sin(lift)
-      const v0 = d.mul(cl).add(n.mul(sl))
-      const sideV = normalize(cross(n, d))
-      const gdir = vec3(0, -1, 0), gp = gdir.sub(v0.mul(dot(gdir, v0)))
-      const limp = float(1).sub(stiff.mul(select(under, float(0.6), float(1))).mul(float(1).sub(wet.mul(0.6))))
-      const droop = limp.mul(0.9).add(wet.mul(0.6))
-      const curl = curlU.mul(select(under, float(2.4), float(1))).mul(float(1).sub(wet.mul(0.8)))
-      const waves = wavesU.mul(select(under, float(1.6), float(1))).mul(TAU)
-      const pull = min(pullU.mul(select(under, float(0.3), float(1))).add(wet.mul(0.6)), 1)
-      const sway = r5.xyz, clumpV = r4.xyz
-      // the offset from the root at x, the twin of shape() in strand.js
-      const shapeAt = x => {
-        const ang = waves.mul(x).add(phase)
-        return v0.mul(x).add(gp.mul(droop.mul(0.5).mul(x.mul(x)))).add(sideV.mul(sin(ang).mul(curl).mul(x))).add(n.mul(cos(ang).mul(curl).mul(x).mul(0.5)))
-          .add(sway.mul(limp).mul(x.mul(x))).mul(L).add(clumpV.mul(pull).mul(x.mul(x)))
-      }
-      // bends, waves and the clump's pull must not make a hair longer than it is
-      const tipOff = shapeAt(float(1)), reach = length(tipOff), fit = select(reach.greaterThan(L), L.div(reach), float(1))
-      const off = shapeAt(s).mul(fit)
-      const p = root.add(off).toVar()
-      const h = dot(off, n), flo = L.mul(s).mul(select(under, float(0.16), float(0.1)))
-      p.addAssign(n.mul(max(flo.sub(h), 0)))
-      // tangent, analytically, without the floor
-      const ang = waves.mul(s).add(phase)
-      const dp = v0.add(gp.mul(droop.mul(s))).add(sideV.mul(curl.mul(sin(ang).add(s.mul(waves).mul(cos(ang)))))).add(n.mul(curl.mul(0.5).mul(cos(ang).sub(s.mul(waves).mul(sin(ang)))))).add(sway.mul(limp).mul(s.mul(2))).mul(L).add(clumpV.mul(pull).mul(s.mul(2)))
-      const T = normalize(dp)
-      // width: taper over the last part, never thinner than a pixel; a thinner hair just covers less of it
-      const tk = smoothstep(0.35, 1, s), w = r1.w.mul(float(1).sub(taper.mul(tk)))
-      const toCam = cameraPosition.sub(p), dist = length(toCam)
-      const px = U.pxScale.div(max(dist, 1e-4)), wpx = w.mul(px)
-      const drawn = max(w, float(1.0).div(px))
-      const across = normalize(cross(T, toCam.div(dist)))
-      vT.assign(T); vN.assign(n); vS.assign(s); vU.assign(side)
-      vCover.assign(min(wpx, 1).mul(select(k.lessThan(P.sub(1)), float(1), float(0))))
-      vClump.assign(r5.w)
-      // agouti: dark root, a pale band, a darker tip; its mean over the hair is the skin colour
-      const root_ = mix(float(a.root), 1, smoothstep(0, 0.35, s))
-      const bd = s.sub(a.band).div(a.bandWidth), band = float(1).add(float(a.bandGain - 1).mul(exp(bd.mul(bd).negate())))
-      const tip = float(1).sub(float(1 - a.tip).mul(smoothstep(0.78, 1, s)))
-      const gain = root_.mul(band).mul(tip).div(mean)
-      const lum = dot(r3.xyz, vec3(0.3, 0.6, 0.1))
-      const base = select(under, mix(r3.xyz, vec3(lum), 0.4).mul(1.15), r3.xyz)
-      vC.assign(base.mul(gain).mul(float(1).sub(wet.mul(0.35))))
-      // deep in the coat it is dark: occlusion rises along the hair, from the body's own occlusion at the root
-      vShade.assign(mix(ao.mul(select(under, float(0.22), float(0.35))), ao.mul(0.4).add(0.6), smoothstep(0, 0.85, s)))
-      return p.add(across.mul(drawn.mul(0.5).mul(side)))
-    })()
-
-    const m = new NodeMaterial()
-    m.lights = true
-    m.side = DoubleSide
-    m.positionNode = position
-    m.colorNode = vC
-    m.normalNode = cameraViewMatrix.mul(vec4(normalize(vN), 0)).xyz
-    // thin hair covers part of a pixel: with multisampling the coverage becomes a stipple
-    m.opacityNode = vCover
-    m.alphaToCoverage = true
-    const lighting = new FurLighting({
-      tangent: cameraViewMatrix.mul(vec4(vT, 0)).xyz, normal: cameraViewMatrix.mul(vec4(vN, 0)).xyz,
-      along: vS, shade: vShade, clump: vClump
-    }, { gloss: U.gloss, sheen: U.sheen, rim: U.rim, wetness: U.wet })
-    m.setupLightingModel = () => lighting
-    m.name = 'xeno.fur'
-
+      return { root: r0.xyz, L: r0.w, n: r1.xyz, width: r1.w, d: r2.xyz, lift: r2.w, color: r3.xyz, flag: r3.w, clump: r4.xyz, pw: r4.w, sway: r5.xyz, m: r5.w }
+    }
+    const m = ribbonMaterial({ fetch, spec: coat.spec, uniforms: system.uniforms })
     const mesh = new Mesh(g, m)
     mesh.frustumCulled = false
     mesh.castShadow = system.options.shadows
@@ -298,6 +222,68 @@ class CoatSet {
     mesh.name = 'fur:' + (this.plan.clade ?? 'coat')
     return mesh
   }
+
+  /** One frame: bones, patch culling and detail per patch, then the compute pass. */
+  frame(ctx) {
+    const { coat, buf, u, system } = this, opt = system.options, J = this.joints, bones = buf.bones.array, inst = buf.inst.array
+    const entry = buf.entry.array, entryLod = buf.entryLod.array, P = coat.patches, cam = ctx.cam, F = ctx.frustum
+    let ne = 0, threads = 0
+    for (let k = 0; k < 6; k++) { const p = F.planes[k], e = u.planes.array[k]; e.x = p.normal.x; e.y = p.normal.y; e.z = p.normal.z; e.w = p.constant }
+    u.camera.value.copy(cam)
+    u.time.value = ctx.time
+    u.wind.value.copy(ctx.wind)
+    for (const it of this.instances) {
+      const c = it.creature, bm = c.skeleton.boneMatrices
+      bones.set(bm.subarray(0, J * 16), it.index * J * 16)
+      inst.set([it.sway.x, it.sway.y, it.sway.z, 0], it.index * 4)
+      if (c.visible === false || !c.parent) continue
+      for (let pi = 0; pi < P.length; pi++) {
+        const p = P[pi], o = p.bone * 16
+        // the patch's centre and cone, moved by its main bone
+        const x = p.centre[0], y = p.centre[1], z = p.centre[2]
+        const wx = bm[o] * x + bm[o + 4] * y + bm[o + 8] * z + bm[o + 12]
+        const wy = bm[o + 1] * x + bm[o + 5] * y + bm[o + 9] * z + bm[o + 13]
+        const wz = bm[o + 2] * x + bm[o + 6] * y + bm[o + 10] * z + bm[o + 14]
+        const sc = Math.hypot(bm[o], bm[o + 1], bm[o + 2]), rad = p.radius * sc * 1.15
+        let out = false
+        for (let k = 0; k < 6 && !out; k++) { const pl = F.planes[k]; if (pl.normal.x * wx + pl.normal.y * wy + pl.normal.z * wz + pl.constant < -rad) out = true }
+        if (out) continue
+        const dx = cam.x - wx, dy = cam.y - wy, dz = cam.z - wz, dist = Math.hypot(dx, dy, dz)
+        const ax = (bm[o] * p.axis[0] + bm[o + 4] * p.axis[1] + bm[o + 8] * p.axis[2]) / sc
+        const ay = (bm[o + 1] * p.axis[0] + bm[o + 5] * p.axis[1] + bm[o + 9] * p.axis[2]) / sc
+        const az = (bm[o + 2] * p.axis[0] + bm[o + 6] * p.axis[1] + bm[o + 10] * p.axis[2]) / sc
+        // the whole cone faces away and the camera is not inside the patch: hidden behind the body
+        const sinSpread = Math.sqrt(Math.max(0, 1 - p.cos * p.cos)), facing = (ax * dx + ay * dy + az * dz) / Math.max(dist, 1e-6)
+        if (p.cos > -0.2 && dist > rad && facing < -sinSpread - 0.35) continue
+        const lod = coatLod(coat, ctx.K / Math.max(dist - rad * 0.5, 1e-3), { spacing: opt.spacing, budget: ctx.scale, points: opt.points })
+        const forced = ctx.share !== null && ctx.share !== undefined, share = forced ? ctx.share : lod.share
+        if (share <= 0 || (!forced && lod.strands <= 0 && lod.fins <= 0)) continue
+        const full = 1 << p.bits, want = Math.min(full, share * full), n = Math.min(full, Math.ceil(want))
+        if (n <= 0 || ne >= this.maxEntries) continue
+        const widthScale = forced ? 1 / Math.max(share, 1e-6) : lod.widthScale
+        const pts = forced ? Math.max(3, Math.round(opt.points * Math.sqrt(share))) : lod.points
+        const ws = forced ? 1 : lod.strands, wf = forced ? 0 : lod.fins
+        entry[ne * 4] = threads; entry[ne * 4 + 1] = it.index; entry[ne * 4 + 2] = pi; entry[ne * 4 + 3] = (Math.round(ws * 65535) | (Math.round(wf * 65535) << 16)) >>> 0
+        entryLod[ne * 4] = want; entryLod[ne * 4 + 1] = Math.min(widthScale, 64); entryLod[ne * 4 + 2] = pts; entryLod[ne * 4 + 3] = 1 / Math.max(share, 1e-6)
+        threads += n; ne++
+      }
+    }
+    this.mesh.visible = threads > 0
+    u.threads.value = threads; u.entries.value = Math.max(1, ne)
+    for (const b of [buf.bones, buf.inst]) b.needsUpdate = true
+    for (const [b, used] of [[buf.entry, ne * 4], [buf.entryLod, ne * 4]]) { b.clearUpdateRanges?.(); b.addUpdateRange?.(0, Math.max(4, used)); b.needsUpdate = true }
+    if (threads > 0) {
+      const r = ctx.renderer
+      r.compute(this.kernels.reset)
+      r.compute(this.kernels.cull, threads)
+      r.compute(this.kernels.clampArgs)
+    }
+    // the count is not read back; the threads are an upper bound for the cost model
+    this.drawn = threads
+    return { threads, entries: ne }
+  }
+
+  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 
 const _m = new Matrix4(), _f = new Frustum(), _v = new Vector3(), _c = new Vector3()
@@ -321,10 +307,11 @@ export class Fur {
    * @param {number} [options.points]       most points per strand (default 12)
    * @param {number} [options.spacing]      pixels between visible roots (default 1.4)
    * @param {boolean} [options.shadows]     strands cast shadows (default true)
+   * @param {number} [options.tufts]        tufts per coat on WebGL2 (default 24000)
    */
   constructor(renderer, options = {}) {
     this.renderer = renderer
-    this.options = { budget: 4, maxInstances: 64, capacity: 1200000, points: 12, spacing: 1.4, shadows: true, ...options }
+    this.options = { budget: 4, maxInstances: 64, capacity: 1200000, points: 12, spacing: 1.4, shadows: true, tufts: 24000, ...options }
     this.object = new Group()
     this.object.name = 'xeno.fur'
     this.sets = new Map()
@@ -336,6 +323,8 @@ export class Fur {
     this.stats = { strands: 0, threads: 0, entries: 0, coats: 0, animals: 0, scale: 1 }
     /** Forced strand share for every animal (0..1), or null for automatic. For comparisons and tests. */
     this.share = null
+    /** Compute shaders and indirect draws on the WebGPU backend; instanced tufts on WebGL2. */
+    this.compute = options.compute ?? !!renderer.backend?.isWebGPUBackend
   }
 
   /** Wet (1) or dry (0) coats: wet hair darkens, clumps into points, hangs and shines. */
@@ -357,7 +346,7 @@ export class Fur {
     if (!set) {
       const geometry = creature._levels?.get('game') ?? creature.mesh.geometry
       const field = coatField(creature.plan, skinFromGeometry(geometry, creature.plan), spec)
-      set = new CoatSet(this, field, creature.plan, key)
+      set = this.compute ? new CoatSet(this, field, creature.plan, key) : new TuftSet(this, field, creature.plan, key)
       this.sets.set(key, set)
       this.object.add(set.mesh)
     }
@@ -399,96 +388,41 @@ export class Fur {
     // the time budget: measured when the host gives it, else modelled from last frame's work
     const est = this.stats.strands * this.options.points * 1.1e-6 + this.stats.threads * 0.9e-6
     const scale = this.share !== null ? 1 : this.budget.update(measured ?? est)
+    const ctx = { cam, K, scale, share: this.share, frustum: _f, time: this.time, wind: this.wind, renderer: r }
     let strands = 0, threads = 0, entries = 0, animals = 0
     for (const set of this.sets.values()) {
       const n = set.instances.length
       if (!n) { set.mesh.visible = false; continue }
-      const out = this._frame(set, camera, cam, K, scale, dt)
+      for (const it of set.instances) this._follow(it, dt)
+      const out = set.frame(ctx)
       threads += out.threads; entries += out.entries; animals += n
       strands += set.drawn
     }
-    this.stats = { strands, threads, entries, coats: this.sets.size, animals, scale }
+    this.stats = { strands, threads, entries, coats: this.sets.size, animals, scale, path: this.compute ? 'webgpu' : 'webgl2' }
   }
 
-  _frame(set, camera, cam, K, scale, dt) {
-    const { coat, buf, u } = set, J = set.joints, bones = buf.bones.array, inst = buf.inst.array
-    const entry = buf.entry.array, entryLod = buf.entryLod.array, P = coat.patches
-    let ne = 0, threads = 0
-    for (let k = 0; k < 6; k++) { const p = _f.planes[k], e = u.planes.array[k]; e.x = p.normal.x; e.y = p.normal.y; e.z = p.normal.z; e.w = p.constant }
-    u.camera.value.copy(cam)
-    u.time.value = this.time
-    u.wind.value.copy(this.wind)
-    for (const it of set.instances) {
-      const c = it.creature
-      c.updateWorldMatrix(true, true)
-      c.skeleton.update()
-      const bm = c.skeleton.boneMatrices
-      bones.set(bm.subarray(0, J * 16), it.index * J * 16)
-      // follow-through: the coat lags behind the body's acceleration and springs back
-      const pos = c.getWorldPosition(_v)
-      if (it.last) {
-        const v = pos.clone().sub(it.last).divideScalar(Math.max(dt, 1e-4)), acc = v.clone().sub(it.vel).divideScalar(Math.max(dt, 1e-4))
-        it.vel.copy(v)
-        const kS = 60, damp = 9
-        it.follow.addScaledVector(acc.multiplyScalar(-0.004).sub(it.sway.clone().multiplyScalar(kS)).sub(it.follow.clone().multiplyScalar(damp)), dt)
-        it.sway.addScaledVector(it.follow, dt)
-        it.sway.clampLength(0, 0.6)
-      }
-      it.last = pos.clone()
-      inst.set([it.sway.x, it.sway.y, it.sway.z, 0], it.index * 4)
-      const view = c.visible !== false && c.parent
-      if (!view) continue
-      for (let pi = 0; pi < P.length; pi++) {
-        const p = P[pi], o = (it.index * J + p.bone) * 16
-        // the patch's centre and cone, moved by its main bone
-        const x = p.centre[0], y = p.centre[1], z = p.centre[2]
-        const wx = bm[p.bone * 16] * x + bm[p.bone * 16 + 4] * y + bm[p.bone * 16 + 8] * z + bm[p.bone * 16 + 12]
-        const wy = bm[p.bone * 16 + 1] * x + bm[p.bone * 16 + 5] * y + bm[p.bone * 16 + 9] * z + bm[p.bone * 16 + 13]
-        const wz = bm[p.bone * 16 + 2] * x + bm[p.bone * 16 + 6] * y + bm[p.bone * 16 + 10] * z + bm[p.bone * 16 + 14]
-        const sc = Math.hypot(bm[p.bone * 16], bm[p.bone * 16 + 1], bm[p.bone * 16 + 2]), rad = p.radius * sc * 1.15
-        let out = false
-        for (let k = 0; k < 6 && !out; k++) { const pl = _f.planes[k]; if (pl.normal.x * wx + pl.normal.y * wy + pl.normal.z * wz + pl.constant < -rad) out = true }
-        if (out) continue
-        const dx = cam.x - wx, dy = cam.y - wy, dz = cam.z - wz, dist = Math.hypot(dx, dy, dz)
-        const ax = (bm[p.bone * 16] * p.axis[0] + bm[p.bone * 16 + 4] * p.axis[1] + bm[p.bone * 16 + 8] * p.axis[2]) / sc
-        const ay = (bm[p.bone * 16 + 1] * p.axis[0] + bm[p.bone * 16 + 5] * p.axis[1] + bm[p.bone * 16 + 9] * p.axis[2]) / sc
-        const az = (bm[p.bone * 16 + 2] * p.axis[0] + bm[p.bone * 16 + 6] * p.axis[1] + bm[p.bone * 16 + 10] * p.axis[2]) / sc
-        // the whole cone faces away and the camera is not inside the patch: hidden behind the body
-        const sinSpread = Math.sqrt(Math.max(0, 1 - p.cos * p.cos)), facing = (ax * dx + ay * dy + az * dz) / Math.max(dist, 1e-6)
-        if (p.cos > -0.2 && dist > rad && facing < -sinSpread - 0.35) continue
-        const lod = coatLod(coat, K / Math.max(dist - rad * 0.5, 1e-3), { spacing: this.options.spacing, budget: scale, points: this.options.points })
-        const share = this.share ?? lod.share
-        if (share <= 0 || (lod.strands <= 0 && lod.fins <= 0)) continue
-        const full = 1 << p.bits, want = Math.min(full, share * full), n = Math.min(full, Math.ceil(want))
-        if (n <= 0 || ne >= set.maxEntries) continue
-        const widthScale = this.share !== null ? 1 / Math.max(this.share, 1e-6) : lod.widthScale
-        const pts = this.share !== null ? Math.max(3, Math.round(this.options.points * Math.sqrt(this.share))) : lod.points
-        const ws = this.share !== null ? 1 : lod.strands, wf = this.share !== null ? 0 : lod.fins
-        entry[ne * 4] = threads; entry[ne * 4 + 1] = it.index; entry[ne * 4 + 2] = pi; entry[ne * 4 + 3] = (Math.round(ws * 65535) | (Math.round(wf * 65535) << 16)) >>> 0
-        entryLod[ne * 4] = want; entryLod[ne * 4 + 1] = Math.min(widthScale, 64); entryLod[ne * 4 + 2] = pts; entryLod[ne * 4 + 3] = 1 / Math.max(share, 1e-6)
-        threads += n; ne++
-        void o
-      }
+  // Bones for this frame, and follow-through: the coat lags behind the body's acceleration and springs back.
+  _follow(it, dt) {
+    const c = it.creature
+    c.updateWorldMatrix(true, true)
+    c.skeleton.update()
+    const pos = c.getWorldPosition(_v)
+    if (it.last) {
+      const v = pos.clone().sub(it.last).divideScalar(Math.max(dt, 1e-4)), acc = v.clone().sub(it.vel).divideScalar(Math.max(dt, 1e-4))
+      it.vel.copy(v)
+      const kS = 60, damp = 9
+      it.follow.addScaledVector(acc.multiplyScalar(-0.004).sub(it.sway.clone().multiplyScalar(kS)).sub(it.follow.clone().multiplyScalar(damp)), dt)
+      it.sway.addScaledVector(it.follow, dt)
+      it.sway.clampLength(0, 0.6)
     }
-    set.mesh.visible = threads > 0
-    u.threads.value = threads; u.entries.value = Math.max(1, ne)
-    for (const b of [buf.bones, buf.inst]) b.needsUpdate = true
-    for (const [b, used] of [[buf.entry, ne * 4], [buf.entryLod, ne * 4]]) { b.clearUpdateRanges?.(); b.addUpdateRange?.(0, Math.max(4, used)); b.needsUpdate = true }
-    if (threads > 0) {
-      const r = this.renderer
-      r.compute(set.kernels.reset)
-      r.compute(set.kernels.cull, threads)
-      r.compute(set.kernels.clampArgs)
-    }
-    // last frame's count is not read back; use the threads as an upper bound for the cost model
-    set.drawn = threads
-    return { threads, entries: ne }
+    it.last = pos.clone()
   }
 
   /** Read back how many strands were drawn last frame (slow: waits for the GPU). For tests and stats. */
   async countDrawn() {
     let total = 0
     for (const set of this.sets.values()) {
+      if (!set.buf) { total += set.drawn; continue }
       const a = await this.renderer.getArrayBufferAsync(set.buf.args)
       total += new Uint32Array(a)[1]
     }
@@ -496,7 +430,7 @@ export class Fur {
   }
 
   dispose() {
-    for (const set of this.sets.values()) { set.mesh.geometry.dispose(); set.mesh.material.dispose() }
+    for (const set of this.sets.values()) set.dispose()
     this.sets.clear(); this.byCreature.clear()
     this.object.clear()
   }

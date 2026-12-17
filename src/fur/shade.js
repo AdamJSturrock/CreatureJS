@@ -10,7 +10,7 @@ import { float, vec3, max, clamp, sqrt, pow, dot, normalize, mix, positionViewDi
 import { LightingModel } from 'three/webgpu'
 
 /**
- * @param {object} v  varyings in view space: { tangent, normal, along, shade, under, clump, wet }
+ * @param {object} v  varyings in view space: { tangent, normal, along, shade, clump }, and feather (true for vanes)
  * @param {object} u  uniforms: { gloss, sheen, rim, wetness }
  */
 export class FurLighting extends LightingModel {
@@ -19,6 +19,16 @@ export class FurLighting extends LightingModel {
   direct({ lightDirection, lightColor, reflectedLight }) {
     const { v, u } = this, L = lightDirection, V = positionViewDirection
     const T = normalize(v.tangent), N = normalize(v.normal), c = diffuseColor.rgb
+    if (v.feather) {
+      // a vane: a soft matte surface along the skin, with a broad sheen across the barbs
+      const nl = dot(N, L), wrap = clamp(nl.add(0.3).div(1.3), 0, 1)
+      const H = normalize(L.add(V)), th = dot(T, H), sheen = pow(sqrt(max(float(1).sub(th.mul(th)), 0)), 24).mul(u.sheen).mul(wrap)
+      const back = clamp(dot(V, L).negate(), 0, 1), tt = pow(back, 4).mul(u.rim).mul(0.5).mul(v.along)
+      const lit = lightColor.mul(v.shade)
+      reflectedLight.directDiffuse.addAssign(lit.mul(c).mul(wrap.mul(0.9).add(tt)))
+      reflectedLight.directSpecular.addAssign(lit.mul(vec3(sheen).add(c.mul(sheen))))
+      return
+    }
     const tl = dot(T, L), sinTL = sqrt(max(float(1).sub(tl.mul(tl)), 0))
     // the skin under the hair decides how much light reaches it at all; wrap keeps the terminator soft
     const wrap = clamp(dot(N, L).add(0.45).div(1.45), 0, 1)

@@ -173,7 +173,55 @@ async function bench({ frames: n = 120, view = 'herd', width = 1600, height = 90
   return { animals: herd.length, wallMs: +wall.toFixed(2), gpuRenderMs: +(gpu / Math.max(1, k)).toFixed(2), gpuComputeMs: +(comp / Math.max(1, k)).toFixed(2), stats: { ...fur.stats, drawn: on ? await fur.countDrawn() : 0 } }
 }
 
-window.xfur = { setup, shot, bench, fur, scene, renderer, get herd() { return herd } }
+/**
+ * Level of detail against the full coat: at each distance render the automatic choice and every strand,
+ * on a flat backdrop, and compare the outline (pixels in one mask only, over the union) and the mean
+ * colour inside the outline. Returns rows of { distance, px, share, outline %, colour % } and a sheet.
+ */
+async function compare({ view = 'side', steps = [1, 2, 4, 8, 16, 32], width = 640, height = 480, light = 'studio' } = {}) {
+  renderer.setPixelRatio(1); renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix()
+  lightName = light; walking = false; fur.wet = 0
+  const bg = scene.background, floorOn = floor.visible
+  floor.visible = false
+  const cv = document.createElement('canvas'); cv.width = width; cv.height = height
+  const cx = cv.getContext('2d', { willReadFrequently: true }), rows = [], tiles = []
+  const grab = async share => {
+    fur.share = share; furOn = true
+    for (let i = 0; i < 3; i++) { step(0); await new Promise(r => requestAnimationFrame(r)) }
+    step(0); cx.drawImage(renderer.domElement, 0, 0)
+    return cx.getImageData(0, 0, width, height).data
+  }
+  const plate = async () => { for (const c of herd) c.visible = false; fur.object.visible = false; renderer.render(scene, camera); cx.drawImage(renderer.domElement, 0, 0); const d = cx.getImageData(0, 0, width, height).data; for (const c of herd) c.visible = true; return d }
+  for (const k of steps) {
+    frame(view, 1 / k)
+    scene.background = new THREE.Color(0x5b5c5f)
+    await renderer.compileAsync(scene, camera)
+    const back = await plate()
+    const auto = await grab(null), stats = { ...fur.stats }
+    const full = await grab(1)
+    let union = 0, xor = 0, n = 0
+    const ma = [0, 0, 0], mb = [0, 0, 0]
+    for (let i = 0; i < auto.length; i += 4) {
+      const inA = Math.abs(auto[i] - back[i]) + Math.abs(auto[i + 1] - back[i + 1]) + Math.abs(auto[i + 2] - back[i + 2]) > 12
+      const inB = Math.abs(full[i] - back[i]) + Math.abs(full[i + 1] - back[i + 1]) + Math.abs(full[i + 2] - back[i + 2]) > 12
+      if (inA || inB) union++
+      if (inA !== inB) xor++
+      if (inA && inB) { n++; for (let c = 0; c < 3; c++) { ma[c] += auto[i + c]; mb[c] += full[i + c] } }
+    }
+    const colour = n ? Math.hypot(...ma.map((v, c) => (v - mb[c]) / n)) / Math.max(1, Math.hypot(...mb.map(v => v / n))) : 0
+    const c0 = herd[0], box = new THREE.Box3().setFromObject(c0.mesh, true), hPx = box.getSize(new THREE.Vector3()).y / (2 * camera.position.distanceTo(box.getCenter(new THREE.Vector3())) * Math.tan(camera.fov * Math.PI / 360)) * height
+    rows.push({ step: k, heightPx: Math.round(hPx), strands: stats.threads, outlinePct: +(100 * xor / Math.max(1, union)).toFixed(2), colourPct: +(100 * colour).toFixed(2) })
+    // side by side: automatic | full
+    const t = document.createElement('canvas'); t.width = width * 2; t.height = height
+    const tx = t.getContext('2d')
+    tx.putImageData(new ImageData(new Uint8ClampedArray(auto), width, height), 0, 0); tx.putImageData(new ImageData(new Uint8ClampedArray(full), width, height), width, 0)
+    tiles.push(t.toDataURL('image/png'))
+  }
+  fur.share = null; floor.visible = floorOn; scene.background = bg
+  return { rows, tiles }
+}
+
+window.xfur = { setup, shot, bench, compare, fur, scene, renderer, get herd() { return herd } }
 
 if (!new URLSearchParams(location.search).has('auto')) {
   const $ = id => document.getElementById(id)

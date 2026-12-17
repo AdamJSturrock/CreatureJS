@@ -22,6 +22,7 @@ import { noise3 } from './hash.js'
  *   agouti      colour along a hair, as multipliers of the skin colour: root, band (place, width, gain), tip
  *   regions     length multipliers: face, muzzle, ear, lowerLeg, foot, ruff, mane, belly, tail, throat
  *   lifts       extra lift for ruff, mane and belly hair
+ *   kind        'feather' for contour feathers (vane: width over length, overlap: root spacing over length)
  */
 export const COATS = {
   fur: {
@@ -38,6 +39,15 @@ export const COATS = {
     agouti: { root: 0.55, band: 0.6, bandWidth: 0.18, bandGain: 1.6, tip: 0.62 },
     regions: { face: 0.4, muzzle: 0.22, ear: 0.4, lowerLeg: 0, foot: 0, ruff: 1.45, mane: 1.2, belly: 1.25, tail: 0, throat: 1.35 },
     lifts: { ruff: 0.25, mane: 0.15, belly: 0.1 }
+  },
+  // Contour feathers: small curved vanes that overlap like shingles, short on the face, none on the shins.
+  // overlap is the spacing of roots as a share of feather length; vane the width over the length.
+  feather: {
+    kind: 'feather', length: 0.045, under: 0, underLength: 0.5, spacing: 0.004, overlap: 0.3, vane: 0.42, coverage: 1, lift: 0.14, fall: 0.25, stiffness: 0.97,
+    curl: 0, waves: 1, clump: 0.002, pull: 0, taper: 0, cowlick: 0.08, whorls: 0,
+    agouti: { root: 0.8, band: 0.82, bandWidth: 0.08, bandGain: 1.18, tip: 0.62 },
+    regions: { face: 0.32, muzzle: 0.18, ear: 0.3, lowerLeg: 0, foot: 0, ruff: 1.3, mane: 1.25, belly: 1.15, tail: 1.5, throat: 1.1 },
+    lifts: { ruff: 0.15, mane: 0.1, belly: 0 }
   },
   // A shaggy knuckle-walker: long coarse guard hair that hangs in heavy locks, short on the face and knuckles.
   vaultknuckle: {
@@ -63,8 +73,8 @@ const BARE_REGION = /mouth|lip|nostril|gill|socket|pore|vent|slit/
 export function resolveCoat(plan, override) {
   const skin = plan.skin ?? {}, cover = typeof skin.covering === 'string' ? skin.covering : skin.covering?.base
   const asked = override ?? skin.coat
-  if (cover !== 'fur' && !asked) return null
-  const base = COATS[typeof asked === 'string' ? asked : plan.clade] ?? COATS.fur
+  if (cover !== 'fur' && cover !== 'feather' && !asked) return null
+  const base = COATS[typeof asked === 'string' ? asked : cover === 'feather' ? 'feather' : plan.clade] ?? COATS.fur
   const extra = asked && typeof asked === 'object' ? asked : {}
   const spec = { ...COATS.fur, ...base, ...extra, agouti: { ...COATS.fur.agouti, ...base.agouti, ...extra.agouti },
     regions: { ...COATS.fur.regions, ...base.regions, ...extra.regions }, lifts: { ...COATS.fur.lifts, ...base.lifts, ...extra.lifts } }
@@ -274,14 +284,16 @@ export function coatField(plan, skin, spec = resolveCoat(plan), { maxStrands = 1
   // Root counts per triangle, by area and density. Shorter hair grows denser so the skin stays covered.
   const tri = skin.triangles, nt = tri.length / 3, weight = new Float64Array(nt)
   let total = 0, area = 0
-  const dens = v => { const L = vertex[v * 16 + 3]; return L > 0 ? clamp(Math.sqrt(guard / L), 1, 2.5) : 0 }
+  const feather = spec.kind === 'feather'
+  const dens = v => { const L = vertex[v * 16 + 3]; return L > 0 ? (feather ? clamp(guard / L, 1, 4) ** 2 : clamp(Math.sqrt(guard / L), 1, 2.5)) : 0 }
   for (let t = 0; t < nt; t++) {
     const a = tri[t * 3], b = tri[t * 3 + 1], c = tri[t * 3 + 2]
     const e1 = sub(pt(P, b), pt(P, a)), e2 = sub(pt(P, c), pt(P, a)), x = cross(e1, e2), A = 0.5 * Math.hypot(x[0], x[1], x[2])
     const D = (dens(a) + dens(b) + dens(c)) / 3
     weight[t] = A * D; total += weight[t]; if (D > 0) area += A
   }
-  const strands = Math.max(1, Math.min(maxStrands, Math.round(total / spec.spacing ** 2)))
+  const want = feather ? spec.overlap * guard : spec.spacing
+  const strands = Math.max(1, Math.min(maxStrands, Math.round(total / want ** 2)))
   const spacing = Math.sqrt(total / strands)
   // Patches: runs of triangles on one bone, close together, each holding about `patch` roots.
   // Renderers cull whole patches and give each its own share of strands by its distance.
@@ -297,7 +309,7 @@ export function coatField(plan, skin, spec = resolveCoat(plan), { maxStrands = 1
   // Width at full detail: the coat covers `coverage` times the skin's area.
   for (let v = 0; v < n; v++) {
     const L = vertex[v * 16 + 3]
-    vertex[v * 16 + 7] = L > 0 ? Math.min(spec.coverage * spacing * spacing / (dens(v) * L), 0.25 * L) : 0
+    vertex[v * 16 + 7] = L <= 0 ? 0 : feather ? spec.vane * L : Math.min(spec.coverage * spacing * spacing / (dens(v) * L), 0.25 * L)
   }
   const patches = order.runs.map(([t0, t1]) => patchInfo(t0, t1, triangles, prefix, vertex, skin))
   return { spec, count: n, strands, spacing, area, vertex, skin: sk, triangles, prefix, patches, bits: Math.ceil(Math.log2(Math.max(2, strands))) }
