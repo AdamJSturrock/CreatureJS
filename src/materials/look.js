@@ -37,13 +37,14 @@ export function resolveLook(plan, painted = {}) {
       sheen: num(m.sheen, base.sheen),
       clearcoat: num(m.clearcoat, base.clearcoat),
       // Chitin and glassy gel carry a thin-film sheen, as beetles and comb jellies do.
-      iridescence: chitin ? Math.max(0.55, num(m.iridescence, 0)) : gel ? Math.max(0.35, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
+      // Most of a chitin animal's film sits on its shell (the hard parts); limbs keep a trace of it.
+      iridescence: chitin ? Math.min(0.3, num(m.iridescence, 0.25)) : gel ? Math.max(0.35, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
       translucency: num(m.translucency, base.translucency),
       detail: m.detail ?? base.detail,
       detailScale: 1 / Math.max(1e-4, size),
       detailStrength: num(m.detailDepth, base.depth)
     },
-    hard: { roughness: num(skin.hardRoughness, chitin ? 0.3 : 0.55), clearcoat: num(skin.hardClearcoat, chitin ? 0.7 : 0.15), iridescence: num(skin.hardIridescence, chitin ? 0.65 : 0) },
+    hard: { roughness: num(skin.hardRoughness, chitin ? 0.38 : 0.55), clearcoat: num(skin.hardClearcoat, chitin ? 0.5 : 0.15), iridescence: num(skin.hardIridescence, chitin ? 0.6 : 0) },
     glow: { mode: glow.mode ?? 'pulse', speed: num(glow.speed, 0.3), strength: num(glow.strength, 4), color: rgb(m.glow ?? pal.glow, [0.09, 0.86, 0.69]) },
     // Wet film: clearcoat strength where the relief channel says the skin is wet.
     wet: slick || gel ? 0.9 : num(m.clearcoat, 0) > 0.3 ? 0.6 : 0.35,

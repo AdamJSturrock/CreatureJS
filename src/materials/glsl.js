@@ -429,10 +429,10 @@ export function glslMaterials(look, uniforms) {
     clearcoat: look.wet > 0 ? 1 : 0, clearcoatRoughness: 0.08, iridescence: b.iridescence, iridescenceIOR: 1.5, specularIntensity: 0.55,
     // Glassy gel is blended, not transmitted: the organs inside show through and the draw call budget holds.
     ...(g ? { transparent: true } : {})
-  }), 180, 520), look, uniforms, 'body')
+  }), 300, 600), look, uniforms, 'body')
   const hard = extend(thinFilm(new MeshPhysicalMaterial({
     roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.2, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.6
-  }), 220, 600), look, uniforms, 'hard')
+  }), 320, 640), look, uniforms, 'hard')
   const clear = extend(new MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 }), look, uniforms, 'clear')
   const eye = eyeMaterial(look, uniforms)
   body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'

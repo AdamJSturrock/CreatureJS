@@ -255,10 +255,10 @@ export function tslMaterials(look, uniforms) {
     // Glassy gel is blended, not transmitted: the organs inside show through and the draw call budget holds.
     ...(g ? { transparent: true } : {})
   })
-  thinFilm(body, 180, 520)
+  thinFilm(body, 300, 600)
   surfaceNodes(body, look, u, 'body')
   const hard = new MeshPhysicalNodeMaterial({ roughness: h.roughness, metalness: 0, clearcoat: h.clearcoat, clearcoatRoughness: 0.2, iridescence: h.iridescence, iridescenceIOR: 1.6, specularIntensity: 0.6 })
-  thinFilm(hard, 220, 600)
+  thinFilm(hard, 320, 640)
   surfaceNodes(hard, look, u, 'hard')
   const clear = new MeshSSSNodeMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 })
   surfaceNodes(clear, look, u, 'clear')
