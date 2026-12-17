@@ -81,7 +81,8 @@ export function membrane(ctx, spec) {
     emitSheet(ctx.sink, P, rows + 1, W, {
       slot: SLOT.membrane, skinAt: (i, k) => S[i * W + k],
       skip: (i, k) => F[i * W + k].hole && F[i * W + k + 1].hole && F[(i + 1) * W + k].hole && F[(i + 1) * W + k + 1].hole,
-      thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt + f.rim * 0.8) * edgeThin(i / rows) },
+      // veins stand proud of both faces in proportion to the panel, so they read at any thickness
+      thick: (i, k) => { const f = F[i * W + k]; return (th * (0.6 + f.rim * 0.8) + f.vt * Math.max(th * vein, span * 0.005 * vein / 1.6)) * edgeThin(i / rows) },
       meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp(0.08 + 0.6 * f.vt + 0.3 * f.rim), f.s] } }
     })
   }
