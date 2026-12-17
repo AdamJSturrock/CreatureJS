@@ -33,7 +33,7 @@ export default defineClade({
     'head.lift': gene(-0.04, 0.16, 0.08),
     'snout.length': gene(0.85, 1.25, 1),
     'jaw.bow': gene(0.55, 1.3, 1),
-    'brow.size': gene(0.8, 1.9, 1.35),
+    'brow.size': gene(0.9, 2.1, 1.6),
     'eyes.size': gene(0.75, 1.35, 1),
     'eyes.pairs': count(1, 2, 2),
     'flippers.length': gene(0.75, 1.25, 1),
@@ -152,8 +152,8 @@ export default defineClade({
     const FS = g('fluke.span'), tipP = tailPts[4]
     b.pair((s, n) => b.chain({
       name: 'fluke' + n, role: 'fin', on: tail, at: 1, build: 'sweep', joints: 2,
-      points: [[-s * 0.012, tipP[1], tipP[2] + 0.01], [s * 0.11 * FS, tipP[1] + 0.008, tipP[2] - 0.025], [s * 0.25 * FS, tipP[1] + 0.022, tipP[2] - 0.08], [s * 0.37 * FS, tipP[1] + 0.04, tipP[2] - 0.17]],
-      radius: [0.11, 0.105, 0.075, 0.02], width: 1, height: [0.15, 0.13, 0.13, 0.3], up: [0, 1, 0],
+      points: [[-s * 0.012, tipP[1], tipP[2] + 0.022], [s * 0.11 * FS, tipP[1] + 0.008, tipP[2] - 0.02], [s * 0.25 * FS, tipP[1] + 0.022, tipP[2] - 0.075], [s * 0.37 * FS, tipP[1] + 0.04, tipP[2] - 0.165]],
+      radius: [0.07, 0.108, 0.08, 0.02], width: 1, height: [0.15, 0.13, 0.13, 0.3], up: [0, 1, 0],
       limits: [{ axis: [0, 0, 1], min: -0.25, max: 0.25 }], style: { sides: 12 }
     }))
 
@@ -223,6 +223,8 @@ export default defineClade({
       socket(e, e.radius)
       // brow: a shelf of bone longer than the eye, overhanging it
       hc(P(s * (e1[0] - 0.02), e1[1] + ER * 1.6, e1[2] + ER * 2.2), P(s * (e1[0] + 0.01), e1[1] + ER * 1.3, e1[2] - ER * 2.4), [ER * 1.1 * BR, ER * 0.9 * BR], ER * 0.8)
+      // bony bosses along the brow, so its edge is knobbed rather than smooth
+      for (let j = 0; j < 3; j++) hm(P(s * (e1[0] - 0.01), e1[1] + ER * (1.9 - j * 0.15), e1[2] + ER * (1.8 - j * 1.9)), [ER * 0.9 * BR, ER * 0.7 * BR, ER * 0.9 * BR], ER * 0.5)
       // cheek boss behind and below the eye, over the jaw joint
       hm(P(s * (e1[0] - 0.06), e1[1] - 0.07, e1[2] - 0.15), [0.06, 0.06, 0.1], 0.05)
     })
@@ -281,12 +283,13 @@ export default defineClade({
     if (crust > 0.05) {
       const n = c0 => Math.round(c0 * (0.4 + crust))
       for (const [p, r] of lumps) b.mass({ on: head, at: p, r: [r * HL, r * 0.45 * HL, r * 1.2 * HL], blend: r * 0.6 * HL })
-      colony(head, 0.78, 0.18, 0, 0.55, n(9), 0.016)
-      colony(head, 0.95, 0.06, 0, 1.1, n(5), 0.012)
+      // size-graded colonies: crowded and large on the prow and cheek bosses, sparse at their edges
+      const colonyOf = (on, from, to, theta, spread, size, count) => b.part('growths', { on, type: 'barnacle', from, to, theta, spread, size, count: n(count), spacing: 2.1, edge: 0.75, jitter: 0.45 })
+      colonyOf(head, 0.5, 0.99, 0, 1.6, [0.01, 0.022, 0.018, 0.011], 30)
       b.pair(s => {
-        colony(head, 0.42, 0.1, s * 1.75, 0.25, n(5), 0.014)
-        colony(jaw, 0.85, 0.12, s * 1.3, 0.3, n(3), 0.011)
-        colony(spine, 0.62, 0.08, s * 0.9, 0.3, n(2), 0.012)
+        colonyOf(head, 0.08, 0.3, s * 1.95, 0.7, [0.01, 0.02, 0.01], 12)
+        colonyOf(jaw, 0.04, 0.45, s * 1.45, 0.6, [0.009, 0.016, 0.009], 8)
+        colonyOf(spine, 0.78, 0.96, s * 1.15, 0.5, [0.009, 0.016, 0.009], 7)
       })
       ridge.slice(0, 5).forEach((r, i) => { if (rc.chance(0.4 + crust * 0.5)) shell(r.on, { at: mad(r.p, [0, 1, -0.4], r.h * 0.4) }, 0.012 * (1 - i * 0.1)) })
       for (const f of [...fore, ...hind]) {
@@ -315,13 +318,13 @@ export default defineClade({
   skin(g, { allo }) {
     // Slate back breaking into pale dapples down the flanks, a cream pleated throat, cyan lures.
     return {
-      scheme: 'slate', covering: { base: 'hide', roughness: 0.48, depth: 0.6 },
+      scheme: 'slate', covering: { base: 'hide', roughness: 0.72, depth: 0.7 },
       palette: {
         dorsal: '#2b2f34', flank: '#4b4f54', ventral: '#9a968c', limb: '#3a3d42', extremity: '#2a2d31',
-        mark: '#2c2f33', mark2: '#8f8b81', accent: '#6ef0ff', glow: '#6ef0ff', hard: '#4a463f', hardTip: '#9b9384',
+        mark: '#30343a', mark2: '#5a5e62', accent: '#6ef0ff', glow: '#6ef0ff', hard: '#4a463f', hardTip: '#9b9384',
         iris: '#8a4a22', socket: '#232528', callus: '#a9a497', membrane: '#43474c', inner: '#3d2f31'
       },
-      pattern: [{ kind: 'mask', coverage: 0.6 }, { kind: 'speckle', coverage: 0.12 + 0.25 * g('scars.amount'), size: 0.7, color: 'mark2' }],
+      pattern: [{ kind: 'speckle', coverage: 0.5 + 0.2 * g('scars.amount'), size: 0.4, color: 'mark2' }, { kind: 'marbling', coverage: 0.3, size: 0.7 }],
       glow: 0.9 + 0.3 * (allo.glow ?? 0)
     }
   }
