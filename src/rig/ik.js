@@ -78,7 +78,7 @@ export function solveLimb(pose, chain, goal, { footVec = null, footQ = null, ben
       else if (reach(hi) >= want) f = hi
       else {
         let a = lo, b = hi
-        for (let i = 0; i < 28; i++) { const m = (a + b) / 2; if (reach(m) > want) a = m; else b = m }
+        for (let i = 0; i < 16; i++) { const m = (a + b) / 2; if (reach(m) > want) a = m; else b = m }
         f = (a + b) / 2
       }
     }

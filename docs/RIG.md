@@ -58,7 +58,7 @@ Feet are named after their chain without its role: chain `fore.L` gives `foot.fo
 
 ### How limbs solve
 
-Feet and hands use an IK made for bodies nobody designed by hand. Every inner joint keeps the bend direction it has in the bind pose, and one factor scales all those bends together until the limb is the right length; then the root of the limb swings the tip on to its goal and the foot keeps its own angle. Knees never flip, a zig-zag insect leg stays a zig-zag, and a three-segment stilt folds like a stilt. A planted foot is any foot within about one and a half pad radii of the ground when the control is applied. It holds its world position while the body moves above it.
+Feet and hands use an IK made for bodies nobody designed by hand. Every inner joint keeps the bend direction it has in the bind pose, and one factor scales all those bends together until the limb is the right length; joints with a hinge limit bend about their hinge and stop at its ends while the rest keep folding. Then the root of the limb swings the tip on to its goal, and a planted foot keeps its whole orientation (if its ankle limit forbids that, the foot tilts as little as it must and the leg re-solves so the toe stays put). Knees never flip, a zig-zag insect leg stays a zig-zag, and a three-segment stilt folds like a stilt. A planted foot is any foot within about one and a half pad radii of the ground when the control is applied. It holds its world position while the body moves above it. A six-legged body applies a full set of controls in about 0.15 to 0.25 ms.
 
 ### Composing with Motion
 
