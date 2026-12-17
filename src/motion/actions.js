@@ -230,6 +230,7 @@ export function createActions(motion) {
   const swims = !plan.contacts.length && plan.drives?.some(d => ['undulate', 'row', 'jet', 'ray', 'drift'].includes(d.type))
   const lenOf = { call: 1.2, threat: 1.1, hurt: 0.35, chirp: 0.25, breath: 0.6 }
   let cur = null, t = 0
+  const ground = (x, z) => motion.sample?.(x, z)?.height ?? 0
 
   const finish = interrupted => {
     if (!cur) return
@@ -268,7 +269,7 @@ export function createActions(motion) {
     let goal = target
     if (!goal) {
       const ahead = qRotate(root.q, [mouthB[0], 0, mouthB[2] + rig.length * (name === 'sniff' ? 0.2 : 0.08)]), x = root.p[0] + ahead[0], z = root.p[2] + ahead[2]
-      const g = motion.sample(x, z).height, w = name === 'drink' && motion.water ? motion.water(x, z) : null
+      const g = ground(x, z), w = name === 'drink' && motion.water ? motion.water(x, z) : null
       goal = [x, (w ?? g) + rig.length * (name === 'sniff' ? 0.04 : name === 'sleep' ? 0.03 : 0.005), z]
     }
     goal = [goal[0], goal[1] + drop, goal[2]]
@@ -450,7 +451,7 @@ export function createActions(motion) {
         const f = front ? 0.5 : 0.15, o = (l.side || 0) * 0.12 * L, foot = plan.contacts.find(c => c.chain === l.chain.id)
         const x = H[0] + fwd[0] * L * f + left[0] * o, z = H[2] + fwd[2] * L * f + left[2] * o
         const before = l.chain.joints.map(j => pose.get(j))
-        solveLimb(pose, lr, [x, motion.sample(x, z).height + (foot?.radius ?? 0), z])
+        solveLimb(pose, lr, [x, ground(x, z) + (foot?.radius ?? 0), z])
         l.chain.joints.forEach((j, n) => pose.set(j, qSlerp(before[n], pose.get(j), tuck)))
       })
     }

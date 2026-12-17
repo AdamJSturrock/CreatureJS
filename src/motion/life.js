@@ -261,9 +261,11 @@ export function createLife(motion) {
   return {
     name: 'life',
     life,
+    /** The fidget playing now, or null. */
+    get fidget() { return fid.cur?.name ?? null },
     update(dt) {
       const st = motion.state, inp = motion.input, hint = st.life ?? {}, t = motion.time + seedT
-      const dead = clamp(hint.dead ?? 0), sleep = clamp(hint.sleep ?? 0), awake = (1 - sleep) * (1 - dead)
+      const dead = (hint.dead ?? 0) > 0.98 ? 1 : clamp(hint.dead ?? 0), sleep = clamp(hint.sleep ?? 0), awake = (1 - sleep) * (1 - dead)
       const gears = motion.gears ?? { walk: 1, run: 4 }, speed = st.speed ?? 0
       const moving = clamp(speed / Math.max(gears.walk, 1e-3))
       // exertion builds while running and lingers afterwards
