@@ -8,7 +8,7 @@
 import {
   Fn, float, vec2, vec3, int, attribute, positionGeometry, normalView, positionView, positionViewDirection, faceDirection,
   uniform, fwidth, smoothstep, mix, sin, cos, atan, floor, dot, cross, normalize, length, abs, max, min, select,
-  dFdx, dFdy, refract, uv, texture, mx_worley_noise_vec3, mx_noise_float, mx_cell_noise_float, If, varying
+  dFdx, dFdy, refract, uv, texture, mx_worley_noise_vec3, mx_noise_float, mx_cell_noise_float, varying
 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, MeshSSSNodeMaterial, DoubleSide, Color } from 'three/webgpu'
 import { DETAIL_KINDS, thinFilm } from './look.js'
@@ -90,16 +90,12 @@ function surfaceNodes(mat, look, u, kind) {
 
   // Relief normal: the bind-space height gradient, carried to screen space by the chain rule, then Mikkelsen's surface gradient.
   mat.normalNode = Fn(() => {
-    const N = normalView.toVar()
-    If(amt.greaterThan(0.002), () => {
-      const g = gradient()
-      const dHx = dot(g, normalize(dFdx(pb))), dHy = dot(g, normalize(dFdy(pb)))
-      const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView))
-      const R1 = cross(sY, N), R2 = cross(N, sX), det = dot(sX, R1).mul(faceDirection)
-      const grad = det.sign().mul(dHx.mul(R1).add(dHy.mul(R2)))
-      N.assign(normalize(det.abs().mul(N).sub(grad)))
-    })
-    return N
+    const N = normalView, g = gradient()
+    const dHx = dot(g, normalize(dFdx(pb))), dHy = dot(g, normalize(dFdy(pb)))
+    const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView))
+    const R1 = cross(sY, N), R2 = cross(N, sX), det = dot(sX, R1).mul(faceDirection)
+    const grad = det.sign().mul(dHx.mul(R1).add(dHy.mul(R2)))
+    return normalize(det.abs().mul(N).sub(grad))
   })()
 
   // Glow: steady, pulse or a wave running down the chains; the pose's glow channel takes over when it is driven.
