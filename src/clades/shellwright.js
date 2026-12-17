@@ -33,7 +33,7 @@ const LOOKS = {
   jewelback: { scheme: 'oilslick', patterns: 'none',
     reliefs: [{ map: 'facet', repeat: 3, depth: 0.6, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }],
     palette: { dorsal: 0x2e4842, flank: 0x5e5244, ventral: 0x564a3e, limb: 0x3a2c20, extremity: 0x1a110a, mark: 0x1e2a24, mark2: 0x8a6a3a,
-      accent: 0xb03c20, hard: 0xa8957a, hardTip: 0x3a1a12, membrane: 0x9a5a22 } },
+      accent: 0xb03c20, hard: 0x4e3e2c, hardTip: 0x2a1810, membrane: 0x9a5a22 } },
   saltstilt: { scheme: 'bone', patterns: [{ kind: 'speckle', coverage: 0.3 }],
     palette: { dorsal: 0xb4aa94, flank: 0x9c907a, ventral: 0xd2c8b4, limb: 0x6a5e4c, extremity: 0x2a221a, hard: 0x5a4e3e, hardTip: 0x1e1812, membrane: 0xc89858 } },
   cindercrab: { scheme: 'volcanic', patterns: [{ kind: 'reticulated', size: 0.7, coverage: 0.4 }], palette: { hard: 0x1a1410, hardTip: 0x0c0806 } },
@@ -202,7 +202,7 @@ export default defineClade({
         build: 'bones', limits: hinges(joints), style: { kit: 'arched' }
       })
       b.foot(leg, { radius: 0.012, kind: 'point' })
-      b.part('exo', { on: leg, radius: [1.3 * rf, 1.2 * rf, 0.95 * rf, 0.62 * rf], cuff: 0.38, keel: 0.25, flat: 0.8, theta: 0,
+      b.part('exo', { on: leg, radius: [1.35 * rf, 1.25 * rf, 1.0 * rf, 0.66 * rf], cuff: 0.55, keel: 0.4, flat: 0.72, theta: 0,
         spines: [0, Math.ceil(nSp / 2), nSp, 2], spine: 0.9 * spL, splay: 0.3, sides: 8, rows: 7 })
       // coxa: a fleshy socket where the leg leaves the body
       b.mass({ on: spine, at: mix(root, joints[1], 0.5), r: [0.08 * thick, 0.065 * thick, 0.08 * thick], rot: qLook(norm(sub(joints[1], root))), blend: 0.04 })
