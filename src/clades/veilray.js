@@ -1,0 +1,410 @@
+// Veilray: a living wing. A flat diamond disc with crescent wings whose outer
+// margins are translucent, veined and pierced by open windows. Twin ribbon
+// streamers trail from a notch at the rear, and two hooked feeding lobes curl
+// under a prow-shaped head. Seen from below against the sun, the veins glow.
+//
+// Builder units: one disc length, from the rear notch (z 0) to the prow.
+// The wings and streamers are thin sheets built by two part kinds defined here,
+// 'veilwing' and 'veilribbon', so their holes and edges stay real at any size.
+
+import { defineClade, gene, count } from '../genome/genome.js'
+import { add, sub, scale, mad, mix, norm, cross, dot, perp, len, dist, lerp, clamp, smoothstep, sampleCurve, sampleList, qEuler, qLook } from '../core/math.js'
+import { definePart } from '../body/parts/index.js'
+import { gridNormals, rot, prof } from '../body/parts/kit.js'
+import { SLOT } from '../body/sink.js'
+import { cameraEye, TEMPERS } from './kit/head.js'
+
+// --- sheets ------------------------------------------------------------------
+
+/**
+ * Write a two-faced sheet round a grid of mid-surface points.
+ * P, H: rows * cols points (metres) and half thicknesses. up(i, k): the side that is the front.
+ * opts: skip(i, k) leaves a quad out, slot(i, k) per quad, skin(i, k), meta(i, k, back) -> { uv, chainT, info, field },
+ *       wall(i, k, ni, nk) -> true to close the edge towards a missing neighbour (hole rims).
+ */
+export function emitSheet2(sink, P, H, rows, cols, opts) {
+  let N = gridNormals(P, rows, cols)
+  let s = 0
+  for (let i = 0; i < N.length; i++) s += dot(N[i], opts.up(Math.floor(i / cols), i % cols))
+  const flip = s < 0
+  if (flip) N = N.map(n => scale(n, -1))
+  const F = P.map((p, i) => mad(p, N[i], H[i])), B = P.map((p, i) => mad(p, N[i], -H[i]))
+  const orient = (G, sign) => { const g = gridNormals(G, rows, cols); return g.map((n, i) => dot(n, N[i]) * sign < 0 ? scale(n, -1) : n) }
+  const NF = orient(F, 1), NB = orient(B, -1)
+  const f0 = sink.count
+  for (let i = 0; i < P.length; i++) sink.vert(F[i], NF[i], opts.skin(Math.floor(i / cols), i % cols), opts.meta(Math.floor(i / cols), i % cols, false))
+  const b0 = sink.count
+  for (let i = 0; i < P.length; i++) sink.vert(B[i], NB[i], opts.skin(Math.floor(i / cols), i % cols), opts.meta(Math.floor(i / cols), i % cols, true))
+  const kept = (i, k) => i >= 0 && k >= 0 && i < rows - 1 && k < cols - 1 && !(opts.skip?.(i, k))
+  for (let i = 0; i < rows - 1; i++) for (let k = 0; k < cols - 1; k++) {
+    if (!kept(i, k)) continue
+    const a = i * cols + k, b = a + 1, c = b + cols, d = a + cols, slot = opts.slot(i, k)
+    if (!flip) { sink.quad(f0 + a, f0 + b, f0 + c, f0 + d, slot); sink.quad(b0 + a, b0 + d, b0 + c, b0 + b, slot) }
+    else { sink.quad(f0 + a, f0 + d, f0 + c, f0 + b, slot); sink.quad(b0 + a, b0 + b, b0 + c, b0 + d, slot) }
+    if (!opts.wall) continue
+    // Close the rim where a neighbour is missing, so holes have a real edge.
+    const edges = [[0, -1, a, b], [1, 0, b, c], [0, 1, c, d], [-1, 0, d, a]]
+    const centre = scale(add(add(P[a], P[b]), add(P[c], P[d])), 0.25)
+    for (const [dk, di, e0, e1] of edges) {
+      const ni = i + di, nk = k + dk
+      if (kept(ni, nk) || !opts.wall(i, k, ni, nk)) continue
+      if (H[e0] + H[e1] < 1e-7) continue
+      const out = perp(sub(scale(add(P[e0], P[e1]), 0.5), centre), N[e0])
+      const q = [F[e0], F[e1], B[e1], B[e0]], v = q.map((p, j) => sink.vert(p, out, opts.skin(Math.floor([e0, e1, e1, e0][j] / cols), [e0, e1, e1, e0][j] % cols), opts.meta(Math.floor([e0, e1, e1, e0][j] / cols), [e0, e1, e1, e0][j] % cols, j > 1)))
+      const n = cross(sub(q[1], q[0]), sub(q[3], q[0]))
+      if (dot(n, out) > 0) sink.quad(v[0], v[1], v[2], v[3], opts.slot(i, k)); else sink.quad(v[0], v[3], v[2], v[1], opts.slot(i, k))
+    }
+  }
+}
+
+/**
+ * Part 'veilwing': a cambered membrane between a leading and a trailing edge, with a rounded
+ * spar along the leading edge and open windows near the trailing edge. Points are builder units.
+ * spec: le, te (stations root to tip), t (wing chain t per station), spar (spar radius per station),
+ *   skin (membrane thickness), camber (share of chord), windows [[s, v, a, b]] (s span 0..1, v chord 0..1,
+ *   a, b semi-axes along span and chord), rim (raised rim height), body (chain id) with bodyT [front, back]
+ *   and bodyMix (weight per station), sparSlot ('flesh' paints the spar like the body), ribs (count of raised veins),
+ *   o (copy of `at` before scaling, to recover the plan's offset).
+ */
+function veilwing(ctx, spec) {
+  const { plan, sink } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
+  const shift = sub(spec.at, scale(spec.o, u)), W = p => add(scale(p, u), shift)
+  const LE = spec.le.map(W), TE = spec.te.map(W)
+  const NS = ctx.lod(spec.rows ?? 44, 10, 160), NC = ctx.lod(spec.cols ?? 14, 6, 48), rows = NS + 1, cols = NC + 1
+  const S = Array.from({ length: rows }, (_, i) => 1 - (1 - i / NS) ** 1.12)
+  const V = Array.from({ length: cols }, (_, k) => 0.5 - 0.5 * Math.cos(Math.PI * k / NC))
+  const arc = [0], AN = 160
+  for (let j = 1; j <= AN; j++) arc.push(arc[j - 1] + dist(sampleCurve(LE, j / AN), sampleCurve(LE, (j - 1) / AN)))
+  const arcAt = s => { const x = clamp(s) * AN, i = Math.min(AN - 1, Math.floor(x)); return lerp(arc[i], arc[i + 1], x - i) }
+  const sOf = a => { let lo = 0, hi = AN; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arc[m] < a) lo = m; else hi = m } return clamp((lo + clamp((a - arc[lo]) / Math.max(1e-9, arc[hi] - arc[lo]))) / AN) }
+  const station = s => {
+    const le = sampleCurve(LE, s), te = sampleCurve(TE, s), c = sub(te, le), chord = len(c)
+    const d = norm(sub(sampleCurve(LE, Math.min(1, s + 0.01)), sampleCurve(LE, Math.max(0, s - 0.01))))
+    let up = norm(cross(d, chord > 1e-9 ? scale(c, 1 / chord) : [0, 0, -1]))
+    if (up[1] < 0) up = scale(up, -1)
+    return { le, te, chord, up }
+  }
+  const win = (spec.windows ?? []).map(([s, v, a, b]) => ({ s, v, a: a * u, b: b * u, arc: arcAt(s) }))
+  const ell = (s, v, chord) => {
+    let e = 1e9, w = -1
+    const as = arcAt(s)
+    for (let j = 0; j < win.length; j++) { const o = win[j], q = Math.hypot((as - o.arc) / o.a, (v - o.v) * chord / o.b); if (q < e) { e = q; w = j } }
+    return { e, w }
+  }
+  const st = S.map(station)
+  const sv = []
+  for (let i = 0; i < rows; i++) for (let k = 0; k < cols; k++) sv.push([S[i], V[k]])
+  const skip = new Uint8Array(NS * NC)
+  if (win.length) for (let i = 0; i < NS; i++) for (let k = 0; k < NC; k++) {
+    const s = (S[i] + S[i + 1]) / 2, v = (V[k] + V[k + 1]) / 2
+    if (ell(s, v, station(s).chord).e < 1) skip[i * NC + k] = 1
+  }
+  // Snap the vertices on a hole's border on to its ellipse.
+  const quadState = (i, k) => i < 0 || k < 0 || i >= NS || k >= NC ? 0 : skip[i * NC + k] ? 2 : 1
+  for (let i = 0; i < rows; i++) for (let k = 0; k < cols; k++) {
+    let a = 0, b = 0
+    for (const [di, dk] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) { const q = quadState(i + di, k + dk); if (q === 1) a++; else if (q === 2) b++ }
+    if (!a || !b) continue
+    const [s, v] = sv[i * cols + k], { e, w } = ell(s, v, st[i].chord), o = win[w]
+    if (e < 1e-6) continue
+    const as = o.arc + (arcAt(s) - o.arc) / e, s2 = sOf(as), c2 = station(s2).chord
+    sv[i * cols + k] = [s2, clamp(o.v + (v - o.v) * st[i].chord / e / Math.max(1e-9, c2))]
+  }
+  const camber = spec.camber ?? 0.03, mem = (spec.skin ?? 0.004) * u / 2, rimH = (spec.rim ?? 0.004) * u, taper = spec.taper ?? 3
+  const ribs = spec.ribs ?? 0, ribH = (spec.ribH ?? 0.003) * u
+  const P = [], H = [], info = []
+  for (let n = 0; n < sv.length; n++) {
+    const [s, v] = sv[n], k = n % cols, x = station(s), R = sampleList(spec.spar, s) * u
+    const p = mad(mix(x.le, x.te, v), x.up, camber * 4 * v * (1 - v) * x.chord)
+    const dle = v * x.chord
+    let h = 0
+    if (dle < R) h = R * Math.sqrt(Math.max(0, 1 - ((R - dle) / R) ** 2))
+    else { const q = (dle - R) / (taper * R); h = q < 1 ? R * (1 - q * q) ** 1.5 : 0 }
+    const e = win.length ? ell(s, v, x.chord).e : 9
+    let rim = e < 1.6 ? rimH * (1 - smoothstep(1, 1.55, e)) : 0
+    if (ribs) { const f = (v * (ribs + 0.5)) % 1; rim = Math.max(rim, ribH * smoothstep(0.86, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.02, 0.2, s) * (1 - smoothstep(0.9, 1, v))) }
+    h = Math.max(h, mem) + rim
+    if (k === cols - 1 || s >= 0.999) h = Math.min(h, rim * 0.5)
+    P.push(p); H.push(h); info.push({ s, v, R, spar: dle < R * 2.4, e })
+  }
+  const R0 = (spec.spar[0] ?? 0.02) * u
+  const skins = new Map(), bodyMix = spec.bodyMix ?? [0]
+  const skinOf = (i, k) => {
+    const key = i * cols + k
+    let w = skins.get(key)
+    if (w) return w
+    const { s, v } = info[key], t = sampleList(spec.t, s), bm = clamp(sampleList(bodyMix, s) * lerp(0.75, 1.2, v))
+    const own = ctx.skinAt(chain, t)
+    w = bm > 0.01 && spec.body !== undefined ? ctx.mixSkin([[own, 1 - bm], [ctx.skinAt(spec.body, lerp(spec.bodyT[0], spec.bodyT[1], v)), bm]]) : own
+    skins.set(key, w)
+    return w
+  }
+  const sparSlot = SLOT[spec.sparSlot ?? 'membrane']
+  emitSheet2(sink, P, H, rows, cols, {
+    up: i => st[i].up,
+    skip: (i, k) => skip[i * NC + k] === 1,
+    slot: (i, k) => info[i * cols + k].spar && info[i * cols + k + 1].spar ? sparSlot : SLOT.membrane,
+    skin: skinOf,
+    meta: (i, k) => {
+      const f = info[i * cols + k]
+      return { uv: [f.v, f.s], chainT: [sampleList(spec.t, f.s), 0, 0, 0], info: [chain.id, 0, 0, 0], field: [lerp(0.72, 1, smoothstep(0, 0.35, f.s)), 0, clamp(H[i * cols + k] / R0), f.s] }
+    },
+    wall: (i, k, ni, nk) => ni >= 0 && nk >= 0 && ni < NS && nk < NC
+  })
+}
+
+/**
+ * Part 'veilribbon': a flat leaf-shaped strap along a chain that twists as it goes, with a raised midrib.
+ * spec: width (half width profile, builder units), twist (radians over the length), phase, skin (thickness), rib.
+ */
+function veilribbon(ctx, spec) {
+  const { plan, sink } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
+  const NS = ctx.lod(spec.rows ?? 48, 8, 160), NC = ctx.lod(spec.cols ?? 6, 3, 16), rows = NS + 1, cols = NC + 1
+  const P = [], H = [], T = [], C = [], UP = []
+  let side = chain.frame(0).side
+  for (let i = 0; i < rows; i++) {
+    const t = i / NS, p = chain.point(t), d = chain.dir(t)
+    side = perp(side, d)
+    const lat = rot(side, d, (spec.phase ?? 0) + (spec.twist ?? 0) * t), w = prof(spec.width, t) * u
+    UP.push(cross(d, lat))
+    for (let k = 0; k < cols; k++) {
+      const c = -Math.cos(Math.PI * k / NC)
+      P.push(mad(p, lat, c * w))
+      H.push(((spec.skin ?? 0.003) * u / 2 + (spec.rib ?? 0.004) * u * (1 - Math.abs(c)) ** 2) * Math.sqrt(Math.max(0, 1 - c * c)) * smoothstep(0, 0.04, 1 - t))
+      T.push(t); C.push(c)
+    }
+  }
+  const skins = []
+  for (let i = 0; i < rows; i++) skins.push(ctx.skinAt(chain, i / NS))
+  emitSheet2(sink, P, H, rows, cols, {
+    up: i => UP[i],
+    slot: () => SLOT[spec.slot ?? 'membrane'],
+    skin: i => skins[i],
+    meta: (i, k) => ({ uv: [(C[i * cols + k] + 1) / 2, T[i * cols + k]], chainT: [T[i * cols + k], 0, 0, 0], info: [chain.id, 0, 0, 0], field: [1, 0, 0.05 + 0.4 * (1 - Math.abs(C[i * cols + k])) ** 3, T[i * cols + k]] })
+  })
+}
+
+definePart('veilwing', veilwing)
+definePart('veilribbon', veilribbon)
+
+// --- the clade -----------------------------------------------------------------
+
+const D = Math.PI / 180
+
+export default defineClade({
+  id: 'veilray', name: 'Veilray', medium: 'air', measure: 'span', size: { min: 2, max: 45, typical: 6 },
+  about: 'A living wing: slate disc, windowed parchment margins, twin ribbon streamers and hooked feeding lobes',
+  genes: {
+    'body.bulk': gene(0.75, 1.35, 1),
+    'body.width': gene(0.8, 1.25, 1),
+    'wings.span': gene(0.8, 1.3, 1),
+    'wings.sweep': gene(0, 1, 0.55, { axes: { robust: -0.3 } }),
+    'wings.chord': gene(0.8, 1.25, 1),
+    'wings.dihedral': gene(-0.1, 0.16, 0.04),
+    'wings.camber': gene(0, 0.07, 0.035),
+    'membrane.extent': gene(0.25, 0.7, 0.45, { axes: { robust: -0.4 } }),
+    'windows.count': count(0, 9, 7, { axes: { ornate: 0.8, mature: 0.4 } }),
+    'windows.size': gene(0.6, 1.5, 1, { axes: { ornate: 0.5 } }),
+    'tail.length': gene(0.6, 1.9, 1.15),
+    'tail.width': gene(0.6, 1.6, 1),
+    'tail.wave': gene(0, 1, 0.55),
+    'tail.twist': gene(0.5, 3.5, 2),
+    'tail.spread': gene(0.6, 1.6, 1),
+    'head.size': gene(0.82, 1.25, 1),
+    'snout.length': gene(0.7, 1.45, 1),
+    'eyes.size': gene(0.8, 1.3, 1),
+    'lobes.length': gene(0.5, 1.6, 1, { axes: { ornate: 0.6 } }),
+    'lobes.curl': gene(0.6, 1.4, 1),
+    'gills.count': count(5, 11, 8),
+    'keel.size': gene(0.5, 1.6, 1),
+    'belly.size': gene(0.6, 1.5, 1),
+    'fin.size': gene(0, 1.5, 0.8),
+    'shoulders.size': gene(0.6, 1.5, 1)
+  },
+  archetypes: [
+    { name: 'sunveil', size: 6, genes: {},
+      skin: { scheme: 'slate', pattern: [{ kind: 'reticulated', coverage: 0.45, size: 1.2, invert: true, color: 'mark' }, { kind: 'bellyLine', coverage: 0.42, color: 'mark2' }],
+        palette: { dorsal: '#262c38', flank: '#5d6776', ventral: '#BFB6AA', limb: '#2b323f', extremity: '#a39d94', membrane: '#bab3a8', accent: '#B54B3A', inner: '#8e2f28', hard: '#9A9FA6', hardTip: '#d9d3c8', mark: '#76808e', mark2: '#c4bbae', iris: '#c8902e' } } },
+    { name: 'stormkite', size: 9, genes: { 'wings.span': 1.28, 'wings.sweep': 0.95, 'wings.chord': 0.84, 'windows.count': 9, 'windows.size': 1.3, 'tail.length': 1.8, 'tail.width': 0.75, 'tail.twist': 3.2, 'lobes.length': 0.7, 'body.bulk': 0.82, 'membrane.extent': 0.55, 'fin.size': 0.3 },
+      skin: { scheme: 'oilslick', pattern: [{ kind: 'speckle', coverage: 0.4 }], palette: { membrane: '#9aa3ad' } } },
+    { name: 'abyssbarge', size: 30, genes: { 'body.bulk': 1.3, 'body.width': 1.2, 'wings.span': 0.86, 'wings.sweep': 0.2, 'wings.chord': 1.22, 'windows.count': 2, 'windows.size': 0.75, 'tail.length': 0.75, 'tail.width': 1.45, 'tail.twist': 1, 'lobes.length': 1.45, 'gills.count': 11, 'belly.size': 1.45, 'keel.size': 1.45, 'membrane.extent': 0.3, 'eyes.size': 0.85 },
+      skin: { scheme: 'abyss', pattern: [{ kind: 'ocelli', coverage: 0.4 }] } },
+    { name: 'lacewing', size: 2.6, genes: { 'body.bulk': 0.8, 'wings.span': 1.15, 'windows.count': 9, 'windows.size': 1.5, 'membrane.extent': 0.66, 'tail.length': 1.6, 'tail.width': 1.3, 'lobes.length': 1.25, 'lobes.curl': 1.3, 'eyes.size': 1.25, 'keel.size': 0.7 },
+      skin: { scheme: 'glacier', pattern: [{ kind: 'speckle', coverage: 0.5 }] } },
+    { name: 'emberwing', size: 5, genes: { 'wings.sweep': 0.75, 'windows.count': 4, 'tail.wave': 0.95, 'tail.spread': 1.5, 'snout.length': 1.35, 'fin.size': 1.4 },
+      skin: { scheme: 'canyon', pattern: [{ kind: 'bands', coverage: 0.45 }] } }
+  ],
+  temper: { bold: 0.45, calm: 0.7 },
+
+  grow(b, g, ctx) {
+    const { allo } = ctx, rng = ctx.rng('veilray')
+    const bulk = g('body.bulk') * (allo.bulk ?? 1) ** 0.5, wide = g('body.width')
+    const young = allo.young ?? 0, elder = allo.elder ?? 0, orn = allo.ornament ?? 1
+    const span = 1.58 * g('wings.span') * (1 - young * 0.12), sweep = g('wings.sweep'), chordK = g('wings.chord')
+    const dih = g('wings.dihedral'), extent = g('membrane.extent')
+
+    // Spine: a flattened diamond from the rear notch to the shoulders, arched a little.
+    const spine = b.chain({ name: 'spine', role: 'spine', joints: 5,
+      points: [[0, -0.005, 0], [0, 0.035, 0.24], [0, 0.05, 0.48], [0, 0.035, 0.72]],
+      radius: [0.038, 0.08, 0.1, 0.092].map(r => r * bulk), width: [3.9, 3.7, 3.35, 3.0].map(w => w * wide / Math.sqrt(bulk)),
+      height: [1, 1, 1, 1], square: 0.12 })
+    // Tail stock behind the notch, where the streamers root.
+    const stock = b.chain({ name: 'tailstock', role: 'tail', on: spine, at: 0, points: [[0, -0.005, 0.02], [0, 0.0, -0.08], [0, 0.01, -0.15]],
+      radius: [0.034 * bulk, 0.022, 0.013], width: [2.4, 1.9, 1.6], blend: 0.05, style: { spring: { hz: 2.4, zeta: 0.6, sag: 0.02 } },
+      limits: [{ max: 0.35 }] })
+
+    // Head: the front of the disc, a flat prow that slopes down over the mouth.
+    const HS = g('head.size') * (allo.head ?? 1) ** 0.5, SN = g('snout.length')
+    const hz0 = 0.68, prow = hz0 + (0.4 + 0.08 * (SN - 1)) * HS
+    const head = b.chain({ name: 'head', role: 'head', on: spine, at: 1, joints: 2,
+      points: [[0, 0.035, hz0], [0, 0.018, hz0 + 0.15 * HS], [0, -0.008, hz0 + 0.28 * HS], [0, -0.045, prow]],
+      radius: [0.088 * bulk, 0.064 * HS, 0.046 * HS, 0.013 * HS], width: [2.8, 2.45, 2.15, 2.8].map(w => w * wide), height: [1, 1, 1, 0.8], square: 0.25, blend: 0.08 })
+    const hp = t => head.point(t)
+    const tipZ = prow
+
+    // Wings: a crescent. Stations from root (s 0) to the needle tip (s 1).
+    const ST = [0, 0.22, 0.45, 0.68, 0.86, 1]
+    const xs = ST.map(s => 0.1 + s * (span - 0.1))
+    const back = 0.06 + sweep * 0.14
+    const leZ = [0.8, 0.745, 0.6, 0.37, 0.12, -0.06].map((z, i) => z * lerp(1.05, 0.95, sweep) - back * ST[i] ** 2.2)
+    const teZ = [0.04, 0.07, 0.13, 0.13, 0.03, -0.06].map((z, i) => lerp(leZ[i], z - back * ST[i] ** 2.2, chordK))
+    teZ[ST.length - 1] = leZ[ST.length - 1]
+    const chord = ST.map((_, i) => leZ[i] - teZ[i])
+    const ys = ST.map(s => 0.025 + dih * s * span * 0.5 + 0.12 * Math.sin(Math.PI * s * 0.85) - 0.16 * s ** 2.4 + 0.06 * s ** 6)
+    const LEp = (sd, i) => [sd * xs[i], ys[i], leZ[i]], TEp = (sd, i) => [sd * xs[i], ys[i] + 0.004, teZ[i]]
+    // How much of the chord is flesh: most of it at the root, a thin spar at the tip.
+    const fleshK = ST.map((s, i) => chord[i] * lerp(1 - extent * 0.6, 0.14, s ** 0.85))
+    const halfT = ST.map(s => lerp(0.07, 0.006, s ** 0.7) * bulk)
+    const spar = ST.map(s => lerp(0.03, 0.004, s ** 0.9) * Math.sqrt(bulk))
+    const wings = b.pair((sd, n) => {
+      const pts = ST.map((s, i) => { const l = LEp(sd, i); return [l[0], l[1], l[2] - Math.max(fleshK[i], 0.012) * 0.5] })
+      const wing = b.chain({ name: 'wing' + n, role: 'wing', on: spine, at: 0.62, joints: 4, points: pts,
+        radius: halfT, width: ST.map((s, i) => Math.max(1.2, fleshK[i] * 0.5 / halfT[i])), height: 1, blend: 0.16, soft: 0.8,
+        limits: [{ max: 0.9, twist: 0.35 }, { max: 0.6, twist: 0.3 }, { max: 0.55, twist: 0.3 }, { max: 0.5, twist: 0.3 }] })
+      // Pectoral muscle where the wing roots, so the shoulder reads under the skin.
+      const sh = g('shoulders.size')
+      b.mass({ on: wing, at: [sd * 0.26, 0.06 * bulk, 0.52], r: [0.17 * sh, 0.035 * bulk * sh, 0.2], rot: qEuler(0, sd * 0.4, -sd * 0.1), blend: 0.08 })
+      // Leading edge: a firm brow that runs from the prow, over the eye and out along the wing.
+      b.mass({ on: wing, shape: 'capsule', at: [sd * 0.13, 0.03, 0.82], to: LEp(sd, 2).map((v, k) => k === 2 ? v - 0.012 : v), r: [0.024 * bulk, 0.014], blend: 0.04 })
+      const win = []
+      const nWin = Math.round(g('windows.count') * (1 - young * 0.6)), wsz = g('windows.size') * (1 + elder * 0.15)
+      for (let j = 0; j < nWin; j++) {
+        const f = nWin > 1 ? j / (nWin - 1) : 0.5, s = lerp(0.52, 0.93, f) + rng.range(-0.01, 0.01)
+        const cl = Math.max(0.03, chordAt(ST, chord, s))
+        const a = (0.04 + 0.05 * Math.sin(Math.PI * lerp(0.2, 0.95, f))) * wsz, bb = Math.min(cl * 0.25, a * 0.6)
+        win.push([s, lerp(0.64, 0.7, f) + rng.range(-0.025, 0.025), a, bb])
+        if (wsz > 1.15 && j % 3 === 1 && s < 0.8) win.push([s + 0.015, 0.42, a * 0.55, bb * 0.6])
+      }
+      const o = LEp(sd, 0)
+      b.part('veilwing', { on: wing, at: o, o, le: ST.map((_, i) => LEp(sd, i)), te: ST.map((_, i) => TEp(sd, i)), t: ST,
+        spar, skin: 0.004, camber: g('wings.camber'), windows: win, rim: 0.0045, ribs: 0, taper: 3.2,
+        body: spine.id, bodyT: [0.9, 0.05], bodyMix: [0.85, 0.25, 0, 0, 0, 0], sparSlot: 'flesh', rows: 56, cols: 22 })
+      return wing
+    })
+
+    // Belly: the pale pleated gill keel under the chest.
+    const BS = g('belly.size')
+    b.mass({ on: spine, at: [0, -0.07 * bulk, 0.6], r: [0.17 * wide, 0.07 * bulk * BS, 0.25], blend: 0.1 })
+    b.mass({ on: spine, at: [0, -0.04 * bulk, 0.3], r: [0.2 * wide, 0.05 * bulk, 0.22], blend: 0.1 })
+    const gills = g('gills.count')
+    b.pair(sd => {
+      for (let i = 0; i < gills; i++) {
+        const f = (i + 0.5) / gills, phi = lerp(-0.25, -1.25, f)
+        const cx = 0.15 * wide, cy = -0.06 * bulk, ry = 0.085 * bulk * BS
+        const pt = z => [sd * (cx + 0.03) * Math.cos(phi) * (1 - ((z - 0.62) / 0.34) ** 2 * 0.35), cy + ry * Math.sin(phi) * 1.05 + 0.01, z]
+        b.mass({ on: spine, shape: 'crease', at: pt(0.86 - f * 0.08), to: pt(0.42 + f * 0.06), r: 0.012, depth: 0.0065 })
+      }
+    })
+
+    // Dorsal relief: a faint spine line and a small fin at the tail root.
+    const K = g('keel.size')
+    b.mass({ on: spine, shape: 'capsule', at: [0, 0.03, 0.06], to: [0, 0.135 * bulk, 0.52], r: [0.01, 0.014 * K], blend: 0.04 })
+    const fin = g('fin.size') * orn
+    if (fin > 0.05) b.mass({ on: stock, shape: 'capsule', at: [0, 0.02, 0.0], to: [0, 0.02 + 0.06 * fin, -0.07], r: [0.02, 0.004], blend: 0.03 })
+
+    // Rostral keel down the middle of the prow, and a brow ridge from the prow over each eye into the wing.
+    b.mass({ on: head, shape: 'capsule', at: [0, 0.03 + 0.05 * bulk, 0.76], to: [0, -0.03, tipZ - 0.012], r: [0.016 * K, 0.006], blend: 0.03 })
+    const L = 0.4 * HS, P = (x, y, z) => [x * L, 0.03 + y * L, hz0 + z * L], V = (x, y, z) => norm([x, y, z])
+    const er = 0.072 * g('eyes.size') * (allo.eye ?? 1) ** 0.5
+    const eyeAt = [0.26 * wide, -0.12, 0.55], gaze = [0.88, -0.1, 0.46]
+    b.pair(sd => {
+      const over = P(sd * (eyeAt[0] - 0.01), eyeAt[1] + er * 1.25, eyeAt[2])
+      b.mass({ on: head, shape: 'capsule', at: [sd * 0.035, -0.022, tipZ - 0.035], to: over, r: [0.008, 0.016 * K], blend: 0.025 })
+      b.mass({ on: head, shape: 'capsule', at: over, to: [sd * 0.14 * wide, 0.028, 0.8], r: [0.016 * K, 0.02], blend: 0.025 })
+    })
+    const c = { b, P, V, L, head, temper: TEMPERS.menacing }
+    const eyes = b.pair((sd, n) => cameraEye(c, sd, n, eyeAt, gaze, er, 'round', true))
+
+    // Face: a pale fleshy muzzle under the hood, folded in pleats, with a wide mouth at the front.
+    b.mass({ on: head, at: [0, -0.05 * bulk, 0.9 * HS + hz0 * (1 - HS) + 0.02], r: [0.085 * wide, 0.042 * bulk, 0.12 * HS], blend: 0.05 })
+    b.pair(sd => { for (let i = 0; i < 4; i++) {
+      const y = -0.03 - i * 0.014, x = (0.088 - i * 0.008) * wide
+      b.mass({ on: head, shape: 'crease', at: [sd * x, y * bulk, 0.8], to: [sd * (x - 0.02), (y - 0.012) * bulk, tipZ - 0.1 + i * 0.008], r: 0.008, depth: 0.004 })
+    } })
+    const open = 14 * D, hinge = [0, -0.072 * bulk, hz0 + 0.16 * HS], chin = [0, -0.088 * bulk, tipZ - 0.04]
+    const sw = (p, a) => { const dy = p[1] - hinge[1], dz = p[2] - hinge[2], co = Math.cos(a), si = Math.sin(a); return [p[0], hinge[1] + dy * co - dz * si, hinge[2] + dy * si + dz * co] }
+    const jaw = b.chain({ name: 'jaw', role: 'jaw', on: head, at: 0.4, points: [hinge, sw(mix(hinge, chin, 0.55), open), sw(chin, open)],
+      radius: [0.03, 0.026, 0.02].map(r => r * bulk), width: [3.6, 3.6, 3.4].map(w => w * wide), height: 0.65, blend: 0.03, style: { open },
+      limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.7 }] })
+    b.rest(jaw.base, [-open, 0, 0])
+    b.carve({ on: head, all: true, at: [0, -0.07 * bulk, tipZ - 0.055], r: [0.075 * wide, 0.02, 0.06], region: 'mouth', blend: 0.01 })
+
+    // Feeding lobes: stout hooked C-curves at the corners of the mouth, combed red inside.
+    const LL = g('lobes.length') * orn ** 0.5 * (1 - young * 0.3), curl = g('lobes.curl')
+    const lobes = b.pair((sd, n) => {
+      const x0 = 0.08 * wide, base = [sd * x0, -0.075 * bulk, tipZ - 0.07]
+      const loc = [[0, 0, 0], [0.028, -0.06, 0.02], [0.046, -0.11, 0.07], [0.04, -0.12 - 0.015 * curl, 0.13], [0.012, -0.085 - 0.02 * curl, 0.165 + 0.015 * curl], [-0.018, -0.045 * curl, 0.15 + 0.025 * curl]]
+      const pts = loc.map(([x, y, z]) => [base[0] + sd * x * LL, base[1] + y * LL, base[2] + z * LL])
+      const lobe = b.chain({ name: 'lobe' + n, role: 'tentacle', on: head, at: 0.9, joints: 4, points: pts,
+        radius: [0.03, 0.028, 0.025, 0.021, 0.017, 0.012].map(r => r * Math.sqrt(LL)), width: 0.8, blend: 0.02,
+        style: { spring: { hz: 2.6, zeta: 0.55, sag: 0.04 } }, limits: [{ max: 0.6 }, { max: 0.45 }] })
+      // The comb: a shallow groove along the inside of the curl, lined red.
+      for (let i = 0; i < 6; i++) {
+        const t0 = 0.12 + i * 0.13, t1 = t0 + 0.15, p0 = lobe.point(t0), p1 = lobe.point(Math.min(0.97, t1))
+        const mid = lobe.point((t0 + t1) / 2), q = scale(add(lobe.point(Math.max(0, t0 - 0.06)), lobe.point(Math.min(1, t1 + 0.06))), 0.5)
+        const inward = norm(sub(q, mid)), r = lobe.radiusAt((t0 + t1) / 2)
+        b.mass({ on: lobe, shape: 'crease', at: mad(p0, inward, r * 0.9), to: mad(p1, inward, r * 0.9), r: r * 0.55, depth: r * 0.22, region: 'gill' })
+      }
+      b.part('claw', { on: lobe, at: pts[5], dir: norm(sub(pts[5], pts[4])), bend: [0, -1, -0.3], length: 0.035 * LL, radius: 0.011 * Math.sqrt(LL), curve: 0.9, joint: lobe.tip })
+      return lobe
+    })
+
+    // Streamers: two ribbons from the notch, rising in slow waves.
+    const TL = g('tail.length') * (1 - young * 0.35) * (1 + elder * 0.1), TW = g('tail.width'), wave = g('tail.wave'), spread = g('tail.spread')
+    b.pair((sd, n) => {
+      const root = [sd * 0.035, 0.012, -0.14]
+      const pts = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((f, i) => [
+        root[0] + sd * (0.1 * spread * Math.sin(Math.PI * f * 0.9) + 0.03 * wave * Math.sin(f * 9 + sd)),
+        root[1] + TL * (0.16 * f + 0.09 * wave * Math.sin(f * 7.5 + 0.4 + (sd > 0 ? 0 : 0.9))),
+        root[2] - TL * 1.45 * f])
+      const st = b.chain({ name: 'streamer' + n, role: 'tail', build: 'bones', on: stock, at: 1, joints: 8, points: pts, radius: 0.012,
+        style: { ignoreSize: true, spring: { hz: 1.1, zeta: 0.25, sag: 0.03, fall: 0.6 } }, limits: [{ max: 0.5 }] })
+      b.part('veilribbon', { on: st, width: [0.006, 0.02, 0.034, 0.042, 0.04, 0.03, 0.017, 0.0].map(w => w * TW * (1 + 0.2 * (TL - 1))),
+        twist: g('tail.twist') * Math.PI * (sd > 0 ? 1 : -1), phase: sd > 0 ? 0.4 : -0.9, skin: 0.003, rib: 0.004, rows: 52, cols: 6 })
+    })
+
+    // Fine mesh round the face and lobes.
+    b.focus([0, -0.07, tipZ - 0.04], 0.24 * Math.max(1, LL), 2.4)
+    b.socket('mouth', { on: jaw, at: [0, -0.07 * bulk, tipZ - 0.06], dir: [0, -0.3, 1] })
+    b.socket('eyes', { on: head, at: scale(add(eyes[0].at, eyes[1].at), 0.5), dir: [0, 0, 1] })
+    b.socket('core', { on: spine, t: 0.55, dir: [0, 1, 0] })
+    b.socket('saddle', { on: spine, at: [0, 0.2 * bulk, 0.45], t: 0.55, dir: [0, 1, 0] })
+    b.drive('ray', { chains: wings.map(w => w.name), amplitude: 0.5, wavelength: 1.3, glide: 0.7 })
+    b.info.signature = { phases: [
+      { name: 'gather', dur: 0.8, f: 1.2, z: 1, goal: { roll: -0.25, head: 0.15, frill: 0.2 } },
+      { name: 'bank', dur: 1.6, f: 1, z: 0.7, goal: { roll: 1.1, head: -0.1, tail: 0.3, glow: 0.4 } },
+      { name: 'level', dur: 1.4, f: 0.8, z: 1, goal: {} }
+    ] }
+    void lobes
+  },
+
+  skin(g, ctx) {
+    const glow = ctx.allo?.glow ?? 0
+    return { covering: { base: 'slick' }, medium: 'air', glowAmount: glow }
+  }
+})
+
+function chordAt(ST, chord, s) {
+  for (let i = 0; i < ST.length - 1; i++) if (s <= ST[i + 1]) return lerp(chord[i], chord[i + 1], (s - ST[i]) / (ST[i + 1] - ST[i]))
+  return chord[chord.length - 1]
+}
