@@ -12,6 +12,10 @@
 import { render, png, VIEWS } from './raster.mjs'
 import { resolveGenome, grow, CLADES } from '../src/genome/genome.js'
 import '../src/clades/index.js'
+import { readdirSync } from 'node:fs'
+// clades not yet listed in the index can still be drawn by name
+const dir = new URL('../src/clades/', import.meta.url)
+for (const f of readdirSync(dir)) if (f.endsWith('.js') && f !== 'index.js') { try { await import(new URL(f, dir)) } catch (e) { if (!/already|Duplicate/.test(e.message)) console.error(`skipping clade ${f}: ${e.message}`) } }
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { Motion } from '../src/motion/index.js'
@@ -70,7 +74,7 @@ export async function filmstrip(opts) {
   const b = plan.bounds, ext = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]
   const dir = VIEWS[view] ?? VIEWS.side, [tw, th] = (opts.tile ?? '360x300').split('x').map(Number)
   const across = Math.max(ext[2], ext[0]) * 1.25, height = Math.max(ext[1] * 1.5, across * th / tw)
-  const mid = [(b.max[0] + b.min[0]) / 2, (b.max[1] + b.min[1]) / 2 * 0.9, (b.max[2] + b.min[2]) / 2]
+  const mid = [(b.max[0] + b.min[0]) / 2, (b.max[1] + b.min[1]) / 2 * 1.1, (b.max[2] + b.min[2]) / 2]
   const yawed = (h, v) => [v[0] * Math.cos(h) + v[2] * Math.sin(h), v[1], -v[0] * Math.sin(h) + v[2] * Math.cos(h)]
   const tick = Math.max(0.01, 10 ** Math.floor(Math.log10(plan.size / 4)) * (plan.size / 4 / 10 ** Math.floor(Math.log10(plan.size / 4)) > 4 ? 5 : plan.size / 4 / 10 ** Math.floor(Math.log10(plan.size / 4)) > 2 ? 2 : 1))
   const sh = hills ? (x, z) => ground(x, z).height : () => 0

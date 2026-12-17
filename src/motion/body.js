@@ -71,7 +71,7 @@ export class Body {
     for (const f of feet) load += f.load
     load /= Math.max(1, legs.length / 2)
     const air = feet.every(f => !f.stance) ? 1 : 0
-    const amp = a.hip * clamp(0.012 + 0.03 * clamp(clock.froude), 0, 0.05) * (1 - this.heavy * 0.6)
+    const amp = a.hip * clamp(0.012 + 0.02 * clamp(clock.froude) + 0.045 * clock.run, 0, 0.08) * (1 - this.heavy * 0.6)
     const bob = clock.moving ? lerp(amp * 0.6 * (load - 0.6), -amp * load + amp * 0.5 * air, clock.run) : 0
     // fit height and pitch through the pairs
     let hy, slope = 0
@@ -157,7 +157,7 @@ export class Body {
     }
     // head steady in space: undo most of the body's pitch, roll and yaw wave through the neck
     if (this.head != null) {
-      pose.fk()
+      pose.fkList(this.above ??= pose.path(this.head))
       const Qh = pose.worldQ(this.head)
       this.look += (clamp(st.turn * 0.35, -0.5, 0.5) - this.look) * (1 - Math.exp(-dt * 5))
       const want = qMul(pose.root.q, qMul(qAxis([0, 1, 0], this.look), qAxis([1, 0, 0], pitch * 0.3)))

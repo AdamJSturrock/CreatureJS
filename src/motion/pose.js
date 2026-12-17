@@ -22,6 +22,7 @@ export class Pose {
     for (const j of plan.joints) { const o = j.parent >= 0 ? plan.joints[j.parent].pos : [0, 0, 0]; this.offset.set([j.pos[0] - o[0], j.pos[1] - o[1], j.pos[2] - o[2]], j.id * 3) }
     /** World rotation and position per joint, filled by fk(). */
     this.Q = new Float32Array(n * 4); this.P = new Float32Array(n * 3)
+    this.parents = Int32Array.from(plan.joints, j => j.parent)
     this.reset()
   }
   reset() { this.q.set(this.restQ); this.p.fill(0); this.s.fill(1); this.glow = this.blink = this.flush = 0 }
@@ -35,14 +36,37 @@ export class Pose {
 
   /** Forward kinematics for all joints, or from joint `from` onwards (parents always come first). */
   fk(from = 0) {
-    const { joints } = this.plan
-    for (let j = from; j < joints.length; j++) {
-      const a = joints[j].parent, o3 = j * 3, off = [this.offset[o3] + this.p[o3], this.offset[o3 + 1] + this.p[o3 + 1], this.offset[o3 + 2] + this.p[o3 + 2]]
-      const pq = a < 0 ? this.root.q : this.worldQ(a), pp = a < 0 ? this.root.pos : this.worldP(a), r = qRotate(pq, off)
-      this.P.set([pp[0] + r[0], pp[1] + r[1], pp[2] + r[2]], o3)
-      this.Q.set(qMul(pq, this.get(j)), j * 4)
-    }
+    const n = this.plan.joints.length
+    for (let j = from; j < n; j++) this.fkJoint(j)
     return this
+  }
+  /** Forward kinematics for a list of joints only, in the order given (parents before children). */
+  fkList(list) {
+    for (let i = 0; i < list.length; i++) this.fkJoint(list[i])
+    return this
+  }
+  /** World rotation and position of one joint from its parent's. */
+  fkJoint(j) {
+    const a = this.parents[j], Q = this.Q, P = this.P, o3 = j * 3, o4 = j * 4
+    let qx, qy, qz, qw, px, py, pz
+    if (a < 0) { const r = this.root.q, t = this.root.pos; qx = r[0]; qy = r[1]; qz = r[2]; qw = r[3]; px = t[0]; py = t[1]; pz = t[2] }
+    else { const a4 = a * 4, a3 = a * 3; qx = Q[a4]; qy = Q[a4 + 1]; qz = Q[a4 + 2]; qw = Q[a4 + 3]; px = P[a3]; py = P[a3 + 1]; pz = P[a3 + 2] }
+    const off = this.offset, p = this.p, vx = off[o3] + p[o3], vy = off[o3 + 1] + p[o3 + 1], vz = off[o3 + 2] + p[o3 + 2]
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx)
+    P[o3] = px + vx + qw * tx + qy * tz - qz * ty
+    P[o3 + 1] = py + vy + qw * ty + qz * tx - qx * tz
+    P[o3 + 2] = pz + vz + qw * tz + qx * ty - qy * tx
+    const q = this.q, bx = q[o4], by = q[o4 + 1], bz = q[o4 + 2], bw = q[o4 + 3]
+    Q[o4] = qw * bx + qx * bw + qy * bz - qz * by
+    Q[o4 + 1] = qw * by - qx * bz + qy * bw + qz * bx
+    Q[o4 + 2] = qw * bz + qx * by - qy * bx + qz * bw
+    Q[o4 + 3] = qw * bw - qx * bx - qy * by - qz * bz
+  }
+  /** Joints from the root down to j, parents first. Handy for fkList. */
+  path(...ends) {
+    const set = new Set()
+    for (let j of ends) while (j >= 0 && !set.has(j)) { set.add(j); j = this.parents[j] }
+    return Int32Array.from([...set].sort((a, b) => a - b))
   }
 }
 

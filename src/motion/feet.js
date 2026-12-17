@@ -84,7 +84,7 @@ export class Footing {
         if (stretched || (clock.running && window && wants && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5)) {
           f.stance = false; f.t = 0; f.from = f.pos.slice(); f.yaw0 = f.yaw
           f.swingTime = stretched && !window ? this.minSwing : remain
-          f.lift = l.length * (clock.moving ? 0.045 + 0.05 * clamp(clock.froude) : 0.035) * (a.style === 'many' ? 1.5 : 1) +
+          f.lift = l.length * (clock.moving ? 0.045 + 0.05 * clamp(clock.froude) + 0.1 * clock.run : 0.035) * (a.style === 'many' ? 1.5 : 1) +
             (clock.moving ? Math.hypot(st.vel[0], st.vel[2]) * stanceTime * 0.06 : 0)
         } else {
           f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
@@ -108,11 +108,18 @@ export class Footing {
         this.ground(l, this.home(l, f, ahead, clock.run), f.to, f.normal)
         f.yaw = st.heading + st.turn * Math.min(left + stanceTime * 0.5, 0.8)
       }
-      const s = minJerk(f.t / 0.9), A = f.from, B = f.to
-      const arc = Math.sin(Math.PI * clamp(f.t) ** 0.85)
+      const s = minJerk(f.t / 0.9), A = f.from, B = f.to, run = clock.moving ? clock.run : 0
+      const arc = Math.sin(Math.PI * clamp(f.t) ** lerp(0.85, 0.6, run))
       f.pos[0] = lerp(A[0], B[0], s); f.pos[2] = lerp(A[2], B[2], s)
       const floor = this.ground(l, f.pos, [0, 0, 0])[1]
       f.pos[1] = Math.max(lerp(A[1], B[1], s) + f.lift * arc, floor + f.lift * arc * 0.5)
+      // running legs fold up under the hip on the way forward
+      const tuck = clock.moving ? clamp(run * 0.7 + (clock.froude - 0.6) * 0.15, 0, 0.7) : 0
+      if (tuck > 0.01) {
+        const h = this.hip(l), u = yawRot(st.heading, [0, 0, -l.ik.reach * 0.12]), w = tuck * Math.sin(Math.PI * clamp(f.t) ** 0.7) ** 1.5
+        const under = [h[0] + u[0], Math.max(h[1] - l.ik.reach * 0.55, floor + f.lift), h[2] + u[2]]
+        for (let k = 0; k < 3; k++) f.pos[k] = lerp(f.pos[k], under[k], w)
+      }
       const R = f.roll
       f.pitch = f.t < 0.5 ? lerp(R.peel, R.swing, smooth(f.t * 2)) : lerp(R.swing, R.land, smooth(f.t * 2 - 1))
       f.heel = R.heel ? smooth((f.t - 0.4) / 0.5) : 0
@@ -170,11 +177,12 @@ export function createFeet(m) {
   if (!g?.footing) return null
   const { legs } = g.analysis, solved = m.solved ??= new Set()
   for (const l of legs) for (const j of l.joints) solved.add(j)
+  const above = m.pose.path(...legs.map(l => m.plan.joints[l.joints[0]].parent))
   return {
     name: 'feet',
     update() {
       const pose = m.pose, feet = g.footing.feet
-      pose.fk()
+      pose.fkList(above)
       for (let i = 0; i < legs.length; i++) {
         const l = legs[i], f = feet[i]
         if (f.free >= 1) continue
