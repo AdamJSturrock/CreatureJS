@@ -94,7 +94,7 @@ export function jellyPlan({ size = 1 } = {}) {
 }
 
 /** A four-winged flier with a tail, perching legs and a head. Drives: flap. */
-export function flierPlan({ size = 1.4 } = {}) {
+export function flierPlan({ size = 1.4, legs = true } = {}) {
   const b = new PlanBuilder()
   const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: line([0, 0.3, -0.12], [0, 0.32, 0.14], 3), radius: [0.045, 0.055, 0.05], height: 1.2 })
   b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, 0.32, 0.14], [0, 0.36, 0.2], [0, 0.38, 0.24]], radius: [0.035, 0.03, 0.03] })
@@ -105,11 +105,13 @@ export function flierPlan({ size = 1.4 } = {}) {
       const L = k === 'fore' ? 1 : 0.8
       b.chain({ name: k + 'wing' + n, role: 'wing', on: spine, at, points: [[s * 0.04, 0.34, z], [s * (0.04 + 0.16 * L), 0.35, z + 0.0], [s * (0.04 + 0.34 * L), 0.35, z - 0.02], [s * (0.04 + 0.48 * L), 0.35, z - 0.05], [s * (0.04 + 0.62 * L), 0.35, z - 0.1]], radius: [0.016, 0.012, 0.009, 0.006, 0.003], width: 3, height: 0.3, build: 'sweep' })
     }
+    if (!legs) return
     const leg = b.chain({ name: 'leg' + n, role: 'leg', on: spine, at: 0.4, points: [[s * 0.04, 0.27, 0.0], [s * 0.06, 0.15, 0.04], [s * 0.06, 0.03, -0.01], [s * 0.06, 0.0, 0.03]], radius: [0.02, 0.012, 0.008, 0.006], build: 'sweep' })
     b.foot(leg, { radius: 0.006, kind: 'claw' })
   })
   b.drive('flap', {})
-  return finish(b, size, 'air', { measure: 'span' })
+  const plan = finish(b, size, 'air', { measure: 'span' })
+  return legs ? plan : lift(plan, size * 0.3)
 }
 
 /** An eight-armed walker: a mantle on a ring of tentacles. Drives: arms, jet. */
