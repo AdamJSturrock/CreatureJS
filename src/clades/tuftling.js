@@ -97,11 +97,11 @@ export default defineClade({
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 4,
       points: [tilt(-0.12, 0.68), tilt(0.03, 0.78), tilt(0.18, 0.92), tilt(0.32, 1.05)],
-      radius: [0.22, 0.25, 0.23, 0.19].map(r => r * bulk), width: [1.0, 1.02, 0.98, 0.95], height: [0.98, 1.0, 1.0, 1.0], square: 0.05,
+      radius: [0.23, 0.265, 0.245, 0.2].map(r => r * bulk), width: [1.0, 1.0, 0.96, 0.94], height: [1.02, 1.08, 1.08, 1.04], square: 0.05,
       limits: [{ max: 0.25, twist: 0.1 }]
     })
     // the low, round belly and the soft chest above it
-    muscle(b, spine, tilt(0.2, 0.84), [0, 0.6, 1], [0, 1, 0], [0.23 * bulk, 0.21 * bulk, 0.24 * bulk], 0.1)
+    muscle(b, spine, tilt(0.2, 0.83), [0, 0.6, 1], [0, 1, 0], [0.23 * bulk, 0.235 * bulk, 0.25 * bulk], 0.1)
     muscle(b, spine, tilt(0.4, 0.96), [0, 0.8, 0.6], [0, 0, 1], [0.17 * bulk, 0.18 * bulk, 0.16 * bulk], 0.08)
     // rump
     muscle(b, spine, tilt(-0.1, 0.72), [0, 0.5, 1], [0, 1, 0], [0.19 * bulk, 0.17 * bulk, 0.14 * bulk], 0.08)
@@ -115,7 +115,7 @@ export default defineClade({
       radius: [0.17 * bulk, 0.15, 0.14], width: [1, 0.98, 0.98], height: [1, 1, 1], blend: 0.08, up: [0, 0.4, -1], limits: [{ max: 0.6, twist: 0.4 }] })
 
     // --- head: round skull, short muzzle, big eyes in a pale mask
-    const HL = 0.35 * HEAD * (1 + young * 0.18), SN = g('snout.length')
+    const HL = 0.39 * HEAD * (1 + young * 0.18), SN = g('snout.length')
     const fr = headFrame(neck, { length: HL, pitch: 0.18 })
     const zs = z => z <= 0.62 ? z : 0.62 + (z - 0.62) * SN
     const P = (x, y, z) => fr.P(x, y, zs(z)), V = fr.V
@@ -184,7 +184,7 @@ export default defineClade({
       const ankle = [s * (x0 - 0.01), hipY * 0.54, -0.14 * LL], ball = [s * (x0 - 0.02), 0.035, -0.04 * LL], toe = [s * (x0 - 0.02), 0.014, -0.04 * LL + 0.21 * FS]
       const leg = b.chain({ name: 'leg' + n, role: 'leg', on: spine, at: 0.15, points: [hip, knee, ankle, ball, toe],
         // knee knob, a slender bare shin, a knobbly ankle, a thin metatarsus and the ball of the foot, in the chain's own profile
-        radius: [0.1, 0.075, 0.052, 0.04, 0.045, 0.036, 0.032, 0.03, 0.036, 0.029, 0.026, 0.025, 0.029, 0.024, 0.02, 0.018, 0.016].map(r => r * LIMB),
+        radius: [0.1, 0.08, 0.06, 0.05, 0.055, 0.046, 0.042, 0.04, 0.045, 0.037, 0.034, 0.033, 0.036, 0.029, 0.024, 0.021, 0.018].map(r => r * LIMB),
         width: [1, 0.95, 0.9, 0.85, 0.95, 0.85, 0.8, 0.85, 1.1, 0.95, 0.9, 0.95, 1.15, 1.1, 1.1, 1.1, 1.1], height: [1, 1.05, 1.1, 1.1, 1.05, 1.15, 1.15, 1.1, 1, 1.1, 1.15, 1.1, 0.8, 0.75, 0.7, 0.7, 0.7], blend: 0.05,
         limits: [{ max: 1.4, twist: 0.35 }, { axis: [1, 0, 0], min: -0.5, max: 1.6 }, { axis: [1, 0, 0], min: -1.6, max: 0.5 }, { axis: [1, 0, 0], min: -1.0, max: 1.2 }, { max: 0 }] })
       b.foot(leg, { radius: 0.014, kind: 'paw' })
@@ -218,7 +218,7 @@ export default defineClade({
     const TS = g('tuft.size') * ORN, glow = g('glow.strength'), tip = tail.point(1), td = tail.dir(1)
     const slot = glow > 0.15 ? 'gel' : 'strand'
     // filaments that spray from the tip, droop a little and end in bright beads; a shorter inner ring fills the core
-    b.part('tendril', { on: tail, t: 0.95, theta: 0, spread: 6.2, count: Math.round(50 + 40 * TS), length: [0.2 * TS, 0.36 * TS, 0.2 * TS], radius: 0.0045, droop: 0.15, curl: 0.5, lift: 1.1, vary: 0.65, glow: false, slot })
+    b.part('tendril', { on: tail, t: 0.95, theta: 0, spread: 6.2, count: Math.round(60 + 46 * TS), length: [0.3 * TS, 0.5 * TS, 0.3 * TS], radius: 0.0055, droop: 0.1, curl: 0.6, lift: 1.3, vary: 0.65, glow: false, slot })
     b.mass({ on: tail, at: tip, r: 0.024 * Math.sqrt(TS), blend: 0.012 })
     // the soft core of the seed head: glowing locks that spray out of the tip
     b.part('tuft', { on: tail, from: 0.9, to: 1, theta: 0, spread: 3.1, length: [0.1 * TS, 0.2 * TS], width: 0.012, lift: 0.9, spray: 0.85, droop: 0.05, curl: 0.4, clump: 0.3, count: 50, slot })
@@ -240,12 +240,12 @@ export default defineClade({
     const arch = ctx.genome.archetype, scheme = ctx.genome.skin?.scheme ?? SCHEMES[arch] ?? 'emberwisp'
     const glow = GLOW[arch] ?? GLOW.emberwisp, own = scheme === 'emberwisp' && !ctx.planet
     const roles = own
-      ? { dorsal: 0x3f3731, flank: 0x5e5145, ventral: 0xa99c88, limb: 0x7a6259, extremity: 0x74574f, accent: 0xffb952, mark: 0x2f2a27, mark2: 0xd9ccb8, membrane: 0x7c5450, iris: 0x2a1910, sclera: 0x140d0b, hard: 0x55463f, hardTip: 0xd8cfc4, glow, dust: 0x6e6256 }
+      ? { dorsal: 0x433e3a, flank: 0x5c544c, ventral: 0xa69b8b, limb: 0x7a6259, extremity: 0x74574f, accent: 0xffb952, mark: 0x302c2a, mark2: 0xd9ccb8, membrane: 0x7a5652, iris: 0x2a1910, sclera: 0x140d0b, hard: 0x55463f, hardTip: 0xd8cfc4, glow, dust: 0x6e6256 }
       : { membrane: 0x7c5450, iris: 0x2a1910, sclera: 0x140d0b, glow }
     const pal = palette({ scheme: scheme === 'emberwisp' ? 'desert' : scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'grazer', roles })
     return {
       scheme: pal.scheme, palette: pal.roles, covering: 'fur',
-      patterns: [{ kind: 'saddle', coverage: 0.3 + 0.5 * g('mask.cover'), color: 'mark' }, g('stripes.cover') > 0.45 ? { kind: 'stripes', coverage: (g('stripes.cover') - 0.4) * 0.8, size: 1.1, color: 'mark' } : { kind: 'speckle', coverage: 0.5, size: 0.8, color: 'mark' }],
+      patterns: [{ kind: 'saddle', coverage: 0.2 + 0.4 * g('mask.cover'), color: 'mark' }, g('stripes.cover') > 0.45 ? { kind: 'stripes', coverage: (g('stripes.cover') - 0.4) * 0.8, size: 1.1, color: 'mark' } : { kind: 'speckle', coverage: 0.5, size: 0.8, color: 'mark' }],
       glow: { mode: 'pulse', speed: 0.3, strength: 1.2 + 1.6 * g('glow.strength') }
     }
   }
