@@ -130,8 +130,10 @@ export default defineClade({
     const crest = g('crest.size')
     if (crest > 0.15) {
       region(b, 'gill')
-      const top = 0.35 + crest * 0.5
-      b.carve({ on: head, shape: 'crease', at: fr.P(0, ey + 0.05, ez + 0.03), to: fr.P(0, top, Math.sqrt(Math.max(0.05, 1 - (top * rz / ry) ** 2)) * 0.95), r: 0.05 * Lh * (0.6 + crest * 0.5), depth: 0.012 * Lh, region: 'gill' })
+      const top = 0.5 + crest * 0.45, zt = Math.sqrt(Math.max(0.05, 1 - (top * rz / ry) ** 2)) * 0.95
+      // a raised vein down the middle, the stripe cut either side of it
+      b.mass({ on: head, shape: 'capsule', at: fr.P(0, ey + 0.08, ez + 0.06), to: fr.P(0, top, zt), r: [0.05 * Lh, 0.035 * Lh], blend: 0.04 * Lh })
+      b.carve({ on: head, shape: 'crease', at: fr.P(0, ey + 0.04, ez + 0.05), to: fr.P(0, top + 0.05, zt - 0.02), r: 0.075 * Lh * (0.6 + crest * 0.5), depth: 0.01 * Lh, region: 'gill' })
       const nv = Math.round(1 + crest * 2)
       for (let i = 0; i < nv; i++) {
         const y = lerp(ey + 0.2, top - 0.08, i / Math.max(1, nv - 1)), zf = k => Math.sqrt(Math.max(0.05, 1 - (k * rz / rx) ** 2 - (y * rz / ry) ** 2)) * 0.97
@@ -192,8 +194,8 @@ export default defineClade({
     // lashes: held up, curling, sucker side inward
     const nLash = g('arms.count') - 4, lashK = g('arms.lift'), cu = g('arms.curl')
     const lashes = []
-    const lash = (name, root, dir, axis, L, k0, k1) => {
-      const pts = curl(root, dir, axis, L, 11, k0, k1, 2.6)
+    const lash = (name, root, dir, axis, L, k0, k1, bias = 2.6) => {
+      const pts = curl(root, dir, axis, L, 11, k0, k1, bias)
       const r0 = 0.1 * thick, rad = [1, 0.9, 0.8, 0.68, 0.56, 0.44, 0.32, 0.22, 0.13, 0.07].map(f => r0 * f ** taper)
       const arm = b.chain({
         name, role: 'tentacle', on: body, at: 0.1, joints: 7, points: pts, radius: rad, width: 1.05, height: 0.92, blend: 0.07, soft: 1,
@@ -209,7 +211,7 @@ export default defineClade({
     if (nLash >= 1) {
       // raised high on the left, a question mark over the dome
       const d = norm([0.9, 0.35 + 0.2 * lashK, -0.15]), ax = norm(cross(d, up))
-      lash('lash.L', [0.08, hubY + 0.03, -0.03], d, ax, 1.1 * armL * lashK ** 0.3, 2.4 * lashK + jit(), -13 * cu)
+      lash('lash.L', [0.08, hubY + 0.03, -0.03], d, ax, 1.1 * armL * lashK ** 0.3, 1.5 * lashK + jit(), -11 * cu, 1.8)
     }
     if (nLash >= 2) {
       // held out to the right, the tip hooked down and back
