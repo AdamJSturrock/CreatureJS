@@ -26,8 +26,8 @@ export const LIMBS = {
     fore: [S([0.04, 1, -0.55], 0.26, 0.07), S([0, 1, 0.03], 0.38, 0.045), S([0, 1, 0], 0.3, 0.023), S([0, 1, 0.7], 0.09, 0.024)], dress: 'mammal', foot: 'hoof'
   },
   pillar: {
-    hind: [S([0.03, 1, 0.12], 0.5, 0.1), S([0, 1, -0.06], 0.45, 0.074), S([0, 1, 0.14], 0.07, 0.058)], end: 0.07,
-    fore: [S([0.03, 1, -0.08], 0.5, 0.095), S([0, 1, 0.05], 0.45, 0.07), S([0, 1, 0.12], 0.07, 0.056)], dress: 'mammal', foot: 'pillar'
+    hind: [S([0.03, 1, 0.12], 0.5, 0.1), S([0, 1, -0.06], 0.45, 0.074), S([0, 1, 0.14], 0.07, 0.064)], end: 0.07,
+    fore: [S([0.03, 1, -0.08], 0.5, 0.095), S([0, 1, 0.05], 0.45, 0.07), S([0, 1, 0.12], 0.07, 0.062)], dress: 'mammal', foot: 'pillar'
   },
   sprawled: {
     hind: [S([1, 0.3, 0.2], 0.32, 0.064), S([0.25, 1, 0.12], 0.34, 0.046), S([0.4, 0.08, 1], 0.18, 0.03)], end: 0.022,
@@ -131,7 +131,10 @@ export function limb(b, body, o = {}, ctx = {}) {
   // muscle belly high on the bone and deeper than it is wide, a pinch of tendon above the next joint.
   let deep = null, flat = null
   if (!knobs && ['mammal', 'reptile'].includes(spec.dress)) {
-    const R6 = [1.06, 1.12, 1.0, 0.86, 0.76, 0.84], W6 = [1.18, 0.98, 0.9, 0.84, 0.8, 0.96], H6 = [0.9, 1.1, 1.14, 1.12, 1.04, 0.94]
+    // pillars are columns: barely any waist, so they stay flesh and carry their feet
+    const [R6, W6, H6] = type === 'pillar'
+      ? [[1.03, 1.05, 1.0, 0.96, 0.93, 0.96], [1.08, 1, 0.97, 0.95, 0.95, 1], [0.95, 1.05, 1.06, 1.04, 1, 0.97]]
+      : [[1.06, 1.12, 1.0, 0.86, 0.76, 0.84], [1.18, 0.98, 0.9, 0.84, 0.8, 0.96], [0.9, 1.1, 1.14, 1.12, 1.04, 0.94]]
     const paw = ['digitigrade', 'plantigrade', 'hopper', 'knuckle', 'sprawled'].includes(type)
     radius = []; deep = []; flat = []
     for (let i = 0; i < rj.length - 1; i++) for (let j = 0; j < 6; j++) {
@@ -188,7 +191,7 @@ function joints(b, o, ctx) {
     for (let k = 0; k < folds; k++) {
       const at = mad(mad(P[i], v, r * 0.4), mid, (k - (folds - 1) / 2) * r * 0.7)
       const path = [mad(at, across, -r * 0.95), at, mad(at, across, r * 0.95)], outs = [norm(add(v, scale(across, -0.8))), v, norm(add(v, scale(across, 0.8)))]
-      if (r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: scale(mid, 1) })
+      if (terrain > 0.15 && r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: scale(mid, 1) })
       else fold(b, chain, [chain], path, outs, { width: r * 0.22, depth: r * 0.08 })
     }
   }

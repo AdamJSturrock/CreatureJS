@@ -2,7 +2,7 @@
 // and every claw, nail and hoof meets the toe through a cuticle or a coronet.
 
 import { clamp, lerp, qLook } from '../../core/math.js'
-import { add, sub, scale, mad, norm, cross, perp, mix, len, belly } from './shape.js'
+import { add, sub, scale, mad, norm, cross, perp, mix, len, belly, skinHit } from './shape.js'
 
 /** Defaults per foot type. toes: count; spread: fan angle in radians; claw: claw length in toe radii. */
 export const FEET = {
@@ -47,7 +47,7 @@ export function foot(b, leg, o = {}, ctx = {}) {
   // weight: the ground presses every pad flat where it touches
   if (leg.grounded !== false) for (const c of [chain, ...f.toes.map(t => t.chain).filter(Boolean)]) {
     const reach = r * 6
-    b.carve({ on: c, shape: 'box', at: [tip[0], f.g - reach + r * 0.05, tip[2]], r: [reach, reach, reach], blend: r * 0.12 })
+    b.carve({ on: c, shape: 'box', at: [tip[0], f.g - reach + r * 0.06, tip[2]], r: [reach, reach, reach], blend: r * 0.28 })
   }
   if (leg.grounded !== false) b.foot(chain, { radius: tip[1], kind: p.kind, toes: f.toes.length || undefined })
   return { radius: tip[1], kind: p.kind, toes: f.toes }
@@ -127,14 +127,14 @@ const BUILD = {
   },
   pillar(b, f) {
     const { r, p } = f, n = Math.round(p.toes)
-    // a round cushion as wide as the shin, flaring a little where it meets the ground; nails round the front
-    b.mass({ on: f.chain, at: [f.tip[0], f.g + r * 0.8, f.tip[2]], r: [r * 1.12, r * 0.85, r * 1.18], rot: qLook(f.fwd), blend: r * 0.45 })
-    b.mass({ on: f.chain, at: [f.tip[0], f.g + r * 0.3, f.tip[2]], r: [r * 1.22, r * 0.3, r * 1.28], rot: qLook(f.fwd), blend: r * 0.25 })
-    b.mass({ on: f.chain, shape: 'crease', at: mad([f.tip[0], f.g + r * 1.55, f.tip[2]], f.lat, -r * 1.2), to: mad([f.tip[0], f.g + r * 1.55, f.tip[2]], f.lat, r * 1.2), r: r * 0.14, depth: r * 0.06 })
+    // one round cushion as wide as the ankle, pressed flat by the ground into a broad sole
+    b.mass({ on: f.chain, at: mad([f.tip[0], f.g + r * 0.6, f.tip[2]], f.fwd, r * 0.08), r: [r * 1.0, r * 0.78, r * 1.06], rot: qLook(f.fwd), blend: r * 0.5 })
     for (let i = 0; i < n; i++) {
-      const d = fan(f, i, n, p.spread), at = mad([f.tip[0], f.g + r * 0.34, f.tip[2]], d, r * 1.12)
-      b.part('nail', { on: f.chain, at, dir: norm(add(d, [0, -0.25, 0])), bend: [0, -1, 0], length: r * 0.32 * p.claw * 1.6, radius: r * 0.27, joint: f.chain.tip })
-      f.toes.push({ base: at, tip: mad(at, d, r * 0.3), dir: d })
+      // short worn nails set into the front of the pad, each under a roll of skin
+      const d = fan(f, i, n, p.spread * 0.62), rim = skinHit(b, [f.chain], [f.tip[0], f.g + r * 0.28, f.tip[2]], d, r * 4)
+      b.mass({ on: f.chain, shape: 'capsule', at: mad(mad(rim, [0, 1, 0], r * 0.3), cross(d, [0, 1, 0]), -r * 0.2), to: mad(mad(rim, [0, 1, 0], r * 0.3), cross(d, [0, 1, 0]), r * 0.2), r: [r * 0.1, r * 0.1], blend: r * 0.12 })
+      b.part('nail', { on: f.chain, at: mad(rim, d, -r * 0.04), dir: norm(add(scale(d, 0.3), [0, -1, 0])), bend: [0, -1, 0], length: r * 0.24 * p.claw * 1.6, radius: r * 0.19, blunt: 0.9, sink: 0.45, joint: f.chain.tip })
+      f.toes.push({ base: rim, tip: mad(rim, d, r * 0.2), dir: d })
     }
   },
   webbed(b, f) {
