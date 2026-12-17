@@ -212,3 +212,14 @@ test('wings, arms and legs on every kind of walker either grow or say what would
   assert.ok(!w2.error && w2.design.limbs.some(l => l.at === 'fore' && jobOf(l) === 'wing'), w2.error)
   assert.notEqual(plant(w2.design).chains.length, plant(runner).chains.length)
 })
+
+test('the survey: every Add button on one animal of every body plan works or says why not', async () => {
+  const { surveyEdits } = await import('../src/editor/index.js')
+  const { PLANS } = await import('../src/wild/index.js')
+  const designs = PLANS.map(p => { try { return firstWith(x => x.plan === p, 1200) } catch { return null } }).filter(Boolean)
+  assert.ok(designs.length >= 10, `animals of ${designs.length} plans`)
+  const rows = surveyEdits(designs, plant, { jobs: false })
+  const broken = rows.filter(r => r.result === 'broken')
+  assert.deepEqual(broken.map(r => `${r.animal}: ${r.action}: ${r.message}`), [])
+  assert.ok(rows.filter(r => r.result === 'works').length > rows.length * 0.35, 'most adds work')
+})

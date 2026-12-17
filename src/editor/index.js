@@ -9,3 +9,4 @@ export { JOBS, jobOf, limbKeys, limbIndex, partLabel, partsOf, chainParts, walks
 export { rollKept } from './roll.js'
 export { shelf, dropCommand, limbsWithJob } from './shelf.js'
 export { explain, shapeSig, remedy } from './verify.js'
+export { surveyEdits, surveyTable, ADDS } from './survey.js'
