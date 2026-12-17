@@ -24,7 +24,7 @@ const designOf = g => g?.skin?.design ?? null
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion()
 const UP = [0, 1, 0], DOWN = [0, -1, 0], FWD = [0, 0, 1], BACK = [0, 0, -1]
 const JOB_LIST = ['leg', 'arm', 'wing', 'flipper', 'tentacle']
-const RESIST = 0.12   // body lengths a planted foot holds before it gives
+const RESIST = 40   // pixels a planted foot holds before it gives
 
 export class Handles {
   constructor(app) {
@@ -195,6 +195,7 @@ export class Handles {
     this.watch(this.design)
     this.dragging = h
     this.axis = null
+    this.moved = 0
     this.start = { x: e.clientX, y: e.clientY, design: this.design, metres: c.plan.bodyLength * c.scale.x, screen: this.screen(h) }
     this.last = null
     this.showTip(e, h, h.hint)
@@ -213,19 +214,21 @@ export class Handles {
       this.axis = best
     }
     const ax = h.axes[this.axis], sa = s.screen.axes[this.axis]
-    let a = (dx * sa.dx + dy * sa.dy) / sa.pxPerM / s.metres    // body lengths along the axis
-    if (!ax.both) a = Math.max(a, 0)
-    const out = ax.make(a, s.design, h)
-    // the bead follows the finger, held back where the body resists
-    const held = out?.held ?? 0
+    let px = dx * sa.dx + dy * sa.dy
+    if (!ax.both) px = Math.max(px, 0)
+    // a: trunk lengths along the axis, for things that follow the finger; px for things that do not
+    const a = px / sa.pxPerM / s.metres
+    const out = ax.make(a, px)
+    const cmd = out?.cmd, r = cmd ? apply(s.design, cmd) : null
+    const key = r && !r.error && r.changed ? JSON.stringify(r.design) : null
+    // Past a limit the design stops changing: the bead stops too, stretching a little, as a body resists
+    if (key && key !== this.last?.key) this.moved = a
+    const stuck = !out?.held && cmd && (!key || key === this.last?.key) && Math.abs(a) > Math.abs(this.moved ?? 0) ? a - (this.moved ?? 0) : 0
+    const held = out?.held ?? stuck
     h.shift.copy(h.dirs[this.axis]).multiplyScalar((a - held * 0.8) * s.metres)
-    const cmd = out?.cmd
     if (!cmd) { this.showTip(e, h, out?.say ?? ax.say); return }
-    const r = apply(s.design, cmd)
-    this.showTip(e, h, r.error ? r.error : `${labelOf(cmd, s.design)}${out.say ? ' · ' + out.say : ''}`)
-    if (r.error || !r.changed) return
-    const key = JSON.stringify(r.design)
-    if (key === this.last?.key) return
+    this.showTip(e, h, r.error ? r.error : stuck ? `${labelOf(cmd, s.design)} · as far as it goes` : `${labelOf(cmd, s.design)}${out.say ? ' · ' + out.say : ''}`)
+    if (!key || key === this.last?.key) return
     this.last = { key, design: r.design, cmd, notes: r.notes, part: r.part }
     show(this.genomeOf(r.design), { reason: 'drag' })
   }
@@ -317,16 +320,16 @@ function beadsFor(plan, d, key, cam, c) {
   const i = limbIndex(d, key), l = i >= 0 ? d.limbs[i] : null
   const s = main.side || side
   const across = [s, 0, 0]
-  const thick = (by = 2.5) => ({ name: 'thickness', dir: across, both: true, make: a => ({ cmd: { op: 'setThickness', part: key, by: Math.exp(a * by) } }) })
+  const thick = (k = 1) => ({ name: 'thickness', dir: across, both: true, make: (a, px) => ({ cmd: { op: 'setThickness', part: key, by: Math.exp(px / 160 * k) } }) })
   if (d.plan === 'upright' && ['legs', 'arms', 'arms2'].includes(key)) {
     const leg = key === 'legs'
     return [
       { id: key + ':end', label, joint: tip, at: J(tip), hint: leg ? 'Pull down for longer legs' : 'Pull out for longer arms', axes: [
-        { name: 'length', dir: leg ? DOWN : along, both: true, make: a => ({ cmd: { op: 'setLength', part: key, by: Math.exp(a * 1.2) } }) }
+        { name: 'length', dir: leg ? DOWN : along, both: true, make: a => ({ cmd: { op: 'setLength', part: key, by: Math.exp(a * 0.6) } }) }
       ] },
       { id: key + ':mid', label, joint: mid, at: J(mid), hint: leg ? 'Forward to lean; across to thicken' : 'Across to thicken', axes: [
-        ...(leg ? [{ name: 'lean', dir: FWD, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'body', by: a * 0.6 } }) }] : []),
-        thick(1.5)
+        ...(leg ? [{ name: 'lean', dir: FWD, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'body', by: px / 600 } }) }] : []),
+        thick(0.7)
       ] }
     ]
   }
@@ -337,29 +340,29 @@ function beadsFor(plan, d, key, cam, c) {
       out.push({
         id: key + ':foot', label, joint: tip, at: J(tip), hint: l.at === 'hind' ? 'Pull down for longer legs, up for shorter' : 'Pull down for longer legs; lift to make hands',
         axes: [
-          { name: 'height', dir: DOWN, both: true, make: a => {
-            if (a >= 0 || l.at === 'hind') return { cmd: { op: 'setLength', part: key, value: d.legLength + a * 0.9 } }
+          { name: 'height', dir: DOWN, both: true, make: (a, px) => {
+            if (a >= 0 || l.at === 'hind') return { cmd: { op: 'setLength', part: key, value: d.legLength + a * 0.35 } }
             // a planted foot holds the ground, then gives: the pair lifts and becomes hands
-            if (-a < RESIST) return { held: a, say: 'the foot holds the ground' }
+            if (-px < RESIST) return { held: a, say: 'the foot holds the ground' }
             return { cmd: { op: 'setJob', part: key, job: 'arm' }, say: 'lifted' }
           } },
-          { name: 'slide', dir: FWD, both: true, make: a => named ? { held: a, say: l.at === 'hind' ? 'the hind legs sit at the hips' : 'the front legs sit at the shoulders' } : { cmd: { op: 'moveLimb', part: key, at: l.at + a * 1.1 } } }
+          { name: 'slide', dir: FWD, both: true, make: a => named ? { held: a, say: l.at === 'hind' ? 'the hind legs sit at the hips' : 'the front legs sit at the shoulders' } : { cmd: { op: 'moveLimb', part: key, at: l.at + a * 0.9 } } }
         ]
       })
       out.push({ id: key + ':knee', label, joint: mid, at: J(mid), hint: 'Pull forward or back to bend; across to thicken', axes: [
-        { name: 'bend', dir: l.at === 'fore' ? BACK : FWD, both: true, make: a => ({ cmd: { op: 'bendJoint', part: key, by: a * 2 } }) },
+        { name: 'bend', dir: l.at === 'fore' ? BACK : FWD, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: key, by: px / 220 } }) },
         thick()
       ] })
     } else {
       const ground = J(tip)[1]
       out.push({ id: key + ':hand', label, joint: tip, at: J(tip), hint: job === 'arm' ? 'Pull out for a longer reach; down to the floor to stand on it' : 'Pull out for a longer reach',
         axes: [
-          { name: 'reach', dir: along, both: true, make: a => ['arms', 'tentacles', 'fins'].includes(key) ? { cmd: { op: 'setLength', part: key, by: Math.exp(a * 1.5) } } : { cmd: { op: 'setLength', part: key, value: (l.reach ?? 0.8) + a * 1.2 } } },
-          ...(l && l.at !== 'arms' && ['arm', 'wing', 'tentacle', 'flipper'].includes(job) ? [{ name: 'plant', dir: DOWN, make: a => {
+          { name: 'reach', dir: along, both: true, make: a => ['arms', 'tentacles', 'fins'].includes(key) ? { cmd: { op: 'setLength', part: key, by: Math.exp(a * 0.8) } } : { cmd: { op: 'setLength', part: key, value: (l.reach ?? 0.8) + a * 0.5 } } },
+          ...(l && l.at !== 'arms' && ['arm', 'wing', 'tentacle', 'flipper'].includes(job) ? [{ name: 'plant', dir: DOWN, make: (a, px) => {
             // reach the floor, push past it a little, and the hand becomes a foot
-            const toFloor = ground / plan.bodyLength
+            const toFloor = ground / plan.bodyLength, past = px - toFloor * px / Math.max(a, 1e-6)
             if (a < toFloor) return { say: 'down to the floor to walk on it' }
-            if (a < toFloor + RESIST * 0.6) return { held: a - toFloor, say: 'touching the ground' }
+            if (past < RESIST * 0.75) return { held: a - toFloor, say: 'touching the ground' }
             return { cmd: { op: 'setJob', part: key, job: 'leg' }, say: 'planted' }
           } }] : [])
         ] })
@@ -368,17 +371,17 @@ function beadsFor(plan, d, key, cam, c) {
     return out
   }
   if (key === 'neck') return [{ id: 'neck', label, joint: tip, at: J(tip), hint: 'Along to lengthen; up or down to curve', axes: [
-    { name: 'length', dir: along, both: true, make: a => ({ cmd: d.neck ? { op: 'setLength', part: 'neck', value: d.neck.length + a } : { op: 'setLength', part: 'neck', by: Math.exp(a * 2) } }) },
-    { name: 'curve', dir: UP, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'neck', by: a * 2 } }) },
+    { name: 'length', dir: along, both: true, make: a => ({ cmd: d.neck ? { op: 'setLength', part: 'neck', value: d.neck.length + a * 0.3 } : { op: 'setLength', part: 'neck', by: Math.exp(a) } }) },
+    { name: 'curve', dir: UP, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'neck', by: px / 200 } }) },
     thick()
   ] }]
   if (key === 'head') return [{ id: 'head', label, joint: tip, at: J(tip), hint: 'Along for a longer head; across for a broader one', axes: [
-    { name: 'length', dir: along, both: true, make: a => ({ cmd: { op: 'setLength', part: 'head', value: d.head.length + a * 0.8 } }) },
-    thick(1.5)
+    { name: 'length', dir: along, both: true, make: a => ({ cmd: { op: 'setLength', part: 'head', value: d.head.length + a * 0.15 } }) },
+    thick(0.7)
   ] }]
   if (key === 'tail') return [{ id: 'tail', label, joint: tip, at: J(tip), hint: 'Along to lengthen; up or down to curl', axes: [
-    { name: 'length', dir: along, both: true, make: a => ({ cmd: { op: 'setLength', part: 'tail', by: Math.exp(a * 1.2) } }) },
-    { name: 'lift', dir: UP, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'tail', axis: 'lift', by: a * 3 } }) },
+    { name: 'length', dir: along, both: true, make: a => ({ cmd: { op: 'setLength', part: 'tail', by: Math.exp(a * 0.4) } }) },
+    { name: 'lift', dir: UP, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'tail', axis: 'lift', by: px / 100 } }) },
     thick()
   ] }]
   if (key === 'body') {
@@ -386,11 +389,11 @@ function beadsFor(plan, d, key, cam, c) {
     const top = add3(J(m), [0, r, 0])
     return [
       { id: 'body:rump', label, joint: sp.joints[0], at: J(sp.joints[0]), hint: 'Along the spine to add or take away segments', axes: [
-        { name: 'segments', dir: BACK, both: true, make: a => { const k = Math.round(a / 0.14); return k ? { cmd: { op: 'addSegment', part: 'body', count: k }, held: a - k * 0.14 } : { held: a, say: 'pull further for a segment' } } }
+        { name: 'segments', dir: BACK, both: true, make: (a, px) => { const k = Math.round(px / 45); return k ? { cmd: { op: 'addSegment', part: 'body', count: k }, held: a * (px - k * 45) / (px || 1) } : { held: a, say: 'pull further for a segment' } } }
       ] },
       { id: 'body:back', label, joint: m, at: top, hint: 'Up and down for a deeper or slimmer body; forward to arch', axes: [
-        { name: 'depth', dir: UP, both: true, make: a => ({ cmd: { op: 'setThickness', part: 'body', by: Math.exp(a * 2.5) } }) },
-        { name: 'arch', dir: FWD, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'body', by: a * 0.5 } }) }
+        { name: 'depth', dir: UP, both: true, make: (a, px) => ({ cmd: { op: 'setThickness', part: 'body', by: Math.exp(px / 200) } }) },
+        { name: 'arch', dir: FWD, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'body', by: px / 1500 } }) }
       ] }
     ]
   }
@@ -398,14 +401,14 @@ function beadsFor(plan, d, key, cam, c) {
     const hp = plan.parts.findIndex(p => /horn|antler/.test(p.kind) && (plan.chains[p.chain]?.side ?? 0) * s >= 0)
     const p = plan.parts[hp] ?? null, at = p?.at ?? J(tip), joint = main.boneAt?.(p?.t ?? 1) ?? tip
     return [{ id: 'horns', label, joint, at, hint: 'Out for bigger horns; across to twist; up to curve', axes: [
-      { name: 'size', dir: UP, both: true, make: a => ({ cmd: { op: 'setLength', part: 'horns', by: Math.exp(a * 3) } }) },
-      { name: 'twist', dir: across, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'horns', axis: 'twist', by: a * 4 } }) },
-      { name: 'curve', dir: FWD, both: true, make: a => ({ cmd: { op: 'bendJoint', part: 'horns', by: a * 4 } }) }
+      { name: 'size', dir: UP, both: true, make: (a, px) => ({ cmd: { op: 'setLength', part: 'horns', by: Math.exp(px / 150) } }) },
+      { name: 'twist', dir: across, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'horns', axis: 'twist', by: px / 80 } }) },
+      { name: 'curve', dir: FWD, both: true, make: (a, px) => ({ cmd: { op: 'bendJoint', part: 'horns', by: px / 80 } }) }
     ] }]
   }
   if ((d.ornaments ?? []).some(o => o.kind === key) || key.startsWith('module:')) {
     return [{ id: key, label, joint: tip, at: J(tip), hint: 'Up and down to make it bigger or smaller', axes: [
-      { name: 'size', dir: UP, both: true, make: a => ({ cmd: { op: 'setLength', part: key, by: Math.exp(a * 2.5) } }) }
+      { name: 'size', dir: UP, both: true, make: (a, px) => ({ cmd: { op: 'setLength', part: key, by: Math.exp(px / 150) } }) }
     ] }]
   }
   return []
@@ -470,17 +473,27 @@ class Overlay {
     this.shelf.replaceChildren()
     const items = root ? shelf(d, { only: root, limit: 7 }) : []
     this.shelf.hidden = !items.length
-    const token = ++this.token, app = this.h.app
+    const token = ++this.token, app = this.h.app, canvases = []
     for (const it of items) {
       const cv = el('canvas', { width: 104, height: 72 })
       cv.draggable = false
       const box = el('div', { className: 'item', title: `Drag on to the animal: ${it.label}` }, cv, el('span', { textContent: it.label }))
       box.addEventListener('pointerdown', e => this.drag(e, it, cv))
       this.shelf.append(box)
-      // a thumbnail of this animal wearing the part, grown in the worker at the lowest priority
-      app.builder.send({ type: 'thumb', genome: this.h.genomeOf(it.design), quality: 'far', w: 104, h: 72, view: 'quarter', lane: 'shelf' + items.indexOf(it) })
-        .then(r => { if (token === this.token && r?.image) paintImage(cv, r.image) }).catch(() => {})
+      canvases.push([it, cv])
     }
+    // Thumbnails of this animal wearing each part, grown in the worker once editing pauses, so they
+    // never hold up the bodies a drag is waiting for.
+    // head and tail parts are framed on that end of the body (chain order is the same in each variant)
+    const plan = app.creature?.plan, ck = plan ? chainParts(plan, d) : [], on = { head: 'head', rump: 'tail' }[root]
+    const ids = on ? ck.map((k, i) => k === on ? i : -1).filter(i => i >= 0) : []
+    const focus = ids.length ? { chains: ids } : undefined, view = root === 'head' ? 'head' : 'quarter'
+    clearTimeout(this.later)
+    this.later = setTimeout(() => {
+      if (token !== this.token) return
+      canvases.forEach(([it, cv], i) => app.builder.send({ type: 'thumb', genome: this.h.genomeOf(it.design), quality: 'far', w: 104, h: 72, view, focus, lane: 'shelf' + i })
+        .then(r => { if (token === this.token && r?.image) paintImage(cv, r.image) }).catch(() => {}))
+    }, 900)
   }
 
   // Drag a shelf item on to the animal; it roots where it lands.

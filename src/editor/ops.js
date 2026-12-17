@@ -97,11 +97,12 @@ export function replay(design, cmds) {
 /** A short label for a command, for undo history: 'Longer neck', 'Front legs become arms'. */
 export function labelOf(cmd, design) {
   const p = cmd.part && design ? partLabel(design, cmd.part) : cmd.part ?? ''
-  const more = (cmd.by ?? 1) > 1 || (cmd.value !== undefined && cmd.was !== undefined && cmd.value > cmd.was)
+  const was = cmd.was ?? (design ? sizeOf(design, cmd) : undefined)
+  const more = cmd.by !== undefined ? cmd.by > 1 : cmd.value !== undefined && was !== undefined && cmd.value > was
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1)
   switch (cmd.op) {
-    case 'setLength': return cap(`${cmd.by === undefined ? 'resize' : more ? 'longer' : 'shorter'} ${p}`)
-    case 'setThickness': return cap(`${cmd.by === undefined ? 'reshape' : more ? 'thicker' : 'slimmer'} ${p}`)
+    case 'setLength': return cap(`${cmd.by === undefined && was === undefined ? 'resize' : more ? 'longer' : 'shorter'} ${p}`)
+    case 'setThickness': return cap(`${cmd.by === undefined && was === undefined ? 'reshape' : more ? 'thicker' : 'slimmer'} ${p}`)
     case 'bendJoint': return cap(`${cmd.axis === 'twist' ? 'twist' : (cmd.by ?? 0) < 0 ? 'straighten' : 'bend'} ${p}`)
     case 'setJob': return cap(`${p} become ${cmd.job}s`)
     case 'moveLimb': return cap(`move ${p}`)
@@ -122,6 +123,17 @@ export function labelOf(cmd, design) {
     case 'keep': return cmd.on === false ? cap(`let go of ${p}`) : cap(`keep ${p}`)
     default: return cap(cmd.op)
   }
+}
+
+// The value a { value } command replaces, so a label can say longer or shorter.
+function sizeOf(d, cmd) {
+  const p = cmd.part, i = limbIndex(d, p)
+  if (cmd.op === 'setLength') {
+    if (i >= 0) return jobOf(d.limbs[i]) === 'leg' ? d.legLength : d.limbs[i].reach
+    return { neck: d.neck?.length, head: d.head?.length, tail: d.tail?.length }[p]
+  }
+  if (cmd.op === 'setThickness' && i >= 0) return d.limbs[i].thick
+  return undefined
 }
 
 class EditError extends Error {}
