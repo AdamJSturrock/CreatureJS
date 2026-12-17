@@ -18,9 +18,10 @@
 // | nail      | as horn: broad and flat, lying on a digit, cuticle                                                   |
 // | hoof      | radius*, length* (wall height), toes (1 or 2), toe (forward reach), heel, joint                      |
 // | quills    | from, to, theta, spread, rows, count, length* (profile), radius*, lean, curve, jitter               |
-// | plate     | length*, width*, thickness, dome, keel, lip, scallop, scallops, shape, point, tilt, shed, rest       |
+// | plate     | length*, width, thickness, dome, keel, lip, scallop, scallops, square, point, tilt, shed, lift, cells|
 // | plateRow  | from, to, count, theta, length/width/thickness (profiles over the row), overlap, plus plate fields   |
-// | shell     | from, to, theta, span, lift, thickness, dome, ridges, ridge, segments, serrate, rim, notch           |
+// | shell     | from, to, theta, span, lift, thickness, dome, ridges, ridge, segments, groove, serrate, rim, notch,  |
+// |           | flare (rim stands off the body), square, cells                                                      |
 // | wingCase  | from, to, span, gap, lift, thickness, dome, ridges, joints: [left, right]                           |
 // | beak      | length*, width, depth, hook, lower (true for the lower half), serrate, tomium, cere                 |
 // | mandible  | length*, radius*, curve, teeth, flat, joint                                                         |
@@ -49,8 +50,9 @@ import { SLOT } from '../sink.js'
 import { weigh } from '../mesher.js'
 import * as face from './eyes.js'
 import { HORNS } from './horns.js'
+import { PLATES } from './plates.js'
 
-export const PARTS = { ...HORNS, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }
@@ -107,7 +109,7 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     },
     /** Signed distance to the flesh near anchor a. */
     sdf(p, a) {
-      let d = a.work?.length ? field.eval(p[0], p[1], p[2], a.work) : 1e9
+      let d = a.work && size(a.work) ? field.eval(p[0], p[1], p[2], a.work) : 1e9
       const c = plan.chains[a.chain]
       if (c.build === 'sweep') d = Math.min(d, tubeDist(tube(c), p))
       return d
@@ -161,7 +163,7 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
       const a = { skin, t, theta, chain: chain.id, R, work: null, ground: chain.build !== 'bones' }
       const p0 = spec.at ?? chain.point(clamp(t))
       a.work = field.near(p0[0], p0[1], p0[2], R * 2.5 + field.kmax + (spec.length ?? spec.radius ?? 0) * plan.unit * 1.5)
-      if (!a.work.length && chain.build !== 'sweep') a.ground = false
+      if (!size(a.work) && chain.build !== 'sweep') a.ground = false
       if (spec.at) {
         const f = chain.frame(clamp(t)), dir = spec.dir ? norm(spec.dir) : f.up
         let normal = dir
@@ -183,6 +185,9 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
   })
   sink.partId = -1
 }
+
+/** Primitive groups in a working set from Field.near, whichever shape it has. */
+const size = w => (w.groups ?? w).length
 
 function chainLength(c) { let s = 0, p = c.point(0); for (let i = 1; i <= 8; i++) { const q = c.point(i / 8); s += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } return s }
 

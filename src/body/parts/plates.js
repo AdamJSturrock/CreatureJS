@@ -1,0 +1,184 @@
+// Armour: plates, overlapping rows of plates, carapace shells and paired wing cases.
+// All are one "dome" laid over the finished flesh: a bevelled top, a rolled lip, an underside
+// that tucks back into the skin, and a welt of skin where it is rooted.
+
+import { add, sub, mad, dot, norm, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
+import { SLOT } from '../sink.js'
+import { gridNormals, emitGrid, collar, prof, bump } from './kit.js'
+
+// Profile round the rim: [radius share, height in thicknesses]. The first row is the edge of the top.
+// The third value is how much of the lift a row takes: the underside slopes from a raised rim back to the skin.
+const RIM = [[0.9, 1, 1], [0.97, 0.82, 1], [1, 0.45, 1], [0.96, 0.06, 0.9], [0.84, -0.2, 0.35], [0.68, -0.75, 0]]
+const RIM_LOW = [[0.9, 1, 1], [1, 0.45, 1], [0.95, 0.02, 0.85], [0.8, -0.3, 0.3], [0.62, -0.8, 0]]
+// A square grid pressed into a disc keeps rows straight across the middle, so grooves and keels stay crisp.
+const disc = (u, v) => [u * Math.sqrt(1 - v * v / 2), v * Math.sqrt(1 - u * u / 2)]
+
+/**
+ * Lay a dome over the body.
+ * place(x, y)   body point and normal under plate coordinates x (towards the free edge) and y (across), each -1..1
+ * T             thickness in metres. lift(x, y) raises the whole section (tilted shingles, vaults)
+ * top(x, y, r)  extra height of the upper face in multiples of T (keels, ridges, grooves)
+ * outline(phi)  radius share of the rim at angle phi (0 points at the free edge)
+ * n             grid cells across the top
+ */
+function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () => 1, n = 4, skin, slot = SLOT.hard, dress = true, lip = 0 }) {
+  const cache = new Map()
+  const point = (dx, dy, h, isTop, share = 1) => {
+    const key = Math.round(dx * 1e5) * 1e6 + Math.round(dy * 1e5)
+    let g = cache.get(key)
+    if (!g) {
+      const r = Math.hypot(dx, dy), o = outline(Math.atan2(dy, dx)), x = dx * o, y = dy * o
+      cache.set(key, g = { ...place(x, y), x, y, r })
+    }
+    return { p: mad(g.pos, g.normal, T * (h + (isTop ? top(g.x, g.y, g.r) : 0)) + lift(g.x, g.y) * share), g }
+  }
+  const meta = (r, isTop, uv) => ({ uv, info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [isTop ? clamp(0.75 + r * 0.25) : 0.35, isTop ? 0 : -0.4, 1, r] })
+  // the top
+  const P = [], G = [], m = n + 1
+  for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) {
+    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * 0.9, dy * 0.9, 1, true)
+    P.push(q.p); G.push(q.g)
+  }
+  const NT = gridNormals(P, m, m), c = (n >> 1) * m + (n >> 1), flipT = dot(NT[c], G[c].normal) < 0
+  emitGrid(ctx.sink, P, m, m, { normals: NT, flip: flipT, slot, skin, meta: (i, k) => meta(G[i * m + k].r, true, [k / n, i / n]) })
+  // the rim walks round the edge of the square grid
+  const loop = []
+  for (let k = 0; k < n; k++) loop.push([k, 0])
+  for (let i = 0; i < n; i++) loop.push([n, i])
+  for (let k = n; k > 0; k--) loop.push([k, n])
+  for (let i = n; i > 0; i--) loop.push([0, i])
+  const cols = loop.length, rim = (ctx.detail < 0.8 ? RIM_LOW : RIM).map(([r, h, l], i) => [i ? r * (r === 1 ? 1 + lip * 0.06 : 1) : r, h, l])
+  const Q = [], RG = []
+  for (const [r, h, l] of rim) for (const [k, i] of loop) {
+    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * r, dy * r, h, r === 0.9, l)
+    Q.push(q.p); RG.push(q.g)
+  }
+  const R = rim.length, NR = gridNormals(Q, R, cols, true)
+  // the first rim row is the top's edge: share its normals so the bevel rolls without a seam
+  loop.forEach(([k, i], j) => { NR[j] = flipT ? NT[i * m + k].map(v => -v) : NT[i * m + k] })
+  const e = 2 * cols, out = sub(Q[e], mad(RG[e].pos, RG[e].normal, 0)), flipR = dot(NR[e + 1 * 0], out) < 0
+  if (flipR) for (let j = 0; j < cols; j++) NR[j] = NR[j].map(v => -v)
+  emitGrid(ctx.sink, Q, R, cols, { wrap: true, normals: NR, flip: flipR, slot, skin, meta: (i, k, j) => meta(rim[i][0], i < 2, [j / cols, i / (R - 1)]) })
+  if (dress && ctx.detail >= 0.45) {
+    // the welt grows from the underside: the last three rim rows, deepest first
+    const W = []
+    for (let i = R - 1; i >= R - 3; i--) for (let k = 0; k < cols; k++) W.push(Q[i * cols + k])
+    collar(ctx, { ...a, normal: G[c].normal }, W, 3, cols, { width: T * 1.6, height: T * 0.35, steps: ctx.detail > 1.2 ? 4 : 3 })
+  }
+  return { P, Q }
+}
+
+const outlineOf = spec => {
+  const e = spec.square ?? 2.4, sc = spec.scallop ?? 0, n = spec.scallops ?? 3, point = spec.point ?? 0
+  return ph => {
+    const c = Math.cos(ph), s = Math.sin(ph)
+    let r = 1 / (Math.abs(c) ** e + Math.abs(s) ** e) ** (1 / e)
+    if (point) r *= 1 + point * Math.max(0, c) ** 6
+    if (sc && c > 0) { const f = ((ph + Math.PI / 2) / Math.PI * n) % 1; r *= 1 - sc * (1 - (2 * f - 1) ** 2) * Math.min(1, c * 3) }
+    return r
+  }
+}
+
+/** Plate coordinates on a chain: x runs along t towards the free edge, y round theta. */
+function chainPlace(ctx, chain, t0, th0, dt, dth, shed) {
+  return (x, y) => ctx.surf(chain, t0 + x * dt * shed, th0 + y * dth)
+}
+
+const chainLen = c => { let s = 0, p = c.point(0); for (let i = 1; i <= 16; i++) { const q = c.point(i / 16); s += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } return s }
+
+/** Which way along the chain the free edge points: back and down, like shingles shedding rain. */
+const shedOf = (chain, t, spec) => spec.shed ?? (dot(chain.dir(clamp(t)), [0, -0.4, -1]) >= 0 ? 1 : -1)
+
+function plateAt(ctx, spec, a, { t, length, width, T, shed, skin }) {
+  const chain = ctx.plan.chains[spec.chain], u = ctx.plan.unit
+  const n = Math.max(ctx.lod(spec.cells ?? 3, 2, 12), spec.scallop ? Math.ceil((spec.scallops ?? 3) * 1.5) : 0)
+  const keel = spec.keel ?? 0, crown = spec.dome ?? 0.6, tilt = spec.tilt ?? 0.6, rest = spec.lift ?? 0
+  let place
+  if (spec.at) place = (x, y) => ctx.ground(add(add(a.pos, mad([0, 0, 0], a.along, x * length / 2)), mad([0, 0, 0], a.side, y * width / 2)), a.normal, a)
+  else {
+    const rs = Math.max(1e-4, Math.hypot(...sub(a.pos, chain.point(clamp(t)))))
+    place = chainPlace(ctx, chain, t, a.theta, length / 2 / chainLen(chain), width / 2 / rs, shed)
+  }
+  return dome(ctx, a, {
+    place, T, skin, n, lip: spec.lip ?? 0.5,
+    outline: outlineOf(spec),
+    // the free edge rides up over its neighbour; the rooted edge tucks under the one before
+    lift: x => T * (tilt * (x + 1) * 0.9 + rest * (x + 1) * 2 - 0.25 * Math.max(0, -x)),
+    top: (x, y, r) => crown * (1 - r * r) + keel * bump(y, 0.22) * (0.6 + 0.4 * x) * (1 - r * 0.6)
+  })
+}
+
+/** One thick bevelled plate curved to the body, with lip, underside and optional keel and scalloped free edge. */
+export function plate(ctx, spec) {
+  const a = ctx.anchor(spec), u = ctx.plan.unit, chain = ctx.plan.chains[spec.chain]
+  const length = spec.length * u, width = (spec.width ?? spec.length) * u, T = (spec.thickness ?? spec.length * 0.12) * u
+  plateAt(ctx, spec, a, { t: a.t, length, width, T, shed: shedOf(chain, a.t, spec), skin: a.skin })
+}
+
+/** Plates overlapping along a chain like shingles. length, width and thickness may be profiles over the row. */
+export function plateRow(ctx, spec) {
+  const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain], n = spec.count ?? 6
+  const from = spec.from ?? 0.1, to = spec.to ?? 0.9, L = chainLen(chain) * Math.abs(to - from), overlap = spec.overlap ?? 0.3
+  for (let i = 0; i < n; i++) {
+    const f = n > 1 ? i / (n - 1) : 0.5, t = lerp(from, to, (i + 0.5) / n), a = ctx.anchor({ chain: spec.chain, t, theta: spec.theta ?? 0, joint: spec.joint })
+    const length = (spec.length !== undefined ? prof(spec.length, f) * u : L / n) * (1 + overlap)
+    const width = prof(spec.width, f, length / u) * u, T = prof(spec.thickness, f, length / u * 0.1) * u
+    plateAt(ctx, spec, a, { t, length, width, T, shed: shedOf(chain, t, spec), skin: a.skin })
+  }
+}
+
+/**
+ * A carapace over part of a chain: a vaulted dome with a bevelled, lipped rim, longitudinal ridges,
+ * segment grooves, a serrated margin and a notch where the head comes out.
+ * from, to (t), theta (centre), span (radians each side), lift, thickness, dome (vault in thicknesses)
+ */
+export function shell(ctx, spec) {
+  const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
+  const from = spec.from ?? 0.1, to = spec.to ?? 0.9, tc = (from + to) / 2, th = spec.theta ?? 0, span = spec.span ?? 1.6
+  const a = ctx.anchor({ chain: spec.chain, t: tc, theta: th, joint: spec.joint })
+  const T = (spec.thickness ?? 0.02) * u, liftM = (spec.lift ?? 0.6) * T, vault = spec.dome ?? 3
+  const ridges = spec.ridges ?? 0, ridge = spec.ridge ?? 1.6, segs = spec.segments ?? 0, groove = spec.groove ?? 1.6
+  const serrate = spec.serrate ?? 0, notch = spec.notch ?? 0, sq = spec.square ?? 2.2
+  const n = ctx.lod(Math.max(spec.cells ?? 14, Math.ceil(serrate * 1.6), segs * 3), 4, 48)
+  const outline = ph => {
+    const c = Math.cos(ph), s = Math.sin(ph)
+    let r = 1 / (Math.abs(c) ** sq + Math.abs(s) ** sq) ** (1 / sq)
+    if (notch) r *= 1 - notch * bump(Math.atan2(s, c), 0.6) * 0.35
+    if (serrate) { const f = (Math.abs(ph / TAU * serrate * 2) % 1); r *= 1 + 0.06 * (spec.teeth ?? 1) * (f < 0.7 ? f / 0.7 : (1 - f) / 0.3) * smoothstep(0.2, 0.6, Math.abs(s)) }
+    return r
+  }
+  dome(ctx, a, {
+    place: (x, y) => ctx.surf(chain, tc + x * (to - from) / 2, th + y * span), T, n, skin: a.skin, lip: spec.rim ?? 0.8, outline,
+    lift: (x, y) => liftM + T * vault * 0.6 * (1 - x * x) * (1 - y * y) + T * (spec.flare ?? 1.5) * Math.max(Math.abs(x), Math.abs(y)) ** 4,
+    top: (x, y, r) => {
+      let h = vault * (1 - r * r) * 0.4
+      const w = Math.max(0.1, 2.6 / n), rim = smoothstep(1, 0.75, r)
+      for (let k = 0; k < ridges; k++) { const yk = ridges > 1 ? (k / (ridges - 1) * 2 - 1) * 0.62 : 0; h += ridge * bump(y - yk, w) * rim }
+      // segments overlap like bands: each rises towards its back edge, then steps down to the next
+      if (segs > 1) { const f = (x + 1) / 2 * segs, q = f - Math.floor(f); h += groove * (smoothstep(0, 0.85, q) - smoothstep(0.85, 1, q) - 0.5) * rim }
+      return h
+    }
+  })
+}
+
+/** Paired wing cases meeting at the midline over a chain. joints: [left, right] lets motion open them. */
+export function wingCase(ctx, spec) {
+  const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
+  const from = spec.from ?? 0.1, to = spec.to ?? 0.9, tc = (from + to) / 2, span = spec.span ?? 1.5, gap = spec.gap ?? 0.02
+  const T = (spec.thickness ?? 0.015) * u, vault = spec.dome ?? 2.5, ridges = spec.ridges ?? 4
+  const n = ctx.lod(Math.max(spec.cells ?? 8, (spec.ridges ?? 4) * 2.5), 4, 32)
+  for (const s of [1, -1]) {
+    const lo = gap, hi = span, mid = s * (lo + hi) / 2, half = (hi - lo) / 2
+    const a = ctx.anchor({ chain: spec.chain, t: tc, theta: mid })
+    if (spec.joints) { a.skin = { joints: [spec.joints[s > 0 ? 0 : 1]], weights: [1] } }
+    dome(ctx, a, {
+      place: (x, y) => ctx.surf(chain, tc + x * (to - from) / 2, mid + y * half), T, n, skin: a.skin, lip: 0.6,
+      // straight along the suture, rounded at the shoulder, drawn to a blunt point at the tip
+      outline: ph => { const c = Math.cos(ph), sn = Math.sin(ph), e = sn * s < 0 ? 6 : 2.2; return 1 / (Math.abs(c) ** e + Math.abs(sn) ** e) ** (1 / e) * (1 + 0.12 * Math.max(0, -c) ** 4) },
+      lift: (x, y) => T * (0.6 + vault * 0.5 * (1 - x * x) * (1 - y * y)),
+      top: (x, y, r) => { let h = vault * 0.3 * (1 - r * r); for (let k = 0; k < ridges; k++) h += 0.5 * bump(y - (k + 0.5) / ridges * 2 + 1, Math.max(0.08, 2.4 / n)) * smoothstep(1, 0.7, r); return h }
+    })
+  }
+}
+
+export const PLATES = { plate, plateRow, shell, wingCase }

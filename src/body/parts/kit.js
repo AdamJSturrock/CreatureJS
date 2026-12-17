@@ -137,35 +137,52 @@ export function ring(c, d, b, cols, section, out = []) {
 
 /**
  * A raised ring of skin where a hard part leaves the body: a fillet that climbs from the skin on to the part.
- * loop: points on the part, a little above the skin, in order round it. centre: the axis point among them.
- * width, height in metres. Vertices take the body's chain coordinates, so the skin paints them like the body.
+ * P holds the part's rings (rows x cols, base first, each row a loop round the part). The collar meets
+ * the part where it stands `height` clear of the skin, so it hugs leaning and flattened parts alike.
+ * With a single row, P is the loop itself. width and height in metres. Vertices take the body's
+ * chain coordinates, so the skin paints them like the body round them.
  */
-export function collar(ctx, a, loop, centre, { width, height = 0, region = 0, rows, cuticle = 0, toward, slot = SLOT.flesh, along = 0 } = {}) {
+export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, cuticle = 0, toward, slot = SLOT.flesh, along = 0, steps } = {}) {
   if (!a.ground || ctx.detail < 0.45) return
-  const n = a.normal, cols = loop.length, R = rows ?? (ctx.detail > 1.2 ? 4 : 3)
-  // the grid faces cross(round, outwards): walk the loop clockwise about n
+  const loop = [], axis = []
+  for (let k = 0; k < cols; k++) {
+    let q = P[k], c = null
+    for (let i = 1; i < rows; i++) {
+      const lo = P[(i - 1) * cols + k], hi = P[i * cols + k], d0 = ctx.sdf(lo, a), d1 = ctx.sdf(hi, a)
+      if (d1 >= height) { const f = clamp((height - d0) / Math.max(1e-9, d1 - d0)); q = mix3(lo, hi, f); c = i; break }
+      q = hi
+    }
+    loop.push(q)
+    // the part's axis at that height: the mean of the row
+    const r = c ?? 0, m = [0, 0, 0]
+    for (let j = 0; j < cols; j++) { const p = P[r * cols + j]; m[0] += p[0] / cols; m[1] += p[1] / cols; m[2] += p[2] / cols }
+    axis.push(m)
+  }
+  const n = a.normal
   let turn = 0
-  for (let k = 0; k < cols; k++) turn += dot(cross(sub(loop[k], centre), sub(loop[(k + 1) % cols], centre)), n)
-  if (turn > 0) loop = loop.slice().reverse()
-  const prof = [[0, 1.02, 1], [0.22, 0.62, 0.86], [0.55, 0.22, 0.95], [1, -0.04, 1]]
-  if (R < 4) prof.splice(2, 1)
-  const P = [], G = []
+  for (let k = 0; k < cols; k++) turn += dot(cross(sub(loop[k], axis[k]), sub(loop[(k + 1) % cols], axis[k])), n)
+  const order = [...Array(cols).keys()]
+  if (turn > 0) order.reverse()
+  const S = steps ?? (ctx.detail > 1.2 ? 5 : 4)
+  const prof = S >= 5 ? [[0, 1], [0.12, 0.82], [0.32, 0.5], [0.62, 0.17], [1, -0.04]] : S === 4 ? [[0, 1], [0.2, 0.68], [0.55, 0.2], [1, -0.04]] : [[0, 1], [0.35, 0.4], [1, -0.04]]
+  const Q = [], G = []
   for (let r = 0; r < prof.length; r++) {
     const [s, h] = prof[r]
-    for (let k = 0; k < cols; k++) {
-      const q = loop[k], rad = sub(q, centre), out = perp(rad, n)
+    for (const k of order) {
+      if (r === 0) { Q.push(loop[k]); G.push(null); continue }
+      const foot = ctx.ground(loop[k], n, a), out = perp(sub(foot.pos, axis[k]), foot.normal)
       const w = width * (1 + (toward ? cuticle * Math.max(0, dot(out, toward)) * 1.6 : 0))
-      if (r === 0) { P.push(mad(q, norm(sub(q, mad(centre, n, dot(rad, n)))), width * 0.03)); G.push(null); continue }
-      const g = ctx.ground(mad(q, out, w * s), n, a)
-      P.push(mad(g.pos, g.normal, height * h)); G.push(g.normal)
+      const g = s ? ctx.ground(mad(foot.pos, out, w * s), foot.normal, a) : foot
+      Q.push(mad(g.pos, g.normal, height * h)); G.push(g.normal)
     }
   }
-  const N = gridNormals(P, prof.length, cols, true)
+  const N = gridNormals(Q, prof.length, cols, true), last = prof.length - 1
   // the outer edge takes the body's own normal so the seam disappears
-  for (let k = 0; k < cols; k++) { const i = (prof.length - 1) * cols + k; N[i] = G[i] }
-  const ao = [0.35, 0.65, 0.85, 1]
-  emitGrid(ctx.sink, P, prof.length, cols, {
+  for (let k = 0; k < cols; k++) N[last * cols + k] = G[last * cols + k]
+  const ao = [0.4, 0.62, 0.82, 0.95, 1]
+  emitGrid(ctx.sink, Q, prof.length, cols, {
     wrap: true, normals: N, slot, skin: a.skin,
-    meta: i => ({ info: [a.chain, 0, 0, region], chainT: [a.t, a.theta, 0, 0], field: [ao[Math.min(3, i)], i === 1 ? 0.6 : 0, 0.5, along] })
+    meta: i => ({ info: [a.chain, 0, 0, region], chainT: [a.t, a.theta, 0, 0], field: [ao[i] ?? 1, i === 1 ? 0.6 : 0, 0.5, along] })
   })
 }
+const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]

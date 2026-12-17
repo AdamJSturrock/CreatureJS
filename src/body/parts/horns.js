@@ -7,7 +7,7 @@ import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof } from './k
 
 /** Defaults per kind. Anything in the spec wins. */
 export const HORN_PRESETS = {
-  horn: { curve: 0.9, ridge: 0.07, ridges: 9, base: 0.18, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
+  horn: { curve: 0.9, ridge: 0.07, ridges: 9, base: 0.18, thin: -0.3, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
   spike: { curve: 0.12, thin: 0.35, base: 0.2, sides: 7, rings: 4, collar: { width: 0.8, height: 0.3 } },
   spine: { curve: 0.3, flat: 0.5, keel: 0.3, thin: 0.7, base: 0.25, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
   tusk: { curve: 0.75, blunt: 0.45, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.05, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
@@ -80,14 +80,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   })
   if (dressed && o.collar !== false && ctx.detail >= 0.45) {
     const c = o.collar ?? {}, W = (c.width ?? 0.8) * R, H = (c.height ?? 0.3) * R
-    // the lowest ring that stands clear of the skin by about half the collar height
-    let x = 0, loop, mid
-    for (; x < n * 0.6; x += 0.25) {
-      const s = lineAt(line, x)
-      loop = section(s.p, s.d, s.b, x / n); mid = s.p
-      if (Math.min(...loop.map(q => dot(sub(q, a.pos), a.normal))) > H * 0.45 && dot(sub(s.p, a.pos), a.normal) > H) break
-    }
-    collar(ctx, a, loop, mid, { width: W, height: H, region: ctx.region(c.region), cuticle: o.cuticle ?? 0, toward: scale(bend, -1) })
+    collar(ctx, a, P, rows, sides, { width: W, height: H, region: ctx.region(c.region), cuticle: o.cuticle ?? 0, toward: scale(bend, -1) })
   }
   // tines branch from the convex side of the beam and turn back towards its direction
   const nb = o.branches ?? 0
@@ -156,8 +149,7 @@ export function hoof(ctx, spec) {
       meta: i => ({ info: [chain.id, 0, 0, 0], chainT: [1, Math.PI, 0, 0], field: [i < 3 ? 0.5 : 0.6 + i * 0.07, 0, 1, 1 - V[i][1]] })
     })
     if (spec.collar !== false) {
-      const mid = wall.reduce((m, p) => add(m, scale(p, 1 / cols)), [0, 0, 0])
-      collar(ctx, { ...a, normal: up, skin }, wall, mid, { width: R * 0.35, height: R * 0.22, region: ctx.region(spec.collar?.region) })
+      collar(ctx, { ...a, normal: up, skin }, wall, 1, cols, { width: R * 0.35, height: 0, region: ctx.region(spec.collar?.region) })
     }
   }
 }
