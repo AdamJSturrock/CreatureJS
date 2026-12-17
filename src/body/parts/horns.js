@@ -31,7 +31,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   const u = ctx.plan.unit, L = o.length * u, R = o.radius * u, sink = (o.sink ?? 0.2) * R
   // small parts (claws, teeth, quills) need fewer rings and sides than a head's main horns
   const small = Math.sqrt(clamp(L / (ctx.plan.size * 0.08), 0.35, 1))
-  const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 2.6 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 96)
+  const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 2.1 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 96)
   const sides = ctx.lod((o.sides ?? 8) * small, 4, 32), sign = a.theta < 0 ? -1 : 1
   const dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
   let bend = perp(o.bend ?? a.along, dir)
@@ -65,6 +65,20 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     return out
   }
   const P = [], T = []
+  // A root buried in the flesh: if the base is not deep in tissue, look inwards until it is and run a
+  // hidden stub there, so no part ever floats or shows its end. A part that finds no flesh is left alone.
+  if (dressed && a.work) {
+    const start = line.p[0], inward = norm(scale(add(scale(a.ground ? a.normal : dir, 1.5), scale(dir, 0.5)), -1))
+    let d = ctx.sdf(start, a), q = start, gone = 0, skin = null
+    const step = Math.max(R * 0.3, 1e-4), max = L * 1.2 + R * 4
+    if (d > -0.35 * R && d < 1e8) {
+      while (gone < max && d > -0.35 * R) { q = mad(q, inward, step); gone += step; const e = ctx.sdf(q, a); if (!skin && e <= 0) skin = q; d = e }
+      if (d <= -0.35 * R) {
+        P.push(...section(q, line.d[0], line.b[0], 0)); T.push(0)
+        if (!a.ground && skin) { a = { ...a, ground: true, normal: ctx.grad(skin, a) } }
+      }
+    } else if (d < 1e8) a = { ...a, ground: a.ground || d < 0 }
+  }
   for (let i = 0; i <= n; i++) { const t = i / n; P.push(...section(line.p[i], line.d[i], line.b[i], t)); T.push(t) }
   if (fork < 1) {
     // close the beam inside the fork with a short dome

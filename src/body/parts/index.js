@@ -85,6 +85,17 @@ function tubeRow(rows, t) {
 export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}) {
   const tubes = new Map(), works = new Map(), seed = plan.genome?.seed ?? 1
   const tube = c => { let r = tubes.get(c.id); if (!r) tubes.set(c.id, r = tubeOf(c)); return r }
+  const tubeChains = plan.chains.filter(c => c.build === 'sweep' || (c.build === 'field' && (field.upto?.[c.id] ?? 1) < 1)), bounds = new Map()
+  const boundOf = c => {
+    let b = bounds.get(c.id)
+    if (!b) {
+      const pts = [0, 0.25, 0.5, 0.75, 1].map(t => c.point(t)), m = pts.reduce((s, q) => [s[0] + q[0] / 5, s[1] + q[1] / 5, s[2] + q[2] / 5], [0, 0, 0])
+      let r = 0
+      for (let i = 0; i <= 16; i++) { const q = c.point(i / 16); r = Math.max(r, Math.hypot(q[0] - m[0], q[1] - m[1], q[2] - m[2]) + c.radiusAt(i / 16) * Math.max(c.widthAt(i / 16), c.heightAt(i / 16))) }
+      bounds.set(c.id, b = { c: m, r })
+    }
+    return b
+  }
   const ctx = {
     plan, field, sink, detail, SLOT,
     /** Where the body's own surface ends in the sink: parts sample flesh below these marks. */
@@ -116,9 +127,12 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     /** Signed distance to the flesh near anchor a. */
     sdf(p, a) {
       let d = a.work && size(a.work) ? field.eval(p[0], p[1], p[2], a.work) : 1e9
-      const c = plan.chains[a.chain]
-      if (c.build === 'sweep' || (c.build === 'field' && (field.upto?.[c.id] ?? 1) < 1)) d = Math.min(d, tubeDist(tube(c), p))
+      for (const c of a.tubes ?? []) d = Math.min(d, tubeDist(tube(c), p))
       return d
+    },
+    /** Tube chains (sweeps, and flesh swept at this detail) that come within reach of p. */
+    tubesNear(p, reach) {
+      return tubeChains.filter(c => { const b = boundOf(c); return Math.hypot(p[0] - b.c[0], p[1] - b.c[1], p[2] - b.c[2]) < b.r + reach })
     },
     /** Project a point on to the flesh near anchor a, moving mostly along n. Returns { pos, normal }. */
     ground(p, n, a) {
@@ -173,8 +187,10 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
       const R = chain.radiusAt(clamp(t)) * Math.max(chain.widthAt(clamp(t)), chain.heightAt(clamp(t)))
       const a = { skin, t, theta, chain: chain.id, R, work: null, ground: chain.build !== 'bones' }
       const p0 = spec.at ?? chain.point(clamp(t))
-      a.work = field.near(p0[0], p0[1], p0[2], R * 2.5 + field.kmax + (spec.length ?? spec.radius ?? 0) * plan.unit * 1.5)
-      if (!size(a.work) && !this.tubular(chain, clamp(t))) a.ground = false
+      const reach = R * 2.5 + field.kmax + (spec.length ?? spec.radius ?? 0) * plan.unit * 1.5
+      a.work = field.near(p0[0], p0[1], p0[2], reach)
+      a.tubes = this.tubesNear(p0, reach)
+      if (!size(a.work) && !a.tubes.length) a.ground = false
       if (spec.at) {
         const f = chain.frame(clamp(t)), dir = spec.dir ? norm(spec.dir) : f.up
         let normal = dir

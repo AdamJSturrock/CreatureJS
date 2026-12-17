@@ -41,6 +41,8 @@ export function beak(ctx, spec) {
       }
       w = Math.max(w, half * 1.12); h = Math.max(h, top * 1.1)
     }
+    // the sheath starts just inside the face and swells out of it, so there is no step at the seam
+    const seat = lerp(0.9, 1, smoothstep(0, 0.16, s)); w *= seat; h *= seat
     const pal = h * 0.32
     for (let k = 0; k < cols; k++) {
       const ph = k / cols * TAU, cp = Math.cos(ph), sp = Math.sin(ph)

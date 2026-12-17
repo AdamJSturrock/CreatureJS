@@ -168,3 +168,35 @@ test('a dressed creature keeps its parts within the game budget', () => {
   const per = {}; for (const t of trisOf(mesh, new Set(p.parts.map((_, i) => i)))) { const k = p.parts[mesh.part[t[0]]].kind; per[k] = (per[k] ?? 0) + 1 }
   assert.ok(parts < 8000, `${parts} part triangles ${JSON.stringify(per)}`)
 })
+
+// Parts whose nearest vertex is more than about a cell from the body's own surface.
+function looseParts(plan, mesh, kinds) {
+  const h = mesh.stats.h ?? plan.size * 0.01, grid = new Map(), key = (x, y, z) => `${Math.floor(x / h)},${Math.floor(y / h)},${Math.floor(z / h)}`
+  for (let v = 0; v < mesh.count; v++) if (mesh.part[v] < 0) { const k = key(mesh.position[v * 3], mesh.position[v * 3 + 1], mesh.position[v * 3 + 2]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(v) }
+  const near = new Map()
+  for (let v = 0; v < mesh.count; v++) {
+    const p = mesh.part[v]
+    if (p < 0 || !kinds.has(plan.parts[p].kind) || (near.get(p) ?? Infinity) < h * 0.5) continue
+    const x = mesh.position[v * 3], y = mesh.position[v * 3 + 1], z = mesh.position[v * 3 + 2], cx = Math.floor(x / h), cy = Math.floor(y / h), cz = Math.floor(z / h)
+    let best = near.get(p) ?? Infinity
+    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const w of grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) best = Math.min(best, Math.hypot(mesh.position[w * 3] - x, mesh.position[w * 3 + 1] - y, mesh.position[w * 3 + 2] - z))
+    near.set(p, best)
+  }
+  return [...near].filter(([, d]) => d > h * 0.9).map(([p]) => p)
+}
+const HARD = new Set(['horn', 'spike', 'spine', 'tusk', 'claw', 'tooth', 'nail', 'hoof', 'quills', 'plate', 'plateRow', 'shell', 'wingCase', 'beak', 'mandible', 'casque', 'growths', 'suckers'])
+
+test('hard parts are rooted in the flesh, even when placed a little off it', () => {
+  const p = body(({ b, head, spine, legs }) => {
+    // a tooth set just off the jaw, pointing away from it, and a spike lying almost flat on the back
+    b.part('tooth', { on: head, at: [0.03, 0.82, 0.9], dir: [0, -1, 0.3], length: 0.03, radius: 0.007, collar: false })
+    b.part('spike', { on: spine, t: 0.5, theta: 0, length: 0.08, radius: 0.012, lean: -2.5 })
+    b.part('claw', { on: legs[0], at: [0.12, 0.03, -0.24], dir: [0, -0.2, 1], bend: [0, -1, 0], length: 0.05, radius: 0.01 })
+  })
+  const mesh = buildBody(p, 'game')
+  assert.deepEqual(looseParts(p, mesh, HARD), [])
+  assert.deepEqual(looseParts(plan, buildBody(plan, 'game'), HARD), [])
+  // positive control: a spike hung in the air far from any flesh is reported
+  const far = body(({ b, spine }) => b.part('spike', { on: spine, at: [0, 2.5, 0], dir: [0, 1, 0], length: 0.05, radius: 0.01 }))
+  assert.deepEqual(looseParts(far, buildBody(far, 'game'), HARD), [0])
+})
