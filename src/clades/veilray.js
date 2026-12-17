@@ -66,8 +66,10 @@ export function emitSheet2(sink, P, H, rows, cols, opts) {
  *   a, b semi-axes along span and chord), rim (raised rim height), body (chain id) with bodyT [front, back]
  *   and bodyMix (weight per station), sparSlot ('flesh' paints the spar like the body), ribs (count of raised veins),
  *   o (copy of `at` before scaling, to recover the plan's offset).
- *   ribs, cross (counts of raised veins along and across the sheet), ribH (their height), veinShade (how much darker they are),
- *   helm { edge, reach }: a thick blade instead of a membrane, spar giving the half thickness at the base and edge at the rim,
+ *   ribs, cross (counts of raised veins along and across the sheet), ribEvery, crossEvery (veins on every nth grid column
+ *   and row instead, crisp at any detail), ribH (their height), veinShade (how much darker they are),
+ *   helm { edge, reach, dome }: a thick blade instead of a membrane, spar giving the half thickness at the base and edge at the rim
+ *   (dome: an exponent for a rounded section instead of a linear fall),
  *   closed all round. slot (one slot for the whole sheet), along [base, rim] for the along channel (hard colour).
  */
 function veilwing(ctx, spec) {
@@ -122,13 +124,17 @@ function veilwing(ctx, spec) {
     const p = mad(mix(x.le, x.te, v), x.up, camber * 4 * v * (1 - v) * x.chord)
     const dle = v * x.chord
     let h = 0
-    if (helm) h = lerp(R, helm.edge * u, smoothstep(0, helm.reach ?? 0.65, v))
+    if (helm) h = helm.dome ? helm.edge * u + (R - helm.edge * u) * Math.sqrt(Math.max(0, 1 - v ** helm.dome)) : lerp(R, helm.edge * u, smoothstep(0, helm.reach ?? 0.65, v))
     else if (dle < R) h = R * Math.sqrt(Math.max(0, 1 - ((R - dle) / R) ** 2))
     else { const q = (dle - R) / (taper * R); h = q < 1 ? R * (1 - q * q) ** 1.5 : 0 }
     const e = win.length ? ell(s, v, x.chord).e : 9
     let rim = e < 1.6 ? rimH * (1 - smoothstep(1, 1.55, e)) : 0, vein = 0
     if (ribs) { const f = (v * (ribs + 0.5) + 0.06 * Math.sin(s * 11 + v * 5)) % 1; vein = smoothstep(0.82, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.02, 0.15, s) * (1 - smoothstep(0.92, 1, v)) }
     if (crossN) { const f = (s * crossN + 0.18 * Math.sin(v * 9 + s * 4)) % 1; vein = Math.max(vein, 0.8 * smoothstep(0.84, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.05, 0.25, v)) }
+    if (spec.ribEvery || spec.crossEvery) {
+      const i = Math.floor(n / cols), onRib = spec.ribEvery && k > 0 && k < cols - 1 && k % spec.ribEvery === 0, onCross = spec.crossEvery && i > 0 && i % spec.crossEvery === 0 && v > 0.04
+      vein = Math.max(vein, onRib ? 1 : 0, onCross ? 0.85 : 0)
+    }
     rim = Math.max(rim, ribH * vein)
     h = Math.max(h, mem) + rim
     if (!helm && (k === cols - 1 || s >= 0.999)) h = Math.min(h, rim * 0.5)
