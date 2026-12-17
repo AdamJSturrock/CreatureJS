@@ -67,6 +67,9 @@ export function analyse(plan) {
     // standing hip height: the bind height, lowered when the bind leg is so straight it leaves no room to step
     const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
     l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.88)
+    // how far the hip may swing from its bind line
+    const lim = plan.joints[l.joints[0]].limit
+    l.hipMax = lim ? (lim.axis ? Math.max(Math.abs(lim.min ?? 1.3), Math.abs(lim.max ?? 1.3)) : lim.max ?? 1.3) : 1.3
   }
   // the longest stance the shortest-reaching leg can make, letting the hip vault a little at each end
   const room = Math.min(...legs.map(l => {
@@ -191,10 +194,9 @@ export function createGait(m) {
       }
       clock.froude = tm.froude; clock.run = moving ? tm.run : 0
       clock.moving = moving
-      let unsettled = false
-      if (!moving) for (let i = 0; i < n && !unsettled; i++) unsettled = !footing.feet[i].stance || footing.error(i) > 0.1
-      clock.running = moving || unsettled
-      clock.gait = moving ? tm.gait : unsettled ? 'step' : 'stand'
+      // standing feet only take settling steps, which the footing decides for itself
+      clock.running = moving
+      clock.gait = moving ? tm.gait : footing.feet.some(f => !f.stance) ? 'step' : 'stand'
       if (clock.running) clock.phase = (clock.phase + clock.freq * dt) % 1
       footing.update(dt, clock)
       body.update(dt)

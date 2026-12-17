@@ -9,7 +9,7 @@
 //   --turn 0.6 (rad/s)   --action call   --warm 2 (seconds before the first frame)
 //   --stop 0.3 (seconds into the strip when the creature is asked to stand still)
 //   --quality game | herd   --tile 360x300   --cols 4   --size 3   --archetype x   --genes '{..}'
-//   --ground hills | flat   --dt 0.0167 (simulation step)
+//   --ground flat | hills | slope | cross | rough   --angle 0.25 (slope, radians)   --dt 0.0167 (simulation step)
 import { render, png, VIEWS } from './raster.mjs'
 import { resolveGenome, grow, CLADES } from '../src/genome/genome.js'
 import '../src/clades/index.js'
@@ -21,6 +21,7 @@ import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 import { Motion } from '../src/motion/index.js'
 import { skinMesh } from '../src/motion/pose.js'
+import * as G from '../src/motion/grounds.js'
 
 const args = {}
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1]
@@ -38,13 +39,8 @@ export async function filmstrip(opts) {
   const { plan } = opts, quality = opts.quality ?? 'game'
   const mesh = opts.mesh ?? buildBody(plan, quality)
   if (!mesh.color) Object.assign(mesh, paint(plan, mesh))
-  const hills = opts.ground === 'hills', s0 = plan.size
-  const ground = hills ? (x, z) => {
-    const k = 2 * Math.PI / (s0 * 3)
-    const h = 0.06 * s0 * Math.sin(x * k * 0.7 + 1) * Math.cos(z * k), dx = 0.06 * s0 * k * 0.7 * Math.cos(x * k * 0.7 + 1) * Math.cos(z * k), dz = -0.06 * s0 * k * Math.sin(x * k * 0.7 + 1) * Math.sin(z * k)
-    const n = [-dx, 1, -dz], l = Math.hypot(...n)
-    return { height: h, normal: n.map(v => v / l) }
-  } : () => 0
+  const s0 = plan.size, kind = opts.ground ?? 'flat', hills = kind !== 'flat'
+  const ground = kind === 'hills' ? G.hills(s0) : kind === 'slope' ? G.slope(+(opts.angle ?? 0.25), +(opts.uphill ?? 0)) : kind === 'rough' ? G.rough(s0, 0.05, +(opts.seed ?? 1)) : kind === 'cross' ? G.slope(+(opts.angle ?? 0.25), Math.PI / 2) : () => 0
   const motion = new Motion(plan, { ground })
   const g = motion.gears, speed = typeof opts.speed === 'string' && isNaN(+opts.speed) ? g[opts.speed] ?? 0 : +(opts.speed ?? 0)
   const input = { velocity: [0, 0, speed], gait: opts.gait ?? 'auto' }
@@ -85,7 +81,7 @@ export async function filmstrip(opts) {
   const yawed = (h, v) => [v[0] * Math.cos(h) + v[2] * Math.sin(h), v[1], -v[0] * Math.sin(h) + v[2] * Math.cos(h)]
   const tick = Math.max(0.01, 10 ** Math.floor(Math.log10(plan.size / 4)) * (plan.size / 4 / 10 ** Math.floor(Math.log10(plan.size / 4)) > 4 ? 5 : plan.size / 4 / 10 ** Math.floor(Math.log10(plan.size / 4)) > 2 ? 2 : 1))
   const sh = hills ? (x, z) => ground(x, z).height : () => 0
-  const decor = (center, span) => ticks(center, span, tick, plan.size, sh)
+  const decor = (center, span) => hills ? merge([terrain(center, span, tick, sh), ticks(center, span, tick, plan.size, sh)]) : ticks(center, span, tick, plan.size, sh)
   const tiles = []
   if (plot === 'strip') {
     for (const s of shots) {
@@ -148,6 +144,18 @@ function ticks(c, span, step, size, h) {
     box(g, [-size * 0.7, h(-size * 0.7, z) + size * 0.02 * (major ? 2 : 1), z], [w * 1.5, size * 0.02 * (major ? 2 : 1), w * 1.5], [0.85, 0.8, 0.6])
   }
   for (let i = x0; i <= x1; i++) { const x = i * step; for (let z = c[2] - span; z < c[2] + span; z += step) box(g, [x, h(x, z) + w * 0.2, z], [w, w * 0.2, step * 0.42], [0.07, 0.07, 0.08]) }
+  return done(g)
+}
+// a checkered sheet that follows uneven ground
+function terrain(c, span, step, h) {
+  const g = geo(), n = Math.min(120, Math.ceil(span * 2 / step)), d = span * 2 / n, x0 = c[0] - span, z0 = c[2] - span
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = x0 + i * d, z = z0 + j * d, xi = Math.floor(x / step), zj = Math.floor(z / step), col = (xi + zj) & 1 ? [0.3, 0.29, 0.27] : [0.36, 0.35, 0.33]
+    const p = (a, b) => [a, h(a, b) - 0.002 * step, b], A = p(x, z), B = p(x + d, z), C = p(x + d, z + d), D = p(x, z + d)
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [D[0] - A[0], D[1] - A[1], D[2] - A[2]], nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...nn) || 1
+    const up = nn[1] < 0 ? -1 / l : 1 / l
+    quad(g, A, B, C, D, nn.map(x => x * up), col)
+  }
   return done(g)
 }
 // a small mark on each foot: red when planted, blue in the air

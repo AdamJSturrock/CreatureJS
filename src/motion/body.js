@@ -4,12 +4,14 @@
 // bends with the girdles (an S-wave for sprawlers, flexion in a gallop) and the
 // neck keeps the head steady in space.
 
-import { clamp, lerp, sub, mad, qAxis, qMul, qInv, qNorm, qSlerp, qRotate, qEuler } from '../core/math.js'
+import { clamp, lerp, sub, mad, norm, qAxis, qMul, qInv, qNorm, qSlerp, qRotate, qEuler } from '../core/math.js'
+import { toLocal, upOf } from './frame.js'
 
-const yawInv = (h, v) => { const c = Math.cos(h), s = Math.sin(h); return [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c] }
 const pow = (q, t) => qSlerp([0, 0, 0, 1], q, t)
 const ankleOf = l => l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
 
+// how much of the support plane's roll the body follows
+const CONFORM = 0.7
 const GIRDLE = { sprawl: 1.1, biped: 0.16, cursorial: 0.08, knuckle: 0.12, many: 0.12, hopper: 0.04 }
 const CROUCH = { stand: 1, walk: 0.985, wave: 0.99, tetrapod: 0.985, tripod: 0.97, trot: 0.96, pace: 0.96, canter: 0.94, gallop: 0.91, bound: 0.9, run: 0.94, hop: 0.9 }
 
@@ -39,18 +41,22 @@ export class Body {
     this.omega = 2 * Math.PI * f0 * lerp(3.2, 1.6, heavy)
     this.zeta = lerp(0.6, 0.32, heavy)
     this.y = 0; this.vy = 0; this.pitch = 0; this.roll = 0; this.sway = 0; this.surge = 0
-    this.lean = 0; this.tilt = 0; this.flex = 0; this.yaws = a.pairs.map(() => 0); this.look = 0
-    this.lift = 0
-    footing.onLand = (i, s) => { this.vy -= a.hip * lerp(0.012, 0.03, heavy) * s * this.omega * 1.4 / Math.sqrt(a.legs.length / 2) }
+    this.lean = 0; this.tilt = 0; this.flex = 0; this.yaws = a.pairs.map(() => 0); this.bends = a.pairs.map(() => 0); this.bendTo = this.bends.slice()
+    this.look = 0; this.rock = 0; this.nod = 0; this.nodV = 0; this.lift = 0; this.support = [0, 1, 0]
+    // a footfall drops the body: harder when running, slower to settle when big
+    footing.onLand = (i, s) => {
+      const run = m.layer('gait')?.clock?.run ?? 0
+      this.vy -= a.hip * lerp(0.012, 0.03, heavy) * s * this.omega * 1.4 * (1 + 1.2 * run) / Math.sqrt(a.legs.length / 2)
+    }
   }
   update(dt) {
     const { m, a } = this, st = m.state, pose = m.pose, feet = this.footing.feet, legs = a.legs
     const g = m.layer('gait'), clock = g?.clock ?? { run: 0, gait: 'stand', moving: false, froude: 0 }
-    const root = pose.root.pos, heading = st.heading, k = x => 1 - Math.exp(-dt * x)
+    const k = x => 1 - Math.exp(-dt * x), run = clock.moving ? clock.run : 0
     const crouch = CROUCH[clock.moving ? clock.gait : 'stand'] ?? 0.97
-    // where each foot is, in the body frame
-    const local = feet.map(f => yawInv(heading, sub(f.stance ? f.station : f.pos, root)))
-    const ground = feet.map((f, i) => (f.stance ? f.station[1] : f.to[1]) - legs[i].tip[1])
+    // where each foot is and the ground under it, in the body frame (y along the body's up)
+    const local = feet.map(f => toLocal(m, f.stance ? f.station : f.pos))
+    const ground = feet.map((f, i) => (f.stance ? local[i][1] : toLocal(m, f.to)[1]) - legs[i].tip[1])
     // desired hip height per pair: nominal over its ground, capped by what the stance legs can reach
     const caps = []
     const want = this.pairs.map(p => {
@@ -60,10 +66,11 @@ export class Body {
         gy += ground[l.i] * wt; w += wt
         if (f.stance || f.t > 0.6) {
           // the ankle of a flat foot, and the highest the hip can be over it
-          const fb = l.foot?.bind ?? [0, 0, 0], hp = f.stance ? local[l.i] : yawInv(heading, sub(mad(f.to, st.vel, -f.left), root)), dx = hp[0] - fb[0] - l.hip[0], dz = hp[2] - fb[2] - l.hip[2]
+          const fb = l.foot?.bind ?? [0, 0, 0], hp = f.stance ? local[l.i] : toLocal(m, mad(f.to, st.vel, -f.left))
+          const dx = hp[0] - fb[0] - l.hip[0], dz = hp[2] - fb[2] - l.hip[2]
           // a foot so far out that only crouching could reach it is about to step: let it, rather than squat
           const R = l.ik.reach * 0.93, h2 = R * R - dx * dx - dz * dz, low = (l.stand - ankleOf(l)) * 0.72
-          if (h2 > low * low) cap = Math.min(cap, (f.stance ? f.station[1] : f.to[1]) - fb[1] + Math.sqrt(h2) - (l.hip[1] - p.y))
+          if (h2 > low * low) cap = Math.min(cap, hp[1] - fb[1] + Math.sqrt(h2) - (l.hip[1] - p.y))
         }
       }
       const nominal = gy / w + p.stand * crouch
@@ -75,11 +82,11 @@ export class Body {
     for (const f of feet) load += f.load
     load /= Math.max(1, legs.length / 2)
     const air = feet.every(f => !f.stance) ? 1 : 0
-    const amp = a.hip * clamp(0.012 + 0.02 * clamp(clock.froude) + 0.045 * clock.run, 0, 0.08) * (1 - this.heavy * 0.6)
-    const bob = clock.moving ? lerp(amp * 0.6 * (load - 0.6), -amp * load + amp * 0.5 * air, clock.run) : 0
+    const amp = a.hip * clamp(0.012 + 0.02 * clamp(clock.froude) + 0.045 * run, 0, 0.08) * (1 - this.heavy * 0.6)
+    const bob = clock.moving ? lerp(amp * 0.6 * (load - 0.6), -amp * load + amp * 0.5 * air, run) : 0
     // fit the change of height and pitch through the pairs: how far each hip should move from bind
     let lift, slope = 0
-    const P = this.pairs, off = P.map((p, i) => want[i] - root[1] - p.y)
+    const P = this.pairs, off = P.map((p, i) => want[i] - p.y)
     if (P.length === 1) lift = off[0]
     else {
       let sz = 0, sy = 0, szz = 0, szy = 0
@@ -88,36 +95,67 @@ export class Body {
       slope = d > 1e-9 ? (n * szy - sz * sy) / d : 0
       lift = (sy - slope * sz) / n
     }
+    // what the straight fit leaves over bends the waist: each girdle reaches its own ground
+    this.bendTo = P.map((p, i) => off[i] - lift - slope * (p.z - this.pivot[2]))
     // the pivot's lift from bind, as a spring that carries the footfall dips
     const target = lift + bob
     const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
     this.vy += acc * dt; this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
+    this.ay = dt > 0 ? acc : 0
     // hard ceiling: no planted leg is ever pulled past its reach by the spring
     const tp = Math.tan(this.pitch)
     let ceil = Infinity
-    P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - root[1] - p.y - (p.z - this.pivot[2]) * tp) })
+    P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
     if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
-    // roll from the ground left and right
-    let roll = 0, rn = 0
-    for (const p of P) {
-      const L = p.legs.find(l => l.side > 0), R = p.legs.find(l => l.side < 0)
-      if (L && R) { const w = local[L.i][0] - local[R.i][0]; if (w > 1e-6) { roll += Math.atan((ground[L.i] - ground[R.i]) / w); rn++ } }
+    // the support plane of the planted feet (Newell's normal round the feet in order), in the body frame
+    const planted = []
+    feet.forEach((f, i) => { if (f.stance) planted.push([local[i][0], ground[i], local[i][2]]) })
+    let roll = 0
+    if (planted.length >= 3) {
+      planted.sort((u, v) => Math.atan2(u[0], u[2] - this.pivot[2]) - Math.atan2(v[0], v[2] - this.pivot[2]))
+      let nx = 0, ny = 0, nz = 0
+      for (let i = 0; i < planted.length; i++) {
+        const A = planted[i], B = planted[(i + 1) % planted.length]
+        nx += (A[1] - B[1]) * (A[2] + B[2]); ny += (A[2] - B[2]) * (A[0] + B[0]); nz += (A[0] - B[0]) * (A[1] + B[1])
+      }
+      if (ny < 0) { nx = -nx; ny = -ny; nz = -nz }
+      if (ny > 1e-9) roll = Math.atan(-nx / ny)
+      this.support = norm(qRotate(pose.root.q, [nx, ny, nz]))
+    } else {
+      let rn = 0
+      for (const p of P) {
+        const L = p.legs.find(l => l.side > 0), R = p.legs.find(l => l.side < 0)
+        if (L && R) { const w = local[L.i][0] - local[R.i][0]; if (w > 1e-6) { roll += Math.atan((ground[L.i] - ground[R.i]) / w); rn++ } }
+      }
+      roll = rn ? roll / rn : 0
+      this.support = upOf(m)
     }
-    roll = rn ? roll / rn * 0.6 : 0
-    // lean into turns and against acceleration
+    roll *= CONFORM
+    // lean into turns and against acceleration; runners lean into their speed
     const v = st.speed, lean = clamp(-Math.atan(v * st.turn / m.gravity) * (a.style === 'many' ? 0.25 : 0.7), -0.35, 0.35)
-    const tilt = clamp(Math.atan(st.accel[2] / m.gravity) * 0.45, -0.22, 0.22)
+    const tilt = clamp(Math.atan(st.accel[2] / m.gravity) * 0.45, -0.22, 0.22) + (a.style === 'biped' ? 0.1 : 0.04) * run
     this.lean += (lean - this.lean) * k(4); this.tilt += (tilt - this.tilt) * k(3)
     // weight over the stance feet
     let sx = 0, sw = 0, side = 0
     feet.forEach((f, i) => { if (f.stance) { sx += local[i][0]; sw++; side += legs[i].side * f.load } })
-    const swayGain = a.style === 'biped' ? 0.32 * (1 - clock.run * 0.6) : 0.08
+    const swayGain = a.style === 'biped' ? 0.32 * (1 - run * 0.6) : 0.08
     const sway = clock.moving && sw ? clamp(sx / sw * swayGain, -a.width, a.width) : 0
     this.sway += (sway - this.sway) * k(a.style === 'biped' ? 9 : 5)
-    const hipRoll = a.style === 'biped' && clock.moving ? side * 0.05 * (1 - clock.run) : 0
+    const hipRoll = a.style === 'biped' && clock.moving ? side * 0.05 * (1 - run * 0.4) : 0
     this.pitch += (Math.atan(slope) - this.pitch) * k(8)
     this.roll += (roll + hipRoll - this.roll) * k(8)
+    // the pelvis rocks with the stance thigh, so the hip does not have to swing that far alone
+    const hind = P[P.length - 1]
+    let thigh = 0, tn = 0
+    for (const l of hind.legs) {
+      const f = feet[l.i]
+      if (!f.stance) continue
+      const fb = l.foot?.bind ?? [0, 0, 0], c = [local[l.i][0] - fb[0] - l.hip[0], local[l.i][1] - fb[1] - l.hip[1], local[l.i][2] - fb[2] - l.hip[2]]
+      thigh += Math.atan2(c[2], -c[1]) - Math.atan2(l.ik.u0[2], -l.ik.u0[1]); tn++
+    }
+    const rock = clock.moving && tn ? clamp(-thigh / tn * 0.4 * clamp(clock.froude), -0.3, 0.3) : 0
+    this.rock += (rock - this.rock) * k(10)
     // girdles turn with their feet; the spine carries the turn between them
     const gain = GIRDLE[a.style] ?? 0.1
     P.forEach((p, n) => {
@@ -133,33 +171,45 @@ export class Body {
     let flex = 0
     if (P.length >= 2 && clock.moving && /canter|gallop|bound/.test(clock.gait)) {
       const zoff = p => p.legs.reduce((s, l) => s + local[l.i][2] - l.home[2], 0) / p.legs.length
-      flex = clamp((zoff(P[P.length - 1]) - zoff(P[0])) / a.reach * 0.45 * clock.run, -0.35, 0.35)
+      flex = clamp((zoff(P[P.length - 1]) - zoff(P[0])) / a.reach * 0.45 * run, -0.35, 0.35)
     }
     this.flex += (flex - this.flex) * k(14)
+    for (let i = 0; i < P.length; i++) this.bends[i] += (this.bendTo[i] - this.bends[i]) * k(10)
+    // the head nods after the body drops: a damped spring kicked by the body's vertical acceleration
+    const w0 = this.omega * 0.8, kick = clamp((this.ay ?? 0) / m.gravity, -2, 2)
+    this.nodV += (-w0 * w0 * this.nod - 2 * 0.35 * w0 * this.nodV - kick * w0 * 0.08) * dt
+    this.nod = clamp(this.nod + this.nodV * dt, -0.25, 0.25)
     this.write(dt)
   }
   write(dt) {
-    const { m, a } = this, pose = m.pose, st = m.state, sp = this.spine
+    const { m } = this, pose = m.pose, st = m.state, sp = this.spine
     const pitch = -this.pitch + this.tilt, roll = this.roll + this.lean
-    const R = qNorm(qMul(qAxis([0, 0, 1], roll), qAxis([1, 0, 0], pitch)))
+    const R = qNorm(qMul(qAxis([0, 0, 1], roll), qAxis([1, 0, 0], pitch + this.rock)))
     const j0 = sp.joints[0], o0 = m.plan.joints[j0].pos, c = this.pivot
     const rel = qRotate(R, sub(o0, c))
     const T = [c[0] + rel[0] - o0[0] + this.sway, c[1] + rel[1] - o0[1] + this.y, c[2] + rel[2] - o0[2]]
     pose.move(j0, T)
-    // spine: yaw from the girdles, sagittal flexion spread along the chain
+    // spine: yaw from the girdles; sagittal flexion and the waist that lets each girdle meet its ground
     const n = sp.joints.length, P = this.pairs
-    const yawAt = t => {
+    const at = (t, val) => {
       if (!P.length) return 0
-      const sorted = P.map((p, i) => [p.t, this.yaws[i]]).sort((x, y) => x[0] - y[0])
-      if (t <= sorted[0][0]) return sorted[0][1]
-      for (let i = 1; i < sorted.length; i++) if (t <= sorted[i][0]) { const [t0, y0] = sorted[i - 1], [t1, y1] = sorted[i]; return lerp(y0, y1, (t - t0) / Math.max(1e-6, t1 - t0)) }
-      return sorted[sorted.length - 1][1]
+      const pts = P.map((p, i) => [p.t, val(i)]).sort((x, y) => x[0] - y[0])
+      if (t <= pts[0][0]) return pts[0][1]
+      for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [t0, y0] = pts[i - 1], [t1, y1] = pts[i]; return lerp(y0, y1, (t - t0) / Math.max(1e-6, t1 - t0)) }
+      return pts[pts.length - 1][1]
     }
-    let prev = 0
+    // vertical offsets of the spine joints in the body frame, turned into a pitch for each segment
+    const drop = sp.joints.map((j, i) => at(sp.jt[i], q => this.bends[q]))
+    let prevYaw = 0, prevPitch = 0
     for (let i = 0; i < n - 1; i++) {
-      const j = sp.joints[i], y = yawAt(sp.jt[i]), dy = y - prev
-      prev = y
-      const bend = i === 0 ? -this.flex * 0.5 : this.flex / Math.max(1, n - 2)
+      const j = sp.joints[i], y = at(sp.jt[i], q => this.yaws[q]), dy = y - prevYaw
+      prevYaw = y
+      const seg = Math.hypot(...sub(m.plan.joints[sp.joints[i + 1]].pos, m.plan.joints[j].pos)) || 1
+      const segPitch = -Math.atan((drop[i + 1] - drop[i]) / seg) * this.flexSign
+      let bend = (i === 0 ? -this.flex * 0.5 : this.flex / Math.max(1, n - 2)) + segPitch - prevPitch
+      prevPitch = segPitch
+      // the chest takes back most of the pelvis's rocking
+      if (i === 1) bend -= this.rock * 0.6
       let q = qEuler(bend * this.flexSign, dy, 0)
       if (i === 0) q = qMul(R, q)
       pose.set(j, qNorm(qMul(q, pose.get(j))))
@@ -169,7 +219,7 @@ export class Body {
       pose.fkList(this.above ??= pose.path(this.head))
       const Qh = pose.worldQ(this.head)
       this.look += (clamp(st.turn * 0.35, -0.5, 0.5) - this.look) * (1 - Math.exp(-dt * 5))
-      const want = qMul(pose.root.q, qMul(qAxis([0, 1, 0], this.look), qAxis([1, 0, 0], pitch * 0.3)))
+      const want = qMul(pose.root.q, qMul(qAxis([0, 1, 0], this.look), qAxis([1, 0, 0], pitch * 0.3 + this.nod)))
       const fix = qNorm(qMul(want, qInv(Qh)))
       const list = this.neck.length ? this.neck : [this.head], w = this.neck.length ? 0.85 : 0.6
       const share = pow(fix, w / list.length)
@@ -184,7 +234,7 @@ export class Body {
       if (this.neck.length) {
         pose.fkList(this.above)
         const hp = pose.worldP(this.head), base = pose.worldP(this.neck[0]), keep = pose.worldQ(this.head)
-        const y = hp[1] - pose.root.pos[1], reachH = Math.hypot(hp[0] - base[0], hp[2] - base[2]) + 1e-6
+        const lh = toLocal(m, hp), lb = toLocal(m, base), y = lh[1], reachH = Math.hypot(lh[0] - lb[0], lh[2] - lb[2]) + 1e-6
         this.headY = this.headY === undefined || dt === 0 ? y : this.headY + (y - this.headY) * (1 - Math.exp(-dt * 2.5))
         const turn = clamp((y - this.headY) * 0.7 / reachH, -0.2, 0.2)
         if (Math.abs(turn) > 1e-5) {

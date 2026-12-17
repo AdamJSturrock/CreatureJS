@@ -9,12 +9,12 @@
 //
 // createFeet: the IK layer, run after every other layer, bends each leg to its foot.
 
-import { clamp, lerp, smooth, add, scale, qAxis, qMul, qFromTo, qRotate, qNorm, qSlerp } from '../core/math.js'
-import { solveLimb } from './ik.js'
+import { clamp, lerp, smooth, add, scale, dot, mad, qAxis, qMul, qInv, qRotate, qNorm, qSlerp } from '../core/math.js'
+import { upOf, surfaceAt, frameAhead, settleOn, toWorld } from './frame.js'
+import { solveLimb, planLimb } from './ik.js'
 import { limitsFor, applyLimits } from './limits.js'
 
 const minJerk = t => { t = clamp(t); return t * t * t * (10 - 15 * t + 6 * t * t) }
-const yawRot = (h, v) => { const c = Math.cos(h), s = Math.sin(h); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c] }
 
 // how far a foot rolls (radians): peel at toe-off, angle at touchdown (+ toes first, - heel first), whether the heel strikes
 const ROLL = {
@@ -33,133 +33,183 @@ export class Footing {
   /** @param {import('./index.js').Motion} m @param {object} a analysis from gait.analyse */
   constructor(m, a) {
     this.m = m; this.a = a
-    const rng = m.rng.fork('stance'), st = m.state
+    const rng = m.rng.fork('stance')
     this.minSwing = 0.18 / Math.sqrt(9.81 / Math.max(0.01, a.hip)) * Math.PI
+    // feet that should not leave the ground together: the next leg along each side and the partner across
+    this.near = a.legs.map(l => a.legs.filter(o => o !== l && (o.pair === l.pair || (o.side === l.side && Math.abs(o.pair - l.pair) === 1))).map(o => o.i))
+    this.spacing = Math.max(a.width * 0.5, a.reach * 0.18)
     this.feet = a.legs.map(l => {
       // a slightly staggered rest stance, the same every time for this creature
       const rest = [rng.range(-0.03, 0.03) * l.length, 0, rng.range(-0.07, 0.07) * l.length]
-      const f = { stance: true, station: [0, 0, 0], normal: [0, 1, 0], yaw: st.heading, pos: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0],
-        t: 0, lift: 0, pitch: 0, heel: 0, since: 1, free: 0, rest, roll: ROLL[l.kind] ?? ROLL.paw, yaw0: st.heading, load: 0, swingTime: 0.3, left: 0 }
+      const f = { stance: true, station: [0, 0, 0], normal: [0, 1, 0], base: [0, 0, 0, 1], next: [0, 0, 0, 1], pos: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0],
+        t: 0, lift: 0, pitch: 0, heel: 0, since: 1, free: 0, rest, roll: ROLL[l.kind] ?? ROLL.paw, load: 0, swingTime: 0.3, left: 0,
+        reactive: false, end: 0, swivel: 0, aim: 0, urge: 0, reach: 0 }
       this.ground(l, this.home(l, f, 0, 0), f.station, f.normal)
-      f.pos = f.station.slice(); f.to = f.station.slice()
+      f.base = settleOn(m.pose.root.q, upOf(m), f.normal)
+      f.pos = f.station.slice(); f.to = f.station.slice(); f.next = f.base.slice()
       return f
     })
   }
-  /** Where foot l would rest under the body `ahead` seconds from now. */
+  /** Where foot l would rest under the body `ahead` seconds from now (on the body's ground plane). */
   home(l, f, ahead, run) {
-    const st = this.m.state, h = st.heading + st.turn * Math.min(ahead, 0.8)
+    const m = this.m, st = m.state, root = m.pose.root
     const narrow = this.a.style === 'biped' ? lerp(1, 0.55, run) : lerp(1, 0.85, run)
-    const still = st.speed < this.m.gears.walk * 0.15 ? 1 : 0
-    const local = [l.home[0] * narrow + f.rest[0] * still, 0, l.home[2] + f.rest[2] * still]
-    const w = yawRot(h, local)
+    const still = st.speed < m.gears.walk * 0.15 ? 1 : 0
+    // running feet land further forward of the hip, so the leg is not dragged far behind at toe-off
+    const lead = l.ik.reach * 0.12 * run
+    const local = [l.home[0] * narrow + f.rest[0] * still, 0, l.home[2] + f.rest[2] * still + lead]
+    const w = qRotate(frameAhead(m, ahead), local)
     // where the body will be: current velocity, eased towards what the host asks for
-    const want = this.m.input.velocity ?? [0, 0, 0], dx = want[0] - st.vel[0], dz = want[2] - st.vel[2], dv = Math.hypot(dx, dz)
-    const reach = Math.min(dv, this.m.gears.accel * ahead) * 0.5 * ahead / Math.max(dv, 1e-9)
-    return [st.pos[0] + st.vel[0] * ahead + dx * reach + w[0], 0, st.pos[2] + st.vel[2] * ahead + dz * reach + w[2]]
+    const want = m.input.velocity ?? [0, 0, 0], d = [want[0] - st.vel[0], want[1] - st.vel[1], want[2] - st.vel[2]], dv = Math.hypot(...d)
+    const k = Math.min(dv, m.gears.accel * ahead) * 0.5 * ahead / Math.max(dv, 1e-9)
+    return [root.pos[0] + st.vel[0] * ahead + d[0] * k + w[0], root.pos[1] + st.vel[1] * ahead + d[1] * k + w[1], root.pos[2] + st.vel[2] * ahead + d[2] * k + w[2]]
   }
+  /** The station for a point: on the surface under it, the tip lifted by its own height along the normal. */
   ground(l, p, out, normal) {
-    const g = this.m.sample(p[0], p[2]), n = g.normal ?? [0, 1, 0], k = l.tip[1]
-    out[0] = p[0] + n[0] * k; out[1] = g.height + n[1] * k; out[2] = p[2] + n[2] * k
+    const s = surfaceAt(this.m, p, upOf(this.m), l.length), n = s.normal ?? [0, 1, 0], k = l.tip[1]
+    out[0] = s.point[0] + n[0] * k; out[1] = s.point[1] + n[1] * k; out[2] = s.point[2] + n[2] * k
     if (normal) { normal[0] = n[0]; normal[1] = n[1]; normal[2] = n[2] }
     return out
   }
-  /** How far each foot is from where it would rest, in leg lengths. */
+  /** How far each foot is from where it would rest, in leg lengths, plus how far it is turned. */
   error(i) {
-    const l = this.a.legs[i], f = this.feet[i], h = this.home(l, f, 0, 0)
-    const yaw = Math.abs(Math.atan2(Math.sin(this.m.state.heading - f.yaw), Math.cos(this.m.state.heading - f.yaw)))
-    return Math.hypot(h[0] - f.station[0], h[2] - f.station[2]) / l.length + yaw * 0.25
+    const l = this.a.legs[i], f = this.feet[i], h = this.home(l, f, 0, 0), up = upOf(this.m)
+    const d = [h[0] - f.station[0], h[1] - f.station[1], h[2] - f.station[2]], u = dot(d, up)
+    const a = qRotate(f.base, [0, 0, 1]), b = qRotate(this.m.pose.root.q, [0, 0, 1])
+    const turn = Math.acos(clamp(dot(a, b), -1, 1))
+    return Math.hypot(d[0] - up[0] * u, d[1] - up[1] * u, d[2] - up[2] * u) / l.length + turn * 0.25
   }
   /**
    * Advance every foot. clock = { phase, freq, duty, off[], moving, running, run, froude }.
+   * A foot lifts when its phase says so, or sooner when it is stretched, crowded or left far from home:
+   * reactive steps wait while a neighbour is in the air unless the leg is about to run out of reach.
    */
   update(dt, clock) {
-    const { m, a } = this, st = m.state, legs = a.legs
+    const { m, a } = this, st = m.state, legs = a.legs, feet = this.feet, up = upOf(m), Qi = qInv(m.pose.root.q)
+    const queue = []
+    let flying = 0
+    for (const f of feet) if (!f.stance) flying++
     for (let i = 0; i < legs.length; i++) {
-      const l = legs[i], f = this.feet[i]
+      const l = legs[i], f = feet[i]
       const duty = clamp(clock.duty + (l.arm ? 0.08 : 0), 0.2, 0.92)
       const psi = ((clock.phase - clock.off[i]) % 1 + 1) % 1, window = psi >= duty
       const remain = (1 - psi) / clock.freq, stanceTime = duty / clock.freq
       if (f.stance) {
         f.since += dt
-        const hipW = this.hip(l), fb = l.foot ? yawRot(f.yaw, l.foot.bind) : [0, 0, 0]
-        const reach = Math.hypot(hipW[0] - f.station[0] + fb[0], hipW[1] - f.station[1] + fb[1], hipW[2] - f.station[2] + fb[2]) / l.ik.reach
-        // a foot left behind steps before its leg runs out of reach, whatever the clock says
-        const behind = (f.station[0] - hipW[0]) * st.vel[0] + (f.station[2] - hipW[2]) * st.vel[2] < 0
-        const stretched = reach > (behind ? 0.94 : 1.02) && f.since > 0.04
-        const wants = clock.moving || this.error(i) > 0.1
-        if (stretched || (clock.running && window && wants && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5)) {
-          f.stance = false; f.t = 0; f.from = f.pos.slice(); f.yaw0 = f.yaw
-          f.swingTime = stretched && !window ? this.minSwing : remain
-          f.lift = l.length * (clock.moving ? 0.045 + 0.05 * clamp(clock.froude) + 0.1 * clock.run : 0.035) * (a.style === 'many' ? 1.5 : 1) +
-            (clock.moving ? Math.hypot(st.vel[0], st.vel[2]) * stanceTime * 0.06 : 0)
-        } else {
-          f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
-          // roll: settle after touchdown, peel off towards the end of stance
-          const p = clock.moving ? f.since / Math.max(stanceTime, 1e-3) : 0, R = f.roll
-          const settle = R.land * (1 - smooth(f.since / Math.max(0.06, stanceTime * 0.18)))
-          const peel = clock.moving && window ? R.peel : clock.moving ? R.peel * smooth((p - 0.62) / 0.38) * clamp(clock.run * 0.5 + 0.6) : 0
-          f.pitch = settle + peel
-          f.heel = settle < 0 ? 1 : 0
-          f.load = Math.sin(Math.PI * clamp(p))
-          continue
+        const hipW = mad(this.hip(l), st.vel, dt), fb = l.foot ? qRotate(footRotation(f), l.foot.bind) : [0, 0, 0]
+        const chord = [f.station[0] - fb[0] - hipW[0], f.station[1] - fb[1] - hipW[1], f.station[2] - fb[2] - hipW[2]], cl = Math.hypot(...chord)
+        // reach now, and where it is heading by the next frame
+        const now = cl / l.ik.reach, reach = f.since > dt * 1.5 ? now + Math.max(0, now - f.reach) : now
+        f.reach = now
+        // how far the hip swings from its bind line to reach this foot
+        const swing = Math.acos(clamp(dot(qRotate(Qi, chord), l.ik.u0) / Math.max(cl, 1e-9), -1, 1))
+        const behind = dot([f.station[0] - hipW[0], f.station[1] - hipW[1], f.station[2] - hipW[2]], st.vel) < 0
+        const err = this.error(i)
+        let crowd = false
+        for (const j of this.near[i]) {
+          const o = feet[j].stance ? feet[j].station : feet[j].to
+          if (Math.hypot(o[0] - f.station[0], o[1] - f.station[1], o[2] - f.station[2]) < this.spacing * 0.45) crowd = true
         }
+        const stretched = (reach > (behind ? 0.94 : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
+        const critical = reach > 0.985 || swing > l.hipMax * 1.12
+        f.urge = (critical ? 10 : 0) + (stretched ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
+        const due = clock.running && window && clock.moving && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5
+        const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : 0.1) || crowd)
+        if (due) { this.lift(i, remain, clock, false); flying++; continue }
+        if (stretched || critical || settle) queue.push(i)
+        f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
+        // roll: settle after touchdown, peel off towards the end of stance
+        const p = clock.moving ? f.since / Math.max(stanceTime, 1e-3) : 0, R = f.roll
+        const land = R.land * (1 - smooth(f.since / Math.max(0.06, stanceTime * 0.18)))
+        const peel = clock.moving && window ? R.peel : clock.moving ? R.peel * smooth((p - 0.62) / 0.38) * clamp(clock.run * 0.5 + 0.6) : 0
+        f.pitch = land + peel
+        f.heel = land < 0 ? 1 : 0
+        f.load = Math.sin(Math.PI * clamp(p))
+        continue
       }
-      // swing
-      const left = window && f.swingTime > this.minSwing * 0.5 ? remain : Math.max(dt, this.minSwing * 0.35)
-      f.t = f.t + (1 - f.t) * Math.min(1, dt / Math.max(left, dt))
-      f.left = left
-      f.load = 0
-      if (f.t < 0.75) {
-        const ahead = left + (clock.moving ? stanceTime * 0.5 : 0)
-        this.ground(l, this.home(l, f, ahead, clock.run), f.to, f.normal)
-        f.yaw = st.heading + st.turn * Math.min(left + stanceTime * 0.5, 0.8)
-      }
-      const s = minJerk(f.t / 0.9), A = f.from, B = f.to, run = clock.moving ? clock.run : 0
-      const arc = Math.sin(Math.PI * clamp(f.t) ** lerp(0.85, 0.6, run))
-      f.pos[0] = lerp(A[0], B[0], s); f.pos[2] = lerp(A[2], B[2], s)
-      const floor = this.ground(l, f.pos, [0, 0, 0])[1]
-      f.pos[1] = Math.max(lerp(A[1], B[1], s) + f.lift * arc, floor + f.lift * arc * 0.5)
-      // running legs fold up under the hip on the way forward
-      const tuck = clock.moving ? clamp(run * 0.7 + (clock.froude - 0.6) * 0.15, 0, 0.7) : 0
-      if (tuck > 0.01) {
-        const h = this.hip(l), u = yawRot(st.heading, [0, 0, -l.ik.reach * 0.12]), w = tuck * Math.sin(Math.PI * clamp(f.t) ** 0.7) ** 1.5
-        const under = [h[0] + u[0], Math.max(h[1] - l.ik.reach * 0.55, floor + f.lift), h[2] + u[2]]
-        for (let k = 0; k < 3; k++) f.pos[k] = lerp(f.pos[k], under[k], w)
-      }
-      const R = f.roll
-      f.pitch = f.t < 0.5 ? lerp(R.peel, R.swing, smooth(f.t * 2)) : lerp(R.swing, R.land, smooth(f.t * 2 - 1))
-      f.heel = R.heel ? smooth((f.t - 0.4) / 0.5) : 0
-      if (f.t > 0.995) {
-        f.stance = true; f.since = 0; f.pos = f.to.slice(); f.station = f.to.slice()
-        const speed = Math.hypot(st.vel[0], st.vel[2]), g = m.gravity
-        const strength = clamp(0.25 + 0.75 * Math.sqrt(speed * speed / (g * a.hip) / 2.5)) * clamp(1 / (a.legs.length / 4) ** 0.5, 0.4, 1)
-        m.emit('step', { leg: i, name: l.chain.name, position: f.station.slice(), normal: f.normal.slice(), strength, size: m.plan.size })
-        this.onLand?.(i, strength)
+      this.swing(i, dt, clock, window, remain, stanceTime)
+    }
+    // reactive steps, most urgent first, never two neighbours at once unless a leg is about to give out
+    if (queue.length) {
+      queue.sort((x, y) => feet[y].urge - feet[x].urge)
+      const cap = Math.max(1, Math.floor(legs.length / 2))
+      for (const i of queue) {
+        // a leg running out of reach steps regardless; settling and crowded feet wait their turn
+        const f = feet[i], urgent = f.urge >= 3
+        if (!f.stance) continue
+        if (!urgent && (flying >= cap || this.near[i].some(j => !feet[j].stance))) continue
+        const critical = f.urge >= 10
+        const time = clamp((1 - clock.duty) / clock.freq, this.minSwing, this.minSwing * 2.5)
+        this.lift(i, critical ? this.minSwing : time, clock, true)
+        flying++
       }
     }
     this.ready = true
   }
+  lift(i, time, clock, reactive) {
+    const l = this.a.legs[i], f = this.feet[i], st = this.m.state, stanceTime = clock.duty / clock.freq
+    f.stance = false; f.t = 0; f.from = f.pos.slice(); f.reactive = reactive
+    f.swingTime = time; f.end = this.m.time + time
+    const speed = Math.hypot(st.vel[0], st.vel[1], st.vel[2])
+    f.lift = l.length * (clock.moving ? 0.045 + 0.05 * clamp(clock.froude) + 0.1 * clock.run : 0.04) * (this.a.style === 'many' ? 1.5 : 1) +
+      (clock.moving ? speed * stanceTime * 0.06 : 0)
+  }
+  swing(i, dt, clock, window, remain, stanceTime) {
+    const { m, a } = this, l = a.legs[i], f = this.feet[i], st = m.state, up = upOf(m)
+    const left = f.reactive ? Math.max(dt, f.end - m.time) : window && f.swingTime > this.minSwing * 0.5 ? remain : Math.max(dt, this.minSwing * 0.35)
+    f.t = f.t + (1 - f.t) * Math.min(1, dt / Math.max(left, dt))
+    f.left = left
+    f.load = 0
+    if (f.t < 0.75) {
+      const ahead = left + (clock.moving ? stanceTime * 0.5 : 0)
+      this.ground(l, this.home(l, f, ahead, clock.moving ? clock.run : 0), f.to, f.normal)
+      f.next = settleOn(frameAhead(m, ahead), up, f.normal)
+    }
+    const s = minJerk(f.t / 0.9), A = f.from, B = f.to, run = clock.moving ? clock.run : 0
+    const arc = Math.sin(Math.PI * clamp(f.t) ** lerp(0.85, 0.6, run))
+    for (let k = 0; k < 3; k++) f.pos[k] = lerp(A[k], B[k], s) + up[k] * f.lift * arc
+    // never through the ground on the way
+    const under = surfaceAt(m, f.pos, up, l.length), gap = dot([f.pos[0] - under.point[0], f.pos[1] - under.point[1], f.pos[2] - under.point[2]], up) - l.tip[1]
+    if (gap < f.lift * arc * 0.5) { const k = f.lift * arc * 0.5 - gap; f.pos[0] += up[0] * k; f.pos[1] += up[1] * k; f.pos[2] += up[2] * k }
+    // running legs fold up under the hip on the way forward
+    const tuck = clock.moving ? clamp(run * 0.7 + (clock.froude - 0.6) * 0.15, 0, 0.7) : 0
+    if (tuck > 0.01) {
+      const h = this.hip(l), q = m.pose.root.q, back = qRotate(q, [0, -l.ik.reach * 0.5, -l.ik.reach * 0.12]), w = tuck * Math.sin(Math.PI * clamp(f.t) ** 0.7) ** 1.5
+      for (let k = 0; k < 3; k++) f.pos[k] = lerp(f.pos[k], h[k] + back[k], w)
+    }
+    f.base = qSlerp(f.base, f.next, smooth(f.t * 1.4))
+    const R = f.roll
+    f.pitch = f.t < 0.5 ? lerp(R.peel, R.swing, smooth(f.t * 2)) : lerp(R.swing, R.land, smooth(f.t * 2 - 1))
+    f.heel = R.heel ? smooth((f.t - 0.4) / 0.5) : 0
+    if (f.t > 0.995) {
+      f.stance = true; f.since = 0; f.reactive = false; f.pos = f.to.slice(); f.station = f.to.slice(); f.base = f.next.slice()
+      const speed = Math.hypot(st.vel[0], st.vel[1], st.vel[2]), g = m.gravity
+      const strength = clamp(0.25 + 0.75 * Math.sqrt(speed * speed / (g * a.hip) / 2.5)) * clamp(1 / (a.legs.length / 4) ** 0.5, 0.4, 1)
+      m.emit('step', { leg: i, name: l.chain.name, position: f.station.slice(), normal: f.normal.slice(), strength, size: m.plan.size })
+      this.onLand?.(i, strength)
+    }
+  }
   /** Dangle the feet under the hips while the body is not supported. */
   float(dt) {
-    const k = Math.min(1, dt * 6)
+    const k = Math.min(1, dt * 6), up = upOf(this.m)
     this.a.legs.forEach((l, i) => {
-      const f = this.feet[i], h = this.hip(l), want = [h[0], h[1] - l.length * 0.8, h[2]]
-      f.stance = false; f.t = 0
+      const f = this.feet[i], h = this.hip(l), want = [h[0] - up[0] * l.length * 0.8, h[1] - up[1] * l.length * 0.8, h[2] - up[2] * l.length * 0.8]
+      f.stance = false; f.t = 0; f.reactive = false
       for (let j = 0; j < 3; j++) f.pos[j] += (want[j] - f.pos[j]) * k
       f.from = f.pos.slice(); f.pitch += (f.roll.swing - f.pitch) * k
+      f.base = qSlerp(f.base, this.m.pose.root.q, k)
     })
   }
-  /** World position of the hip of leg l, with the body as it stands now. */
+  /** World position of the hip of leg l, with the body as it stood after the last update. */
   hip(l) {
     if (this.ready) return this.m.pose.worldP(l.joints[0])
-    const st = this.m.state, w = yawRot(st.heading, l.hip)
-    return [st.pos[0] + w[0], st.pos[1] + w[1], st.pos[2] + w[2]]
+    return toWorld(this.m, l.hip)
   }
 }
 
-/** World rotation of a foot: flat on the ground at its yaw, then rolled about its own lateral axis. */
+/** World rotation of a foot: flat on its surface, facing as it landed, then rolled about its own lateral axis. */
 export function footRotation(f) {
-  const flat = qMul(qFromTo([0, 1, 0], f.normal), qAxis([0, 1, 0], f.yaw))
+  const flat = f.base
   if (!f.pitch) return flat
   return qNorm(qMul(qAxis(qRotate(flat, [1, 0, 0]), f.pitch), flat))
 }
@@ -172,15 +222,19 @@ export function ankleFor(l, f, W) {
   const back = scale(l.foot.bind, -1)
   const tipPivot = add(f.pos, qRotate(W, back))
   if (!f.heel) return tipPivot
-  const flat = qMul(qFromTo([0, 1, 0], f.normal), qAxis([0, 1, 0], f.yaw))
-  const heelPivot = add(f.pos, qRotate(flat, back))
+  const heelPivot = add(f.pos, qRotate(f.base, back))
   return [lerp(tipPivot[0], heelPivot[0], f.heel), lerp(tipPivot[1], heelPivot[1], f.heel), lerp(tipPivot[2], heelPivot[2], f.heel)]
 }
+
+// knee plane turns tried when a shin would cut the ground
+const SWIVELS = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2]
 
 /**
  * The leg IK layer. Two ways for other layers to take a leg back:
  *   motion.state.slack 0..1   loosens every leg towards what earlier layers posed (lying down, dying)
  *   feet[i].free 0..1         loosens one leg (a strike with a fore claw, a raised paw)
+ * Swinging legs keep their hip within its limit cone. When a knee or shin would go through the ground the
+ * knee plane swivels about the hip-to-foot line to the clearest turn, eased over a few frames.
  */
 export function createFeet(m) {
   const g = m.layer('gait')
@@ -191,9 +245,20 @@ export function createFeet(m) {
   // the body the legs hang from is limited before the legs are solved, so nothing moves a hip afterwards
   const early = limitsFor(m.plan, above)
   for (const j of above) solved.add(j)
+  const thick = legs.map(l => Math.max(l.chain.radiusAt?.(0.5) ?? l.radius, l.radius) * 0.8)
+  const clear = (f, p) => m.surface ? dot([p[0] - f.station[0], p[1] - f.station[1], p[2] - f.station[2]], f.normal) : p[1] - m.sample(p[0], p[2]).height
+  const sink = (i, f, pts) => {
+    let s = 0
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
+      s += Math.max(0, thick[i] - clear(f, mid))
+      if (k < pts.length - 1) s += Math.max(0, thick[i] - clear(f, b))
+    }
+    return s
+  }
   return {
     name: 'feet', slack: true,
-    update() {
+    update(dt) {
       const pose = m.pose, feet = g.footing.feet, slack = clamp(m.state.slack ?? 0)
       applyLimits(pose, early)
       pose.fkList(above)
@@ -201,10 +266,21 @@ export function createFeet(m) {
         const l = legs[i], f = feet[i], loose = 1 - (1 - slack) * (1 - clamp(f.free))
         if (loose >= 1) continue
         const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
-        if (l.foot) {
-          const W = footRotation(f)
-          solveLimb(pose, l.ik, ankleFor(l, f, W), { end: W })
-        } else solveLimb(pose, l.ik, f.pos)
+        const W = l.foot ? footRotation(f) : null, target = l.foot ? ankleFor(l, f, W) : f.pos
+        const opts = { end: W ?? undefined, cone: f.stance ? undefined : l.hipMax, swivel: f.swivel }
+        // keep the shin out of the ground
+        const now = planLimb(pose, l.ik, target, opts)
+        if (sink(i, f, now.points) > 1e-4 || Math.abs(f.aim) > 1e-3) {
+          let best = f.aim, score = Infinity
+          for (const a of SWIVELS) {
+            const sc = sink(i, f, planLimb(pose, l.ik, target, { ...opts, swivel: a }).points) * 50 / l.length + Math.abs(a) * 0.02 + Math.abs(a - f.aim) * 0.01
+            if (sc < score) { score = sc; best = a }
+          }
+          f.aim = best
+        }
+        f.swivel += (f.aim - f.swivel) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1)
+        opts.swivel = f.swivel
+        solveLimb(pose, l.ik, target, opts)
         if (before) l.joints.forEach((j, k) => pose.set(j, qSlerp(pose.get(j), before[k], loose)))
       }
     }

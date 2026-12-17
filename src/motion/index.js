@@ -112,7 +112,7 @@ export class Motion {
      * slack 0..1, written by actions: legs let go of the ground (lying down, dying).
      */
     this.state = { pos: pos ? [...pos] : [0, 0, 0], heading: heading ?? 0, speed: 0, turn: 0, phase: 0, gait: 'stand', action: null, airborne: 0, submerged: 0, effort: 0,
-      vel: [0, 0, 0], local: [0, 0, 0], accel: [0, 0, 0] }
+      vel: [0, 0, 0], local: [0, 0, 0], accel: [0, 0, 0], up: [0, 1, 0] }
     this.state.pos[1] = plan.grounded ? this.sample(this.state.pos[0], this.state.pos[2]).height : this.state.pos[1]
     /** walk, trot, run: speeds in m/s for this body; accel in m/s^2; turn in rad/s. */
     this.gears = gait.gears?.(plan, this.gravity) ?? defaultGears(plan, this.gravity)

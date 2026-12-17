@@ -7,7 +7,7 @@
 // or more use a short bisection on the same one-number problem. Joint limits
 // on hinge axes become a range for `s`, so a knee can never bend backwards.
 
-import { sub, dot, cross, norm, perp, len, qMul, qInv, qRotate, qFromTo, qLook, qNorm, clamp } from '../core/math.js'
+import { sub, dot, cross, norm, perp, len, qMul, qInv, qRotate, qFromTo, qLook, qNorm, qAxis, clamp } from '../core/math.js'
 
 const wrap = a => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a
 
@@ -122,40 +122,69 @@ function bindFrame(rig, i) {
 }
 
 /**
+ * Solve a limb without touching the pose: the plane, bend and segment directions that reach `target`.
+ * Options as solveLimb. Returns { start, u, v, nn, s, b0, dirs, points, reached, wanted, limited }.
+ */
+export function planLimb(pose, rig, target, opts = {}) {
+  const { joints } = rig, j0 = joints[0], Qp = parentQ(pose, j0), a = pose.plan.joints[j0].parent
+  const base = a < 0 ? null : pose.worldP(a)
+  const off = sub(pose.plan.joints[j0].pos, base ? pose.plan.joints[a].pos : [0, 0, 0])
+  const o3 = j0 * 3, r = qRotate(Qp, [off[0] + pose.p[o3], off[1] + pose.p[o3 + 1], off[2] + pose.p[o3 + 2]])
+  const root = base ?? pose.root.pos, start = [root[0] + r[0], root[1] + r[1], root[2] + r[2]]
+  let to = sub(target, start)
+  const want = len(to), rest = qRotate(Qp, rig.u0)
+  let u = want > 1e-9 ? [to[0] / want, to[1] / want, to[2] / want] : rest, limited = 0
+  // a hip or shoulder only swings so far from its bind direction
+  if (opts.cone && want > 1e-9) {
+    const c = dot(u, rest), ang = Math.acos(clamp(c, -1, 1))
+    if (ang > opts.cone) {
+      const side = perp(u, rest), k = opts.cone
+      u = [rest[0] * Math.cos(k) + side[0] * Math.sin(k), rest[1] * Math.cos(k) + side[1] * Math.sin(k), rest[2] * Math.cos(k) + side[2] * Math.sin(k)]
+      limited = ang - k
+    }
+  }
+  const d = softReach(want, rig.reach * (opts.reach ?? 0.98))
+  let nn
+  if (opts.pole) nn = norm(cross(u, perp(opts.pole, u)))
+  else if (opts.normal) nn = perp(opts.normal, u)
+  else nn = perp(qRotate(qFromTo(rest, u), qRotate(Qp, rig.n0)), u)
+  // knee swivel: turn the limb plane about the hip-to-end axis
+  if (opts.swivel) nn = qRotate(qAxis(u, opts.swivel), nn)
+  const v = cross(nn, u)
+  const s = bendFor(rig, d), t = [0, 0]
+  planar(rig, s, t)
+  const dirs = [], points = [start]
+  let b = -t[1], p = start
+  for (let i = 0; i < rig.len.length; i++) {
+    if (i) b += s * rig.k[i]
+    const c = Math.cos(b), sn = Math.sin(b), dir = [u[0] * c + v[0] * sn, u[1] * c + v[1] * sn, u[2] * c + v[2] * sn]
+    dirs.push(dir)
+    p = [p[0] + dir[0] * rig.len[i], p[1] + dir[1] * rig.len[i], p[2] + dir[2] * rig.len[i]]
+    points.push(p)
+  }
+  return { start, u, v, nn, s, dirs, points, reached: t[0], wanted: want, limited, Qp }
+}
+
+/**
  * Bend a limb so its last joint reaches `target` (world). Writes local rotations for rig.joints except the last.
  * Needs pose.Q and pose.P current for the parent of the first joint.
  * opts.normal  world normal of the limb plane; default: the bind plane carried by the parent and swung to the target
  * opts.pole    world direction the middle joints should push towards (overrides normal)
+ * opts.swivel  radians to turn the limb plane about the base-to-end axis (keeps a shin out of the ground)
+ * opts.cone    largest angle the base-to-end line may swing from its bind direction
  * opts.reach   fraction of full length where the soft limit tops out (default 0.98)
  * opts.end     world rotation for the last joint (a foot), written as its local rotation
- * Returns { s, reached: distance actually spanned, wanted: distance asked for, Q: world rotation of each segment }.
+ * Returns { s, reached: distance actually spanned, wanted: distance asked for, limited, Q: world rotation of each segment }.
  */
 export function solveLimb(pose, rig, target, opts = {}) {
-  const { joints } = rig, j0 = joints[0], Qp = parentQ(pose, j0)
-  const base = pose.plan.joints[j0].parent < 0 ? null : pose.worldP(pose.plan.joints[j0].parent)
-  const off = sub(pose.plan.joints[j0].pos, base ? pose.plan.joints[pose.plan.joints[j0].parent].pos : [0, 0, 0])
-  const o3 = j0 * 3, extra = [pose.p[o3], pose.p[o3 + 1], pose.p[o3 + 2]]
-  const r = qRotate(Qp, [off[0] + extra[0], off[1] + extra[1], off[2] + extra[2]])
-  const root = base ?? pose.root.pos, start = [root[0] + r[0], root[1] + r[1], root[2] + r[2]]
-  const to = sub(target, start), want = len(to), d = softReach(want, rig.reach * (opts.reach ?? 0.98))
-  const u = want > 1e-9 ? [to[0] / want, to[1] / want, to[2] / want] : qRotate(Qp, rig.u0)
-  let nn
-  if (opts.pole) nn = norm(cross(u, perp(opts.pole, u)))
-  else if (opts.normal) nn = perp(opts.normal, u)
-  else nn = perp(qRotate(qFromTo(qRotate(Qp, rig.u0), u), qRotate(Qp, rig.n0)), u)
-  const v = cross(nn, u)
-  const s = bendFor(rig, d), t = [0, 0]
-  planar(rig, s, t)
-  let b = -t[1], W = Qp
+  const L = planLimb(pose, rig, target, opts), { joints } = rig
+  let W = L.Qp
   const out = []
   for (let i = 0; i < rig.len.length; i++) {
-    if (i) b += s * rig.k[i]
-    const c = Math.cos(b), sn = Math.sin(b), dir = [u[0] * c + v[0] * sn, u[1] * c + v[1] * sn, u[2] * c + v[2] * sn]
-    const Q = qMul(qLook(dir, nn), qInv(bindFrame(rig, i)))
+    const Q = qMul(qLook(L.dirs[i], L.nn), qInv(bindFrame(rig, i)))
     pose.set(joints[i], qNorm(qMul(qInv(W), Q)))
     out.push(Q); W = Q
   }
   if (opts.end) pose.set(joints[joints.length - 1], qNorm(qMul(qInv(W), opts.end)))
-  return { s, reached: t[0], wanted: want, Q: out, start }
+  return { s: L.s, reached: L.reached, wanted: L.wanted, limited: L.limited, Q: out, start: L.start, points: L.points }
 }
-

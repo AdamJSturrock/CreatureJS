@@ -320,9 +320,14 @@ test('bakeClip records a stride that loops', () => {
 test('Motion.update stays under 0.15 ms per creature', () => {
   const m = new Motion(quadruped()), dt = 1 / 60
   for (let i = 0; i < 300; i++) m.update(dt, { velocity: [0, 0, m.gears.trot] })
-  const N = 3000, t0 = performance.now()
-  for (let i = 0; i < N; i++) m.update(dt, { velocity: [0, 0, m.gears.trot] })
-  const ms = (performance.now() - t0) / N
+  // CPU time, best of three batches, so a busy machine does not fail the test
+  let ms = Infinity
+  for (let b = 0; b < 3; b++) {
+    const N = 1500, t0 = process.cpuUsage()
+    for (let i = 0; i < N; i++) m.update(dt, { velocity: [0, 0, m.gears.trot] })
+    const u = process.cpuUsage(t0)
+    ms = Math.min(ms, (u.user + u.system) / 1000 / N)
+  }
   console.log(`  update ${ms.toFixed(4)} ms, ${m.plan.joints.length} joints`)
   assert.ok(ms < 0.15, `${ms} ms`)
 })
