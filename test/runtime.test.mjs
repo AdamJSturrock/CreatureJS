@@ -18,9 +18,9 @@ test('one bone per joint, at most four draw calls', () => {
 })
 
 test('GPU skinning matches the CPU reference, including flesh scale', () => {
-  const pose = beast.motion.pose
   beast.position.set(1.5, 0, -2)
   beast.update(1 / 30, { velocity: [0, 0, 1] })
+  const pose = beast.motion.pose
   // Bend and swell some joints by hand, the way motion layers do.
   for (const c of beast.plan.chains) if (c.role === 'leg' || c.role === 'tail') pose.turn(c.joints[1], qEuler(0.4, 0.2, -0.3))
   pose.s[beast.plan.chains[0].joints[2]] = 1.25
@@ -100,4 +100,23 @@ test('TSL materials build for WebGPURenderer', async () => {
   assert.ok(mats[0].colorNode && mats[0].normalNode && mats[0].emissiveNode && mats[0].thicknessColorNode)
   assert.ok(mats[3].colorNode)
   mats.forEach(m => m.dispose())
+})
+
+test('teleporting restarts motion at the new place and heading', () => {
+  const c = createCreature({ clade: 'stalker', seed: 4 }, { quality: 'far', material: 'stock' })
+  let steps = 0
+  c.motion.on('step', () => steps++)
+  for (let i = 0; i < 60; i++) c.update(1 / 60, { velocity: [0, 0, 1] })
+  c.position.set(20, 0, -5)
+  c.rotation.set(0, Math.PI / 2, 0)
+  c.update(1 / 60)
+  assert.ok(Math.abs(c.position.x - 20) < 0.05 && Math.abs(c.position.z + 5) < 0.05, 'did not land where asked')
+  const f = new Vector3(0, 0, 1).applyQuaternion(c.quaternion)
+  assert.ok(f.x > 0.95, 'does not face +X after turning')
+  // Feet were re-planted: the lowest bone of every foot is near the new spot.
+  for (const k of c.plan.contacts) assert.ok(c.bones[k.joint].getWorldPosition(new Vector3()).distanceTo(c.position) < c.genome.size * 1.5)
+  const before = steps
+  for (let i = 0; i < 120; i++) c.update(1 / 60, { velocity: [1.2, 0, 0] })
+  assert.ok(steps >= before, 'listeners carried over')
+  c.dispose()
 })

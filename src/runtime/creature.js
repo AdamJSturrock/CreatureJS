@@ -2,7 +2,7 @@
 // identity bind rotation driven by Motion, sockets, hit capsules and materials
 // chosen to suit the renderer.
 
-import { Group, Object3D, SkinnedMesh, Skeleton, Bone, BufferGeometry, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Matrix4, Vector3, Sphere } from 'three'
+import { Group, Object3D, SkinnedMesh, Skeleton, Bone, BufferGeometry, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Matrix4, Vector3, Quaternion, Sphere } from 'three'
 import { resolveGenome, grow } from '../genome/genome.js'
 import '../clades/index.js'
 import { buildBody } from '../body/build.js'
@@ -92,7 +92,8 @@ export class Creature extends Group {
     this.genome = genome
     this.options = options
     this.plan = grow(genome)
-    this.motion = new Motion(this.plan, { ground: options.ground, water: options.water })
+    this.env = { ground: options.ground, water: options.water }
+    this.motion = new Motion(this.plan, this.env)
     this.uniforms = { time: { value: 0 }, glow: { value: 0 }, glowDriven: { value: 0 }, blink: { value: 0 }, flush: { value: 0 }, breath: { value: 0 } }
     this.quality = options.quality ?? 'game'
     this.materialKind = null
@@ -115,6 +116,7 @@ export class Creature extends Group {
       this.mesh.onBeforeRender = renderer => this._autoMaterial(renderer)
     } else this.setMaterial(want)
     this._root = new Vector3()
+    this._rootQ = new Quaternion()
     this.update(0)
   }
 
@@ -182,13 +184,9 @@ export class Creature extends Group {
    * @param {object} [input]
    */
   update(dt, input) {
+    // The host moved or turned us: start the motion afresh there, so feet and springs do not stretch across the jump.
+    if (!this.position.equals(this._root) || !this.quaternion.equals(this._rootQ)) this.teleport(this.position, this.quaternion)
     const m = this.motion, pose = m.pose
-    // The host moved us: teleport the motion root there.
-    if (!this.position.equals(this._root)) {
-      const p = this.position.toArray()
-      if (m.state.pos) { m.state.pos[0] = p[0]; m.state.pos[1] = p[1]; m.state.pos[2] = p[2] }
-      pose.root.pos = p
-    }
     if (input) {
       const i = { ...input }
       if (i.velocity) i.velocity = toArray(i.velocity)
@@ -199,9 +197,27 @@ export class Creature extends Group {
     this.position.set(rp[0], rp[1], rp[2])
     this.quaternion.set(rq[0], rq[1], rq[2], rq[3])
     this._root.copy(this.position)
+    this._rootQ.copy(this.quaternion)
     this.syncPose()
     const u = this.uniforms
     u.time.value = m.time; u.glow.value = pose.glow; if (pose.glow > 0) u.glowDriven.value = 1; u.blink.value = pose.blink; u.flush.value = pose.flush; u.breath.value = pose.breath
+    return this
+  }
+
+  /**
+   * Put the creature somewhere new, facing the way `rotation` turns +Z (only its yaw is used).
+   * Motion restarts there with the same listeners and input. Setting position or rotation and then calling update() does the same.
+   * @param {Vector3|number[]} position
+   * @param {import('three').Quaternion} [rotation]
+   */
+  teleport(position, rotation = this.quaternion) {
+    const p = toArray(position), f = new Vector3(0, 0, 1).applyQuaternion(rotation), old = this.motion
+    this.motion = new Motion(this.plan, { ...this.env, pos: p, heading: Math.atan2(f.x, f.z) })
+    this.motion.listeners = old.listeners
+    Object.assign(this.motion.input, old.input)
+    const rp = this.motion.pose.root.pos, rq = this.motion.pose.root.q
+    this.position.set(rp[0], rp[1], rp[2]); this.quaternion.set(rq[0], rq[1], rq[2], rq[3])
+    this._root.copy(this.position); this._rootQ.copy(this.quaternion)
     return this
   }
 
