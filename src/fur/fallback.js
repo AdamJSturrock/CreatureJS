@@ -4,7 +4,7 @@
 // the body. Far away fewer are drawn and each widens; on the outline they stay as fins.
 
 import { InstancedBufferGeometry, InstancedBufferAttribute, Mesh, DataTexture, RGBAFormat, FloatType, Group, Vector3 } from 'three/webgpu'
-import { int, float, vec4, uniform, textureLoad, ivec2, attribute, normalize, texture } from 'three/tsl'
+import { int, float, vec4, uniform, textureLoad, ivec2, attribute, normalize, texture, smoothstep, abs, dot, cameraPosition } from 'three/tsl'
 import { strandAt } from './strand.js'
 import { bitrev } from './hash.js'
 import { ribbonGeometry, ribbonMaterial } from './ribbon.js'
@@ -66,6 +66,8 @@ export class TuftSet {
     const widen = uniform(1).onObjectUpdate(({ object }) => object.userData.furWiden ?? 1)
     const clumpM = uniform(1).onObjectUpdate(({ object }) => object.userData.furClump ?? 1)
     const pts = uniform(Pmax).onObjectUpdate(({ object }) => object.userData.furPoints ?? Pmax)
+    const ws = uniform(1).onObjectUpdate(({ object }) => object.userData.furStrands ?? 1)
+    const wf = uniform(0).onObjectUpdate(({ object }) => object.userData.furFins ?? 0)
     const tex = texture(this.bones)
     const at = k => attribute('tuft' + k, 'vec4')
     const fetch = () => {
@@ -77,8 +79,12 @@ export class TuftSet {
         m2 = m2.add(textureLoad(tex, ivec2(b.add(2), row)).mul(w)); m3 = m3.add(textureLoad(tex, ivec2(b.add(3), row)).mul(w))
       }
       const xf = p => m0.xyz.mul(p.x).add(m1.xyz.mul(p.y)).add(m2.xyz.mul(p.z))
+      const root = xf(a0.xyz).add(m3.xyz), n = normalize(xf(a1.xyz))
+      // far away the tufts thin out inside the outline and stay on it as fins
+      const sil = float(1).sub(smoothstep(0.12, 0.45, abs(dot(n, normalize(cameraPosition.sub(root))))))
+      const layer = ws.add(float(1).sub(ws).mul(sil).mul(wf))
       return {
-        root: xf(a0.xyz).add(m3.xyz), L: a0.w, n: normalize(xf(a1.xyz)), width: a1.w.mul(widen), d: normalize(xf(a2.xyz)), lift: a2.w,
+        root, L: a0.w, n, width: a1.w.mul(widen).mul(layer), d: normalize(xf(a2.xyz)), lift: a2.w,
         color: a3.xyz, flag: a3.w, clump: xf(a4.xyz), pw: float(pts).add(a4.w), sway, m: clumpM
       }
     }
@@ -109,6 +115,7 @@ export class TuftSet {
       it.mesh.geometry.instanceCount = n
       it.mesh.visible = n > 0 && ctx.frustum.intersectsSphere({ center: centre, radius: sphere.radius * 1.3 })
       ud.furWiden = this.count / Math.max(1, n); ud.furClump = coat.strands / Math.max(1, n); ud.furPoints = lod.points
+      ud.furStrands = ctx.share != null ? 1 : lod.strands; ud.furFins = ctx.share != null ? 0 : lod.fins
       if (it.mesh.visible) threads += n
     }
     this.bones.needsUpdate = true
