@@ -12,7 +12,25 @@ import { palette } from '../skin/palette.js'
 
 const TYPICAL = 2.6
 // Skin scheme of each archetype. 'redscythe' is the rust and charcoal of the type specimen.
-const SCHEMES = { redscythe: 'redscythe', dunecutter: 'desert', ironcrest: 'ash', nightreaver: 'oilslick', fenstalker: 'forest' }
+// Colours of each archetype, read from where it lives: slate and rust (the type), dune sand, ash grey,
+// a near-black twilight hunter and a fen olive. Bodies stay low in chroma; one accent carries the colour.
+const LOOKS = {
+  redscythe: { scheme: 'rust',
+    roles: { dorsal: 0x26282c, flank: 0x46423d, ventral: 0xaa9e8a, limb: 0x463b33, extremity: 0x2a221e, accent: 0x9e4a2e, mark: 0x6e3c2c, mark2: 0x4e3a30, hard: 0x3c352f, hardTip: 0xd2c4aa, iris: 0xb07a26, sclera: 0x1a1512, tooth: 0xd8cdb8, dust: 0x4f463e, callus: 0x5a524a },
+    patterns: c => [{ kind: 'stripes', coverage: 0.3 + 0.5 * c, size: 1.5, color: 'mark' }, { kind: 'speckle', coverage: 0.45, size: 1, color: 'mark2' }] },
+  dunecutter: { scheme: 'desert',
+    roles: { dorsal: 0x7a6a54, flank: 0x8c7c64, ventral: 0xbcae94, limb: 0x6c5c48, extremity: 0x4a3e32, accent: 0x9a5a2a, mark: 0x5c4a38, mark2: 0x6e5e4a, hard: 0x5a4c3e, hardTip: 0xdcd0b6, iris: 0xc89a3a, sclera: 0x1a1512, dust: 0x8a7a64, callus: 0x9a8a74 },
+    patterns: c => [{ kind: 'saddle', coverage: 0.45, color: 'mark' }, { kind: 'stripes', coverage: 0.15 + 0.4 * c, size: 1.1, color: 'mark2' }] },
+  ironcrest: { scheme: 'ash',
+    roles: { dorsal: 0x363636, flank: 0x46443f, ventral: 0x77726a, limb: 0x34302c, extremity: 0x221f1c, accent: 0x8a3a24, mark: 0x26221f, mark2: 0x5a5650, hard: 0x2c2825, hardTip: 0xbdb5a6, iris: 0xc4762a, sclera: 0x1a1512, dust: 0x4a443c, callus: 0x5e5a54 },
+    patterns: c => [{ kind: 'bands', coverage: 0.2 + 0.3 * c, size: 1.2, color: 'mark' }, { kind: 'speckle', coverage: 0.5, size: 0.8, color: 'mark2' }] },
+  nightreaver: { scheme: 'oilslick',
+    roles: { dorsal: 0x1d1e22, flank: 0x2a2a30, ventral: 0x56525a, limb: 0x24232a, extremity: 0x161519, accent: 0x5a3e7a, mark: 0x3a3048, mark2: 0x2e2c36, hard: 0x26252b, hardTip: 0x8c8a94, iris: 0xd0b43a, sclera: 0x141216, dust: 0x3a3834, callus: 0x4a4850 },
+    patterns: c => [{ kind: 'marbling', coverage: 0.3 + 0.3 * c, size: 1.2, color: 'mark' }, { kind: 'speckle', coverage: 0.4, size: 0.8, color: 'mark2' }] },
+  fenstalker: { scheme: 'forest',
+    roles: { dorsal: 0x3a3c2e, flank: 0x4c4c3a, ventral: 0x878064, limb: 0x3c382c, extremity: 0x26241c, accent: 0x8a4a24, mark: 0x26281e, mark2: 0x5c5a44, hard: 0x423c30, hardTip: 0xcabf9e, iris: 0xb89c34, sclera: 0x1a1512, dust: 0x4a4436, callus: 0x5e5a48 },
+    patterns: c => [{ kind: 'stripes', coverage: 0.25 + 0.5 * c, size: 1.3, color: 'mark' }, { kind: 'speckle', coverage: 0.5, size: 0.9, color: 'mark2' }] }
+}
 const REF = allometry(TYPICAL)
 
 // A muscle along a bone: ellipsoid with z along dir and y towards front.
@@ -326,16 +344,15 @@ export default defineClade({
   },
 
   skin(g, ctx) {
-    const scheme = ctx.genome.skin?.scheme ?? SCHEMES[ctx.genome.archetype] ?? 'redscythe'
-    // The type specimen's own colours, unless a planet's light should repaint it.
-    const own = scheme === 'redscythe' && !ctx.planet
-    const roles = own
-      ? { dorsal: 0x303236, flank: 0x4a453f, ventral: 0x9a8e7a, limb: 0x4a3e35, extremity: 0x2c2420, accent: 0x9e4a2e, mark: 0x7a3a28, mark2: 0x4e3a30, hard: 0x3c352f, hardTip: 0xd2c4aa, iris: 0xb07a26, sclera: 0x1a1512, tooth: 0xd8cdb8, dust: 0x4f463e, callus: 0x5a524a }
-      : ctx.planet ? { sclera: 0x1a1512 } : { sclera: 0x1a1512, dust: 0x4d443c }
-    const pal = palette({ scheme: scheme === 'redscythe' ? 'rust' : scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'hunter', roles })
+    const arch = ctx.genome.archetype, asked = ctx.genome.skin?.scheme
+    const look = LOOKS[arch] ?? LOOKS.redscythe
+    // Each archetype has its own muted, measured colours, unless the genome names a scheme or a planet's light repaints it.
+    const own = !asked && !ctx.planet
+    const pal = palette({ scheme: asked ?? look.scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'hunter', roles: own ? look.roles : { sclera: 0x1a1512 } })
+    const cover = g('stripes.cover')
     return {
-      scheme: pal.scheme, palette: pal.roles, covering: 'scale',
-      patterns: [{ kind: 'stripes', coverage: 0.3 + 0.5 * g('stripes.cover'), size: 1.5, color: 'mark' }, { kind: 'speckle', coverage: 0.45, size: 1, color: 'mark2' }]
+      scheme: pal.scheme, palette: pal.roles, covering: look.covering ?? 'scale',
+      patterns: look.patterns(cover)
     }
   }
 })
