@@ -89,7 +89,8 @@ async function fill() {
       const built = await builder.send({ type: 'build', genome, quality: 'game', lane: 'body' + run + ':' + i }); if (mine !== run || !built) return
       await (turn = turn.then(frame)); if (mine !== run) return // one at a time, with a frame drawn between
       const beast = assemble(built, { material: 'glsl', ground: (x, z) => hill(x * A.k, z * A.k) / A.k }), d = beast.plan.info.design ?? {}
-      const pen = new THREE.Group(), ring = i ? 4 + i * 0.9 : 0, th = i * 2.4; pen.scale.setScalar(A.k); pen.add(beast)
+      const pen = new THREE.Group(), ring = i ? 4 + i * 0.9 : 0, side = (i * 2.4) % 6.283, th = Math.abs(side - 0.85) < 0.75 ? side + 2.9 : side; // nobody starts between the camera and the first animal
+      pen.scale.setScalar(A.k); pen.add(beast)
       await renderer.compileAsync(pen, camera, scene); if (mine !== run) return release(beast)
       const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = (size < 1 ? Math.round(size * 100) + ' cm' : size.toFixed(1) + ' m') + ' ' + ({ meat: 'hunter', plant: 'grazer', omni: 'forager', insect: 'insect eater', filter: 'filter feeder' }[d.diet] ?? '') + ' · ' + seed; document.body.append(tag)
       const wings = beast.plan.chains.some(c => c.role === 'wing'), x = Math.sin(th) * ring, z = Math.cos(th) * ring, air = d.domain === 'air' && !wings && beast.plan.grounded ? 0 : d.domain === 'air' ? 2.2 + W * 0.5 : beast.plan.grounded ? 0 : 1 + W * 0.45
