@@ -174,15 +174,15 @@ export default defineClade({
       // mid points bow the femur up and out, the shin out, and hook the tarsus in
       const pts = [joints[0], at(r1 * 0.55, y0 + 0.005), joints[1], at(lerp(r1, r2, 0.5) - 0.03, lerp(y0 + 0.03, kneeY, 0.55) + 0.025), joints[2],
         at(lerp(r2, r3, 0.4) + 0.085 * legL, lerp(kneeY, lowY, 0.42)), joints[3], at(lerp(r3, r4, 0.5) + 0.005, lerp(lowY, 0.012, 0.5)), joints[4]]
-      const radius = profile(4, 4, (i, f) => [
+      const radius = profile(4, 3, (i, f) => [
         lerp(rf * 1.4, rf * 1.12, f),
-        lerp(rf * 0.78, rf * 1.3, f ** 1.6) * (f > 0.85 ? 1.4 : 1),
-        f < 0.1 ? rf * 1.75 : f < 0.2 ? rf * 1.2 : lerp(rf * 1.05, rf * 0.72, f) * (f > 0.88 ? 1.25 : 1),
+        lerp(rf * 0.78, rf * 1.35, f ** 1.6),
+        f < 0.1 ? rf * 1.7 : lerp(rf * 1.1, rf * 0.74, f),
         lerp(rf * 0.66, rf * 0.1, f ** 0.85)
       ][i])
       const leg = b.chain({
         name: 'leg' + (p + 1) + n, role: 'leg', order: p, on: spine, at: clamp(0.5 + zRoot[p] * 0.6), points: pts,
-        joints: 4, radius, width: 0.8, height: 1.35, build: 'sweep', blend: 0.02, limits: hinges(joints), style: { sides: 10, kit: 'arched' }
+        joints: 4, radius, width: 0.8, height: 1.35, build: 'sweep', blend: 0.02, limits: hinges(joints), style: { sides: 7, kit: 'arched' }
       })
       b.foot(leg, { radius: 0.012, kind: 'point' })
       // coxa: a fleshy socket where the leg leaves the body
