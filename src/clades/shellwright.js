@@ -37,7 +37,7 @@ const LOOKS = {
   saltstilt: { scheme: 'bone', patterns: [{ kind: 'speckle', coverage: 0.3 }],
     palette: { dorsal: 0xb4aa94, flank: 0x9c907a, ventral: 0xd2c8b4, limb: 0x6a5e4c, extremity: 0x2a221a, hard: 0x5a4e3e, hardTip: 0x1e1812, membrane: 0xc89858 } },
   cindercrab: { scheme: 'volcanic', patterns: [{ kind: 'reticulated', size: 0.7, coverage: 0.4 }], palette: { hard: 0x1a1410, hardTip: 0x0c0806 } },
-  stingwright: { scheme: 'warning', patterns: [{ kind: 'saddle', coverage: 0.5 }], palette: { hard: 0x161420, hardTip: 0xc89a2a } },
+  stingwright: { scheme: 'warning', patterns: [{ kind: 'saddle', coverage: 0.45 }], palette: { mark: 0x8a6a26, accent: 0x9a6a20, hard: 0x161420, hardTip: 0x8a6a2a } },
   plumehorn: { scheme: 'dusk', patterns: [{ kind: 'marbling', coverage: 0.4 }], palette: { hard: 0x2a2030, hardTip: 0x100c12, membrane: 0x8a4a6a } }
 }
 
@@ -130,8 +130,9 @@ export default defineClade({
     b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.08 + sh * 1.05 + 0.07, Z(0.0)], to: [0, y0 + 0.02 + sh * 0.45 + 0.04, face + 0.02], r: [0.03, 0.022], blend: 0.03 })
     b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.03 + sh * 0.45, face - 0.02], to: [0, y0 - 0.02 + sh * 0.2, face + 0.08], r: [0.04, 0.012], blend: 0.025 })
     b.pair(s => b.mass({ on: shield, shape: 'capsule', at: [s * 0.05, y0 + 0.01 + sh * 0.3, face + 0.01], to: [s * 0.24 * W, y0 + 0.02 + sh * 0.45, face - 0.13], r: [0.035, 0.03], blend: 0.03 }))
-    // the visor's flared corners: blades that stand out past the eyes on each side
-    b.pair(s => b.mass({ on: shield, shape: 'capsule', at: [s * 0.26 * W * rim, y0 + 0.03 + sh * 0.55, face - 0.17], to: [s * 0.4 * W * rim, y0 + 0.01 + sh * 0.4, face - 0.07], r: [0.03, 0.007], blend: 0.02 }))
+    // the visor: a keeled point thrust forward over the eye row, and flared blades at its corners
+    b.mass({ on: shield, shape: 'wedge', at: [0, y0 + 0.06 + sh * 0.8, face - 0.16], to: [0, y0 + 0.01 + sh * 0.3, face + 0.09], r: [0.13, 0.05, 0.025, 0.02], up: [0, 1, 0.35], round: 0.008, blend: 0.012 })
+    b.pair(s => b.mass({ on: shield, shape: 'wedge', at: [s * 0.18 * W * rim, y0 + 0.04 + sh * 0.6, face - 0.14], to: [s * 0.42 * W * rim, y0 + 0.0 + sh * 0.4, face - 0.06], r: [0.06, 0.03, 0.012, 0.01], up: [s * 0.4, 1, 0.2], round: 0.006, blend: 0.01 }))
     // underside of the visor: a hollow that throws the eye row into shadow
     b.carve({ on: head, at: [0, y0 + 0.01, face - 0.05], r: [0.2 * W, 0.04, 0.07], blend: 0.03, region: 'socket' })
 
@@ -161,6 +162,11 @@ export default defineClade({
       const tilt = tiles.range(-0.1, 0.1) * facets, n2 = norm(add(nrm, scale(f.dir, tilt)))
       const T = 0.026, pos = mad(c.skin(t, th, 1), n2, -T * 0.5)
       b.mass({ on: c, shape: 'box', at: pos, r: [w * r * 0.5 * k, T, 0.14 * Lc * k], round: 0.005, rot: qLook(perp(f.dir, n2), n2), blend: 0.005 })
+    }
+    // a bevelled keel down the crown of each case
+    for (const c of cases) {
+      const f = c.frame(0.45)
+      b.mass({ on: c, shape: 'wedge', at: c.skin(0.05, 0, 0.92), to: c.skin(0.92, 0, 0.92), r: [0.04, 0.035, 0.015, 0.018], up: f.up, round: 0.005, blend: 0.01 })
     }
     for (const c of cases) for (const t of [0.16, 0.46, 0.78]) for (const th of [-0.8, 0, 0.8]) tile(c, t + tiles.range(-0.04, 0.04), th + tiles.range(-0.12, 0.12), t > 0.7 ? 0.8 : 1)
     for (const t of [0.2, 0.55, 0.86]) for (const th of [-0.75, 0, 0.75]) tile(shield, t, th + tiles.range(-0.1, 0.1), t > 0.8 ? 0.75 : 1)
@@ -226,7 +232,7 @@ export default defineClade({
       // the palm: deep and flattened, a keel along its top and a ridge down its outer face
       const palmDir = norm(sub(hand, wrist)), palmUp = perp([0, 1, 0], palmDir), palmIn = norm(cross(palmDir, palmUp))
       const pl = len(sub(hand, wrist)), inward = scale(palmIn, s)
-      b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.6 * R, 1.2 * R, pl * 0.62], round: 0.5 * R, rot: qLook(palmDir, palmUp), blend: 0.05 * k })
+      b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.6 * R, 1.2 * R, pl * 0.62], round: 0.58 * R, rot: qLook(palmDir, palmUp), blend: 0.05 * k })
       b.mass({ on: arm, shape: 'capsule', at: mad(mix(wrist, hand, 0.2), palmUp, 0.9 * R), to: mad(hand, palmUp, 1.0 * R), r: [0.13 * R, 0.18 * R], blend: 0.03 * k })
       b.mass({ on: arm, shape: 'capsule', at: mad(mad(mix(wrist, hand, 0.15), palmUp, 0.1 * R), inward, -0.52 * R), to: mad(mad(hand, palmUp, 0.2 * R), inward, -0.55 * R), r: [0.08 * R, 0.11 * R], blend: 0.025 * k })
       // ridged armour down the merus and carpus
