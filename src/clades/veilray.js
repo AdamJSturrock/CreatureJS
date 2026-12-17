@@ -66,6 +66,9 @@ export function emitSheet2(sink, P, H, rows, cols, opts) {
  *   a, b semi-axes along span and chord), rim (raised rim height), body (chain id) with bodyT [front, back]
  *   and bodyMix (weight per station), sparSlot ('flesh' paints the spar like the body), ribs (count of raised veins),
  *   o (copy of `at` before scaling, to recover the plan's offset).
+ *   ribs, cross (counts of raised veins along and across the sheet), ribH (their height), veinShade (how much darker they are),
+ *   helm { edge, reach }: a thick blade instead of a membrane, spar giving the half thickness at the base and edge at the rim,
+ *   closed all round. slot (one slot for the whole sheet), along [base, rim] for the along channel (hard colour).
  */
 function veilwing(ctx, spec) {
   const { plan, sink } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
@@ -112,21 +115,24 @@ function veilwing(ctx, spec) {
     sv[i * cols + k] = [s2, clamp(o.v + (v - o.v) * st[i].chord / e / Math.max(1e-9, c2))]
   }
   const camber = spec.camber ?? 0.03, mem = (spec.skin ?? 0.004) * u / 2, rimH = (spec.rim ?? 0.004) * u, taper = spec.taper ?? 3
-  const ribs = spec.ribs ?? 0, ribH = (spec.ribH ?? 0.003) * u
+  const ribs = spec.ribs ?? 0, crossN = spec.cross ?? 0, ribH = (spec.ribH ?? 0.003) * u, helm = spec.helm ?? null
   const P = [], H = [], info = []
   for (let n = 0; n < sv.length; n++) {
     const [s, v] = sv[n], k = n % cols, x = station(s), R = sampleList(spec.spar, s) * u
     const p = mad(mix(x.le, x.te, v), x.up, camber * 4 * v * (1 - v) * x.chord)
     const dle = v * x.chord
     let h = 0
-    if (dle < R) h = R * Math.sqrt(Math.max(0, 1 - ((R - dle) / R) ** 2))
+    if (helm) h = lerp(R, helm.edge * u, smoothstep(0, helm.reach ?? 0.65, v))
+    else if (dle < R) h = R * Math.sqrt(Math.max(0, 1 - ((R - dle) / R) ** 2))
     else { const q = (dle - R) / (taper * R); h = q < 1 ? R * (1 - q * q) ** 1.5 : 0 }
     const e = win.length ? ell(s, v, x.chord).e : 9
-    let rim = e < 1.6 ? rimH * (1 - smoothstep(1, 1.55, e)) : 0
-    if (ribs) { const f = (v * (ribs + 0.5)) % 1; rim = Math.max(rim, ribH * smoothstep(0.86, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.02, 0.2, s) * (1 - smoothstep(0.9, 1, v))) }
+    let rim = e < 1.6 ? rimH * (1 - smoothstep(1, 1.55, e)) : 0, vein = 0
+    if (ribs) { const f = (v * (ribs + 0.5) + 0.06 * Math.sin(s * 11 + v * 5)) % 1; vein = smoothstep(0.82, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.02, 0.15, s) * (1 - smoothstep(0.92, 1, v)) }
+    if (crossN) { const f = (s * crossN + 0.18 * Math.sin(v * 9 + s * 4)) % 1; vein = Math.max(vein, 0.8 * smoothstep(0.84, 1, 1 - Math.abs(f - 0.5) * 2) * smoothstep(0.05, 0.25, v)) }
+    rim = Math.max(rim, ribH * vein)
     h = Math.max(h, mem) + rim
-    if (k === cols - 1 || s >= 0.999) h = Math.min(h, rim * 0.5)
-    P.push(p); H.push(h); info.push({ s, v, R, spar: dle < R * 2.4, e })
+    if (!helm && (k === cols - 1 || s >= 0.999)) h = Math.min(h, rim * 0.5)
+    P.push(p); H.push(h); info.push({ s, v, R, spar: dle < R * 2.4, e, vein })
   }
   const R0 = (spec.spar[0] ?? 0.02) * u
   const skins = new Map(), bodyMix = spec.bodyMix ?? [0]
@@ -140,17 +146,18 @@ function veilwing(ctx, spec) {
     skins.set(key, w)
     return w
   }
-  const sparSlot = SLOT[spec.sparSlot ?? 'membrane']
+  const sparSlot = SLOT[spec.sparSlot ?? 'membrane'], all = spec.slot ? SLOT[spec.slot] : null, along = spec.along
   emitSheet2(sink, P, H, rows, cols, {
     up: i => st[i].up,
     skip: (i, k) => skip[i * NC + k] === 1,
-    slot: (i, k) => info[i * cols + k].spar && info[i * cols + k + 1].spar ? sparSlot : SLOT.membrane,
+    slot: (i, k) => all ?? (info[i * cols + k].spar && info[i * cols + k + 1].spar ? sparSlot : SLOT.membrane),
     skin: skinOf,
     meta: (i, k) => {
-      const f = info[i * cols + k]
-      return { uv: [f.v, f.s], chainT: [sampleList(spec.t, f.s), 0, 0, 0], info: [chain.id, 0, 0, 0], field: [lerp(0.72, 1, smoothstep(0, 0.35, f.s)), 0, clamp(H[i * cols + k] / R0), f.s] }
+      const f = info[i * cols + k], ao = lerp(0.72, 1, smoothstep(0, 0.35, f.s)) * (1 - (spec.veinShade ?? 0.4) * f.vein)
+      return { uv: [f.v, f.s], chainT: [sampleList(spec.t, f.s), 0, 0, 0], info: [chain.id, 0, 0, 0],
+        field: [ao, f.vein * 0.5, clamp(H[i * cols + k] / R0), along ? lerp(along[0], along[1], f.v) : f.s] }
     },
-    wall: (i, k, ni, nk) => ni >= 0 && nk >= 0 && ni < NS && nk < NC
+    wall: (i, k, ni, nk) => helm ? true : ni >= 0 && nk >= 0 && ni < NS && nk < NC
   })
 }
 
