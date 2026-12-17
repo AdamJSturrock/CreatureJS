@@ -115,3 +115,17 @@ test('camera solve finds a known side view of our own creature', () => {
   assert.ok(Math.abs(best.angles.yaw / d + 90) < 20, `yaw ${(best.angles.yaw / d).toFixed(0)}`)
   assert.ok(oklab(255, 255, 255)[0] > 0.99 && oklab(0, 0, 0)[0] < 0.01)
 })
+
+test('fit recovers a longer tail from an outline made with one', async () => {
+  const { fitGenes } = await import('../tools/fit.mjs')
+  const { OUTLINE } = await import('../tools/match.mjs')
+  const base = resolveGenome({ clade: 'sicklecrest', seed: 3 }), d = Math.PI / 180, W = 240, H = 180
+  const genes = { ...base.genes, 'tail.length': 0.3 }
+  const target = prepare(resolveGenome({ clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes: { ...genes, 'tail.length': 1 } }), OUTLINE)
+  const c = camera({ yaw: -85 * d, pitch: 8 * d, roll: 0, fov: 25 * d }), cam = { ...c, target: target.mid, height: target.size * 1.15 }
+  cam.dist = cam.height / 2 / Math.tan(12.5 * d)
+  const M = labels(target.pos, target.index, target.tri, cam, W, H).map(v => v ? 1 : 0)
+  const r = fitGenes({ genome: { clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes, yaw: -85 }, M, W, H, ids: ['tail.length'], starts: 1, budget: 10 })
+  assert.ok(r.best.genes['tail.length'] >= 0.6, `tail gene 0.3 -> ${r.best.genes['tail.length']}`)
+  assert.ok(r.best.score > r.base.score)
+})

@@ -78,7 +78,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await loadClade(clade)
   const genome = { clade, archetype: args.archetype, seed: +(args.seed ?? 1) }
   if (args.yaw !== undefined) genome.yaw = +args.yaw
-  const paintPath = args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`, img = readPng(paintPath), W = 192, H = 144, M = cutout(img, W, H)
+  const paintPath = args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`, img = readPng(paintPath), W = 288, H = 216, M = cutout(img, W, H)
   const ids = shapeGenes(clade, args.genes?.split(','))
   const base = resolveGenome(genome)
   console.log(`${clade}/${base.archetype} seed ${base.seed}: tuning ${ids.length} genes (${ids.join(', ')})`)

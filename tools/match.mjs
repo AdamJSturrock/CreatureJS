@@ -316,9 +316,19 @@ function distanceTo(pts, W, H) {
   for (let i = 0; i < d.length; i++) d[i] /= 3
   return d
 }
+// A mask softened by a 3 x 3 box, so thin parts that alias in and out of single pixels do not make the score jump.
+function soften(mask, W, H) {
+  const out = new Float32Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < W && Y < H && mask[Y * W + X]) s++ }
+    out[y * W + x] = s / 9
+  }
+  return out
+}
 const PAINT = new WeakMap()
 function paintingOf(M, W, H) {
-  if (!PAINT.has(M)) { let n = 0; for (const v of M) n += v; const o = outline(M, W, H, 2); PAINT.set(M, { o, dt: distanceTo(outline(M, W, H), W, H), scale: Math.sqrt(n) }) }
+  if (!PAINT.has(M)) { let n = 0; for (const v of M) n += v; const o = outline(M, W, H, 2); PAINT.set(M, { o, dt: distanceTo(outline(M, W, H), W, H), scale: Math.sqrt(n), soft: soften(M, W, H) }) }
   return PAINT.get(M)
 }
 
@@ -331,16 +341,17 @@ function align(img, M, W, H, c, limbWeight = LIMB_WEIGHT) {
   // the nearest region of ours.
   const near = limbWeight < 1 ? voronoi(img, W, H) : null, LIMB = REGIONS.indexOf('limbs') + 1
   const wAt = q => near && near[q] === LIMB ? limbWeight : 1
+  const ob = soften(img, W, H), pb = P.soft
   const at = (s, dx, dy) => {
     let i = 0, u = 0
     for (let y = 0; y < H; y++) {
       const sy = Math.floor(c.y + (y + 0.5 - c.y - dy) / s)
       for (let x = 0; x < W; x++) {
         const sx = Math.floor(c.x + (x + 0.5 - c.x - dx) / s), inside = sx >= 0 && sy >= 0 && sx < W && sy < H, q = sy * W + sx
-        const a = inside && img[q] > 0, b = M[y * W + x] > 0
+        const a = inside ? ob[q] : 0, b = pb[y * W + x]
         if (!a && !b) continue
         const w = inside ? wAt(q) : 1
-        if (a && b) i += w; u += w
+        if (a < b) { i += a * w; u += b * w } else { i += b * w; u += a * w }
       }
     }
     let A = 0, B = 0, nA = 0, nB = 0
