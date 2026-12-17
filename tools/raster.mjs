@@ -451,7 +451,7 @@ export function render(mesh, view, W, H, mode = 'color') {
     if (clay) { const m = shade; cr *= m; cg *= m; cb *= m }
     rough = Math.min(1, Math.max(0.03, (clay ? 0.6 : rough) + droug))
     rough += (rough * 0.55 - rough) * wet
-    const thin = Math.min(1, Math.max(slot === SLOT.membrane ? 0.85 : 0, 1 - smooth(0.05, 0.6, thick), trans))
+    const thin = Math.min(1, Math.max(slot === SLOT.membrane ? 0.3 : 0, 1 - smooth(0.05, 0.6, thick), trans))
     const ind = (0.45 + 0.55 * smooth(0.1, 0.85, ao)) * (0.7 + 0.3 * shade) * (gel ? 1 : AO[o])
     const nv = Math.max(1e-3, nx * vx + ny * vy + nz * vz), f0 = slot === SLOT.eye ? 0.06 : slot === SLOT.hard ? 0.05 : 0.04
     // key light, shadowed
