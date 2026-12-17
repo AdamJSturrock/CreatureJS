@@ -4,7 +4,7 @@
 // standing off thin lower legs and folds of skin on the inside of each bend.
 
 import { clamp, lerp, qLook } from '../../core/math.js'
-import { slab, belly as rawBelly, fold, skinHit, add, sub, scale, mad, dot, cross, norm, len, perp, mix } from './shape.js'
+import { slab, belly as rawBelly, fold, hollow, ruck, skinHit, add, sub, scale, mad, dot, cross, norm, len, perp, mix } from './shape.js'
 
 // a muscle belly is always longer than it is thick, so short stout bones never grow balls
 const belly = (b, on, at, dir, front, r, blend) => rawBelly(b, on, at, dir, front, [Math.min(r[0], r[2] / 1.6), Math.min(r[1], r[2] / 1.5), r[2]], blend)
@@ -126,11 +126,28 @@ export function limb(b, body, o = {}, ctx = {}) {
     for (let i = 0; i < rj.length - 1; i++) shape.forEach((k, j) => radius.push(j === 0 && i ? rj[i] * (1 + knobs * 0.6) : lerp(rj[i], rj[i + 1], j / 8) * k))
     radius.push(endR)
   }
+  // The section of each bone is written into the chain itself, so it holds whether the mesher keeps
+  // the limb as flesh or sweeps its thin lower half as a tube: a bony end wider than it is deep, a
+  // muscle belly high on the bone and deeper than it is wide, a pinch of tendon above the next joint.
+  let deep = null, flat = null
+  if (!knobs && ['mammal', 'reptile'].includes(spec.dress)) {
+    const R6 = [1.06, 1.12, 1.0, 0.86, 0.76, 0.84], W6 = [1.18, 0.98, 0.9, 0.84, 0.8, 0.96], H6 = [0.9, 1.1, 1.14, 1.12, 1.04, 0.94]
+    const paw = ['digitigrade', 'plantigrade', 'hopper', 'knuckle', 'sprawled'].includes(type)
+    radius = []; deep = []; flat = []
+    for (let i = 0; i < rj.length - 1; i++) for (let j = 0; j < 6; j++) {
+      const f = j / 6, last = i === rj.length - 2, top = i === 0
+      radius.push(lerp(rj[i], rj[i + 1], f) * (top ? Math.max(R6[j], 0.95) : last ? 1 : R6[j]))
+      // the foot itself is broad and low
+      flat.push(top ? 1 : last && paw ? lerp(1.15, 1.45, f) : W6[j]); deep.push(top ? 1 : last && paw ? lerp(0.9, 0.7, f) : H6[j])
+    }
+    radius.push(endR); flat.push(paw ? 1.45 : 1); deep.push(paw ? 0.7 : 1)
+    if (spec.dress === 'reptile') { deep = null; flat = null }
+  }
   const thin = Math.min(...rj.slice(0, -1)) < 0.017 * L
   const build = o.build ?? (thin ? 'sweep' : 'field')
   const chain = b.chain({
     name, role, order: o.order ?? 0, on: body.spine, at: root.t, points, radius,
-    width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : type === 'sprawled' ? [1, 1, 1.2, 1.45] : 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : type === 'sprawled' ? [1, 1, 0.8, 0.6] : 1),
+    width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : type === 'sprawled' ? [1, 1, 1.2, 1.45] : flat ?? 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : type === 'sprawled' ? [1, 1, 0.8, 0.6] : deep ?? 1),
     limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.03 * L, segs[0].r * R * 0.9) : 0.02 * L),
     soft: 0.35, build, style: { kit: type, ...o.style }
   })
@@ -158,18 +175,21 @@ function limits(points, s, where, role) {
   return out
 }
 
-// Every hinge gets a bony flare on its outside and folds of skin on its inside.
-// Big animals carry more folds (allo.terrain).
+// Every hinge gets a bony end with flat faces on its outside and folds of skin on its inside.
+// Folds big enough for the flesh grid are real rolls with a groove under them; finer ones are
+// shallow creases, and the skin's relief maps carry the rest. Big animals carry more (allo.terrain).
 function joints(b, o, ctx) {
-  const { chain, points: P, L } = o, folds = 1 + Math.round((ctx.allo?.terrain ?? 0) * 2)
+  const { chain, points: P, L } = o, terrain = ctx.allo?.terrain ?? 0, folds = 1 + Math.round(terrain * 3)
   for (let i = 1; i < P.length - 2; i++) {
     const a = norm(sub(P[i], P[i - 1])), c = norm(sub(P[i + 1], P[i])), inner = sub(c, a)
     if (len(inner) < 0.12) continue
-    const v = norm(inner), r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c))
-    b.mass({ on: chain, at: mad(P[i], v, -r * 0.1), r: [r * 1.06, r * 1.0, r * 1.45], rot: qLook(norm(add(a, c)), v), blend: r * 0.6 })
+    const v = norm(inner), r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
+    b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.12), r: [r * 1.12, r * 0.9, r * 1.05], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
     for (let k = 0; k < folds; k++) {
-      const at = mad(mad(P[i], v, r * 0.4), norm(add(a, c)), (k - (folds - 1) / 2) * r * 0.55)
-      fold(b, chain, [chain], [mad(at, across, -r * 0.9), at, mad(at, across, r * 0.9)], [norm(add(v, scale(across, -0.7))), v, norm(add(v, scale(across, 0.7)))], { width: r * 0.22, depth: r * 0.07 })
+      const at = mad(mad(P[i], v, r * 0.4), mid, (k - (folds - 1) / 2) * r * 0.7)
+      const path = [mad(at, across, -r * 0.95), at, mad(at, across, r * 0.95)], outs = [norm(add(v, scale(across, -0.8))), v, norm(add(v, scale(across, 0.8)))]
+      if (r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: scale(mid, 1) })
+      else fold(b, chain, [chain], path, outs, { width: r * 0.22, depth: r * 0.08 })
     }
   }
 }
@@ -209,8 +229,12 @@ const DRESS = {
         belly(b, chain, mad(mix(knee, hock, 0.3), sh.front, -0.025 * R), sh.d, sh.front, [0.045 * R * m, 0.045 * R * m, sh.l * 0.3], 0.03 * L)
         b.mass({ on: chain, at: hock, r: 0.03 * R, blend: 0.02 * L })
       }
-      // the fold of skin from stifle to belly
-      if (o.type !== 'sprawled') fold(b, body.spine, cs, [mad(knee, th.front, 0.02 * L), mix(knee, [knee[0] * 0.75, body.belly + 0.05 * L, knee[2] + 0.06 * L], 0.5)], [norm(add(th.front, [s * 0.5, 0, 0])), norm([s, -0.3, 0.4])], { width: 0.03 * L, depth: 0.008 * L })
+      // the web of skin from the stifle forward to the flank, and the hollow of the groin behind it
+      const flankAt = [knee[0] * 0.72, Math.max(body.belly + 0.04 * L, knee[1] + 0.05 * L), knee[2] + 0.13 * L]
+      slab(b, chain, mad(knee, th.front, 0.025 * R), flankAt, { wide: 0.045 * L, thick: 0.016 * L, face: [s, 0, 0.25], blend: 0.03 * L, extra: 1.1 })
+      hollow(b, body.spine, [body.spine], [0, body.belly + 0.1 * L, knee[2] + 0.04 * L], [s, -0.35, 0], { r: [0.07 * L, 0.09 * L, 0.06 * L], depth: 0.02 * L })
+      // the pinch either side of the hock tendon
+      if (n >= 3) for (const k of [-1, 1]) hollow(b, chain, [chain], mad(mix(knee, hock, 0.72), sh.front, -0.012 * R), scale(sh.out, k), { r: [0.02 * R, 0.03 * R, 0.07 * R], along: sh.d, depth: 0.008 * R })
       o.marks = { hip, knee, hock, crest }
     } else {
       const [hu, fa] = B, sh = hu.a, elbow = hu.c, wrist = fa.c
@@ -230,8 +254,11 @@ const DRESS = {
         const mc = B[2]
         b.mass({ on: chain, shape: 'capsule', at: mad(mad(wrist, mc.d, 0.15 * mc.l), mc.front, -0.02 * R), to: mad(mad(mc.c, mc.d, -0.1 * mc.l), mc.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })
       }
-      // armpit: the skin folds where the arm leaves the chest
-      fold(b, body.spine, cs, [mad(mad(elbow, hu.front, -0.06 * R), up, 0.05 * L), mad(mad(elbow, hu.front, -0.02 * R), [-s, 0, 0], 0.02 * L)], [norm([s * 0.4, -0.2, -1]), norm([s * 0.2, -0.6, -0.8])], { width: 0.03 * L, depth: 0.01 * L })
+      // the web of skin from the elbow to the chest, and the armpit hollow behind the arm
+      slab(b, chain, mad(mad(elbow, hu.front, 0.02 * R), [-s, 0, 0], 0.01 * L), [elbow[0] * 0.55, elbow[1] + 0.09 * L, elbow[2] + 0.1 * L], { wide: 0.04 * L, thick: 0.016 * L, face: [s, 0, -0.2], blend: 0.03 * L, extra: 1.1 })
+      hollow(b, body.spine, [body.spine], [0, elbow[1] + 0.1 * L, elbow[2] - 0.07 * L], [s, -0.2, -0.3], { r: [0.07 * L, 0.09 * L, 0.06 * L], along: [0, 1, 0], depth: 0.02 * L })
+      // the pinch either side of the flexor tendons above the wrist
+      if (n >= 3) for (const k of [-1, 1]) hollow(b, chain, [chain], mad(mix(elbow, wrist, 0.75), fa.front, -0.01 * R), scale(fa.out, k), { r: [0.018 * R, 0.026 * R, 0.06 * R], along: fa.d, depth: 0.006 * R })
       o.marks = { shoulder: sh, elbow, wrist }
     }
   },

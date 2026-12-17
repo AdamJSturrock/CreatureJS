@@ -3,14 +3,14 @@
 // hollows between them. The spine runs from the rump (t 0) to the chest (t 1).
 
 import { qEuler, lerp, clamp } from '../../core/math.js'
-import { slab, skinHit, fold, add, scale, mad, mix, norm, sub, side } from './shape.js'
+import { slab, skinHit, fold, hollow, ruck, add, scale, mad, mix, norm, sub, side } from './shape.js'
 
 /** Preset proportions. Every value can be overridden in the options. */
 export const TORSOS = {
-  cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.1, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0 },
-  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.8 },
-  hunched: { depth: 0.54, breadth: 1.1, tuck: 0.45, belly: 0.3, hump: 0.8, arch: 0.05, slope: 0.24, ribs: 0.15, ridge: 0.25, chest: 1.3, hips: 0.7, keel: 0.3, folds: 0.3 },
-  sprawled: { depth: 0.26, breadth: 1.6, tuck: 0.15, belly: 0.45, hump: 0, arch: 0.015, slope: 0.0, ribs: 0.35, ridge: 0.6, chest: 1, hips: 1, keel: 0, folds: 0.3 },
+  cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.1, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0, sag: 0, pleats: 0 },
+  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.8, sag: 0.5, pleats: 0.4 },
+  hunched: { depth: 0.54, breadth: 1.1, tuck: 0.45, belly: 0.3, hump: 0.8, arch: 0.05, slope: 0.24, ribs: 0.15, ridge: 0.25, chest: 1.3, hips: 0.7, keel: 0.3, folds: 0.3, sag: 0.25, pleats: 0 },
+  sprawled: { depth: 0.26, breadth: 1.6, tuck: 0.15, belly: 0.45, hump: 0, arch: 0.015, slope: 0.0, ribs: 0.35, ridge: 0.6, chest: 1, hips: 1, keel: 0, folds: 0.3, sag: 0.4, pleats: 0.6 },
   segmented: { depth: 0.3, breadth: 1, segments: 3, waist: 0.55, belly: 0.4, arch: 0.04, slope: 0.02, ridge: 0.5 },
   dome: { depth: 0.36, breadth: 1, belly: 0.2, arch: 0, slope: 0, ridge: 0.3, rim: 0.5 }
 }
@@ -18,7 +18,7 @@ export const TORSOS = {
 /** Safe ranges for every option, for genes and sliders. */
 export const TORSO_RANGES = {
   length: [0.3, 3], depth: [0.2, 0.65], breadth: [0.6, 1.8], tuck: [0, 1], belly: [0, 1], hump: [0, 1], arch: [-0.08, 0.2],
-  slope: [-0.2, 0.35], ribs: [0, 1], ridge: [0, 1], chest: [0.8, 1.4], hips: [0.6, 1.3], keel: [0, 1], folds: [0, 1],
+  slope: [-0.2, 0.35], ribs: [0, 1], ridge: [0, 1], chest: [0.8, 1.4], hips: [0.6, 1.3], keel: [0, 1], folds: [0, 1], sag: [0, 1], pleats: [0, 1],
   segments: [2, 4], waist: [0.3, 0.9], rim: [0, 1]
 }
 
@@ -52,7 +52,9 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const depth = Math.min(p.depth, (yw0 - clear * sh) / (0.98 * L))
   const yw = yw0 + p.hump * 0.03 * L, A = p.arch * L
   const zs = [-0.62, -0.42, -0.16, 0.1, 0.36, 0.56].map(z => z * L)
-  const ys = [yh - 0.035 * L, yh, yh + A + p.slope * 0.28 * L, yh + A * 0.55 + p.slope * 0.68 * L, yw, yw - 0.05 * L]
+  // the back is an S: up over the loin, a dip behind the withers that deepens with sag, up again at the withers
+  const sag = clamp((p.sag ?? 0) + terrain * 0.4), dip = (0.012 + 0.03 * sag) * L
+  const ys = [yh - 0.035 * L, yh, yh + A + p.slope * 0.28 * L - sag * 0.015 * L, yh + A * 0.55 + p.slope * 0.68 * L - dip, yw, yw - 0.05 * L]
   const spine = b.chain({
     name, role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
     radius: [0.095, 0.105, 0.09, 0.1, 0.105, 0.1].map(r => r * L * (0.85 + W * 0.15)),
@@ -70,7 +72,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
   b.mass({ on: spine, at: [0, chestY + D * 0.05, 0.54 * L], r: [0.075 * W * C * L, D * 0.26, 0.07 * L], blend: 0.05 * L })
 
   // abdomen: tucked to the loin in runners, hanging below the chest in heavy animals
-  const yl = yAt(-0.14 * L), drop = 0.4 + p.belly * 0.24 - p.tuck * 0.22, ry = 0.36 + p.belly * 0.22 - p.tuck * 0.17
+  const yl = yAt(-0.14 * L), drop = 0.4 + p.belly * 0.24 - p.tuck * 0.22 + sag * 0.06, ry = 0.36 + p.belly * 0.22 - p.tuck * 0.17 + sag * 0.03
   b.mass({ on: spine, at: [0, yl - D * drop, -0.13 * L], r: [0.11 * W * (1 + p.belly * 0.45) * L, D * ry, 0.25 * L], rot: qEuler(-0.08 * p.tuck, 0, 0), blend: 0.12 * L })
 
   // pelvis, croup and the bony points of the hip
@@ -116,26 +118,40 @@ function quadruped(b, p, L, H, name, ctx, type) {
     }
   }
 
-  // detail grooves, laid on the finished flesh of the trunk
+  // hollows and grooves, carved into the finished flesh of the trunk
   const flank = (s, z, up) => side(s, [0, lerp(chestY, yAt(z), up), z])
+  const gaunt = clamp(p.tuck * 0.6 + p.ribs * 0.4 - p.belly * 0.5)
+  b.pair(s => {
+    // flank hollow between the last rib and the hip crest, under the loin
+    hollow(b, spine, [spine], [0, yl - D * 0.12, -0.18 * L], [s, 0.25, 0], { r: [0.075 * L, 0.12 * L, 0.1 * L], depth: (0.008 + 0.022 * gaunt) * L })
+    // the hollow behind the shoulder blade, where the triceps meets the ribs
+    hollow(b, spine, [spine], [0, chestY + D * 0.18, 0.16 * L], [s, 0.1, -0.15], { r: [0.1 * L, 0.1 * L, 0.05 * L], along: [0, -0.3, -1], depth: (0.006 + 0.012 * gaunt) * L })
+    // the costal arch: the line where the last ribs give way to the belly
+    fold(b, spine, [spine], [flank(s, 0.02 * L, 0.75), flank(s, -0.02 * L, 0.25), flank(s, 0.02 * L, -0.35), side(s, [0.02 * L, chestBottom + D * 0.12, 0.08 * L])], [[s, 0.2, 0], [s, 0, 0], [s, -0.4, 0], [s * 0.4, -1, 0]], { width: 0.04 * L, depth: (0.004 + 0.014 * gaunt) * L })
+  })
   if (p.ribs > 0.05) b.pair(s => {
+    // troughs between the ribs, deepest on gaunt runners
     for (let i = 0; i < 5; i++) {
       const z = (0.2 - i * 0.075) * L
-      fold(b, spine, [spine], [flank(s, z, 0.6), flank(s, z - 0.03 * L, 0.2), flank(s, z - 0.05 * L, -0.3)], [s, 0.15, 0], { width: 0.028 * L, depth: 0.007 * L * p.ribs })
+      fold(b, spine, [spine], [flank(s, z, 0.6), flank(s, z - 0.03 * L, 0.2), flank(s, z - 0.05 * L, -0.3)], [s, 0.15, 0], { width: 0.03 * L, depth: (0.004 + 0.012 * gaunt) * L * p.ribs })
     }
   })
-  b.pair(s => {
-    // hollow of the flank in front of the hip, and the groove behind the ribs
-    fold(b, spine, [spine], [flank(s, -0.18 * L, 0.85), flank(s, -0.12 * L, 0.35), flank(s, -0.06 * L, -0.2)], [s, 0, 0], { width: 0.05 * L, depth: 0.012 * L * (0.4 + p.tuck) })
-  })
-  if (p.folds > 0.05) b.pair(s => {
-    const n = 3 + Math.round(p.folds * 3 + terrain * 2)
+  // belly pleats: grooves running along the underside of heavy and sprawling bodies
+  if (p.pleats > 0.05) {
+    const n = 3 + Math.round(p.pleats * 4), low = yl - D * (drop + ry)
     for (let i = 0; i < n; i++) {
-      const z = lerp(0.1, -0.3, i / Math.max(1, n - 1)) * L, low = yl - D * (drop + ry * 0.9)
-      fold(b, spine, [spine], [side(s, [0, yl - D * 0.1, z]), side(s, [0, lerp(yl, low, 0.6), z - 0.02 * L]), [s * 0.02 * L, low + D * 0.2, z - 0.03 * L]], [[s, 0, 0], [s, -0.6, 0], [s * 0.3, -1, 0]], { width: 0.03 * L, depth: 0.012 * L * p.folds })
+      const x = (i / (n - 1) - 0.5) * 0.18 * W * L, dirs = [[x * 2, -1, 0], [x * 2, -1, 0], [x * 2, -1, 0]]
+      fold(b, spine, [spine], [[x, chestY, 0.3 * L], [x, low + D * 0.3, -0.05 * L], [x, low + D * 0.3, -0.3 * L]], dirs, { width: 0.018 * L, depth: 0.007 * L * p.pleats })
     }
-    // the fold of skin behind the shoulder
-    fold(b, spine, [spine], [side(s, [0, yw - D * 0.1, 0.18 * L]), side(s, [0, chestY, 0.14 * L]), side(s, [0, chestBottom + D * 0.15, 0.17 * L])], [s, 0, 0.2], { width: 0.035 * L, depth: 0.014 * L * p.folds })
+  }
+  // hanging folds with an undercut, on the lower flank and behind the shoulder of heavy animals
+  if (p.folds > 0.05) b.pair(s => {
+    // geometry carries only the big folds; fine wrinkles are the skin's relief maps.
+    // A long drape hangs along the lower flank from behind the elbow to the stifle.
+    const r = (0.028 + 0.016 * p.folds + 0.01 * terrain) * L, low = yl - D * (drop + ry * 0.55)
+    const path = [0.12, 0.0, -0.12, -0.24].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.12 - z) / 0.36), z * L]))
+    ruck(b, spine, [spine], path, [s, -0.45, 0], { r, hang: [0, -1, 0] })
+    ruck(b, spine, [spine], [side(s, [0, yw - D * 0.12, 0.17 * L]), side(s, [0, chestY, 0.13 * L]), side(s, [0, chestBottom + D * 0.18, 0.16 * L])], [[s, 0.3, 0], [s, 0, 0], [s, -0.5, 0.2]], { r: r * 1.2, hang: [0, 0, -1] })
   })
 
   const hipAt = s => side(s, [0.092 * W * P * L, H, -0.4 * L])

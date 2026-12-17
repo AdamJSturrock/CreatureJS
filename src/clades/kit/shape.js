@@ -88,3 +88,35 @@ export function fold(b, on, chains, path, out, { width, depth, sink = 0 } = {}) 
   }
   return pts
 }
+
+/**
+ * A hollow carved into the skin: walk from `from` (inside) along `dir` to the skin, then sink an
+ * ellipsoid there so the surface dips `depth` at its centre and rises softly to its rim.
+ * r = [across, along the surface normal, along `along`]. Carves only `on`, so a hollow on the trunk
+ * never bites into the limbs that grow from it. Returns the skin point.
+ */
+export function hollow(b, on, chains, from, dir, { r, depth, along = [0, 0, 1], blend, region } = {}) {
+  const n = norm(dir), at = skinHit(b, chains, from, n, 3)
+  const rr = typeof r === 'number' ? [r, r, r] : r
+  b.carve({ on, at: mad(at, n, rr[1] - depth), r: rr, rot: qLook(perp(along, n), n), blend: blend ?? Math.min(...rr) * 0.45, region })
+  return at
+}
+
+/**
+ * A fold of skin with real depth: a roll laid on the skin along `path`, standing proud by `r`, with
+ * a groove carved under it on the side `hang` points to, so it casts a shadow line. Heavy animals
+ * hang these on the belly, throat and at the inside of every joint. Returns the projected path.
+ */
+export function ruck(b, on, chains, path, out, { r, hang = [0, -1, 0], depth = 1, cut = 1 } = {}) {
+  const pts = path.map((p, i) => skinHit(b, chains, p, Array.isArray(out[0]) ? out[i] : out, 3))
+  const outs = path.map((p, i) => norm(Array.isArray(out[0]) ? out[i] : out))
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], c = pts[i + 1], d = sub(c, a), oa = outs[i], oc = outs[i + 1]
+    const h = norm(perp(hang, norm(d))), e = (k, s) => mad(k, d, s)
+    // the roll stands proud by 0.6 r; a smooth groove under it sinks the skin by about 0.45 r
+    const lift = r * (0.6 * depth - 1)
+    b.mass({ on, shape: 'capsule', at: mad(e(a, -0.1), oa, lift), to: mad(e(c, 0.1), oc, lift), r: [r, r * 0.8], blend: r * 0.7 })
+    if (cut > 0) b.mass({ on, shape: 'crease', at: mad(mad(e(a, -0.04), h, r * 1.0), oa, -r * 0.1), to: mad(mad(e(c, 0.04), h, r * 1.0), oc, -r * 0.1), r: r * 0.75, depth: r * 0.45 * cut })
+  }
+  return pts
+}
