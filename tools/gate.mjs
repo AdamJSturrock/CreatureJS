@@ -190,11 +190,13 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
       const [lo, hi] = mode === 'run' ? [0.35, 1.3] : mode === 'fly' ? [0.2, 1.1] : [0.2, 1.2]
       if (want(5) && (fast < lo * top || fast > hi * top)) fail(5, `${mode === 'fly' ? 'cruises' : mode === 'swim' ? 'swims' : 'runs'} at ${fast.toFixed(1)} m/s; animals of ${mass < 1 ? (mass * 1000).toFixed(0) + ' g' : mass.toFixed(1) + ' kg'} reach about ${top.toFixed(1)}`)
       if (want(5) && mode === 'run' && plan.contacts?.length) {
-        const legs = plan.chains.filter(c => c.role === 'leg'), hip = legs.length ? legs.reduce((s, c) => s + c.point(0)[1], 0) / legs.length : 0
+        // stride against leg length (sum of the leg's segments): walkers about 1, gallopers up to 7 or 8 (cheetah, greyhound)
+        const legs = plan.chains.filter(c => c.role === 'leg'), segs = c => c.points.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - c.points[i][0], p[1] - c.points[i][1], p[2] - c.points[i][2]), 0)
+        const leg = legs.length ? legs.reduce((s, c) => s + segs(c), 0) / legs.length : 0
         sample(mo, fast, 1, () => {})
         const stride = fast * (mo.state.period ?? 0)
-        num.stride = hip > 0 ? +(stride / hip).toFixed(2) : null
-        if (hip > 0 && (stride / hip < 0.8 || stride / hip > 6)) fail(5, `stride at full speed is ${(stride / hip).toFixed(1)} leg lengths`)
+        num.stride = leg > 0 ? +(stride / leg).toFixed(2) : null
+        if (leg > 0 && (stride / leg < 0.8 || stride / leg > 8)) fail(5, `stride at full speed is ${(stride / leg).toFixed(1)} leg lengths`)
       }
       if (flier) {
         const fm = motion(), wings = plan.chains.filter(c => c.role === 'wing' && c.side > 0), tip = wings[0]?.tip
@@ -282,7 +284,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const r of results) for (const g of new Set(r.fails.map(f => f.gate))) per[g] = (per[g] ?? 0) + 1
   const wildN = list.filter(a => typeof a.id === 'number').length
   const passed = results.filter(r => r.pass).length, label = `${args.families ? 'families' : ''}${args.families && wildN ? ' + ' : ''}${wildN ? `wild ${from}-${from + wildN - 1}` : ''}`
-  const summary = `${label}: ${passed} of ${results.length} pass | fails by gate: ${Object.keys(NAME).map(g => `${g} ${NAME[g]} ${per[g] ?? 0}`).join(', ')}`
+  const summary = `${label}${only ? ` (gates ${only.join(',')} only)` : ''}: ${passed} of ${results.length} pass | fails by gate: ${Object.keys(NAME).filter(g => !only || only.includes(+g)).map(g => `${g} ${NAME[g]} ${per[g] ?? 0}`).join(', ')}`
   console.log('\n' + summary + ` (${((performance.now() - t0) / 1000).toFixed(0)} s)`)
   // the failures, drawn
   const dir = `${homedir()}/xeno/out/gate`, out = args.out ?? `${dir}/gate-${args.families ? 'families' : from}.png`
