@@ -1,44 +1,341 @@
-// Per-vertex colour and surface from the plan. Baseline version: the skin
-// module owns this file and will replace the body of paint().
-// Output: color (linear rgb) and surface [roughness, glow, detail strength, pattern mask].
+// Per-vertex colour and surface from a plan and its mesh.
+//
+// Outputs (all per vertex, typed arrays):
+//   color         linear rgb, the ground colour with shading baked in (occlusion, wear, dust)
+//   pattern       signed field, below 0 inside a mark. Sharpen per pixel:
+//                   k = mask * (1 - smoothstep(-w, w, pattern)), w from fwidth(pattern)
+//                   albedo = mix(color, patternColor, k)
+//   patternColor  linear rgb of the mark at that vertex, shaded like color
+//   patternGlow   0..1, how strongly a mark emits (ember cracks, photophores), times palette glow
+//   surface       [roughness, glow, detail strength, pattern mask]
+// plus palette, covering, layers and material hints for the materials.
 
 import { clamp, lerp, smoothstep } from '../core/math.js'
+import { hash } from '../core/rng.js'
 import { SLOT } from '../body/sink.js'
+import { CLADES } from '../genome/genome.js'
+import { toLinear, toGamma, hex } from './color.js'
+import { palette, SCHEMES } from './palette.js'
+import { bodyCoords, refRadius } from './coords.js'
+import { evalPatterns, layerSpec, PRIMARY, SECONDARY, PATTERNS } from './patterns.js'
+import { covering } from './coverings.js'
+import { fbm3, noise3 } from './noise.js'
+import { Rng } from '../core/rng.js'
+import { pupilShape, eyeShade, PUPILS } from '../body/parts/eyes.js'
 
-export const toLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-export const hex = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255].map(toLinear)
+export { toLinear, hex }
 
+/** The colours before palettes existed. Kept for code that reads them. */
 export const BASE = { dorsal: 0x3f5a5c, flank: 0x7d8f7a, ventral: 0xd9cfb0, limb: 0x2f3f42, accent: 0xe8743b, inner: 0x8a2f3a, hard: 0x2b2522, hardTip: 0xd8c7a2, membrane: 0xc9755a, glow: 0x54f0d8, iris: 0xf0b429 }
 
-export function paint(plan, mesh) {
-  const pal = {}
-  for (const k in BASE) pal[k] = hex(plan.skin?.palette?.[k] ?? BASE[k])
-  const n = mesh.count, color = new Float32Array(n * 3), surface = new Float32Array(n * 4), slotOf = new Uint8Array(n)
+/** Schemes whose marks are light organs when the pattern suits it. */
+const GLOW_MARKS = { abyss: ['ocelli', 'speckle'], fungal: ['ocelli', 'speckle', 'veins'] }
+
+/**
+ * Choose the pattern layers for a plan. skin.pattern may be a kind, a layer spec, a list of up to two,
+ * or 'none'. Without one, the palette's environment and a seed decide.
+ */
+export function chooseLayers(skin, pal, seed) {
+  const given = skin.patterns ?? skin.pattern
+  if (given === 'none' || given === null || (Array.isArray(given) && !given.length)) return []
+  if (given !== undefined) return [given].flat().slice(0, 2).map((s, i) => layerSpec(s, seed, i))
+  const r = new Rng(seed).fork('pattern'), list = pal.patterns.filter(p => PATTERNS[p])
+  if (r.chance(0.08)) return []
+  const roll = r.next(), first = list[roll < 0.45 ? 0 : roll < 0.75 ? 1 : Math.min(list.length - 1, 2 + r.int(0, 1))] ?? r.pick(PRIMARY)
+  const out = [layerSpec({ kind: first, coverage: r.range(0.3, 0.7), size: r.range(0.85, 1.2) }, seed, 0)]
+  if (r.chance(0.5)) {
+    const pool = SECONDARY.filter(k => k !== first && !(first === 'bellyLine' && k === 'flankStripe'))
+    const second = r.pick(pool)
+    out.push(layerSpec({ kind: second, coverage: r.range(0.3, 0.7), color: second === 'bellyLine' ? 'mark2' : 'mark' }, seed, 1))
+  }
+  return out
+}
+
+/** Paint a mesh. opts may override skin fields (scheme, pattern, covering, ...). */
+export function paint(plan, mesh, opts = {}) {
+  const skin = { ...(plan.skin ?? {}), ...opts }, genome = plan.genome ?? {}
+  const seed = hash(`${genome.seed ?? 1}:${plan.clade ?? ''}:skin`)
+  const medium = skin.medium ?? CLADES.get(plan.clade)?.medium ?? 'land'
+  const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
+  const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
+  const layers = chooseLayers(skin, pal, seed)
+  for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.85; l.color = 'glow' }
+  if (pal.flags.markGlow) for (const l of layers) if (l.kind === 'reticulated' || l.kind === 'veins') { l.glow = pal.flags.markGlow; l.invert = l.kind === 'reticulated' }
+
+  const n = mesh.count, slotOf = new Uint8Array(n).fill(SLOT.flesh)
   for (const g of mesh.groups) for (let i = g.start; i < g.start + g.count; i++) slotOf[mesh.index[i]] = g.slot
-  const tone = (chain, t, theta, out) => {
-    const c = plan.chains[chain], d = Math.cos(theta)
-    if (c.role === 'leg' || c.role === 'arm' || c.role === 'digit') { const k = smoothstep(0.15, 0.75, t); for (let i = 0; i < 3; i++) out[i] = lerp(lerp(pal.flank[i], pal.dorsal[i], 0.4), pal.limb[i], k); return out }
-    const up = smoothstep(0.1, 0.8, d), down = smoothstep(0.15, -0.7, d)
-    for (let i = 0; i < 3; i++) out[i] = lerp(lerp(pal.flank[i], pal.dorsal[i], up), pal.ventral[i], down)
+  const coords = bodyCoords(plan, mesh), ref = refRadius(plan)
+  const flesh = new Uint8Array(n), membrane = new Uint8Array(n)
+  for (let v = 0; v < n; v++) { flesh[v] = slotOf[v] === SLOT.flesh || slotOf[v] === SLOT.strand ? 1 : 0; membrane[v] = slotOf[v] === SLOT.membrane ? 1 : 0 }
+
+  // Context the patterns need: eyes for masks, the trunk's extent for saddles.
+  const eyes = plan.parts.filter(p => p.kind === 'eye' && p.at).map(p => ({ p: p.at, r: (p.radius ?? 0.02) * plan.unit }))
+  const spineK = plan.chains.findIndex(c => c.role === 'spine'), T = coords.tables[spineK]
+  const trunk = T ? [T.offset + T.sign * T.U[T.U.length >> 1], T.U[T.U.length - 1] * 0.5] : null
+  const pat = evalPatterns(plan, mesh, coords, layers, { eyes, trunk }, flesh)
+  const veins = evalPatterns(plan, mesh, coords, [layerSpec({ kind: 'veins', coverage: 0.4, size: 0.8 }, seed, 5)], {}, membrane)
+
+  // Work in display (gamma) space for mixing: steps look even, like a painter's.
+  const G = {}
+  for (const k in pal.linear) G[k] = pal.linear[k].map(toGamma)
+  const markOf = layers.map(l => G[l.color] ?? G.mark)
+  const regionKind = plan.regions.map(r => /mouth|throat|maw/.test(r) ? 'mouth' : /socket|eye/.test(r) ? 'socket' : /nostril|spiracle|vent|pore/.test(r) ? 'nostril' : /gill/.test(r) ? 'gill' : 'skin')
+
+  // Hard part roots, for collars, gums and cuticles; eyes for the dark rim round them.
+  const roots = rootGrid(partRoots(plan, mesh, slotOf))
+  // Limb joints, for darker flexor creases and worn calluses on knees and knuckles.
+  const joints = limbJoints(plan)
+  let hip = 0, legs = 0
+  for (const f of plan.contacts) { const c = plan.chains[f.chain]; hip += c.point(0)[1]; legs++ }
+  hip = legs ? hip / legs : (plan.bounds?.max?.[1] ?? 1) * 0.5
+  const dustH = plan.grounded ? Math.max(0.02, hip * 0.22) : 0
+
+  const color = new Float32Array(n * 3), patternColor = new Float32Array(n * 3), surface = new Float32Array(n * 4)
+  const pattern = new Float32Array(n).fill(1), patternGlow = new Float32Array(n)
+  const P = mesh.position, N = mesh.normal, F = mesh.field, I = mesh.info, UV = mesh.uv
+  const base = [0, 0, 0], mark = [0, 0, 0], tmp = [0, 0, 0]
+  const mixTo = (a, b, t) => { a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t }
+  const mul = (a, s) => { a[0] *= s; a[1] *= s; a[2] *= s }
+  const set = (a, b) => { a[0] = b[0]; a[1] = b[1]; a[2] = b[2] }
+  const nf = 1 / (ref * 2.2)
+  const flat = pal.flags.flat
+
+  for (let v = 0; v < n; v++) {
+    const v3 = v * 3, v4 = v * 4, slot = slotOf[v], ao = F[v4], curv = F[v4 + 1], thick = F[v4 + 2], along = F[v4 + 3]
+    const px = P[v3], py = P[v3 + 1], pz = P[v3 + 2], partIx = mesh.part[v], spec = partIx >= 0 ? plan.parts[partIx] : null
+    let rough = cover.roughness, glow = 0, detail = cover.depth, pmask = 0, dust = dustH ? 1 - smoothstep(0, dustH, py) : 0
+    if (slot === SLOT.flesh || slot === SLOT.strand) {
+      const up = coords.up[v], ext = coords.ext[v], limb = coords.limb[v]
+      // Countershading on the trunk; limbs go from body colour to limb colour to the extremity.
+      const wave = noise3(px * nf * 3, py * nf * 3, pz * nf * 3, (seed >>> 8) & 0xffff) * 0.12
+      const dorsalW = smoothstep(flat ? 0.3 : 0.05, 0.9, up + wave), ventralW = smoothstep(flat ? -0.5 : -0.2, flat ? -0.95 : -0.85, up + wave)
+      set(base, G.flank); mixTo(base, G.dorsal, dorsalW); mixTo(base, G.ventral, ventralW)
+      if (limb > 0) {
+        set(tmp, G.limb); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, up) * 0.35)
+        mixTo(tmp, G.extremity, smoothstep(0.8, 1, ext))
+        mixTo(base, tmp, limb * smoothstep(0.15, 0.6, ext))
+      }
+      if (limb < 1 && ext > 0.6) mixTo(base, G.extremity, (1 - limb) * smoothstep(0.82, 1.02, ext) * (flat ? 0.3 : 0.55) * (1 - ventralW * 0.6))
+      // Slow colour drift so large areas never look flat.
+      const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 3)
+      mul(base, 1 + drift * 0.1 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.1)
+      // Marks.
+      const f = pat.field[v], li = pat.layer[v]
+      if (layers.length) {
+        set(mark, markOf[li] ?? G.mark)
+        if (layers[li]?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.25); mul(mark, 1 + drift * 0.06) }
+        const inner = pat.inner[v]
+        if (inner > 0) {
+          if (layers.some(l => l.kind === 'ocelli')) mixTo(base, G.accent, inner * 0.9)
+          else { set(tmp, base); mixTo(tmp, mark, 0.32); mixTo(tmp, G.accent, 0.08); mixTo(base, tmp, inner) }
+        }
+        pmask = pat.mask[v]
+        patternGlow[v] = f < 0.4 ? layers[li]?.glow ?? 0 : 0
+      } else set(mark, base)
+      pattern[v] = f
+      // Thin skin shows the blood.
+      const thin = 1 - smoothstep(0.03, 0.2, thick)
+      if (thin > 0) { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.4); mixTo(base, tmp, thin * 0.14); mixTo(mark, tmp, thin * 0.08) }
+      // Knees and knuckles: darker in the fold, worn pale on the point.
+      const jc = jointWear(joints, I[v4] | 0, px, py, pz, N[v3], N[v3 + 1], N[v3 + 2])
+      if (jc.callus > 0) { mixTo(base, G.callus, jc.callus * 0.55); mixTo(mark, G.callus, jc.callus * 0.45); rough += jc.callus * 0.12; detail += jc.callus * 0.3 }
+      if (jc.fold > 0) { mul(base, 1 - jc.fold * 0.22); mul(mark, 1 - jc.fold * 0.22) }
+      // Collars where hard parts meet skin.
+      const col = collar(roots, px, py, pz)
+      if (col.w > 0) {
+        const to = col.kind === 'tooth' ? G.inner : col.kind === 'eye' ? G.socket : G.hard
+        const w = col.kind === 'eye' ? col.w * 0.7 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
+        mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.08
+      }
+      // Regions cut by carves.
+      const rk = regionKind[I[v4 + 3] | 0]
+      if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.35, 1, ao)); set(base, tmp); set(mark, tmp); pmask = 0; rough = 0.3; detail = 0.15 }
+      else if (rk === 'socket') { mixTo(base, G.socket, 0.85); set(mark, base); pmask = 0; rough = 0.45; detail *= 0.4 }
+      else if (rk === 'nostril') { mixTo(base, G.socket, 0.8); set(mark, base); pmask *= 0.3 }
+      else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); set(mark, base); pmask = 0; rough = 0.35 }
+      if (slot === SLOT.strand) { mixTo(base, G.extremity, UV[v * 2 + 1] * 0.5); mixTo(mark, G.extremity, UV[v * 2 + 1] * 0.5) }
+      // Wear: ridges a little paler, creases darker and rougher.
+      if (curv > 0) { mixTo(base, G.callus, curv * 0.18); mixTo(mark, G.callus, curv * 0.12) }
+      else { mul(base, 1 + curv * 0.35); mul(mark, 1 + curv * 0.35); rough += -curv * 0.08 }
+      detail *= lerp(1, 0.55, ventralW) * (1 - smoothstep(0.85, 1, ext) * 0.3)
+    } else if (slot === SLOT.hard) {
+      hardColor(spec?.kind, along, G, base, seed, px, py, pz)
+      set(mark, base)
+      rough = spec?.kind === 'tooth' ? 0.28 : lerp(0.55, 0.3, along)
+      detail = 0.4
+    } else if (slot === SLOT.eye) {
+      const pf = eyeColor(UV[v * 2], UV[v * 2 + 1], [mesh.chainT[v4], mesh.chainT[v4 + 1], mesh.chainT[v4 + 2], mesh.chainT[v4 + 3]], G, base, seed + partIx)
+      mark[0] = 0.012; mark[1] = 0.012; mark[2] = 0.018
+      pattern[v] = clamp(pf, -1, 1); pmask = 1
+      rough = 0.04; detail = 0; dust = 0
+    } else if (slot === SLOT.membrane) {
+      set(base, G.membrane)
+      const thin = 1 - smoothstep(0.1, 0.5, thick)
+      set(tmp, G.inner); mixTo(base, tmp, thin * 0.25)
+      set(mark, G.inner); mul(mark, 0.7); mixTo(mark, G.membrane, 0.25)
+      pattern[v] = veins.field[v]; pmask = 0.75
+      rough = 0.38; detail = 0.2
+    } else if (slot === SLOT.gel) {
+      set(base, G.glow); set(mark, base)
+      glow = 1; rough = 0.12; detail = 0.05
+    }
+    // Shared shading: occlusion, then dust on everything near the ground.
+    const occ = lerp(0.38, 1, clamp(ao) ** 1.2)
+    if (slot !== SLOT.eye) { mul(base, occ); mul(mark, occ) }
+    if (dust > 0 && slot !== SLOT.eye) {
+      const d = dust * dust * (slot === SLOT.hard ? 0.4 : 0.45) * (0.75 + 0.25 * noise3(px * 40 * nf, py * 40 * nf, pz * 40 * nf, 3))
+      set(tmp, G.dust); mul(tmp, occ)
+      mixTo(base, tmp, d); mixTo(mark, tmp, d * 0.9); rough += d * 0.2
+    }
+    for (let i = 0; i < 3; i++) { color[v3 + i] = toLinear(clamp(base[i])); patternColor[v3 + i] = toLinear(clamp(mark[i])) }
+    surface[v4] = clamp(rough, 0.03, 1); surface[v4 + 1] = glow; surface[v4 + 2] = clamp(detail); surface[v4 + 3] = clamp(pmask)
+  }
+  return {
+    color, surface, pattern, patternColor, patternGlow,
+    palette: pal, covering: cover, layers,
+    material: { covering: cover.name, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank }
+  }
+}
+
+/**
+ * Resolve the pattern into plain vertex colour, for MeshStandardMaterial and GLB export.
+ * soft is the edge width in field units; vertex colours cannot be sharper than the mesh.
+ */
+export function bakeColor(painted, { soft = 0.06 } = {}) {
+  const { color, pattern, patternColor, surface } = painted, n = pattern.length, out = new Float32Array(n * 3)
+  for (let v = 0; v < n; v++) {
+    const k = surface[v * 4 + 3] * (1 - smoothstep(-soft, soft, pattern[v]))
+    for (let i = 0; i < 3; i++) out[v * 3 + i] = color[v * 3 + i] + (patternColor[v * 3 + i] - color[v * 3 + i]) * k
+  }
+  return out
+}
+
+function hardColor(kind, along, G, out, seed, x, y, z) {
+  const a = clamp(along)
+  if (kind === 'tooth') {
+    for (let i = 0; i < 3; i++) out[i] = lerp(G.tooth[i] * 0.82, G.tooth[i], Math.sqrt(a))
+    const gum = smoothstep(0.14, 0.02, a)
+    for (let i = 0; i < 3; i++) out[i] = lerp(out[i], G.inner[i], gum * 0.8)
     return out
   }
-  const A = [0, 0, 0], B = [0, 0, 0]
-  for (let v = 0; v < n; v++) {
-    const v3 = v * 3, v4 = v * 4, slot = slotOf[v], ao = mesh.field[v4], along = mesh.field[v4 + 3]
-    if (slot === SLOT.hard) { for (let i = 0; i < 3; i++) A[i] = lerp(pal.hard[i], pal.hardTip[i], along * along) }
-    else if (slot === SLOT.eye) { const r = Math.hypot(mesh.uv[v * 2], mesh.uv[v * 2 + 1]); for (let i = 0; i < 3; i++) A[i] = r < 0.2 ? 0.003 : r < 0.55 ? pal.iris[i] * lerp(1.2, 0.5, r / 0.55) : 0.02 }
-    else if (slot === SLOT.membrane) for (let i = 0; i < 3; i++) A[i] = pal.membrane[i]
-    else if (slot === SLOT.gel) for (let i = 0; i < 3; i++) A[i] = pal.glow[i]
-    else {
-      tone(mesh.info[v4], mesh.chainT[v4], mesh.chainT[v4 + 1], A)
-      const m = mesh.info[v4 + 2]
-      if (m > 0.01) { tone(mesh.info[v4 + 1], mesh.chainT[v4 + 2], mesh.chainT[v4 + 3], B); for (let i = 0; i < 3; i++) A[i] = lerp(A[i], B[i], m) }
-      if (mesh.info[v4 + 3] > 0) for (let i = 0; i < 3; i++) A[i] = lerp(A[i], pal.inner[i], 0.75)
-    }
-    const dark = lerp(0.35, 1, clamp(ao))
-    for (let i = 0; i < 3; i++) color[v3 + i] = A[i] * (slot === SLOT.eye ? 1 : dark)
-    surface[v4] = slot === SLOT.eye ? 0.06 : slot === SLOT.hard ? 0.35 : 0.65
-    surface[v4 + 1] = slot === SLOT.gel ? 1 : 0; surface[v4 + 2] = 1
+  if (kind === 'claw') {
+    const k = smoothstep(0.35, 1, a) ** 1.4
+    for (let i = 0; i < 3; i++) out[i] = lerp(G.hard[i] * 0.8, G.hardTip[i] * 0.9, k)
+    return out
   }
-  return { color, surface }
+  // Horns, spines, plates: dark root, growth rings, polished pale tip.
+  const ring = Math.sin(a * 22 + noise3(x * 30, y * 30, z * 30, seed & 0xffff) * 1.2) * (1 - a) * 0.07
+  const k = smoothstep(0.15, 1, a) ** 1.5
+  for (let i = 0; i < 3; i++) out[i] = lerp(G.hard[i], G.hardTip[i], k) * (1 + ring)
+  const root = smoothstep(0.08, 0, a)
+  for (let i = 0; i < 3; i++) out[i] *= 1 - root * 0.35
+  return out
 }
+
+/** Iris, limbus and sclera per vertex. The pupil goes in the pattern field so it stays sharp. */
+function eyeColor(u, v, ch, G, out, seed) {
+  const pupil = PUPILS[ch[0] | 0] ?? 'round', iris = ch[1] || 0.62, size = ch[2] || 0.4, form = ch[3] | 0
+  if (form === 1) {
+    const f = eyeShade(u, v, 'facets')
+    for (let i = 0; i < 3; i++) out[i] = lerp(G.socket[i] * 0.6, G.iris[i] * 0.7, f)
+    return 1
+  }
+  if (form === 2) { for (let i = 0; i < 3; i++) out[i] = lerp(G.iris[i] * 0.35, G.socket[i] * 0.4, smoothstep(0.2, 0.8, Math.hypot(u, v))); return 1 }
+  const x = u / iris, y = v / iris, r = Math.hypot(x, y), ang = Math.atan2(y, x)
+  if (r < 1) {
+    const fib = noise3(Math.cos(ang) * 5, Math.sin(ang) * 5, r * 2.5, seed & 0xffff) * 0.22 + Math.cos(ang * 31 + r * 6) * 0.05
+    const collar = Math.exp(-(((r - size - 0.12) / 0.08) ** 2)) * 0.22, limbal = smoothstep(0.78, 1, r)
+    for (let i = 0; i < 3; i++) out[i] = G.iris[i] * (1 + fib + collar) * lerp(1.1, 0.8, r) * (1 - limbal * 0.75)
+  } else {
+    const edge = smoothstep(1, 1.12, r)
+    for (let i = 0; i < 3; i++) out[i] = lerp(G.iris[i] * 0.2, G.sclera[i], edge)
+  }
+  return pupilShape(pupil, x, y, size)
+}
+
+/** Base ring of every hard part and eye: centre, radius and kind. */
+function partRoots(plan, mesh, slotOf) {
+  const acc = new Map(), P = mesh.position, F = mesh.field
+  for (let v = 0; v < mesh.count; v++) {
+    const p = mesh.part[v]
+    if (p < 0) continue
+    const slot = slotOf[v], kind = plan.parts[p].kind
+    if (slot === SLOT.hard ? F[v * 4 + 3] > 0.02 : slot === SLOT.eye ? F[v * 4 + 3] < 1 : true) continue
+    let a = acc.get(p)
+    if (!a) acc.set(p, a = { x: 0, y: 0, z: 0, n: 0, pts: [], kind: slot === SLOT.eye ? 'eye' : kind })
+    a.x += P[v * 3]; a.y += P[v * 3 + 1]; a.z += P[v * 3 + 2]; a.n++; a.pts.push(v)
+  }
+  const out = []
+  for (const a of acc.values()) {
+    const c = [a.x / a.n, a.y / a.n, a.z / a.n]
+    let r = 0
+    for (const v of a.pts) r = Math.max(r, Math.hypot(P[v * 3] - c[0], P[v * 3 + 1] - c[1], P[v * 3 + 2] - c[2]))
+    if (a.kind === 'eye') r *= 1.1
+    if (r > 0) out.push({ c, r, kind: a.kind, reach: r * (a.kind === 'eye' ? 1.9 : a.kind === 'tooth' ? 1.6 : 2.1) })
+  }
+  return out
+}
+
+const COL = { w: 0, kind: '' }
+/** Bucket roots in a coarse grid so each vertex checks only its own cell. */
+function rootGrid(roots) {
+  const h = Math.max(1e-4, ...roots.map(r => r.reach)), cells = new Map(), key = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
+  for (const R of roots) {
+    const lo = R.c.map(v => Math.floor((v - R.reach) / h)), hi = R.c.map(v => Math.floor((v + R.reach) / h))
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+      const k = key(x, y, z); let list = cells.get(k)
+      if (!list) cells.set(k, list = [])
+      list.push(R)
+    }
+  }
+  return { h, cells, key }
+}
+function collar(grid, x, y, z) {
+  COL.w = 0; COL.kind = ''
+  const list = grid.cells.get(grid.key(Math.floor(x / grid.h), Math.floor(y / grid.h), Math.floor(z / grid.h)))
+  if (!list) return COL
+  for (const R of list) {
+    const d = Math.hypot(x - R.c[0], y - R.c[1], z - R.c[2])
+    if (d > R.reach) continue
+    const w = 1 - smoothstep(R.r * 0.9, R.reach, d)
+    if (w > COL.w) { COL.w = w; COL.kind = R.kind }
+  }
+  return COL
+}
+
+/** Interior joints of legs, arms and digits, with the direction each one juts out. */
+function limbJoints(plan) {
+  const byChain = new Map()
+  for (const c of plan.chains) {
+    if (!['leg', 'arm', 'digit', 'wing'].includes(c.role)) continue
+    const list = []
+    for (let j = 1; j < c.joints.length; j++) {
+      const J = plan.joints[c.joints[j]], prev = plan.joints[c.joints[j - 1]].pos, next = j + 1 < c.joints.length ? plan.joints[c.joints[j + 1]].pos : null
+      const t = c.jt[j], r = c.radiusAt(t) * (c.widthAt(t) + c.heightAt(t)) / 2
+      let out = next ? [J.pos[0] - (prev[0] + next[0]) / 2, J.pos[1] - (prev[1] + next[1]) / 2, J.pos[2] - (prev[2] + next[2]) / 2] : [0, -0.3, 1]
+      const l = Math.hypot(...out)
+      if (l < r * 0.05 && next) continue
+      out = out.map(v => v / (l || 1))
+      list.push({ p: J.pos, r, out, end: !next })
+    }
+    byChain.set(c.id, list)
+  }
+  return byChain
+}
+
+const JW = { callus: 0, fold: 0 }
+function jointWear(joints, chain, x, y, z, nx, ny, nz) {
+  JW.callus = 0; JW.fold = 0
+  const list = joints.get(chain)
+  if (!list) return JW
+  for (const j of list) {
+    const d = Math.hypot(x - j.p[0], y - j.p[1], z - j.p[2])
+    if (d > j.r * 2) continue
+    const near = 1 - smoothstep(j.r * 0.8, j.r * 2, d), facing = nx * j.out[0] + ny * j.out[1] + nz * j.out[2]
+    JW.callus = Math.max(JW.callus, near * smoothstep(0.25, 0.8, facing) * (j.end ? 0.7 : 1))
+    JW.fold = Math.max(JW.fold, near * smoothstep(-0.1, -0.7, facing))
+  }
+  return JW
+}
+
+export { SCHEMES }

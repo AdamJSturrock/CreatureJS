@@ -79,7 +79,7 @@ export function render(mesh, view, W, H, mode = 'color') {
     }
     img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2]
   }
-  const A = mesh, N = A.normal, C = A.color, F = A.surface
+  const A = mesh, N = A.normal, C = A.color, F = A.surface, PF = A.pattern, PC = A.patternColor, PG = A.patternGlow
   fill(w, h, P, mesh.index, (o, z, i, a, b, c, area) => {
     if (z <= zb[o]) return
     zb[o] = z
@@ -94,10 +94,21 @@ export function render(mesh, view, W, H, mode = 'color') {
     const sky = 0.5 + 0.5 * nn[1], hv = norm([sun[0] + f[0], sun[1] + f[1], sun[2] + f[2]]), rough = F ? g(F, 4, 0) : 0.7
     const gloss = 2 / Math.max(0.0016, rough ** 4), sp = Math.max(0, dot(nn, hv)) ** gloss * Math.min(40, gloss * 0.04) * 0.12, fr = (1 - Math.max(0, dot(nn, f))) ** 4
     const key = Math.max(0, nl * 0.9 + 0.1) * sh * 2.3, glow = F ? g(F, 4, 1) : 0
+    // The pattern field is sharpened per pixel, as the materials do: edge width from its screen-space slope.
+    let mk = 0, pg = 0
+    if (PF && mode === 'color') {
+      const x0 = P[A0 * 3], y0 = P[A0 * 3 + 1], x1 = P[A1 * 3], y1 = P[A1 * 3 + 1], x2 = P[A2 * 3], y2 = P[A2 * 3 + 1]
+      const f0 = PF[A0], f1 = PF[A1], f2 = PF[A2], det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) || 1e-9
+      const dx = ((f1 - f0) * (y2 - y0) - (f2 - f0) * (y1 - y0)) / det, dy = ((f2 - f0) * (x1 - x0) - (f1 - f0) * (x2 - x0)) / det
+      const wdt = Math.abs(dx) + Math.abs(dy) + 1e-4, pf = a * f0 + b * f1 + c * f2, e = clamp((pf + wdt) / (2 * wdt))
+      mk = (F ? g(F, 4, 3) : 1) * (1 - e * e * (3 - 2 * e))
+      if (PG) pg = (a * PG[A0] + b * PG[A1] + c * PG[A2]) * mk
+    }
     for (let j = 0; j < 3; j++) {
-      const base = mode === 'clay' ? 0.42 : g(C, 3, j)
+      let base = mode === 'clay' ? 0.42 : g(C, 3, j)
+      if (mk > 0) base += (g(PC, 3, j) - base) * mk
       const amb = [0.62, 0.72, 0.86][j] * sky * 0.75 + [0.36, 0.30, 0.24][j] * (1 - sky) * 0.6
-      img[q + j] = base * (key * [1, 0.95, 0.86][j] + amb) + sp * key * 0.5 + fr * (1 - rough * 0.8) * 0.3 * sky + base * glow * 2.5
+      img[q + j] = base * (key * [1, 0.95, 0.86][j] + amb) + sp * key * 0.5 + fr * (1 - rough * 0.8) * 0.3 * sky + base * (glow + pg) * 2.5
     }
   })
   const out = new Uint8Array(W * H * 3)

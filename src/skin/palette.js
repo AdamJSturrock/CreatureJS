@@ -1,0 +1,218 @@
+// Palettes are authored in OKLCH with ecological logic, then pass the same
+// contrast rules, so no seed gives mud, clown colours or pastel toys.
+// Most of the body is low in chroma; one small accent carries the saturation.
+
+import { Rng } from '../core/rng.js'
+import { clamp, lerp } from '../core/math.js'
+import { oklch, toHex, toOklch, linear, hueDelta } from './color.js'
+
+/** Every colour role a palette fills. */
+export const ROLES = ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'accent', 'inner', 'socket', 'hard', 'hardTip',
+  'membrane', 'glow', 'iris', 'sclera', 'mark', 'mark2', 'tooth', 'dust', 'callus']
+const BODY = ['dorsal', 'flank', 'ventral', 'limb', 'extremity']
+
+/**
+ * Authored schemes. Body roles are [L, C] or [L, C, hue]; a missing hue is the scheme's `hue`.
+ * `patterns` lists the markings the environment favours, most likely first.
+ * `media` says where the scheme makes sense. `flat` allows a weakly countershaded body
+ * (deep water, warning colours). `bold` lets the marks carry chroma. `markGlow` makes marks emit.
+ */
+export const SCHEMES = {
+  forest: { about: 'Olive and bark under a closed canopy, dark disruptive stripes, rust throat', hue: 112,
+    dorsal: [0.32, 0.04], flank: [0.4, 0.04, 100], ventral: [0.7, 0.03, 85], limb: [0.27, 0.03, 95], extremity: [0.2, 0.02, 70],
+    mark: [0.18, 0.025, 85], mark2: [0.56, 0.045, 92], accent: [0.58, 0.16, 35], hard: [0.3, 0.025, 70], hardTip: [0.78, 0.035, 85],
+    iris: [0.72, 0.15, 78], glow: 165, patterns: ['stripes', 'marbling', 'spots', 'bands'], media: ['land', 'air'] },
+  jungle: { about: 'Deep teal-green with black rosettes, a yellow signal on the throat', hue: 152,
+    dorsal: [0.3, 0.035], flank: [0.38, 0.035], ventral: [0.68, 0.028, 115], limb: [0.25, 0.028], extremity: [0.18, 0.018],
+    mark: [0.15, 0.02, 175], mark2: [0.58, 0.05, 150], accent: [0.74, 0.16, 95], hard: [0.26, 0.02, 80], hardTip: [0.76, 0.04, 90],
+    iris: [0.76, 0.16, 100], glow: 150, patterns: ['rosettes', 'spots', 'reticulated', 'stripes'], media: ['land'] },
+  savanna: { about: 'Tawny gold over white, dark rosettes or blotches, burnt-orange signal', hue: 72,
+    dorsal: [0.52, 0.065], flank: [0.6, 0.06], ventral: [0.84, 0.02, 85], limb: [0.5, 0.055], extremity: [0.26, 0.025, 60],
+    mark: [0.25, 0.035, 55], mark2: [0.82, 0.025, 85], accent: [0.55, 0.14, 38], hard: [0.3, 0.02, 65], hardTip: [0.82, 0.03, 85],
+    iris: [0.72, 0.14, 72], glow: 90, patterns: ['rosettes', 'spots', 'reticulated', 'mask', 'stripes'], media: ['land', 'air'] },
+  desert: { about: 'Pale sand, a darker saddle and fine speckle, rust signal', hue: 78,
+    dorsal: [0.6, 0.05], flank: [0.67, 0.045], ventral: [0.86, 0.015], limb: [0.58, 0.045], extremity: [0.4, 0.035, 60],
+    mark: [0.4, 0.05, 62], mark2: [0.84, 0.03, 85], accent: [0.55, 0.15, 32], hard: [0.36, 0.03, 65], hardTip: [0.86, 0.03, 85],
+    iris: [0.78, 0.12, 95], glow: 75, patterns: ['saddle', 'speckle', 'bands', 'flankStripe', 'mask'], media: ['land', 'air'] },
+  canyon: { about: 'Rust and red rock, dark bands, a blue throat patch', hue: 52,
+    dorsal: [0.42, 0.075], flank: [0.5, 0.07], ventral: [0.8, 0.03, 75], limb: [0.36, 0.055], extremity: [0.24, 0.03],
+    mark: [0.24, 0.045, 45], mark2: [0.76, 0.04, 70], accent: [0.6, 0.12, 235], hard: [0.3, 0.025, 50], hardTip: [0.8, 0.035, 75],
+    iris: [0.7, 0.14, 60], glow: 60, patterns: ['bands', 'tailRings', 'flankStripe', 'speckle'], media: ['land'] },
+  tundra: { about: 'Snow and grey stone, near-neutral, dark points, a blood-red signal', hue: 240,
+    dorsal: [0.72, 0.012], flank: [0.8, 0.01], ventral: [0.9, 0.008], limb: [0.64, 0.012], extremity: [0.26, 0.012],
+    mark: [0.36, 0.015, 250], mark2: [0.6, 0.02, 240], accent: [0.5, 0.14, 22], hard: [0.26, 0.012, 60], hardTip: [0.84, 0.02, 80],
+    iris: [0.74, 0.09, 220], glow: 200, patterns: ['socks', 'mask', 'speckle', 'saddle'], media: ['land', 'air', 'sea'] },
+  slate: { about: 'Alpine stone with lichen flecks, orange signal', hue: 250,
+    dorsal: [0.36, 0.018], flank: [0.44, 0.016], ventral: [0.7, 0.012, 80], limb: [0.3, 0.014], extremity: [0.22, 0.01],
+    mark: [0.2, 0.012], mark2: [0.64, 0.04, 110], accent: [0.64, 0.15, 58], hard: [0.24, 0.01, 60], hardTip: [0.78, 0.02, 80],
+    iris: [0.74, 0.13, 85], glow: 190, patterns: ['speckle', 'marbling', 'saddle', 'bands'], media: ['land', 'air'] },
+  abyss: { about: 'Lightless water: black-red body, cyan photophores', hue: 18, flat: true,
+    dorsal: [0.22, 0.05], flank: [0.25, 0.05], ventral: [0.3, 0.055, 14], limb: [0.2, 0.04], extremity: [0.16, 0.02],
+    mark: [0.13, 0.02], mark2: [0.4, 0.06, 20], accent: [0.78, 0.14, 200], hard: [0.2, 0.02, 30], hardTip: [0.6, 0.04, 40],
+    iris: [0.3, 0.05, 260], sclera: [0.18, 0.02, 20], glow: 200, patterns: ['ocelli', 'speckle', 'veins', 'bellyLine'], media: ['sea'] },
+  pelagic: { about: 'Open water: blue-grey back, white belly on a sharp line, yellow fin edge', hue: 245,
+    dorsal: [0.32, 0.04], flank: [0.45, 0.028], ventral: [0.86, 0.01, 240], limb: [0.3, 0.035], extremity: [0.24, 0.025],
+    mark: [0.2, 0.03], mark2: [0.86, 0.01], accent: [0.76, 0.15, 95], hard: [0.24, 0.02, 250], hardTip: [0.8, 0.02, 80],
+    iris: [0.26, 0.04, 250], glow: 210, patterns: ['bellyLine', 'bands', 'speckle', 'flankStripe'], media: ['sea', 'air'] },
+  reef: { about: 'Cobalt with black bars and a yellow eyespot', hue: 255,
+    dorsal: [0.38, 0.085], flank: [0.45, 0.08], ventral: [0.78, 0.03, 220], limb: [0.34, 0.07], extremity: [0.26, 0.045],
+    mark: [0.19, 0.04, 260], mark2: [0.84, 0.12, 95], accent: [0.82, 0.16, 95], hard: [0.3, 0.03, 250], hardTip: [0.82, 0.03, 90],
+    iris: [0.82, 0.15, 95], glow: 180, patterns: ['bands', 'ocelli', 'stripes', 'tailRings'], media: ['sea'] },
+  volcanic: { about: 'Charcoal and ash, thin ember cracks that hold heat', hue: 30, markGlow: 0.5,
+    dorsal: [0.2, 0.01], flank: [0.26, 0.012], ventral: [0.48, 0.015, 40], limb: [0.18, 0.008], extremity: [0.14, 0.005],
+    mark: [0.55, 0.17, 42], mark2: [0.34, 0.015], accent: [0.7, 0.18, 50], hard: [0.16, 0.008, 40], hardTip: [0.55, 0.02, 50],
+    iris: [0.78, 0.17, 58], glow: 45, bold: true, patterns: ['reticulated', 'veins', 'marbling'], media: ['land'] },
+  marsh: { about: 'Murky olive with marbled blotches, a yellow belly, orange signal', hue: 102,
+    dorsal: [0.34, 0.045], flank: [0.41, 0.045, 96], ventral: [0.66, 0.06, 98], limb: [0.3, 0.04], extremity: [0.25, 0.03],
+    mark: [0.2, 0.03, 115], mark2: [0.6, 0.06, 100], accent: [0.62, 0.15, 32], hard: [0.26, 0.02, 70], hardTip: [0.74, 0.04, 90],
+    iris: [0.66, 0.13, 72], glow: 130, patterns: ['marbling', 'spots', 'speckle', 'bellyLine'], media: ['land', 'sea'] },
+  dusk: { about: 'Violet-grey of a long twilight, magenta signal, gold eyes', hue: 305,
+    dorsal: [0.34, 0.035], flank: [0.42, 0.032], ventral: [0.72, 0.018, 320], limb: [0.29, 0.03], extremity: [0.22, 0.02],
+    mark: [0.21, 0.035, 290], mark2: [0.7, 0.04, 310], accent: [0.62, 0.18, 350], hard: [0.24, 0.02, 300], hardTip: [0.8, 0.03, 60],
+    iris: [0.78, 0.13, 85], glow: 320, patterns: ['stripes', 'ocelli', 'marbling', 'flankStripe'], media: ['land', 'air', 'sea'] },
+  warning: { about: 'Blue-black with one bold warning colour in bands or spots', hue: 270, flat: true, bold: true,
+    dorsal: [0.21, 0.02], flank: [0.23, 0.02], ventral: [0.3, 0.02], limb: [0.19, 0.015], extremity: [0.15, 0.01],
+    mark: [0.8, 0.16, 92], mark2: [0.62, 0.19, 40], accent: [0.8, 0.16, 92], hard: [0.18, 0.01, 270], hardTip: [0.5, 0.02, 270],
+    iris: [0.22, 0.02, 270], glow: 95, patterns: ['bands', 'tailRings', 'spots', 'stripes'], media: ['land', 'sea', 'air'] },
+  bone: { about: 'Bleached bone and ivory, grey-brown cracks, a dark red signal', hue: 85,
+    dorsal: [0.72, 0.028], flank: [0.78, 0.022], ventral: [0.88, 0.012], limb: [0.66, 0.028], extremity: [0.36, 0.028, 60],
+    mark: [0.44, 0.032, 60], mark2: [0.66, 0.03, 70], accent: [0.5, 0.14, 25], hard: [0.36, 0.025, 60], hardTip: [0.9, 0.02, 85],
+    iris: [0.45, 0.12, 30], glow: 40, patterns: ['reticulated', 'bands', 'speckle', 'socks'], media: ['land', 'air'] },
+  oilslick: { about: 'Near-black with an oil-film sheen, teal signal, chartreuse eyes', hue: 290, sheen: 'iridescent',
+    dorsal: [0.2, 0.03], flank: [0.25, 0.035, 250], ventral: [0.38, 0.03, 210], limb: [0.18, 0.02], extremity: [0.14, 0.015],
+    mark: [0.12, 0.02], mark2: [0.4, 0.05, 220], accent: [0.72, 0.14, 175], hard: [0.15, 0.015, 280], hardTip: [0.55, 0.03, 250],
+    iris: [0.82, 0.15, 115], glow: 170, patterns: ['marbling', 'bellyLine', 'veins', 'speckle'], media: ['land', 'sea', 'air'] },
+  ochre: { about: 'Red clay and ochre over cream, dark mask and socks, a blue flash', hue: 58,
+    dorsal: [0.45, 0.07], flank: [0.53, 0.065], ventral: [0.8, 0.03, 75], limb: [0.4, 0.055], extremity: [0.24, 0.03],
+    mark: [0.26, 0.045, 45], mark2: [0.82, 0.03, 75], accent: [0.52, 0.15, 258], hard: [0.28, 0.02, 50], hardTip: [0.84, 0.03, 80],
+    iris: [0.82, 0.13, 100], glow: 80, patterns: ['bands', 'saddle', 'mask', 'socks'], media: ['land'] },
+  glacier: { about: 'Blue-white ice, slate marks, a red-orange signal', hue: 215,
+    dorsal: [0.55, 0.03], flank: [0.65, 0.025], ventral: [0.86, 0.01], limb: [0.48, 0.03], extremity: [0.26, 0.025],
+    mark: [0.32, 0.04, 225], mark2: [0.84, 0.02], accent: [0.64, 0.15, 30], hard: [0.3, 0.02, 230], hardTip: [0.86, 0.02, 200],
+    iris: [0.6, 0.1, 190], glow: 195, patterns: ['spots', 'stripes', 'socks', 'mask'], media: ['land', 'sea', 'air'] },
+  fungal: { about: 'Pale cave flesh, violet veining, green bioluminescent organs', hue: 330,
+    dorsal: [0.48, 0.02], flank: [0.56, 0.018], ventral: [0.76, 0.012], limb: [0.44, 0.02], extremity: [0.36, 0.03, 350],
+    mark: [0.32, 0.03, 300], mark2: [0.78, 0.03, 320], accent: [0.84, 0.15, 145], hard: [0.5, 0.02, 320], hardTip: [0.88, 0.02, 320],
+    iris: [0.24, 0.03, 320], glow: 145, patterns: ['veins', 'speckle', 'ocelli'], media: ['land', 'sea'] },
+  ash: { about: 'Smoke and charcoal, near-monochrome, a single red signal', hue: 60,
+    dorsal: [0.3, 0.01], flank: [0.4, 0.01], ventral: [0.68, 0.012], limb: [0.26, 0.008], extremity: [0.17, 0.006],
+    mark: [0.15, 0.008], mark2: [0.82, 0.01], accent: [0.58, 0.17, 25], hard: [0.18, 0.008, 60], hardTip: [0.8, 0.015, 80],
+    iris: [0.8, 0.14, 88], glow: 30, patterns: ['stripes', 'mask', 'socks', 'saddle', 'speckle'], media: ['land', 'air'] },
+  rust: { about: 'Iron-red world: oxide brown, black stripes, a teal signal', hue: 48,
+    dorsal: [0.34, 0.06], flank: [0.42, 0.055], ventral: [0.7, 0.035, 65], limb: [0.29, 0.045], extremity: [0.2, 0.025],
+    mark: [0.17, 0.03, 40], mark2: [0.66, 0.05, 55], accent: [0.72, 0.12, 185], hard: [0.24, 0.02, 40], hardTip: [0.8, 0.03, 70],
+    iris: [0.76, 0.15, 75], glow: 180, patterns: ['stripes', 'spots', 'reticulated', 'tailRings'], media: ['land'] },
+  lichen: { about: 'Grey-green with pale lichen blotches, a magenta signal', hue: 130,
+    dorsal: [0.46, 0.03], flank: [0.54, 0.026], ventral: [0.76, 0.018, 100], limb: [0.4, 0.026], extremity: [0.28, 0.018],
+    mark: [0.26, 0.026, 140], mark2: [0.78, 0.06, 110], accent: [0.6, 0.16, 335], hard: [0.26, 0.015, 90], hardTip: [0.8, 0.03, 90],
+    iris: [0.72, 0.13, 78], glow: 140, patterns: ['speckle', 'marbling', 'spots', 'mask'], media: ['land', 'air'] }
+}
+
+/** Blood pigments a planet may use. They colour mouths, gills, membranes and thin skin. */
+export const BLOOD = { haem: 24, cyanin: 235, chloro: 145, erythrin: 335, vanadin: 85 }
+
+const NICHE = {
+  hunter: ['stripes', 'rosettes', 'spots', 'marbling', 'mask'],
+  ambusher: ['marbling', 'reticulated', 'speckle', 'rosettes'],
+  grazer: ['flankStripe', 'saddle', 'bellyLine', 'socks', 'spots'],
+  browser: ['reticulated', 'spots', 'bands', 'socks'],
+  scavenger: ['saddle', 'speckle', 'mask', 'socks'],
+  filterer: ['bellyLine', 'speckle', 'bands'],
+  engineer: ['bands', 'marbling', 'tailRings']
+}
+
+/** Schemes that suit a medium, for picking one at random. */
+export function schemesFor(medium = 'land') {
+  const m = medium === 'amphibious' ? 'land' : medium
+  return Object.keys(SCHEMES).filter(k => SCHEMES[k].media.includes(m))
+}
+
+const wrap = h => (h % 360 + 360) % 360
+const bloodHue = planet => {
+  const b = planet?.blood ?? planet?.ancestry?.blood
+  if (b === undefined || b === null) return BLOOD.haem
+  if (typeof b === 'string' && b in BLOOD) return BLOOD[b]
+  if (typeof b === 'number' && b <= 360 && !(b > 0xff)) return b
+  if (typeof b === 'object' && 'hue' in b) return b.hue
+  return toOklch(linear(b))[2]
+}
+const starOf = planet => planet?.light?.star ?? planet?.star ?? planet?.world?.light?.star
+
+/**
+ * Build a palette.
+ * opts: scheme (name, or omitted for a seeded pick), hueShift (degrees), planet ({ blood, star } and so on),
+ *       seed (number or string), medium, niche, vary (0 no seeded variation, 1 default), roles (hex overrides).
+ * Returns { scheme, about, patterns, lch, roles (hex), linear (linear rgb), flags }.
+ */
+export function palette(opts = {}) {
+  const rng = new Rng(opts.seed ?? 1).fork('palette'), vary = opts.vary ?? 1
+  const names = schemesFor(opts.medium)
+  const scheme = opts.scheme && SCHEMES[opts.scheme] ? opts.scheme : rng.fork('scheme').pick(names.length ? names : Object.keys(SCHEMES))
+  const S = SCHEMES[scheme], j = rng.fork('jitter')
+  const shift = (opts.hueShift ?? 0) + j.bell() * 3 * vary, lMul = 1 + j.bell() * 0.035 * vary, cMul = 1 + j.bell() * 0.1 * vary
+  const star = starOf(opts.planet), blood = bloodHue(opts.planet)
+  const lch = {}
+  const take = (role, v) => {
+    if (!v) return null
+    let [L, C, H = S.hue] = v
+    H = wrap(H + shift)
+    L = clamp(L * (role === 'accent' || role === 'glow' ? 1 : lMul), 0.08, 0.96)
+    if (BODY.includes(role) || role === 'mark' || role === 'mark2') C *= cMul
+    if (star === 'red' || star === 'M') { if (BODY.includes(role)) { L *= 0.84; C *= 0.9 } }
+    else if (star === 'blue' || star === 'B' || star === 'O') { if (BODY.includes(role)) { L = lerp(L, 0.95, 0.14); C *= 0.82 } }
+    return [L, C, H]
+  }
+  for (const r of ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'mark', 'mark2', 'accent', 'hard', 'hardTip', 'iris', 'sclera']) lch[r] = take(r, S[r])
+  const d = lch.dorsal, f = lch.flank
+  lch.sclera ??= j.chance(0.2) ? [0.74, 0.02, wrap(70 + shift)] : [0.2, 0.02, d[2]]
+  lch.inner = [0.42, 0.12, blood]
+  lch.socket = [Math.min(0.24, d[0] * 0.5), 0.03, wrap(d[2] + hueDelta(d[2], blood) * 0.3)]
+  lch.membrane = [clamp(f[0] * 0.8 + 0.12, 0.35, 0.62), 0.07, wrap(f[2] + hueDelta(f[2], blood) * 0.55)]
+  lch.glow = [0.86, 0.17, wrap((opts.planet?.glow ?? S.glow) + shift)]
+  lch.tooth = [0.86, 0.025, wrap(80 + hueDelta(80, lch.hardTip[2]) * 0.3)]
+  lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]
+  lch.callus = [clamp(f[0] * 0.7 + 0.18), 0.015, f[2]]
+  discipline(lch, S)
+  const lin = {}, roles = {}
+  for (const r of ROLES) { lin[r] = oklch(...lch[r]); roles[r] = toHex(lin[r]) }
+  for (const r in opts.roles ?? {}) if (ROLES.includes(r)) { lin[r] = linear(opts.roles[r]); roles[r] = toHex(lin[r]); lch[r] = toOklch(lin[r]) }
+  const prefer = NICHE[opts.niche] ?? []
+  const patterns = [...S.patterns.filter(p => prefer.includes(p)), ...S.patterns.filter(p => !prefer.includes(p))]
+  return { scheme, about: S.about, patterns, lch, roles, linear: lin, flags: { flat: !!S.flat, bold: !!S.bold, markGlow: S.markGlow ?? 0, sheen: S.sheen ?? null } }
+}
+
+/**
+ * The fixed contrast rules. Mutates OKLCH triplets in place.
+ * Body: chroma at most 0.085, pale colours near neutral (no pastel), hues within 30 degrees of the back (no clown),
+ * belly at least 0.14 lighter than the back unless the scheme is flat, marks at least 0.14 away from the flank
+ * in lightness so they read in greyscale, extremities no lighter than limbs, accent saturated but small.
+ */
+export function discipline(lch, S = {}) {
+  const base = lch.dorsal[2]
+  for (const r of BODY) {
+    const c = lch[r]
+    c[0] = clamp(c[0], 0.12, 0.95)
+    c[1] = Math.min(c[1], 0.085, Math.max(0.012, 0.085 - Math.max(0, c[0] - 0.55) * 0.3))
+    if (c[2] > 80 && c[2] < 128) c[1] = Math.min(c[1], 0.048)   // yellow and olive turn sickly or toy-like when strong
+    else if (c[2] >= 128 && c[2] < 200) c[1] = Math.min(c[1], 0.05)
+    const dh = hueDelta(base, c[2])
+    if (Math.abs(dh) > 30 && r !== 'ventral') c[2] = wrap(base + Math.sign(dh) * 30)
+    if (r === 'ventral' && Math.abs(dh) > 30) c[1] = Math.min(c[1], 0.04)
+  }
+  const d = lch.dorsal, v = lch.ventral, f = lch.flank
+  if (!S.flat && v[0] < d[0] + 0.14) v[0] = Math.min(0.95, d[0] + 0.14)
+  if (!S.flat && v[0] < d[0] + 0.14) d[0] = v[0] - 0.14
+  if (f[0] < d[0]) f[0] = d[0]
+  if (lch.extremity[0] > lch.limb[0] + 0.05) lch.extremity[0] = lch.limb[0] + 0.05
+  for (const r of ['mark', 'mark2']) {
+    const m = lch[r]
+    if (!S.bold) m[1] = Math.min(m[1], r === 'mark2' ? 0.12 : 0.09)
+    const gap = m[0] - f[0]
+    if (Math.abs(gap) < 0.14) m[0] = clamp(gap < 0 || f[0] > 0.8 ? f[0] - 0.14 : f[0] + 0.14, 0.08, 0.95)
+  }
+  const a = lch.accent
+  a[0] = clamp(a[0], 0.48, 0.84); a[1] = clamp(a[1], 0.11, 0.19)
+  const i = lch.iris
+  i[1] = Math.min(i[1], 0.17)
+  return lch
+}

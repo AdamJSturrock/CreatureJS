@@ -1,0 +1,159 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { palette, SCHEMES, ROLES, discipline } from '../src/skin/palette.js'
+import { oklch, toOklch, toHex, hex } from '../src/skin/color.js'
+import { PATTERNS, layerSpec } from '../src/skin/patterns.js'
+import { covering, COVERINGS } from '../src/skin/coverings.js'
+import { detailMap, DETAILS, clearDetailCache } from '../src/skin/textures.js'
+import { paint, bakeColor } from '../src/skin/paint.js'
+import { resolveGenome, grow } from '../src/genome/genome.js'
+import '../src/clades/index.js'
+import { buildBody } from '../src/body/build.js'
+
+const BODY = ['dorsal', 'flank', 'ventral', 'limb', 'extremity']
+
+test('OKLCH round trip', () => {
+  for (const [L, C, H] of [[0.5, 0.08, 40], [0.3, 0.03, 250], [0.8, 0.02, 100]]) {
+    const back = toOklch(oklch(L, C, H))
+    assert.ok(Math.abs(back[0] - L) < 1e-3 && Math.abs(back[1] - C) < 1e-3, `${L} ${C} ${H} -> ${back}`)
+  }
+  assert.equal(toHex(hex(0x3f5a5c)), 0x3f5a5c)
+})
+
+test('every scheme and seed passes the contrast rules', () => {
+  for (const scheme of Object.keys(SCHEMES)) for (let seed = 0; seed < 25; seed++) {
+    const p = palette({ scheme, seed, hueShift: (seed % 5) * 40 - 80 }), S = SCHEMES[scheme]
+    for (const r of ROLES) assert.ok(Number.isInteger(p.roles[r]) && p.roles[r] >= 0 && p.roles[r] <= 0xffffff, `${scheme} ${r}`)
+    for (const r of BODY) {
+      const [L, C] = p.lch[r]
+      assert.ok(C <= 0.0851, `${scheme}/${seed} ${r} chroma ${C}`)
+      if (L > 0.75) assert.ok(C <= 0.06, `${scheme}/${seed} ${r} pastel ${L} ${C}`)
+    }
+    if (!S.flat) assert.ok(p.lch.ventral[0] >= p.lch.dorsal[0] + 0.139, `${scheme}/${seed} countershading`)
+    assert.ok(Math.abs(p.lch.mark[0] - p.lch.flank[0]) >= 0.139, `${scheme}/${seed} mark reads in grey`)
+    assert.ok(p.lch.accent[1] >= 0.109, `${scheme}/${seed} accent chroma`)
+  }
+})
+
+test('palettes are seeded, varied and follow hueShift', () => {
+  const a = palette({ scheme: 'forest', seed: 3 }), b = palette({ scheme: 'forest', seed: 3 }), c = palette({ scheme: 'forest', seed: 4 })
+  assert.deepEqual(a.roles, b.roles)
+  assert.notDeepEqual(a.roles, c.roles)
+  const d = palette({ scheme: 'forest', seed: 3, hueShift: 60 })
+  const dh = ((d.lch.dorsal[2] - a.lch.dorsal[2]) % 360 + 360) % 360
+  assert.ok(Math.abs(dh - 60) < 1, `hue moved ${dh}`)
+  assert.ok(new Set(Array.from({ length: 40 }, (_, s) => palette({ seed: s }).scheme)).size >= 8, 'seeds reach many schemes')
+  assert.ok(palette({ seed: 1, medium: 'sea' }).flags !== undefined && SCHEMES[palette({ seed: 2, medium: 'sea' }).scheme].media.includes('sea'))
+})
+
+test('discipline repairs a clown palette (positive control)', () => {
+  const lch = { dorsal: [0.85, 0.2, 330], flank: [0.6, 0.25, 140], ventral: [0.5, 0.2, 60], limb: [0.4, 0.3, 250], extremity: [0.9, 0.1, 20], mark: [0.62, 0.2, 100], mark2: [0.6, 0.2, 100], accent: [0.3, 0.02, 0], iris: [0.5, 0.3, 50] }
+  discipline(lch)
+  for (const r of BODY) assert.ok(lch[r][1] <= 0.0851, r)
+  assert.ok(lch.ventral[0] >= lch.dorsal[0] + 0.139)
+  assert.ok(Math.abs(lch.mark[0] - lch.flank[0]) >= 0.139)
+  assert.ok(lch.accent[1] >= 0.11)
+})
+
+test('coverings scale their detail with size', () => {
+  for (const k of Object.keys(COVERINGS)) assert.ok(DETAILS.includes(COVERINGS[k].detail), k)
+  const small = covering('scale', { allo: { detail: 0.5 } }), big = covering('scale', { allo: { detail: 8 } })
+  assert.ok(big.size > small.size * 10)
+  assert.equal(covering({ base: 'fur', roughness: 0.5 }).roughness, 0.5)
+})
+
+test('detail maps tile, are cached and stay fast', () => {
+  clearDetailCache()
+  for (const k of DETAILS) detailMap(k, { seed: 9 })
+  clearDetailCache()
+  for (const k of DETAILS) {
+    const t = performance.now(), m = detailMap(k), ms = performance.now() - t, n = m.size
+    assert.equal(n, 256); assert.equal(m.normal.length, n * n * 4)
+    assert.ok(ms < 60, `${k} took ${ms.toFixed(1)} ms`)
+    assert.equal(detailMap(k), m, 'cached')
+    // Tiling: the jump across the wrap edge is like any other neighbour step.
+    let edge = 0, inner = 0
+    for (let j = 0; j < n; j++) { edge += Math.abs(m.height[j * n] - m.height[j * n + n - 1]); inner += Math.abs(m.height[j * n + n / 2] - m.height[j * n + n / 2 - 1]) }
+    assert.ok(edge < inner * 2.5 + 1, `${k} seam ${edge.toFixed(2)} vs ${inner.toFixed(2)}`)
+    let lo = 1, hi = 0
+    for (const h of m.height) { lo = Math.min(lo, h); hi = Math.max(hi, h) }
+    assert.ok(hi - lo > 0.5, `${k} has relief`)
+  }
+})
+
+const plan = grow(resolveGenome({ clade: 'stalker', seed: 4 }))
+const game = buildBody(plan, 'game')
+
+test('paint fills every channel and is deterministic', () => {
+  const a = paint(plan, game, { pattern: 'spots' }), b = paint(plan, game, { pattern: 'spots' }), n = game.count
+  assert.equal(a.color.length, n * 3); assert.equal(a.surface.length, n * 4); assert.equal(a.pattern.length, n); assert.equal(a.patternColor.length, n * 3)
+  for (const arr of [a.color, a.surface, a.pattern, a.patternColor]) for (const x of arr) assert.ok(Number.isFinite(x))
+  for (let i = 0; i < n * 3; i++) assert.ok(a.color[i] >= 0 && a.color[i] <= 1)
+  for (let i = 0; i < n; i++) assert.ok(a.surface[i * 4] > 0 && a.surface[i * 4] <= 1)
+  assert.deepEqual(a.color, b.color)
+  assert.deepEqual(a.pattern, b.pattern)
+})
+
+test('patterns make marks, and bakeColor resolves them', () => {
+  for (const kind of ['stripes', 'spots', 'rosettes', 'reticulated', 'marbling', 'bands', 'speckle']) {
+    const p = paint(plan, game, { pattern: kind })
+    let inside = 0
+    for (let v = 0; v < game.count; v++) if (p.pattern[v] < 0 && p.surface[v * 4 + 3] > 0.5 && game.part[v] < 0) inside++
+    const share = inside / game.count
+    assert.ok(share > (kind === 'speckle' ? 0.005 : 0.02) && share < 0.6, `${kind} covers ${(share * 100).toFixed(1)}%`)
+  }
+  const none = paint(plan, game, { pattern: 'none' }), spots = paint(plan, game, { pattern: 'spots' })
+  let marked = 0
+  for (let v = 0; v < game.count; v++) if (game.part[v] < 0 && none.pattern[v] < 0) marked++
+  assert.equal(marked, 0, 'no pattern, no marks on flesh')
+  const baked = bakeColor(spots)
+  let diff = 0
+  for (let i = 0; i < baked.length; i++) diff += Math.abs(baked[i] - spots.color[i])
+  assert.ok(diff > 1, 'baked colour shows the marks')
+})
+
+test('pattern fields do not tear between neighbours', () => {
+  const p = paint(plan, game, { pattern: 'stripes' }), I = game.index, P = game.position
+  let big = 0, edges = 0
+  for (let i = 0; i < I.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = I[i + e], b = I[i + (e + 1) % 3]
+    if (game.part[a] >= 0 || game.part[b] >= 0) continue
+    edges++
+    const d = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2])
+    if (Math.abs(p.pattern[a] - p.pattern[b]) > Math.max(0.3, d * 40)) big++
+  }
+  assert.ok(big / edges < 0.002, `${big} of ${edges} edges jump`)
+})
+
+test('markings are the same at every level of detail', () => {
+  const herd = buildBody(plan, 'herd'), a = paint(plan, game, { pattern: 'spots' }), b = paint(plan, herd, { pattern: 'spots' })
+  const c = paint(plan, herd, { pattern: [{ kind: 'spots', seed: 77 }] })
+  // Nearest game vertex for each herd flesh vertex, through a coarse grid.
+  const P = game.position, h = 0.02, grid = new Map(), key = (x, y, z) => `${Math.floor(x / h)},${Math.floor(y / h)},${Math.floor(z / h)}`
+  for (let v = 0; v < game.count; v++) if (game.part[v] < 0) { const k = key(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); (grid.get(k) ?? grid.set(k, []).get(k)).push(v) }
+  let same = 0, shifted = 0, n = 0
+  for (let v = 0; v < herd.count; v += 3) {
+    if (herd.part[v] >= 0) continue
+    const x = herd.position[v * 3], y = herd.position[v * 3 + 1], z = herd.position[v * 3 + 2]
+    let best = -1, bd = 1e9
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const g of grid.get(`${Math.floor(x / h) + i},${Math.floor(y / h) + j},${Math.floor(z / h) + k}`) ?? []) {
+      const d = (P[g * 3] - x) ** 2 + (P[g * 3 + 1] - y) ** 2 + (P[g * 3 + 2] - z) ** 2
+      if (d < bd) { bd = d; best = g }
+    }
+    if (best < 0 || bd > 1e-4) continue
+    n++
+    if ((a.pattern[best] < 0) === (b.pattern[v] < 0)) same++
+    if ((a.pattern[best] < 0) === (c.pattern[v] < 0)) shifted++
+  }
+  assert.ok(n > 200, `matched ${n}`)
+  assert.ok(same / n > 0.9, `same marks at both LODs: ${(same / n * 100).toFixed(1)}%`)
+  assert.ok(shifted / n < same / n - 0.05, `a different seed differs (control): ${(shifted / n * 100).toFixed(1)}%`)
+})
+
+test('every pattern kind evaluates', () => {
+  for (const kind of Object.keys(PATTERNS)) {
+    const p = paint(plan, game, { pattern: layerSpec(kind) })
+    assert.ok(p.pattern.every(Number.isFinite), kind)
+  }
+  assert.throws(() => layerSpec('tartan'), /Unknown pattern/)
+})
