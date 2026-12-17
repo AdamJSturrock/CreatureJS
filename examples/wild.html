@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Random creatures</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Xenofauna: random creatures on the move</title>
 <style>
 html,body{margin:0;height:100%;background:#3a3b3d;overflow:hidden;font:14px/1.3 system-ui,sans-serif;color:#eceae4}
 canvas{display:block}
@@ -15,78 +15,111 @@ button:hover{background:#2a2c2f}button.on{background:#e9e4d6;color:#1a1b1c}#new{
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createCreature, wild } from 'xenofauna'
-const renderer = new THREE.WebGLRenderer({ antialias: true })
+const SKY = 0x9fb0b8, renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight)
-renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.25
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.2
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
 document.body.prepend(renderer.domElement)
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3b3d); scene.fog = new THREE.Fog(0x3a3b3d, 22, 46)
-const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 200); camera.position.set(0, 9.5, 17)
-const home = () => { const z = Math.max(1, 1.45 / camera.aspect); camera.position.set(0, 11 * z, 20 * z); controls.target.set(0, 0.2, 0.9) }
-const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = 1.5; home()
-scene.add(new THREE.HemisphereLight(0xc4d2e2, 0x4a4034, 1.5))
-const sun = new THREE.DirectionalLight(0xfff0da, 3); sun.position.set(-7, 12, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048)
-Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; scene.add(sun)
-const rim = new THREE.DirectionalLight(0x9fc4ff, 1.2); rim.position.set(6, 5, -9); scene.add(rim)
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
-const grid = new THREE.GridHelper(120, 240, 0x2c2c2c, 0x56534c); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(SKY); scene.fog = new THREE.Fog(SKY, 22, 58)
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 200)
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = 1.52; controls.minDistance = 1; controls.maxDistance = 40
+scene.add(new THREE.HemisphereLight(0xcfe0ee, 0x6a5840, 1.5))
+const sun = new THREE.DirectionalLight(0xffe6c4, 3.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048)
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target)
 
-const N = 9, animals = []; let from = +(new URLSearchParams(location.search).get('from') ?? 700), act = 'walk', focus = null, run = 0
-const msg = document.getElementById('msg')
-window.report = { errors: [], built: [] }
-addEventListener('error', e => report.errors.push(e.message))
-const wait = () => new Promise(r => setTimeout(r, 0))
+// Endless rolling ground that follows the camera's animal. Heights come from a formula, so feet and hills agree.
+const rnd = (x, z) => { const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v) }
+const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (rnd(i, j) * (1 - a) + rnd(i + 1, j) * a) * (1 - b) + (rnd(i, j + 1) * (1 - a) + rnd(i + 1, j + 1) * a) * b }
+const hill = (x, z) => noise(x * 0.07, z * 0.07) * 1.5 + noise(x * 0.2 + 9, z * 0.2) * 0.12
+const SEG = 150, SPAN = 130, geo = new THREE.PlaneGeometry(SPAN, SPAN, SEG, SEG).rotateX(-Math.PI / 2); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3))
+const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); land.receiveShadow = true; land.frustumCulled = false; scene.add(land)
+const flatX = Float32Array.from(geo.attributes.position.array)
+const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0x6d6a62, roughness: 0.95, flatShading: true }), 900); rocks.castShadow = rocks.receiveShadow = true; rocks.frustumCulled = false; scene.add(rocks)
+const blade = new THREE.ConeGeometry(0.035, 0.42, 4).translate(0, 0.2, 0), grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ color: 0x7b7a45, roughness: 1 }), 5200); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass)
+let cx = 1e9, cz = 1e9
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), dry = new THREE.Color(0x9a8a62), moss = new THREE.Color(0x6f7443), soil = new THREE.Color(0x6b5842), col = new THREE.Color()
+function lay(x, z) {
+  const step = SPAN / SEG, nx = Math.round(x / step) * step, nz = Math.round(z / step) * step
+  if (Math.hypot(nx - cx, nz - cz) < 7) return
+  cx = nx; cz = nz
+  const p = geo.attributes.position, c = geo.attributes.color
+  for (let i = 0; i < p.count; i++) { const X = flatX[i * 3] + cx, Z = flatX[i * 3 + 2] + cz; p.setXYZ(i, X, hill(X, Z), Z); col.copy(dry).lerp(moss, noise(X * 0.15 + 40, Z * 0.15)).lerp(soil, noise(X * 0.6, Z * 0.6 + 70) * 0.55); c.setXYZ(i, col.r, col.g, col.b) }
+  p.needsUpdate = c.needsUpdate = true; geo.computeVertexNormals()
+  let n = 0, g = 0
+  for (let i = -42; i <= 42; i++) for (let j = -42; j <= 42; j++) {
+    const X = Math.floor(cx) + i, Z = Math.floor(cz) + j, r = rnd(X, Z)
+    if (r > 0.95 && n < 900) { const s = 0.3 + (r - 0.95) * 30, a = X + r; M.compose(V.set(a, hill(a, Z) + 0.02, Z), Q.setFromEuler(E.set(r * 9, r * 40, r * 5)), Sc.set(s, s * 0.7, s * 1.1)); rocks.setMatrixAt(n++, M) }
+    if (Math.abs(i) < 26 && Math.abs(j) < 26) for (let q = 0; q < 2; q++) { const a = X + rnd(X + q * 7.3, Z), b = Z + rnd(X, Z + q * 3.1); if (noise(a * 0.3, b * 0.3) > 0.5 && g < 5200) { const s = 0.5 + rnd(a, b); M.compose(V.set(a, hill(a, b), b), Q.setFromEuler(E.set(0.3 * (rnd(b, a) - 0.5), a * 9, 0.4 * (rnd(a, b) - 0.5))), Sc.set(1, s, 1)); grass.setMatrixAt(g++, M) } }
+  }
+  rocks.count = n; grass.count = g; rocks.instanceMatrix.needsUpdate = grass.instanceMatrix.needsUpdate = true
+}
+
+const N = innerWidth < 700 ? 5 : 9, animals = []; let from = +(new URLSearchParams(location.search).get('from') ?? 700), act = 'live', lead = null, run = 0, wide = false
+const msg = document.getElementById('msg'); window.report = { errors: [], built: [], animals }
+const note = t => { if (report.errors.length < 40) report.errors.push(t) }
+addEventListener('error', e => note(e.message))
+const wait = () => new Promise(r => setTimeout(r, 0)), pos = a => { const p = a.beast.motion.state.pos; return V.set(p[0] * a.k, p[1] * a.k, p[2] * a.k) }
 async function fill() {
-  const mine = ++run; focus = null
-  for (const a of animals.splice(0)) { scene.remove(a.pen); a.beast.dispose?.(); a.tag.remove() }
-  msg.hidden = false
+  const mine = ++run; lead = null; for (const a of animals.splice(0)) { scene.remove(a.pen); a.beast.dispose?.(); a.tag.remove() }
+  msg.hidden = false; lay(0, 0)
   for (let i = 0; i < N; i++) {
     const seed = from + i; msg.textContent = `Growing ${i + 1} of ${N}`; await wait(); if (mine !== run) return
-    const t0 = performance.now()
     try {
-      const beast = createCreature({ seed, size: wild(seed)?.size }, { renderer, quality: innerWidth < 700 ? 'herd' : 'game' }), d = beast.plan.info.design ?? {}
-      const box = new THREE.Box3(), b = beast.plan.bounds, ext = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2])
-      const pen = new THREE.Group(), k = 2.5 / ext; pen.scale.setScalar(k); pen.position.set((i % 3 - 1) * 5, beast.plan.grounded ? 0 : 0.9, (Math.floor(i / 3) - 1) * 4.4); pen.add(beast); scene.add(pen)
-      const tag = document.createElement('div'); tag.className = 'tag'
-      const s = beast.plan.size; tag.textContent = (s < 1 ? Math.round(s * 100) + ' cm' : s.toFixed(1) + ' m') + ' ' + ({ meat: 'hunter', plant: 'grazer', omni: 'forager', insect: 'insect eater', filter: 'filter feeder' }[d.diet] ?? '') + ' · seed ' + seed; document.body.append(tag)
-      animals.push({ beast, pen, tag, a: i * 0.7, k, R: 1.15 / k, next: 0 }); start(animals[animals.length - 1])
-      report.built.push([seed, Math.round(performance.now() - t0), Object.keys(beast.motion.gears ?? {}).length])
-    } catch (e) { report.errors.push(seed + ': ' + e.message); console.error(seed, e) }
+      const size = wild(seed)?.size ?? 2, W = Math.min(4.4, Math.max(1, 1.75 * size ** 0.3)), A = { W, k: W / size, pace: Math.min(1, (size / W) ** 0.5) }
+      const beast = createCreature({ seed, size }, { renderer, ground: (x, z) => hill(x * A.k, z * A.k) / A.k }), d = beast.plan.info.design ?? {}
+      const pen = new THREE.Group(), ring = i ? 4 + i * 0.9 : 0, th = i * 2.4; pen.scale.setScalar(A.k); pen.add(beast); scene.add(pen)
+      const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = (size < 1 ? Math.round(size * 100) + ' cm' : size.toFixed(1) + ' m') + ' ' + ({ meat: 'hunter', plant: 'grazer', omni: 'forager', insect: 'insect eater', filter: 'filter feeder' }[d.diet] ?? '') + ' · ' + seed; document.body.append(tag)
+      const wings = beast.plan.chains.some(c => c.role === 'wing'), x = Math.sin(th) * ring, z = Math.cos(th) * ring, air = d.domain === 'air' && !wings && beast.plan.grounded ? 0 : d.domain === 'air' ? 2.2 + W * 0.5 : beast.plan.grounded ? 0 : 1 + W * 0.45
+      Object.assign(A, { beast, pen, tag, d, air, h: th, mood: 'go', until: 0, next: 0, goal: null }); beast.position.set(x / A.k, (hill(x, z) + air) / A.k, z / A.k); beast.rotation.y = th; beast.updateMatrixWorld(true)
+      animals.push(A); report.built.push(seed); if (!lead) follow(A)
+    } catch (e) { note(seed + ': ' + e.message); console.error(seed, e) }
   }
   msg.hidden = true
 }
-const MODES = { idle: 'Idle', walk: 'Walk', run: 'Run', graze: 'Graze', drink: 'Drink', strike: 'Attack', call: 'Call', die: 'Die' }
-function start(a) {
-  const m = a.beast.motion; a.next = 0
-  try { m.setBehaviour?.(['graze', 'drink'].includes(act) ? act : null) } catch (e) { report.errors.push('behaviour ' + e.message) }
-}
+function follow(a) { lead = a; wide = false; const p = pos(a).clone(), r = 2.1 * a.W + 1.6; camera.position.set(p.x + r * 0.85, p.y + r * 0.42, p.z + r * 0.75); controls.target.copy(p).y += a.W * 0.22; document.querySelectorAll('.tag').forEach(t => t.style.fontWeight = t === a.tag ? 700 : 400) }
+const behave = (a, b) => { if (a.b !== b) { a.b = b; try { a.beast.motion.setBehaviour?.(b) } catch (e) { note('behaviour ' + e.message) } } }
+const play = (a, n) => { try { a.beast.play(n)?.catch?.(() => {}) } catch (e) { note(n + ' ' + e.message) } }
 function step(a, dt, t) {
-  const g = a.beast.motion.gears ?? { walk: 0.6 * a.beast.plan.size, run: 2 * a.beast.plan.size }
-  const v = act === 'walk' ? g.walk : act === 'run' ? Math.min(g.run ?? g.walk * 3, a.R * 2.6) : 0
-  a.a += v / a.R * dt
-  const input = v ? { velocity: [Math.sin(a.a) * v, 0, Math.cos(a.a) * v], heading: null } : { velocity: [0, 0, 0], heading: a.a }
-  if (['strike', 'call', 'die'].includes(act) && t > a.next) { a.next = t + (act === 'die' ? 1e9 : 3.5 + Math.random()); try { a.beast.play(act)?.catch?.(() => {}) } catch (e) { report.errors.push(act + ' ' + e.message) } }
-  a.beast.update(dt, input)
+  const m = a.beast.motion, g = m.gears ?? {}, p = pos(a).clone(), centre = lead ? pos(lead).clone() : p, walk = g.walk ?? 0.6 * a.beast.plan.size, sprint = g.run ?? walk * 3
+  let gear = 0
+  if (act === 'live') {
+    if (t > a.until) {
+      const r = Math.random(), eats = a.d.diet === 'plant'
+      if (a.mood !== 'go' || r < (a === lead ? 0.75 : 0.5)) { a.mood = Math.random() < 0.22 ? 'dash' : 'go'; a.until = t + 7 + Math.random() * 9 } else { a.mood = ['look', 'feed', 'feed', 'call', 'drink'][Math.floor(Math.random() * 5)]; a.until = t + 3.5 + Math.random() * 4; if (a.mood === 'call') play(a, 'call') }
+      behave(a, a.mood === 'feed' ? (a.d.domain === 'land' && (eats || a.d.diet === 'meat') ? 'graze' : null) : a.mood === 'drink' ? 'drink' : null); a.goal = null
+    }
+    gear = a.mood === 'go' ? walk : a.mood === 'dash' ? sprint * 0.8 : 0
+  } else if (act === 'walk') gear = walk; else if (act === 'run') gear = sprint
+  if (['strike', 'call', 'die'].includes(act) && t > a.next) { a.next = t + (act === 'die' ? 1e9 : 3.5 + Math.random()); play(a, act) }
+  // somewhere to go: the lead sets off across the land, the rest keep it company
+  if (gear && (!a.goal || Math.hypot(a.goal.x - p.x, a.goal.z - p.z) < a.W)) { const th = a === lead ? a.h + (Math.random() - 0.5) * 1.1 : Math.random() * 6.283, r = a === lead ? 22 + Math.random() * 14 : 4 + Math.random() * 9, o = a === lead ? p : { x: centre.x + Math.sin(lead?.h ?? 0) * 7, z: centre.z + Math.cos(lead?.h ?? 0) * 7 }; a.goal = { x: o.x + Math.sin(th) * r, z: o.z + Math.cos(th) * r } }
+  const far = a !== lead && Math.hypot(centre.x - p.x, centre.z - p.z); if (gear && far > 13) gear = Math.max(gear, sprint * 0.75)
+  let want = a.goal && gear ? Math.atan2(a.goal.x - p.x, a.goal.z - p.z) : a.h
+  for (const o of animals) if (o !== a && gear) { const q = pos(o), dx = p.x - q.x, dz = p.z - q.z, dd = Math.hypot(dx, dz), room = (a.W + o.W) * 0.75; if (dd < room && Math.abs(a.air - o.air) < 1.5) { const away = Math.atan2(dx, dz); want += Math.atan2(Math.sin(away - want), Math.cos(away - want)) * (1 - dd / room) * (a === lead ? 0.6 : 1.3) } }
+  const turn = Math.atan2(Math.sin(want - a.h), Math.cos(want - a.h)), rate = Math.min(g.turn ?? 1.4, 1.5); a.h += Math.max(-rate * dt, Math.min(rate * dt, turn))
+  a.v = (a.v ?? 0) + (gear - (a.v ?? 0)) * Math.min(1, dt * 2.2); if (a.v < walk * 0.05) a.v = 0
+  const rise = a.air ? Math.max(-1, Math.min(1, (hill(p.x, p.z) + a.air - p.y) * 0.9)) / a.k * (act === 'die' ? 0 : 1) : 0
+  a.beast.update(dt * a.pace, { velocity: [Math.sin(a.h) * a.v, rise, Math.cos(a.h) * a.v], heading: a.v ? null : a.h })
 }
-const bar = document.getElementById('bar')
-const add = (text, fn, id) => { const b = document.createElement('button'); b.textContent = text; if (id) b.id = id; b.onclick = () => fn(b); bar.append(b); return b }
+const bar = document.getElementById('bar'), add = (text, fn, id) => { const b = document.createElement('button'); b.textContent = text; if (id) b.id = id; b.onclick = () => fn(b); bar.append(b); return b }
 add('New creatures', () => { from = Math.floor(Math.random() * 1e6); fill() }, 'new')
-for (const m in MODES) { const b = add(MODES[m], () => { const was = act; act = m; for (const x of bar.children) x.classList.toggle('on', x === b); if (was === 'die') { fill() } else animals.forEach(start) }); b.classList.toggle('on', m === act) }
-renderer.domElement.addEventListener('dblclick', e => {
-  const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera)
-  let best = null, d = 1e9; for (const a of animals) { const c = centre(a), q = r.ray.distanceToPoint(c); if (q < 1.6 && q < d) { d = q; best = a } }
-  focus = focus === best ? null : best; if (!focus) home(); else { const c = centre(best); camera.position.copy(c).add(new THREE.Vector3(2.6, 1.3, 3.4)); controls.target.copy(c) }
-})
-const tmp = new THREE.Vector3()
-function centre(a) { const p = a.beast.motion.state.pos; return new THREE.Vector3(p[0], p[1], p[2]).multiplyScalar(a.k).add(a.pen.position).add(new THREE.Vector3(0, 0.7, 0)) }
+add('Next animal', () => { if (animals.length) follow(animals[(animals.indexOf(lead) + 1) % animals.length]) })
+add('Wide view', () => { wide = true; const p = pos(lead); camera.position.set(p.x + 9, p.y + 11, p.z + 16) })
+const modes = {}; for (const [m, t] of Object.entries({ live: 'Live', walk: 'Walk', run: 'Run', graze: 'Graze', drink: 'Drink', strike: 'Attack', call: 'Call', die: 'Die' })) { modes[m] = add(t, () => { const was = act; act = m; for (const k in modes) modes[k].classList.toggle('on', k === m); if (was === 'die' && m !== 'die') return fill(); for (const a of animals) { a.next = a.until = 0; a.goal = null; behave(a, m === 'graze' || m === 'drink' ? m : null) } }); modes[m].classList.toggle('on', m === act) }
+renderer.domElement.addEventListener('dblclick', e => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); let best = null, d = 1e9; for (const a of animals) { const c = pos(a).clone(); c.y += a.W * 0.25; const q = r.ray.distanceToPoint(c); if (q < a.W * 0.7 && q < d) { d = q; best = a } } if (best) follow(best) })
+const aim = new THREE.Vector3(), old = new THREE.Vector3()
 let last = performance.now(), frames = 0, acc = 0
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt; frames++; if (acc > 1) { report.fps = Math.round(frames / acc); acc = frames = 0 }
-  for (const a of animals) try { step(a, dt, now / 1000) } catch (e) { if (report.errors.length < 30) report.errors.push('update ' + e.message) }
-  if (focus) { const c = centre(focus), m = tmp.copy(c).sub(controls.target); camera.position.add(m); controls.target.copy(c) }
+  for (const a of animals) try { step(a, dt, now / 1000) } catch (e) { note('update ' + e.message) }
+  if (lead) {
+    const p = pos(lead); aim.copy(p).y += lead.W * 0.22; old.copy(controls.target); controls.target.lerp(aim, Math.min(1, dt * 6)); camera.position.add(controls.target).sub(old)
+    const floor = hill(camera.position.x, camera.position.z) + 0.3; if (camera.position.y < floor) camera.position.y = floor
+    lay(p.x, p.z); sun.target.position.copy(p); sun.position.copy(p).add(V.set(-12, 19, 9))
+  }
   controls.update(); renderer.render(scene, camera)
-  for (const a of animals) { const c = centre(a); c.y = a.pen.position.y - 0.35; c.project(camera); a.tag.style.left = (c.x + 1) / 2 * innerWidth + 'px'; a.tag.style.top = (1 - c.y) / 2 * innerHeight + 'px' }
+  for (const a of animals) { const c = pos(a).clone(); c.y += a.W * 0.62; c.project(camera); const on = c.z < 1 && Math.abs(c.x) < 1.1; a.tag.style.display = on ? '' : 'none'; a.tag.style.left = (c.x + 1) / 2 * innerWidth + 'px'; a.tag.style.top = (1 - c.y) / 2 * innerHeight + 'px' }
 })
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; if (!focus) home(); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight) })
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight) })
 fill()
 </script></body></html>
