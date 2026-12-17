@@ -55,7 +55,7 @@ export default defineClade({
     'arms.frill': gene(0.4, 1.5, 1, { axes: { ornate: 0.6 } }),
     'tentacles.count': count(8, 20, 16),
     'tentacles.length': gene(0.6, 1.5, 1, { axes: { robust: -0.3 } }),
-    'tentacles.spread': gene(0.3, 1.3, 0.85),
+    'tentacles.spread': gene(0.4, 1.5, 1.15),
     'tentacles.mix': gene(0, 1, 0.55),
     'core.size': gene(0.6, 1.4, 1),
     'glow.amount': gene(0.3, 1, 0.75, { axes: { ornate: 0.5 } }),
@@ -127,14 +127,15 @@ export default defineClade({
     for (let i = 0; i < NV; i++) {
       // the trunks leave from under the crown and fan round the dome, densest on the crown's side
       let an = tilt + (rv.next() - 0.5) * TAU * lerp(0.45, 1, i / NV)
-      const y0 = lerp(top - 0.03, rim + 0.3 * (top - rim), rv.range(0, 0.2)), steps = 4, path = []
-      for (let j = 0; j <= steps; j++) { path.push(onBell(an, lerp(y0, rim + 0.07, j / steps))); an += rv.range(-0.16, 0.16) }
-      veins.push({ path, r: 0.009 })
+      const y0 = lerp(top - 0.03, rim + 0.3 * (top - rim), rv.range(0, 0.2)), steps = 7, path = []
+      let da = 0
+      for (let j = 0; j <= steps; j++) { path.push(onBell(an, lerp(y0, rim + 0.07, j / steps))); da = da * 0.5 + rv.range(-0.12, 0.12); an += da }
+      veins.push({ path, r: 0.007 })
       for (let k = 0; k < 2; k++) {
-        const j0 = 1 + rv.int(0, 1), dir = rv.chance() ? 1 : -1, br = [path[j0]]
+        const j0 = 1 + rv.int(0, 3), dir = rv.chance() ? 1 : -1, br = [path[j0]]
         let ab = an + dir * 0.1
-        for (let j = 1; j <= 2; j++) { ab += dir * rv.range(0.12, 0.22); br.push(onBell(ab, lerp(path[j0][1], rim + 0.1, j / 2.2))) }
-        veins.push({ path: br, r: 0.006 })
+        for (let j = 1; j <= 3; j++) { ab += dir * rv.range(0.07, 0.15); br.push(onBell(ab, lerp(path[j0][1], rim + 0.1, j / 3.3))) }
+        veins.push({ path: br, r: 0.0045 })
       }
     }
     // Flutes: three to a rib, from under the crown to the rim.
@@ -176,7 +177,7 @@ export default defineClade({
       const up = norm(add([0, 1, 0], scale3(h, 0.15)))
       b.mass({ on: bell, at: mad(crownAt, [0, -1, 0], 0.02), r: [0.11 * CS, 0.06 * CS, 0.11 * CS], blend: 0.05 })
       b.part('horn', { on: bell, at: mad(crownAt, up, 0.02 * CS), dir: up, bend: h, length: 1.0 * CS, radius: 0.13 * CS * BB, curve: turns * TAU, curl: 0.55, twist: 0,
-        ridge: 0.13, ridges: 24, flat: 0.72, base: 0.3, thin: -0.2, blunt: 0.25, sides: 14, rings: 40, sink: 0.4, slot: 'flesh', collar: { width: 1.1, height: 0.45 } })
+        ridge: 0.13, ridges: 24, flat: 0.72, base: 0.3, thin: -0.2, blunt: 0.25, sides: 14, rings: 40, sink: 0.4, slot: 'membrane', collar: { width: 1.1, height: 0.45 } })
       b.focus(mad(crownAt, up, 0.12 * CS), 0.22 * CS, 1.8)
     }
 
