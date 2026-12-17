@@ -3,7 +3,7 @@
 // composes at any scale.
 
 import * as THREE from 'three/webgpu'
-import { mix, positionWorld, positionLocal, mx_noise_float, uniform, vec3, float, instanceIndex, smoothstep, normalWorld } from 'three/tsl'
+import { mix, positionWorld, positionLocal, mx_noise_float, uniform, vec3, float, instanceIndex, smoothstep, normalWorld, normalView, positionViewDirection, dot } from 'three/tsl'
 import { Rng } from '../src/core/rng.js'
 
 function rockGeometry(seed, detail = 3) {
@@ -85,7 +85,7 @@ const KINDS = {
   bones: { rocks: 0.6, blades: 0.2, stalks: 0, crystals: 0.15 },
   fungus: { rocks: 0.6, blades: 0, stalks: 1.2 },
   coral: { rocks: 0.6, blades: 0.6, stalks: 1.2 },
-  clouds: {},
+  clouds: { clouds: 1 },
   none: {}
 }
 
@@ -119,8 +119,15 @@ export class Props {
       blade: bladeGeometry({ sides: 3, rings: 6, radius: 0.04, bend: 0.3, flat: 0.35 }),
       stalk: bladeGeometry({ sides: 5, rings: 10, radius: 0.05, bend: 0.22 }),
       bead: new THREE.IcosahedronGeometry(1, 1),
-      crystal: crystalGeometry()
+      crystal: crystalGeometry(),
+      puff: new THREE.IcosahedronGeometry(1, 3)
     }
+    // Clouds for fliers: soft, lit from above, fading at the rim so they read as vapour.
+    const cloud = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent: true, depthWrite: false })
+    const rimFade = dot(normalView, positionViewDirection).abs().pow(1.4)
+    cloud.colorNode = mix(this.tint.ground.mul(0.75), this.tint.fleck.mul(1.25), normalWorld.y.mul(0.5).add(0.5))
+    cloud.opacityNode = rimFade.mul(0.92)
+    this.cloudMat = cloud
     this.meshes = []
   }
 
@@ -214,6 +221,22 @@ export class Props {
       }
       mesh.count = tips.count = used
       this._add(mesh, false); this._add(tips, false)
+    }
+    if (k.clouds) {
+      // A sea of cloud below the flier, in banks of overlapping puffs.
+      const n = 260, mesh = new THREE.InstancedMesh(this.geo.puff, this.cloudMat, n), r = rng.fork('cloud')
+      let used = 0
+      for (let bank = 0; bank < 26 && used < n; bank++) {
+        const a = r.range(0, Math.PI * 2), d = Math.sqrt(r.range(0, 1)) * size * 26, bx = Math.cos(a) * d, bz = Math.sin(a) * d
+        const by = -size * r.range(2.2, 4.5), w = size * r.range(1.5, 4)
+        for (let i = 0; i < 10 && used < n; i++) {
+          const sc = w * r.range(0.25, 0.6)
+          p.set(bx + r.range(-1, 1) * w, by + r.range(-0.2, 0.35) * sc, bz + r.range(-1, 1) * w * 0.6)
+          mesh.setMatrixAt(used++, m4.compose(p, q.identity(), s.set(sc * 1.4, sc * 0.6, sc)))
+        }
+      }
+      mesh.count = used
+      this._add(mesh, false)
     }
     if (k.crystals) {
       const n = Math.round(30 * k.crystals), mesh = new THREE.InstancedMesh(this.geo.crystal, this.crystalMat, n), r = rng.fork('crystal')

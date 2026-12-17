@@ -4,7 +4,7 @@
 // sized from the creature each time its size changes.
 
 import * as THREE from 'three/webgpu'
-import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, sin, normalWorld, cameraPosition, mx_worley_noise_float } from 'three/tsl'
+import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, mx_worley_noise_float } from 'three/tsl'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { makeTerrain } from './terrain.js'
 import { Props } from './props.js'
@@ -70,12 +70,16 @@ export class Stage {
     scene.add(key, key.target, this.rim, this.rim.target, this.fill, this.under, this.under.target)
 
     // Ground: a disc of terrain under the animal, rebuilt when the scale changes.
-    this.groundTint = { low: uniform(new THREE.Color(0x1d1c1a)), high: uniform(new THREE.Color(0x2e2b27)), fleck: uniform(new THREE.Color(0x3b3a33)), scale: uniform(1) }
+    this.groundTint = { low: uniform(new THREE.Color(0x1d1c1a)), high: uniform(new THREE.Color(0x2e2b27)), fleck: uniform(new THREE.Color(0x3b3a33)), scale: uniform(1), caustic: uniform(0), light: uniform(new THREE.Color(0xd8f4ff)) }
     const gm = this.groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 })
     const gp = positionWorld.xz.div(this.groundTint.scale)
     const big = mx_noise_float(gp.mul(0.35)).mul(0.5).add(0.5), mid = mx_noise_float(gp.mul(2.3)).mul(0.5).add(0.5), fine = mx_noise_float(gp.mul(19)).mul(0.5).add(0.5)
     const cells = mx_worley_noise_float(gp.mul(5.5))
     gm.colorNode = mix(mix(this.groundTint.low, this.groundTint.high, big.mul(0.6).add(mid.mul(0.4))), this.groundTint.fleck, smoothstep(0.62, 0.8, fine).mul(0.6)).mul(smoothstep(0.0, 0.35, cells).mul(0.25).add(0.75))
+    // Under water, light from the surface dances on the floor.
+    const cp = gp.mul(1.6), wob = mx_noise_float(cp.mul(0.4).add(time.mul(0.07))).mul(0.6)
+    const caustic = smoothstep(0.0, 0.12, mx_worley_noise_float(cp.add(wob).add(time.mul(0.05)))).oneMinus().pow(2)
+    gm.emissiveNode = this.groundTint.light.mul(caustic.mul(this.groundTint.caustic).mul(0.12))
     gm.roughnessNode = float(0.75).add(fine.mul(0.2))
     this.ground = null
     this.water = null
@@ -142,7 +146,10 @@ export class Stage {
     this._makeGround(size, home)
     this.props.place(home, this.terrain, size, this.path)
     this.contact.visible = !!this.ground && grounded
-    this.scene.environmentIntensity = home.water ? 0.1 : 0.18
+    this.scene.environmentIntensity = home.water ? 0.1 : home.air ? 0.35 : 0.18
+    this.groundTint.caustic.value = home.water ? 1 : 0
+    this.groundTint.light.value.setHex(home.key)
+    this.fill.intensity = home.air ? 1.1 : home.water ? 0.7 : 0.55
   }
 
   _makeGround(size, home) {
