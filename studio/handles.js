@@ -84,6 +84,7 @@ export class Handles {
       const c = this.app.creature, next = genome?.skin?.design
       if (reason !== 'edit' || !c || !next) { if (reason !== 'drag') this.watching = null; return }
       const prev = c.plan.info?.design
+      if (shapeKey(prev) === shapeKey(next)) { this.watching = null; this.lastCmd = null; return }
       // an edit from the Edit panel comes without its command: an ornament it added is read from the design
       const added = (next.ornaments ?? []).find(o => !(prev?.ornaments ?? []).some(p => p.kind === o.kind))
       const cmd = this.lastCmd ?? (added ? { op: 'addOrnament', kind: added.kind } : {})
@@ -478,8 +479,6 @@ class Overlay {
       const jobs = el('span', { className: 'jobs', hidden: true })
       for (const j of JOB_LIST) jobs.append(el('button', { textContent: j, className: j === job ? 'on' : '', title: JOBS[j], onclick: () => this.h.run({ op: 'setJob', part: key, job: j }) }))
       this.badge.append(el('button', { textContent: job + ' ▾', title: JOBS[job], className: d.limbs[i].as ? 'on' : '', onclick: () => { jobs.hidden = !jobs.hidden } }), jobs)
-      const split = !!d.limbs[i].side
-      this.badge.append(el('button', { textContent: split ? 'one side' : 'both sides', title: 'Shape both sides together, or each alone', onclick: () => this.h.run({ op: 'mirror', part: key, on: split }) }))
     }
     const W = d.modules?.find(u => u.slot === 'whole')?.id
     if (W) this.badge.append(el('button', { textContent: 'free body', className: this.h.stuck ? 'on' : '', title: `Grow the body from its parts instead of the ${W.replace(/-/g, ' ')} body, so every part can be pulled`, onclick: () => { this.h.stuck = null; this.h.run({ op: 'freeBody' }) } }))
@@ -501,7 +500,7 @@ class Overlay {
     for (const it of items) {
       const cv = el('canvas', { width: 104, height: 72 })
       cv.draggable = false
-      const box = el('div', { className: 'item', title: `Drag on to the animal: ${it.label}` }, cv, el('span', { textContent: it.label }))
+      const box = el('div', { className: 'item', title: `Click to add ${it.label}, or drag it on to the animal` }, cv, el('span', { textContent: it.label }))
       box.addEventListener('pointerdown', e => this.drag(e, it, cv))
       this.shelf.append(box)
       canvases.push([it, cv])
@@ -532,6 +531,8 @@ class Overlay {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up)
       ghost.remove()
       const app = this.h.app, canvas = app.stage.renderer.domElement
+      // a click without a drag puts the part on where it grows by itself
+      if (Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) < 6) { this.h.run(it.cmd); return }
       if (document.elementFromPoint(u.clientX, u.clientY) !== canvas) return
       const r = canvas.getBoundingClientRect(), P = { ...app.pointer, ndc: new THREE.Vector2((u.clientX - r.left) / r.width * 2 - 1, -((u.clientY - r.top) / r.height) * 2 + 1) }
       const hit = app.pick?.hit(P)
@@ -551,6 +552,13 @@ function trunkAt(c, point) {
   const hip = plan.chains.find(ch => ch.name === 'hind.L'), fore = plan.chains.find(ch => ch.name === 'fore.L')
   const z0 = hip ? plan.joints[hip.joints[0]].pos[2] : plan.bounds.min[2], z1 = fore ? plan.joints[fore.joints[0]].pos[2] : plan.bounds.max[2]
   return (p.z - z0) / ((z1 - z0) || 1)
+}
+
+// The parts of a design that change the body's shape (not its colours, keeps, life or reasons).
+function shapeKey(d) {
+  if (!d) return ''
+  const { keep, skin, life, why, id, name, seed, pick, ...rest } = d
+  return JSON.stringify({ ...rest, head: rest.head && { ...rest.head, temper: 0 } })
 }
 
 function paintImage(cv, img) {

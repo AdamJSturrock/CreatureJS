@@ -101,13 +101,14 @@ Open the Studio as above, then click any part of the animal. The part lights up 
 
 The bar above **New animal** names the part and holds:
 
-- its **job**: leg, arm, wing, flipper or tentacle. A job comes from how the limb is used, and choosing one changes the limb to match: a wing grows skin between long fingers, a leg plants a foot.
-- **both sides** or **one side**, to shape each side of a pair alone.
+- its **job**: leg, arm, wing, flipper or tentacle. A job comes from how the limb is used, and choosing one changes the limb to match: arms end in clawed hands, a leg plants a foot, and wings make the animal a flier (skin wings on long fingers, or two pairs of veined wings on a shelled body).
 - **keep**: press Space and a new animal grows round the kept parts. Roll, keep what you love, roll again.
 - **roll**: a new one of just this part, in this animal's style.
-- **free body**, when it appears: some animals are grown whole by one module (a charger, a sprawler) that shapes the part itself. Freeing the body grows it from its parts instead, so everything can be pulled.
+- **free body**, on animals grown whole by one module (a charger, a sprawler, an arthropod): the body grows from its parts instead, so every part can be pulled. Edits that need it do this by themselves and say so.
 
-The shelf on the left holds parts for the selected place, each pictured on this animal in its own colours. Drag one on to the animal: horns, crests and heads root on the head, tails at the rump, and a pair of limbs where it lands along the trunk.
+The shelf on the left holds parts for the selected place, each pictured on this animal in its own colours. Click one to add it, or drag it on to the animal: horns, crests and heads root on the head, tails at the rump, and a pair of limbs where it lands along the trunk.
+
+Every edit either shows on the animal or says in one line why not and what would. Some bodies dress themselves (an arthropod grows its own horns, spines and glow), and every body has room for about sixty added shapes: when a new ornament does not fit, the Studio takes off the heaviest dressing (a mane, a hide, drapes) to make room, and says so.
 
 Every change is a command from `src/editor` (the list is `COMMANDS` in `src/editor/ops.js`), so it can be undone, replayed, stored, or sent by a program. In the browser console, `studio.editor.run({ op: 'setJob', part: 'fore', job: 'arm' })` does what lifting the front feet does. Each command keeps the animal able to live and says what it adjusted, such as moving the hips under the weight of an animal that now stands on two legs.
 

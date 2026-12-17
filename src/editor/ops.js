@@ -616,6 +616,17 @@ const OPS = {
   },
 
   randomize(d, cmd, notes) {
+    // roll until the part comes up different, so a roll always shows
+    const was = JSON.stringify(d)
+    for (let k = 0; k < 8; k++) {
+      const t = copy(d)
+      try { rollPart(t, { ...cmd, seed: `${cmd.seed ?? 1}/${k}` }, notes) } catch (e) { if (k === 7) throw e; continue }
+      if (JSON.stringify(t) !== was) { for (const key of Object.keys(d)) delete d[key]; Object.assign(d, t); return cmd.part }
+    }
+    no(`Nothing else came up for the ${partLabel(d, cmd.part)}; try another part`)
+  },
+
+  rollPart(d, cmd, notes) {
     const p = cmd.part, r = new Rng(hash(`${d.id ?? d.seed}/roll/${p}/${cmd.seed ?? 1}`))
     const wish = { ...lifeOf(d) }
     if (WALKERS.includes(d.plan)) wish.legs = d.legs
@@ -893,5 +904,9 @@ function moduleParam(d, p, names, cmd, notes) {
   u.params = { ...u.params, [key]: amount(cmd, u.params?.[key] ?? (lo + hi) / 2, lo, hi) }
   return p
 }
+
+// rolling one part is a helper of randomize, not a command of its own
+const rollPart = OPS.rollPart
+delete OPS.rollPart
 
 export { OPS }
