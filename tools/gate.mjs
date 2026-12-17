@@ -357,6 +357,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // the history keeps reference runs only (every gate, the families or 50 seeds and more); the rest go to runs.log
   const line = `- ${new Date().toISOString().slice(0, 16).replace('T', ' ')} ${summary}\n`, reference = !only && (args.families || wildN >= 50)
   const hist = args.history ?? (reference ? `${dir}/history.md` : `${dir}/runs.log`)
+  mkdirSync(dirname(hist), { recursive: true })
   if (!existsSync(hist)) writeFileSync(hist, reference ? '# Gate history\n\nReference runs: every gate on the families or on 50 fresh seeds or more. Smaller and partial runs are in runs.log.\n\n' : '')
   appendFileSync(hist, line)
 }
