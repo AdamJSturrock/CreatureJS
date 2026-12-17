@@ -70,15 +70,15 @@ export default defineClade({
     { name: 'mire', genes: {}, skin: { scheme: 'marsh' } },
     { name: 'ventcrown', size: 2.6, axes: { ornate: 0.6 },
       genes: { 'gills.length': 1.5, 'gills.count': 7, 'gills.spread': 1.2, 'eyes.size': 0.8, 'tail.height': 0.8, 'warts.size': 1.5, 'body.bulk': 0.92, 'feet.web': 0.45 },
-      skin: { scheme: 'volcanic', palette: { membrane: '#b81f2e', ventral: '#5d554d' } } },
+      skin: { scheme: 'volcanic', palette: { membrane: '#b81f2e', gill: '#b3161f', ventral: '#5d554d' } } },
     { name: 'spadehead', size: 5.5, axes: { robust: 0.6 },
       genes: { 'head.width': 1.32, 'head.size': 1.22, 'body.bulk': 1.25, 'legs.bulk': 1.25, 'jaw.depth': 1.3, 'tail.length': 0.82, 'gills.length': 0.7, 'horns.size': 0.8, 'body.sag': 1.3 },
-      skin: { scheme: 'rust', palette: { membrane: '#a3322a', ventral: '#8a7462' } } },
+      skin: { scheme: 'rust', palette: { membrane: '#a3322a', gill: '#9b2a1e', ventral: '#8a7462' } } },
     { name: 'reedlash', size: 2.2, axes: { robust: -0.6 },
       genes: { 'body.length': 1.2, 'body.bulk': 0.85, 'legs.length': 1.18, 'legs.bulk': 0.85, 'head.width': 0.82, 'snout.length': 1.2, 'tail.length': 1.28, 'tail.height': 0.75, 'gills.count': 4, 'body.sag': 0.5 },
-      skin: { scheme: 'jungle', palette: { membrane: '#931f3a', ventral: '#8f8f74' } } },
+      skin: { scheme: 'jungle', palette: { membrane: '#931f3a', gill: '#8e1638', ventral: '#8f8f74' } } },
     { name: 'rafter', size: 4, genes: { 'tail.height': 1.42, 'tail.lift': 1.2, 'feet.web': 1, 'feet.size': 1.3, 'gills.count': 4, 'gills.length': 0.8, 'warts.size': 0.4 },
-      skin: { scheme: 'slate', palette: { membrane: '#c23a3a', ventral: '#74766f' } } }
+      skin: { scheme: 'slate', palette: { membrane: '#c23a3a', gill: '#b4262c', ventral: '#74766f' } } }
   ],
 
   grow(b, g, ctx) {
@@ -315,7 +315,7 @@ export default defineClade({
       scheme: 'marsh', covering: wet,
       palette: {
         dorsal: '#2c2d27', flank: '#36382e', ventral: '#7c7a70', limb: '#32342b', extremity: '#262722', mark: '#4a4c34', mark2: '#5f6046',
-        accent: '#b3262e', membrane: '#9c0e20', inner: '#5e161c', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
+        accent: '#b3262e', membrane: '#9c0e20', gill: '#a3121f', inner: '#5e161c', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
       },
       patterns: [{ kind: 'marbling', size: 0.45, coverage: 0.3 }, { kind: 'speckle', size: 0.7, coverage: 0.25, color: 'mark' }]
     }
