@@ -160,7 +160,7 @@ const BUILD = {
   hook(b, f) {
     // a pair of curved claws at the end of the tarsus, gripping down into the ground
     const { r, L } = f, d = norm(sub(f.tip, f.ball)), side = norm(cross(d, [0, 1, 0]))
-    for (const k of [-1, 1]) b.part('claw', { on: f.chain, at: mad(f.tip, d, -r * 0.3), dir: norm(add(add(d, [0, -0.6, 0]), scale(side, k * 0.35))), bend: [0, -1, 0], length: Math.max(r * 3.2, 0.02 * L), radius: Math.max(r * 0.55, 0.004 * L), curve: 1.1, joint: f.chain.tip })
+    for (const k of [-1, 1]) b.part('claw', { on: f.chain, at: mad(f.tip, d, -r * 0.3), dir: norm(add(add(d, [0, -0.6, 0]), scale(side, k * 0.35))), bend: [0, -1, 0], length: Math.max(r * 2.2, 0.014 * L), radius: Math.max(r * 0.5, 0.004 * L), curve: 1.2, joint: f.chain.tip })
   },
   knuckles(b, f) {
     const { p, r, L, chain } = f, n = Math.round(p.toes), tr = Math.max(r * 0.36, 0.004 * L), w = tr * 2.05 * (n - 1)

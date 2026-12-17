@@ -55,7 +55,7 @@ export const LIMBS = {
     fore: [S([1, 0.3, -0.15], 0.3, 0.058), S([0.15, 1, 0.15], 0.32, 0.044), S([0.5, 0.08, 1], 0.15, 0.028)], dress: 'reptile', foot: 'clawed'
   },
   arched: {
-    hind: [S([1, -0.1, 0], 0.1, 0.064), S([1, -0.45, 0], 0.34, 0.056), S([0.45, 1, 0], 0.4, 0.042), S([1, 0.32, 0], 0.2, 0.026)], end: 0.015,
+    hind: [S([1, -0.1, 0], 0.1, 0.064), S([1, -0.45, 0], 0.34, 0.056), S([0.45, 1, 0], 0.4, 0.042), S([1, 0.32, 0], 0.2, 0.026)], end: 0.02,
     dress: 'shell', foot: 'hook', yaw: { fore: 0.55, mid: 0.05, hind: -0.55 }
   },
   stilt: {
@@ -176,7 +176,8 @@ export function limb(b, body, o = {}, ctx = {}) {
   // narrow soft joint, the thigh is a blade taller than it is wide, and the last segment runs along
   // the ground in small beads to the claw. Written into the chain, so it holds as a swept tube.
   if (spec.dress === 'shell') {
-    const R8 = [0.62, 0.86, 0.98, 1.05, 1.08, 1.08, 1.02, 0.84], n = rj.length - 1
+    // each segment starts narrow and ends in a flared cup that holds the next one's narrow base
+    const R8 = [0.68, 0.84, 0.94, 1.0, 1.04, 1.08, 1.13, 1.12], n = rj.length - 1
     radius = []; deep = []; flat = []
     for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) {
       const base = lerp(rj[i], rj[i + 1], j / 8), last = i === n - 1
