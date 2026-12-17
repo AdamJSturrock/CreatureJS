@@ -132,19 +132,20 @@ export function margin(L, az, which) {
 }
 
 // Profile of a lid across its margin: offset away from the opening (radians) and radius (ball radii).
-// The inner rows touch the ball, the roll makes the thick wet edge, the outer rows flare into the socket.
-function profile(detail, thick = 0.1, flare = 0.5, reach = 1.9) {
+// The inner rows touch the ball, the roll makes the thick wet edge, the outer band runs a little
+// way and then tucks back under the socket rim, so a lid never breaks through the skin round it.
+function profile(detail, thick = 0.1, reach = 0.95) {
   const rows = [], Ri = 1.012, Ro = 1 + thick, mid = (Ri + Ro) / 2, half = (Ro - Ri) / 2
-  for (const o of [0.55, 0.3, 0.12]) rows.push({ o, r: Ri, region: 1, ao: 0.35 })
+  for (const o of [0.5, 0.28, 0.12]) rows.push({ o, r: Ri, region: 1, ao: 0.35 })
   const roll = Math.max(3, Math.round(5 * detail))
   for (let i = 0; i <= roll; i++) {
     const a = Math.PI * (1 - i / roll)
     rows.push({ o: -half * 1.3 * Math.sin(a), r: mid + half * Math.cos(a), region: i < roll ? 1 : 0, ao: lerp(0.45, 0.75, i / roll) })
   }
-  const outer = Math.max(5, Math.round(9 * detail))
+  const outer = Math.max(4, Math.round(7 * detail))
   for (let i = 1; i <= outer; i++) {
-    const f = i / outer, o = 0.04 + f * f * reach
-    rows.push({ o, r: Ro + flare * smoothstep(0.45, reach, o) + 0.03 * Math.sin(Math.min(1, o / 0.35) * Math.PI), region: 0, ao: lerp(0.78, 0.6, f) })
+    const f = i / outer, o = 0.03 + f * reach
+    rows.push({ o, r: Ro + 0.02 * Math.sin(Math.min(1, o / 0.3) * Math.PI) - (thick - 0.01) * smoothstep(0.35, reach, o), region: 0, ao: lerp(0.8, 0.5, f) })
   }
   return rows
 }
@@ -154,7 +155,7 @@ function lid(ctx, spec, which) {
   const centre = spec.at, joint = which > 0 ? L.upper : L.lower
   const skin = { joints: [joint], weights: [1] }, region = Math.max(0, plan.regions.indexOf('lid'))
   const loc = field.along(spec.chain, ...centre), chainT = [loc.t, loc.theta, 0, 0]
-  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.08, which > 0 ? 0.55 : 0.45, which > 0 ? 1.9 : 1.5)
+  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.085, which > 0 ? 1.1 : 0.9)
   const span = 115 * D, cols = Math.max(14, Math.round(26 * ctx.detail)), start = sink.count, xl = scale(x, side)
   const P = (az, el, r) => {
     const ce = Math.cos(el)
@@ -187,7 +188,7 @@ function lid(ctx, spec, which) {
 /** A round rim of flesh behind the ball, for eyes on stalks. Same profile as a lid. */
 function cup(ctx, spec) {
   const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir)
-  const rows = profile(ctx.detail, 0.12, 0.2, 1.2), sides = Math.max(12, Math.round(22 * ctx.detail)), m0 = 62 * D, start = sink.count, nr = rows.length
+  const rows = profile(ctx.detail, 0.12, 0.8), sides = Math.max(12, Math.round(22 * ctx.detail)), m0 = 62 * D, start = sink.count, nr = rows.length
   const region = Math.max(0, plan.regions.indexOf('lid'))
   for (let k = 0; k <= sides; k++) {
     const ps = k / sides * TAU
