@@ -59,7 +59,7 @@ export default defineClade({
     'throat.size': gene(0.75, 1.3, 1, { axes: { robust: 0.5 } }),
     'throat.pleats': count(12, 22, 18),
     'head.size': gene(0.86, 1.2, 1),
-    'head.lift': gene(-0.04, 0.16, 0.08),
+    'head.lift': gene(-0.06, 0.14, 0.03),
     'snout.length': gene(0.85, 1.25, 1),
     'jaw.bow': gene(0.55, 1.3, 1),
     'brow.size': gene(0.9, 2.1, 1.6),
@@ -99,7 +99,7 @@ export default defineClade({
       bulk: g('body.bulk') * allo.bulk / REF.bulk,
       fold: allo.fold
     }
-    const S = g('body.length'), B = k.bulk, W = Math.sqrt(B)
+    const S = 0.84 * g('body.length'), B = k.bulk, W = Math.sqrt(B)
     const Z = z => z * S
 
     // ---- trunk ------------------------------------------------------------
@@ -108,19 +108,19 @@ export default defineClade({
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 4,
       points: [[0, 0.465, Z(0)], [0, 0.5 + A * 0.4, Z(0.26)], [0, 0.535 + A * 0.8, Z(0.5)], [0, 0.55 + A * 0.6, Z(0.68)], [0, 0.56 + A * 0.3, Z(0.76)]],
-      radius: [0.118, 0.178, 0.215, 0.22, 0.2].map(r => r * B), width: [1.0, 1.06, 1.08, 1.1, 1.1], height: [1.0, 1.0, 1.02, 1.02, 1.0],
+      radius: [0.12, 0.19, 0.235, 0.24, 0.22].map(r => r * B), width: [1.0, 1.02, 1.0, 1.02, 1.04], height: [1.05, 1.12, 1.16, 1.15, 1.1],
       limits: [{ max: 0.12, twist: 0.05 }]
     })
     // Pleated throat: the dominant ventral mass, from the chin back to the navel.
     const T = g('throat.size')
-    b.mass({ on: spine, at: [0, 0.385, Z(0.84)], r: [0.24 * B, 0.195 * T, 0.33], rot: qEuler(0.12, 0, 0), blend: 0.06 })
-    b.mass({ on: spine, at: [0, 0.39, Z(0.56)], r: [0.215 * B, 0.155 * T, 0.27], blend: 0.08 })
+    b.mass({ on: spine, at: [0, 0.37, Z(0.84)], r: [0.245 * B, 0.225 * T, 0.34], rot: qEuler(0.12, 0, 0), blend: 0.06 })
+    b.mass({ on: spine, at: [0, 0.375, Z(0.56)], r: [0.22 * B, 0.185 * T, 0.28], blend: 0.08 })
     // Loin taper into the tail stock.
     b.mass({ on: spine, at: [0, 0.43, Z(0.2)], r: [0.12 * B, 0.1 * B, 0.2], blend: 0.07 })
 
     // ---- tail -------------------------------------------------------------
     // Keeled tail stock rising to the fluke.
-    const TL = 0.86 * g('tail.length'), TU = g('tail.lift')
+    const TL = 1.0 * g('tail.length'), TU = g('tail.lift')
     const tz = z => Z(0) - z * TL
     const tailPts = [[0, 0.465, tz(0)], [0, 0.445, tz(0.2)], [0, 0.455 + TU * 0.4, tz(0.38)], [0, 0.49 + TU, tz(0.52)], [0, 0.54 + TU * 1.75, tz(0.62)]]
     const tail = b.chain({
@@ -131,17 +131,17 @@ export default defineClade({
 
     // ---- head -------------------------------------------------------------
     // Head frame: x out, y up, z from the back of the skull (0) to the snout (1), in head lengths.
-    const HL = 0.5 * k.head, lift = g('head.lift'), SN = g('snout.length')
+    const HL = 0.66 * k.head, lift = g('head.lift'), SN = g('snout.length')
     const fr = headFrame(spine, { length: HL, pitch: -lift, origin: spine.point(0.86) })
     const P = (x, y, z) => fr.P(x, y, z <= 0.4 ? z : 0.4 + (z - 0.4) * SN)
     const head = b.chain({
       name: 'head', role: 'head', on: spine, at: 0.86, joints: 2,
       points: [P(0, 0.02, 0), P(0, 0.0, 0.32), P(0, -0.04, 0.62), P(0, -0.09, 0.86), P(0, -0.12, 0.98)],
-      radius: [0.42, 0.38, 0.33, 0.28, 0.21].map(r => r * HL * W), width: [1.3, 1.42, 1.48, 1.5, 1.45], height: [0.86, 0.64, 0.5, 0.44, 0.46],
+      radius: [0.42, 0.38, 0.33, 0.28, 0.21].map(r => r * HL * W), width: [1.3, 1.4, 1.44, 1.46, 1.42], height: [0.9, 0.8, 0.72, 0.62, 0.58],
       square: 0.08, blend: 0.07, limits: [{ max: 0.15, twist: 0.05 }]
     })
     // The lower jaw, bowed outward, modelled barely open and closed at rest.
-    const open = 5 * D, bow = g('jaw.bow'), hinge = [-0.34 - 0.08 * bow, 0.26]
+    const open = 3 * D, bow = g('jaw.bow'), hinge = [-0.34 - 0.08 * bow, 0.26]
     const swing = (x, y, z) => {
       const dy = y - hinge[0], dz = z - hinge[1], c = Math.cos(open), s = Math.sin(open)
       return P(x, hinge[0] + dy * c - dz * s, hinge[1] + dy * s + dz * c)
@@ -175,8 +175,8 @@ export default defineClade({
       return flipper(s, n, 'hind', 0.06, pts, [0.05, 0.055, 0.055, 0.045, 0.03, 0.012], [0.8, 0.56, 0.46, 0.44, 0.45, 0.5], 1)
     })
     // Each flipper's trailing half is a thin cambered blade on finger rays, scalloped at its edge.
-    for (const f of fore) b.part('fin', { on: f, from: 0.12, to: 0.99, theta: -Math.PI / 2, height: [0.02, 0.08, 0.125, 0.125, 0.1, 0.06, 0.02].map(h => h * FW), lean: 0.08, rays: 6, scallop: 0.07, pleats: 0, cup: -0.18, thickness: 0.007, rows: 24 })
-    for (const f of hind) b.part('fin', { on: f, from: 0.15, to: 0.99, theta: -Math.PI / 2, height: [0.02, 0.07, 0.085, 0.07, 0.04, 0.01].map(h => h * FW * HF), lean: 0.08, rays: 4, scallop: 0.07, pleats: 0, cup: -0.15, thickness: 0.006, rows: 18 })
+    for (const f of fore) b.part('fin', { on: f, from: 0.12, to: 0.99, theta: -Math.PI / 2, height: [0.025, 0.1, 0.155, 0.155, 0.125, 0.075, 0.025].map(h => h * FW), lean: 0.08, rays: 6, scallop: 0.07, pleats: 0, cup: -0.18, thickness: 0.007, rows: 24 })
+    for (const f of hind) b.part('fin', { on: f, from: 0.15, to: 0.99, theta: -Math.PI / 2, height: [0.025, 0.09, 0.11, 0.09, 0.05, 0.012].map(h => h * FW * HF), lean: 0.08, rays: 4, scallop: 0.07, pleats: 0, cup: -0.15, thickness: 0.006, rows: 18 })
     // Flukes: a crescent, the leading edge swept back to pointed tips.
     const FS = g('fluke.span'), tipP = tailPts[4]
     b.pair((s, n) => b.chain({
@@ -201,7 +201,7 @@ export default defineClade({
     const backTop = z => z > Z(0.05) ? skinHit(b, z > Z(0.7) ? [spine, head] : [spine], [0, 0.5, z], [0, 1, 0], 1) : skinHit(b, [tail], [0, tailPts[1][1], z], [0, 1, 0], 1)
     const NR = g('ridge.count'), RS = g('ridge.size') * k.orn
     const ridge = Array.from({ length: NR }, (_, i) => {
-      const f = i / Math.max(1, NR - 1), z = lerp(Z(0.77), tz(0.42), f ** 0.9)
+      const f = i / Math.max(1, NR - 1), z = lerp(Z(0.77), tz(0.12), f ** 0.9)
       return { f, z, p: backTop(z), on: z > Z(0.05) ? spine : tail }
     })
     const budget = Math.floor((96 - b.joints.length - (g('eyes.pairs') > 1 ? 16 : 12)) / 3)
@@ -226,13 +226,18 @@ export default defineClade({
     b.pair(s => {
       for (let i = 0; i < 4; i++) {
         const z0 = 0.22 + i * 0.19, z1 = z0 + 0.2
-        hc(P(s * lipX(z0), lipY(z0) + 0.02, z0), P(s * lipX(z1), lipY(z1) + 0.02, z1), [0.065, 0.058], 0.035)
+        hc(P(s * lipX(z0), lipY(z0) + 0.01, z0), P(s * lipX(z1), lipY(z1) + 0.01, z1), [0.05, 0.045], 0.04)
+      }
+      // Lower lip: a roll along the jaw's upper edge that meets the upper lip, so the closed mouth is a seam.
+      for (let i = 0; i < 4; i++) {
+        const z0 = 0.2 + i * 0.19, z1 = z0 + 0.2
+        b.mass({ on: jaw, shape: 'capsule', at: swing(s * lipX(z0) * 0.98, lipY(z0) - 0.06, z0), to: swing(s * lipX(z1) * 0.98, lipY(z1) - 0.06, z1), r: [0.055 * HL, 0.05 * HL], blend: 0.03 * HL })
       }
       // The gape: a dark undercut seam from the prow back past the eye, cut through head, jaw and throat.
       const gz = [0.99, 0.82, 0.62, 0.42, 0.22, 0.02], gx = z => z > 0.9 ? lipX(z) * lerp(0.95, 0.35, (z - 0.9) / 0.1) : lipX(z) * 1.02
       for (let i = 0; i < gz.length - 1; i++) {
         const z0 = gz[i], z1 = gz[i + 1]
-        b.carve({ on: head, all: true, shape: 'crease', at: P(s * gx(z0), lipY(z0) - 0.045, z0), to: P(s * gx(z1), lipY(z1) - 0.045, z1), r: 0.015 * HL, depth: 0.03 * HL * (i ? 1 : 0.6), region: 'mouth' })
+        b.carve({ on: head, all: true, shape: 'crease', at: P(s * gx(z0), lipY(z0) - 0.045, z0), to: P(s * gx(z1), lipY(z1) - 0.045, z1), r: 0.012 * HL, depth: 0.022 * HL * (i ? 1 : 0.6) })
       }
     })
     // The prow: a small downward point of the upper lip on the midline.
@@ -282,9 +287,9 @@ export default defineClade({
     }
     // Dorsal crest: curved, laterally flat fins of skin from behind the skull to the tail stock,
     // tallest at the front, each on a fleshy swelling of the back.
-    const step = (Z(0.77) - tz(0.42)) / NR, lean = norm([0, 1, -0.8])
+    const step = (Z(0.77) - tz(0.12)) / NR, lean = norm([0, 1, -0.8])
     for (const r of ridge) {
-      const h = lerp(0.12, 0.032, r.f) * RS, w = lerp(0.045, 0.017, r.f) * Math.sqrt(RS)
+      const h = lerp(0.14, 0.045, r.f) * RS, w = lerp(0.062, 0.026, r.f) * Math.sqrt(RS)
       r.h = h
       b.mass({ on: r.on, at: mad(r.p, [0, 1, -0.2], -h * 0.05), r: [w * 1.1, h * 0.3, step * 0.52], rot: qEuler(-0.15, 0, 0), blend: 0.02 })
       b.part('spine', { on: r.on, at: mad(r.p, [0, 1, 0], h * 0.12), dir: lean, bend: [0, -0.3, -1], length: h, radius: w, flat: 0.38, curve: 0.55, thin: 0.35, base: 0.35, keel: 0, sides: 8, rings: 6, sink: 0.35, slot: 'flesh' })
