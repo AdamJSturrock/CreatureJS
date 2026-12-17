@@ -312,8 +312,8 @@ export function createLife(motion) {
       const sh = ch.shift.step(dt, shift.side * idle * lerp(0.6, 1, calm))
       const sway = wave(t / sT, 0.31, 0.53, 0.97) * idle * (0.4 + calm * 0.6)
       // posture by alertness: raised and still when alert, low when stalking, loose when calm, low in sleep
-      const raise = ch.raise.step(dt, (alert * 0.32 - stalk * 0.38 - calm * 0.05 + (tm.bold - 0.5) * 0.08) * awake - sleep * 0.3)
-      const crouch = ch.crouch.step(dt, (-stalk * 0.16 + alert * 0.015 - calm * 0.012) * awake + o.crouch)
+      const raise = ch.raise.step(dt, (alert * 0.45 - stalk * 0.4 - calm * 0.12 + (tm.bold - 0.5) * 0.1) * awake - sleep * 0.3)
+      const crouch = ch.crouch.step(dt, (-stalk * 0.16 + alert * 0.035 - calm * 0.02) * awake + o.crouch)
       pose.move(rig.rootJoint, [sh * 0.028 * hip, (crouch + depth * b * 0.25) * hip, sway * 0.006 * hip])
       if (rig.spineBones.length) {
         pose.turn(rig.rootJoint, qAxis(Z, -sh * 0.03 + ch.sr.step(dt, sway * 0.012) * awake))
@@ -439,7 +439,7 @@ export function createLife(motion) {
       })
 
       // tails: carriage by mood, a lazy swish when calm, a twitching tip when stalking, limp in sleep
-      const tl = ch.tl.step(dt, ((alert * 0.28 + (tm.bold - 0.5) * 0.3 - stalk * 0.22 - (1 - tm.bold) * (1 - tm.calm) * 0.15 + moving * 0.1) * awake - sleep * 0.25 - dead * 0.3 + o.tl))
+      const tl = ch.tl.step(dt, ((alert * 0.34 + (tm.bold - 0.5) * 0.3 - stalk * 0.22 - (1 - tm.bold) * (1 - tm.calm) * 0.15 + moving * 0.1) * awake - sleep * 0.25 - dead * 0.3 + o.tl))
       const swish = (0.05 + calm * 0.13) * (1 - still * 0.85) * (1 - moving * 0.6) * awake
       tails.forEach((s, i) => {
         if (o.tailKick) s.tip.kick(o.tailKick / sT)

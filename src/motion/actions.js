@@ -75,12 +75,17 @@ const RECIPES = {
     { name: 'freeze', dur: 1.3, f: 3, z: 0.8, goal: { crouch: 0.03, lunge: -0.02, neck: -0.28, head: -0.06, lids: -0.15, ears: 1, puff: 0.35, frill: 0.3, tail: 0.2 * (k.tm.bold * 2 - 1), alert: 1, still: 1, flush: 0.4 } },
     { name: 'recover', dur: 1.6, f: 0.8, z: 1, goal: { alert: 1 } }
   ],
-  threat: k => [
-    { name: 'anticipate', dur: 0.5, f: 1.6, z: 1, goal: { crouch: 0.05, neck: 0.15, breath: 2, frill: 0.2, ears: -0.8, lids: 0.2, alert: 1 } },
-    { name: 'act', dur: 0.35, f: 3, z: 0.5, goal: { ...k.tall, puff: 0.8, frill: 1, jaw: 0.85, neck: 0.12, head: -0.28, ears: -1, lids: 0.25, lash: 0.45, flash: 1, flush: 1, alert: 1, arch: 0.06 }, emit: 'voice:threat' },
-    { name: 'hold', dur: k.voiceLen('threat') + 0.6, f: 2.2, z: 0.6, goal: { ...k.tall, puff: 0.75, frill: 1, jaw: 0.7, neck: 0.1, head: -0.25, ears: -1, lids: 0.25, lash: 0.5, flash: 1, flush: 1, alert: 1, arch: 0.06 }, wobble: { jaw: [0.12, 2.3], head: [0.04, 1.7] } },
-    { name: 'recover', dur: 1.2, f: 0.9, z: 1, goal: { alert: 1 } }
-  ],
+  threat: k => {
+    // tall, swollen, frills and jaws open, arms raised, a feint forward and a fixed stare
+    const arms = k.weapon === 'claw' || k.weapon === 'tentacle' ? -0.75 : 0
+    const show = { ...k.tall, puff: 0.8, frill: 1, jaw: 0.9, neck: 0.22, head: -0.38, ears: -1, lids: 0.25, lash: 0.5, flash: 1, flush: 1, alert: 1, arch: 0.08, strike: arms, tail: 0.25 }
+    return [
+      { name: 'anticipate', dur: 0.45, f: 1.6, z: 1, goal: { crouch: 0.07, lunge: -0.04, neck: 0.1, head: 0.05, breath: 2, frill: 0.25, ears: -0.8, lids: 0.2, alert: 1, strike: arms * 0.4 } },
+      { name: 'act', dur: 0.3, f: 3.2, z: 0.45, goal: { ...show, lunge: 0.06 }, emit: 'voice:threat' },
+      { name: 'hold', dur: k.voiceLen('threat') + 0.6, f: 2.2, z: 0.6, goal: { ...show, lunge: 0.01 }, wobble: { jaw: [0.12, 2.3], head: [0.05, 1.7], strike: [0.12, 1.1] } },
+      { name: 'recover', dur: 1.2, f: 0.9, z: 1, goal: { alert: 1 } }
+    ]
+  },
   hurt: k => [
     { name: 'act', dur: 0.1, f: 8, z: 0.4, goal: { roll: 0.14 * k.side, curl: -0.25 * k.side, neckYaw: -0.3 * k.side, neck: -0.22, head: -0.1, headRoll: -0.2 * k.side, lunge: -0.03, crouch: 0.07, lids: 1, ears: -1, jaw: 0.45, tail: -0.25, flush: 1, alert: 1 }, emit: 'voice:hurt' },
     { name: 'flinch', dur: 0.4, f: 3, z: 0.55, goal: { roll: 0.06 * k.side, curl: -0.12 * k.side, neckYaw: -0.15 * k.side, neck: -0.1, crouch: 0.04, lids: 0.6, ears: -0.8, jaw: 0.15, tail: -0.15, flush: 0.7, alert: 1 } },
@@ -253,7 +258,7 @@ export function createActions(motion) {
     const k = { rig, plan, T, side, o, tm, lie, weapon: weaponOf(plan, o.with), graze: /graz|brows|filter|plant/.test(String(plan.info?.diet ?? plan.info?.niche ?? '')) || (!plan.info?.diet && tm.bold < 0.55),
       voiceLen: kind => (o.length ?? lenOf[kind] ?? 1) * T ** 0.6,
       reach: { neck: 0, head: 0, crouch: 0, rear: 0 },
-      tall: rig.neckBones.length ? { rear: 0.06, crouch: -0.04 } : { crouch: -0.06 },
+      tall: rig.neckBones.length ? { rear: 0.1, crouch: -0.05 } : { crouch: -0.07 },
       fallStyle: swims || motion.state.submerged > 0.5 ? 'float' : !plan.contacts.length || wide ? 'flat' : 'side',
       fallTime: Math.sqrt(2 * Math.max(lie, 0.1) * hip / motion.gravity), lieSide, chin: { neck: 0.5, head: -0.1 }, sleepStyle }
     if (name === 'sleep') { const r = reachDown('sleep', null, lie * hip); k.chin = { neck: r.neck, head: r.head - 0.2 } }
@@ -424,8 +429,8 @@ export function createActions(motion) {
     // weapons on limbs: cocked back and up, then struck forward and across
     const strike = v('strike')
     if (strike && cur) {
-      const w = cur.k.weapon, side = cur.k.side
-      const limbs = w === 'claw' ? rig.arms.filter(a => !a.side || a.side === side || rig.arms.length === 1) : w === 'tentacle' ? rig.tentacles.filter((_, i) => i % 2 === 0) : []
+      const w = cur.k.weapon, side = cur.k.side, both = cur.name !== 'strike'
+      const limbs = w === 'claw' ? rig.arms.filter(a => both || !a.side || a.side === side || rig.arms.length === 1) : w === 'tentacle' ? rig.tentacles.filter((_, i) => both || i % 2 === 0) : []
       for (const l of limbs) {
         const fwd = Z, cock = norm(add(add(scale(Y, 1), scale(fwd, -0.35)), scale(X, 0.2 * (l.side || 1)))), hit = norm(add(add(fwd, scale(Y, -0.35)), scale(X, -0.3 * (l.side || 1))))
         const q = strike < 0 ? qSlerp([0, 0, 0, 1], qFromTo(l.dir, cock), -strike * 0.8) : qSlerp([0, 0, 0, 1], qFromTo(l.dir, hit), strike * 0.85)
