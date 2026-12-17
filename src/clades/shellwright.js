@@ -31,8 +31,9 @@ function profile(spans, per, fn) {
 // that the material turns iridescent, amber wings, glossy black eyes.
 const LOOKS = {
   jewelback: { scheme: 'oilslick', patterns: 'none',
-    palette: { dorsal: 0x34401e, flank: 0x4a3c22, ventral: 0x8a7c66, limb: 0x30241a, extremity: 0x160d08, mark: 0x222a12, mark2: 0x8a6a3a,
-      accent: 0xc2452a, hard: 0x2c2016, hardTip: 0x140c08, membrane: 0xa8622a } },
+    reliefs: [{ map: 'facet', repeat: 3, depth: 0.6, mask: 0 }, { map: 'chitin', repeat: 8, depth: 0.35, mask: 1 }],
+    palette: { dorsal: 0x2e4842, flank: 0x5e5244, ventral: 0x564a3e, limb: 0x3a2c20, extremity: 0x1a110a, mark: 0x1e2a24, mark2: 0x8a6a3a,
+      accent: 0xb03c20, hard: 0xa8957a, hardTip: 0x3a1a12, membrane: 0x9a5a22 } },
   saltstilt: { scheme: 'bone', patterns: [{ kind: 'speckle', coverage: 0.3 }],
     palette: { dorsal: 0xb4aa94, flank: 0x9c907a, ventral: 0xd2c8b4, limb: 0x6a5e4c, extremity: 0x2a221a, hard: 0x5a4e3e, hardTip: 0x1e1812, membrane: 0xc89858 } },
   cindercrab: { scheme: 'volcanic', patterns: [{ kind: 'reticulated', size: 0.7, coverage: 0.4 }], palette: { hard: 0x1a1410, hardTip: 0x0c0806 } },
@@ -55,7 +56,7 @@ export default defineClade({
     'legs.arch': gene(0.6, 1.45, 1, { label: 'Knee height', axes: { robust: -0.4 } }),
     'legs.thick': gene(0.75, 1.35, 1, { axes: { robust: 0.8 } }),
     'legs.splay': gene(0.75, 1.3, 1),
-    'spines.count': count(0, 7, 4),
+    'spines.count': count(0, 10, 7),
     'spines.length': gene(0.5, 1.6, 1),
     'claw.size': gene(0.55, 1.55, 1, { axes: { robust: 0.5, ornate: 0.3 } }),
     'claw.minor': gene(0.25, 0.65, 0.4, { label: 'Small claw' }),
@@ -67,7 +68,7 @@ export default defineClade({
     'fangs.length': gene(0.5, 1.6, 1),
     'palps.length': gene(0.4, 1.5, 1),
     'wings.size': gene(0.6, 1.45, 1),
-    'cases.gap': gene(0, 1, 0.55, { label: 'Wing case parting', axes: { ornate: 0.4 } }),
+    'cases.gap': gene(0, 1, 0.72, { label: 'Wing case parting', axes: { ornate: 0.4 } }),
     'horns.size': gene(0, 1, 0.1, { label: 'Shield horn' }),
     'sting.length': gene(0, 1, 0, { label: 'Sting' }),
     'antennae.length': gene(0, 1, 0)
@@ -129,6 +130,10 @@ export default defineClade({
     b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.08 + sh * 1.05 + 0.07, Z(0.0)], to: [0, y0 + 0.02 + sh * 0.45 + 0.04, face + 0.02], r: [0.03, 0.022], blend: 0.03 })
     b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.03 + sh * 0.45, face - 0.02], to: [0, y0 - 0.02 + sh * 0.2, face + 0.08], r: [0.04, 0.012], blend: 0.025 })
     b.pair(s => b.mass({ on: shield, shape: 'capsule', at: [s * 0.05, y0 + 0.01 + sh * 0.3, face + 0.01], to: [s * 0.24 * W, y0 + 0.02 + sh * 0.45, face - 0.13], r: [0.035, 0.03], blend: 0.03 }))
+    // the visor's flared corners: blades that stand out past the eyes on each side
+    b.pair(s => b.mass({ on: shield, shape: 'capsule', at: [s * 0.26 * W * rim, y0 + 0.03 + sh * 0.55, face - 0.17], to: [s * 0.4 * W * rim, y0 + 0.01 + sh * 0.4, face - 0.07], r: [0.03, 0.007], blend: 0.02 }))
+    // underside of the visor: a hollow that throws the eye row into shadow
+    b.carve({ on: head, at: [0, y0 + 0.01, face - 0.05], r: [0.2 * W, 0.04, 0.07], blend: 0.03, region: 'socket' })
 
     const gap = g('cases.gap')
     const cases = b.pair((s, n) => {
@@ -147,39 +152,43 @@ export default defineClade({
       b.mass({ on: c, at: c.skin(0.12, s * 0.5), r: [0.06 * W, 0.035, 0.07], blend: 0.03 })
     })
 
-    // keels: raised ribs along each case and across the shield, so the plates read as hard sculpted chitin
-    const nk = Math.round(1 + g('shell.facets') * 1.6)
-    cases.forEach((c, i) => {
-      const s = i ? -1 : 1
-      for (let k = 0; k < nk; k++) {
-        const th = s * lerp(0.15, 0.95, nk > 1 ? k / (nk - 1) : 0)
-        b.mass({ on: c, shape: 'capsule', at: c.skin(0.06 + k * 0.05, th, 0.92), to: c.skin(0.88 - k * 0.08, th * 0.9, 0.92), r: [0.03 - k * 0.006, 0.016], blend: 0.02 })
-      }
-    })
-    b.pair(s => b.mass({ on: shield, shape: 'capsule', at: shield.skin(0.1, s * 0.55, 0.92), to: shield.skin(0.82, s * 0.95, 0.9), r: [0.028, 0.016], blend: 0.02 }))
+    // mosaic: flat tiles laid tangent to each plate, sunk so only their faces show. Where two tiles meet
+    // the surface breaks along a crisp edge, which turns the vaulted plates into faceted jewelled panels.
+    const tiles = ctx.rng('tiles'), facets = g('shell.facets')
+    const tile = (c, t, th, k) => {
+      const f = c.frame(t), r = c.radiusAt(t), h = c.heightAt(t), w = c.widthAt(t)
+      const nrm = norm(add(scale(f.up, Math.cos(th) / h), scale(f.side, Math.sin(th) / w)))
+      const tilt = tiles.range(-0.1, 0.1) * facets, n2 = norm(add(nrm, scale(f.dir, tilt)))
+      const T = 0.026, pos = mad(c.skin(t, th, 1), n2, -T * 0.5)
+      b.mass({ on: c, shape: 'box', at: pos, r: [w * r * 0.5 * k, T, 0.14 * Lc * k], round: 0.005, rot: qLook(perp(f.dir, n2), n2), blend: 0.005 })
+    }
+    for (const c of cases) for (const t of [0.16, 0.46, 0.78]) for (const th of [-0.8, 0, 0.8]) tile(c, t + tiles.range(-0.04, 0.04), th + tiles.range(-0.12, 0.12), t > 0.7 ? 0.8 : 1)
+    for (const t of [0.2, 0.55, 0.86]) for (const th of [-0.75, 0, 0.75]) tile(shield, t, th + tiles.range(-0.1, 0.1), t > 0.8 ? 0.75 : 1)
 
     // ---- legs: high arched sweeps with swollen joints and spined convex edges
     const pairs = g('legs.count'), splay = g('legs.splay')
     const yaws = pairs === 4 ? [1.0, 0.38, -0.3, -0.98] : [0.82, 0, -0.8]
     const zRoot = pairs === 4 ? [0.27, 0.13, -0.01, -0.15] : [0.25, 0.08, -0.1]
     const nSp = g('spines.count'), spL = g('spines.length') * (allo.ornament ?? 1)
-    const rf = 0.048 * thick
+    const rf = 0.036 * thick, asym = ctx.rng('asym')
     for (let p = 0; p < pairs; p++) b.pair((s, n) => {
-      const yaw = yaws[p], out = [s * Math.cos(yaw), 0, Math.sin(yaw)]
-      const reach = legL * (p === 0 ? 1.05 : p === pairs - 1 ? 1.08 : 1)
+      // no two legs are quite alike: a few degrees of yaw and a few percent of reach either way
+      const yaw = yaws[p] + asym.range(-0.06, 0.06), out = [s * Math.cos(yaw), 0, Math.sin(yaw)]
+      const reach = legL * (p === 0 ? 1.05 : p === pairs - 1 ? 1.08 : 1) * asym.range(0.96, 1.04)
       const root = [s * 0.24 * W, y0 - 0.04, Z(zRoot[p])]
       const at = (r, y) => [root[0] + out[0] * r, y, root[2] + out[2] * r]
       const r1 = 0.12 * W, r2 = r1 + 0.22 * legL * splay, r3 = r2 + 0.3 * reach * splay, r4 = r3 + 0.1 * reach
       const kneeY = y0 + 0.56 * arch * legL, lowY = 0.3 * legL + 0.02
       const joints = [root, at(r1, y0 + 0.03), at(r2, kneeY), at(r3, lowY), at(r4, 0.012)]
       // mid points bow the femur up and out, the shin out, and hook the tarsus in
-      const pts = [joints[0], at(r1 * 0.55, y0 + 0.005), joints[1], at(lerp(r1, r2, 0.5) - 0.03, lerp(y0 + 0.03, kneeY, 0.55) + 0.025), joints[2],
-        at(lerp(r2, r3, 0.4) + 0.085 * legL, lerp(kneeY, lowY, 0.42)), joints[3], at(lerp(r3, r4, 0.5) + 0.005, lerp(lowY, 0.012, 0.5)), joints[4]]
-      const radius = profile(4, 3, (i, f) => [
-        lerp(rf * 1.4, rf * 1.12, f),
-        lerp(rf * 0.78, rf * 1.35, f ** 1.6),
-        f < 0.1 ? rf * 1.7 : lerp(rf * 1.1, rf * 0.74, f),
-        lerp(rf * 0.66, rf * 0.1, f ** 0.85)
+      const pts = [joints[0], at(r1 * 0.55, y0 + 0.005), joints[1], at(lerp(r1, r2, 0.5) - 0.012, lerp(y0 + 0.03, kneeY, 0.5) + 0.008), joints[2],
+        at(lerp(r2, r3, 0.45) + 0.03 * legL, lerp(kneeY, lowY, 0.45)), joints[3], at(lerp(r3, r4, 0.5) + 0.004, lerp(lowY, 0.012, 0.5)), joints[4]]
+      // rigid tubes, each pinched at its hinge and flared into a cuff just past it; club femur, condyle at the knee
+      const radius = profile(4, 8, (i, f) => rf * [
+        lerp(1.35, 1.12, f),
+        f < 0.06 ? 0.8 : f < 0.16 ? 1.08 : lerp(0.9, 1.25, ((f - 0.16) / 0.84) ** 1.5),
+        f < 0.06 ? 1.5 : f < 0.16 ? 0.92 : f < 0.3 ? 1.08 : lerp(1.0, 0.7, (f - 0.3) / 0.7),
+        f < 0.06 ? 0.82 : f < 0.16 ? 0.6 : f < 0.3 ? 0.7 : lerp(0.64, 0.09, ((f - 0.3) / 0.7) ** 0.8)
       ][i])
       const leg = b.chain({
         name: 'leg' + (p + 1) + n, role: 'leg', order: p, on: spine, at: clamp(0.5 + zRoot[p] * 0.6), points: pts,
@@ -189,12 +198,16 @@ export default defineClade({
       // coxa: a fleshy socket where the leg leaves the body
       b.mass({ on: spine, at: mix(root, joints[1], 0.5), r: [0.08 * thick, 0.065 * thick, 0.08 * thick], rot: qLook(norm(sub(joints[1], root))), blend: 0.04 })
       // thorn on the crown of the knee, spines down the convex edge of the shin
-      b.part('spike', { on: leg, t: 0.51, theta: 0, length: 0.1 * spL, radius: 0.024 * thick, lean: 0.35, curve: 0.35, sides: 7 })
+      b.part('spike', { on: leg, t: 0.51, theta: 0, length: 0.09 * spL, radius: 0.02 * thick, lean: 0.35, curve: 0.35, sides: 6 })
+      // a double row of spines down the convex edge of the shin, a sparser one under it and along the femur
       for (let k = 0; k < nSp; k++) {
-        const t = 0.55 + (k + 0.5) / nSp * 0.25
-        b.part('spike', { on: leg, t, theta: k % 2 ? 0.45 : -0.45, length: 0.065 * spL * (1 - k / nSp * 0.45), radius: 0.011 * thick, lean: 1, curve: 0.35, sides: 5 })
+        const t = 0.56 + (k + 0.5) / nSp * 0.22
+        b.part('spike', { on: leg, t, theta: k % 2 ? 0.42 : -0.42, length: 0.05 * spL * (1 - k / nSp * 0.45), radius: 0.009 * thick, lean: 1, curve: 0.35, sides: 4, rings: 3 })
       }
-      for (let k = 0; k < Math.ceil(nSp / 2); k++) b.part('spike', { on: leg, t: 0.34 + k / Math.max(1, nSp / 2) * 0.13, theta: 0, length: 0.032 * spL, radius: 0.008 * thick, lean: 0.9, curve: 0.2, sides: 5 })
+      for (let k = 0; k < Math.ceil(nSp / 2); k++) {
+        b.part('spike', { on: leg, t: 0.33 + k / Math.max(1, nSp / 2) * 0.14, theta: 0, length: 0.03 * spL, radius: 0.007 * thick, lean: 0.9, curve: 0.2, sides: 4, rings: 3 })
+        b.part('spike', { on: leg, t: 0.6 + k / Math.max(1, nSp / 2) * 0.16, theta: Math.PI, length: 0.025 * spL, radius: 0.006 * thick, lean: 1.1, curve: 0.2, sides: 4, rings: 3 })
+      }
     })
 
     // ---- claws: one crusher, one slender picker
@@ -210,42 +223,35 @@ export default defineClade({
         radius: [0.34 * R, 0.42 * R, 0.55 * R, 0.85 * R], width: [1, 0.9, 0.95, 0.72], height: [1.1, 1.2, 1.25, 1.45], square: 0.3, blend: 0.03,
         limits: hinges(pts, { max: 0.6, twist: 0.3 })
       })
-      // the palm: deep and flattened, swelling towards the fingers
+      // the palm: deep and flattened, a keel along its top and a ridge down its outer face
       const palmDir = norm(sub(hand, wrist)), palmUp = perp([0, 1, 0], palmDir), palmIn = norm(cross(palmDir, palmUp))
-      const pl = len(sub(hand, wrist))
-      b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.72 * R, 1.45 * R, pl * 0.66], round: 0.6 * R, rot: qLook(palmDir, palmUp), blend: 0.05 * k })
-      b.mass({ on: arm, shape: 'capsule', at: mad(mix(wrist, hand, 0.2), palmUp, 1.05 * R), to: mad(hand, palmUp, 1.2 * R), r: [0.16 * R, 0.22 * R], blend: 0.035 * k })
-      b.mass({ on: arm, shape: 'capsule', at: mad(mad(mix(wrist, hand, 0.15), palmUp, 0.2 * R), palmIn, -s * 0.6 * R), to: mad(mad(hand, palmUp, 0.3 * R), palmIn, -s * 0.62 * R), r: [0.1 * R, 0.14 * R], blend: 0.03 * k })
-      // fingers: the fixed one from the bottom of the palm, the movable dactyl above it
-      const gape = g('claw.gape') * 0.55, fl = 1.15 * pl
-      const fixBase = mad(mad(hand, palmUp, -0.65 * R), palmDir, 0.02), inward = scale(palmIn, s)
-      const fd = norm(add(add(palmDir, scale(palmUp, -0.12)), scale(inward, 0.3)))
-      const fixed = b.chain({
-        name: 'finger' + n, role: 'digit', on: arm, at: 1, joints: 1,
-        points: [fixBase, mad(mad(fixBase, fd, fl * 0.55), palmUp, -0.02 * k), mad(mad(fixBase, fd, fl), add(palmUp, scale(inward, 0.6)), 0.06 * k)],
-        radius: [0.5 * R, 0.33 * R, 0.08 * R], width: 0.7, height: 1.25, square: 0.25, blend: 0.035 * k, limits: [{ max: 0.02 }]
-      })
-      const dBase = mad(mad(hand, palmUp, 0.5 * R), palmDir, -0.01)
-      const dDir = norm(add(add(scale(palmDir, Math.cos(gape)), scale(palmUp, Math.sin(gape))), scale(inward, 0.32)))
-      const dactyl = b.chain({
-        name: 'pincer' + n, role: 'digit', on: arm, at: 1, joints: 2,
-        points: [dBase, mad(dBase, dDir, fl * 0.55), mad(mad(dBase, dDir, fl * 1.02), sub(scale(inward, 0.5), palmUp), 0.08 * k)],
-        radius: [0.44 * R, 0.3 * R, 0.07 * R], width: 0.7, height: 1.25, square: 0.25, blend: 0.02 * k,
-        limits: [{ axis: palmIn, min: -0.1, max: 0.8 }, { max: 0.02 }], style: { open: gape }
-      })
-      // serrated cutting edges facing each other, and hooked dark tips
-      const teeth = Math.round(4 + 3 * k)
-      for (let i = 0; i < teeth; i++) {
-        const t = 0.2 + i / teeth * 0.62
-        b.part('tooth', { on: fixed, t, theta: 0, length: 0.32 * R * (1 - i / teeth * 0.4), radius: 0.1 * R, sides: 5, rings: 3, collar: false })
-        b.part('tooth', { on: dactyl, t: t + 0.03, theta: Math.PI, length: 0.28 * R, radius: 0.09 * R, sides: 5, rings: 3, collar: false })
+      const pl = len(sub(hand, wrist)), inward = scale(palmIn, s)
+      b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.6 * R, 1.2 * R, pl * 0.62], round: 0.5 * R, rot: qLook(palmDir, palmUp), blend: 0.05 * k })
+      b.mass({ on: arm, shape: 'capsule', at: mad(mix(wrist, hand, 0.2), palmUp, 0.9 * R), to: mad(hand, palmUp, 1.0 * R), r: [0.13 * R, 0.18 * R], blend: 0.03 * k })
+      b.mass({ on: arm, shape: 'capsule', at: mad(mad(mix(wrist, hand, 0.15), palmUp, 0.1 * R), inward, -0.52 * R), to: mad(mad(hand, palmUp, 0.2 * R), inward, -0.55 * R), r: [0.08 * R, 0.11 * R], blend: 0.025 * k })
+      // ridged armour down the merus and carpus
+      for (let i = 0; i < 2; i++) {
+        const a0 = pts[i], a1 = pts[i + 1], up = perp([0, 1, 0], norm(sub(a1, a0))), r = arm.radiusAt((i + 0.5) / 3)
+        b.mass({ on: arm, shape: 'capsule', at: mad(mix(a0, a1, 0.15), up, r * 0.95), to: mad(mix(a0, a1, 0.85), up, r * 0.95), r: [0.22 * r, 0.16 * r], blend: 0.02 * k })
       }
-      b.part('claw', { on: fixed, at: fixed.point(0.86), dir: norm(sub(fixed.point(1), fixed.point(0.75))), bend: palmUp, length: 0.12 * k, radius: 0.16 * R, curve: 0.6 })
-      b.part('claw', { on: dactyl, at: dactyl.point(0.86), dir: norm(sub(dactyl.point(1), dactyl.point(0.75))), bend: scale(palmUp, -1), length: 0.12 * k, radius: 0.15 * R, curve: 0.6 })
+      // the blades: a fixed pollex from the bottom of the palm, the dactyl hinged above it, both broad,
+      // curved towards each other and set with blunt crushing molars along the bite
+      const gape = g('claw.gape') * 0.6, fl = 1.25 * pl
+      const fixBase = mad(mad(hand, palmUp, -0.45 * R), palmDir, -0.03)
+      const fd = norm(add(add(palmDir, scale(palmUp, -0.1)), scale(inward, 0.22)))
+      const dBase = mad(mad(hand, palmUp, 0.55 * R), palmDir, -0.04)
+      const dDir = norm(add(add(scale(palmDir, Math.cos(gape)), scale(palmUp, Math.sin(gape))), scale(inward, 0.22)))
+      const dactyl = b.chain({
+        name: 'pincer' + n, role: 'digit', on: arm, at: 1, build: 'bones', points: [dBase, mad(dBase, dDir, fl)],
+        limits: [{ axis: palmIn, min: -0.1, max: 0.8 }], style: { open: gape }
+      })
+      const molars = Math.round(4 + 2.5 * k)
+      b.part('claw', { on: arm, at: fixBase, dir: fd, bend: palmUp, length: fl, radius: 0.5 * R, flat: 0.55, keel: 0.3, curve: 0.5, thin: 0.05, blunt: 0.1, teeth: molars, toothSize: 0.55, sides: 9, rings: 14, joint: arm.tip })
+      b.part('claw', { on: arm, at: dBase, dir: dDir, bend: scale(palmUp, -1), length: fl * 1.04, radius: 0.46 * R, flat: 0.55, keel: 0.3, curve: 0.65, thin: 0.05, blunt: 0.1, teeth: molars, toothSize: 0.45, sides: 9, rings: 14, joint: dactyl.base })
       // knuckles at the dactyl hinge and the wrist
-      b.mass({ on: arm, at: mad(hand, palmUp, 0.5 * R), r: 0.36 * R, blend: 0.03 * k })
-      b.mass({ on: arm, at: wrist, r: 0.45 * R, blend: 0.03 * k })
-      return { arm, fixed, dactyl, tip: mix(fixed.point(1), dactyl.point(1), 0.5) }
+      b.mass({ on: arm, at: mad(hand, palmUp, 0.5 * R), r: 0.34 * R, blend: 0.03 * k })
+      b.mass({ on: arm, at: wrist, r: 0.42 * R, blend: 0.03 * k })
+      return { arm, dactyl, tip: mad(mix(fixBase, dBase, 0.5), fd, fl * 0.9) }
     }
     const kBig = g('claw.size') * (1 - (allo.young ?? 0) * 0.3), kSmall = kBig * g('claw.minor')
     const major = chela(big, big > 0 ? '.L' : '.R', kBig)
@@ -274,15 +280,20 @@ export default defineClade({
       b.chain({ name: 'palp' + n, role: 'antenna', on: head, at: 1, joints: 1, points: pts, radius: [0.022, 0.018, 0.01], build: 'sweep', blend: 0.01, limits: [{ max: 0.4 }], style: { sides: 7 } })
     })
 
-    // ---- wings under the cases: flat veined blades that fan out past the case edges
+    // ---- wings under the cases: folded veined membranes; their tips peek out past the case edges
     const wingK = g('wings.size') * (allo.wing ?? 1) ** 0.5
     b.pair((s, n) => {
-      const root = [s * 0.14 * W, y0 + 0.08 + sh * 0.85, Z(0.0)]
-      const pts = [root, [s * (0.26 * W + 0.03 * wingK), y0 + 0.08 + sh * 0.8, Z(-0.24)], [s * (0.22 * W + 0.07 * wingK), y0 + 0.04 + sh * 0.6, Z(-0.5) - 0.07 * wingK]]
-      b.chain({
-        name: 'wing' + n, role: 'wing', on: spine, at: 0.8, joints: 1, points: pts, radius: [0.04, 0.17 * wingK, 0.08 * wingK], height: [0.05, 0.02, 0.035],
-        build: 'sweep', up: [s * 0.55, 1, 0], blend: 0.01, limits: [{ max: 1.3, twist: 0.5 }], style: { slot: 'membrane', sides: 8, folded: true }
+      const root = [s * 0.1 * W, y0 + 0.08 + sh * 0.85, Z(0.02)]
+      const lead = b.chain({
+        name: 'wing' + n, role: 'wing', on: spine, at: 0.8, build: 'bones', joints: 2,
+        points: [root, [s * (0.3 * W + 0.03 * wingK), y0 + 0.09 + sh * 0.8, Z(-0.24)], [s * (0.34 * W + 0.1 * wingK), y0 + 0.03 + sh * 0.45, Z(-0.56) - 0.08 * wingK]],
+        limits: [{ max: 1.3, twist: 0.5 }], style: { folded: true }
       })
+      const trail = b.chain({
+        name: 'vane' + n, role: 'frill', on: lead, at: 0, build: 'bones',
+        points: [root, [s * (0.06 * W + 0.04 * wingK), y0 + 0.06 + sh * 0.7, Z(-0.58) - 0.06 * wingK]], limits: [{ max: 0.6 }]
+      })
+      b.part('membrane', { on: lead, edges: [{ chain: lead }, { chain: trail }], veins: 5, vein: 1.4, thickness: 0.004, scallop: 0.12, billow: 0.03, rows: 8, cols: 6 })
     })
 
     // ---- ornaments by archetype
