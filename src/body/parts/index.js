@@ -7,7 +7,8 @@
 //
 // | kind      | spec fields (all optional unless marked)                                                          |
 // | --------- | ------------------------------------------------------------------------------------------------- |
-// | horn      | length*, radius*, lean, splay, dir, bend, turn, curve, twist, curl, flat, keel, flare, blunt, thin,  |
+// | horn      | length*, radius*, power (cone exponent), spiral, lean, splay, dir, bend, turn, curve, twist, curl,  |
+// |           | flat, keel, flare, blunt, thin,                                                                      |
 // |           | ridge, ridges, ridgeFace, grooves, base, sink, branches, branchAt, branchLength, branchAngle,         |
 // |           | fork, forkSpread, sides, rings, slot                                                                |
 // | spike     | as horn: short, straight, needle tip                                                                 |

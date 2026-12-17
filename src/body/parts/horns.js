@@ -6,20 +6,26 @@ import { SLOT } from '../sink.js'
 import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof, bump } from './kit.js'
 
 /** Defaults per kind. Anything in the spec wins. */
+/**
+ * Defaults per kind. Anything in the spec wins. Every kind is one power cone: radius = R * (d / L)^power,
+ * d the distance from the tip (power near 1 a straight cone, below 1 a blunt tooth, above 1 a needle),
+ * wound along a centre line whose curvature grows towards the tip by `spiral` and turns by `twist`.
+ */
 export const HORN_PRESETS = {
-  horn: { curve: 0.9, ridge: 0.12, ridges: 9, base: 0.18, thin: -0.3, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
-  spike: { curve: 0.12, thin: 0.35, base: 0.2, sides: 7, rings: 4, collar: { width: 0.8, height: 0.3 } },
-  spine: { curve: 0.3, flat: 0.5, keel: 0.3, thin: 0.7, base: 0.25, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
-  tusk: { curve: 0.75, blunt: 0.45, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.05, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
-  claw: { curve: 1.15, flat: 0.5, keel: 0.6, thin: 0.15, base: 0.1, sides: 8, rings: 6, sink: 0.35, cuticle: 0.9, collar: { width: 0.45, height: 0.35 } },
-  tooth: { curve: 0.25, flat: 0.72, blunt: 0.1, sides: 6, rings: 3, sink: 0.3, collar: { width: 0.6, height: 0.25, region: 'gum' } },
-  nail: { curve: 0.5, flat: 2.2, keel: 0, blunt: 0.85, sides: 8, rings: 4, sink: 0.55, cuticle: 1, collar: { width: 0.35, height: 0.3 } }
+  horn: { power: 0.72, spiral: 0.55, curve: 0.9, ridge: 0.12, ridges: 9, base: 0.1, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
+  spike: { power: 1.15, spiral: 0.3, curve: 0.12, base: 0.12, sides: 7, rings: 4, collar: { width: 0.8, height: 0.3 } },
+  spine: { power: 1.4, spiral: 0.4, curve: 0.3, flat: 0.5, keel: 0.3, base: 0.15, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
+  tusk: { power: 0.5, spiral: 0.3, curve: 0.75, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.04, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
+  claw: { power: 0.95, spiral: 0.6, curve: 1.15, flat: 0.5, keel: 0.6, base: 0.06, sides: 8, rings: 6, sink: 0.35, cuticle: 0.9, collar: { width: 0.45, height: 0.35 } },
+  tooth: { power: 0.62, spiral: 0.2, curve: 0.25, flat: 0.72, sides: 6, rings: 3, sink: 0.3, collar: { width: 0.6, height: 0.25, region: 'gum' } },
+  nail: { power: 0.3, spiral: 0, curve: 0.5, flat: 2.2, keel: 0, sides: 8, rings: 4, sink: 0.55, cuticle: 1, collar: { width: 0.35, height: 0.3 } }
 }
 
-const taper = (t, o) => {
-  const a = 1 + (o.blunt ?? 0) * 3, b = (1 - (o.blunt ?? 0) * 0.5) * (1 + (o.thin ?? 0))
-  return Math.max(0, 1 - t ** a) ** b
-}
+/** The cone's exponent. Older specs say blunt (0..1, lower power) and thin (raises it); both still work. */
+export const powerOf = o => Math.max(0.15, (o.power ?? 1) * (1 - 0.55 * (o.blunt ?? 0)) * (1 + (o.thin ?? 0)))
+/** Radius share at t (0 root, 1 tip): (distance from the tip)^power, with a hair of tip left for a clean point. */
+const cone = (t, b) => Math.max(0, 1 - t) ** b
+
 const saw = x => { const f = x - Math.floor(x); return f < 0.8 ? (f / 0.8) ** 2 : 1 - (f - 0.8) / 0.2 }
 
 /**
@@ -37,7 +43,8 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   let bend = perp(o.bend ?? a.along, dir)
   if (o.turn) bend = rot(bend, dir, o.turn * sign)
   const fork = o.fork ? clamp(o.forkAt ?? 0.6, 0.2, 0.9) : 1
-  const line = curveLine(mad(a.pos, dir, -sink), dir, bend, L * fork + sink, { curve: (o.curve ?? 0) * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, steps: n })
+  const pw = powerOf(o)
+  const line = curveLine(mad(a.pos, dir, -sink), dir, bend, L * fork + sink, { curve: (o.curve ?? 0) * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, spiral: o.spiral ?? 0, steps: n })
   const flat = o.flat ?? 1, keel = o.keel ?? 0, ridge = o.ridge ?? 0, ridges = o.ridges ?? 6, face = o.ridgeFace ?? 0
   const grooves = o.grooves ?? 0, flare = o.flare ?? 0, base = o.base ?? 0.15, fib = o.fibres !== false && sides >= 14 ? Math.floor(sides / 2) : 0
   const cap = t => t < 0.78 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.78) / 0.22) ** 2))
@@ -46,7 +53,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     const tt = t * fork, cb = Math.cos(ph)
     let r = R * (1 + base * Math.exp(-tt * 14))
     if (flare) r *= cap(tt) * (1 + flare * smoothstep(0.1, 0.8, tt)) * (o.blade ?? 1)
-    else r *= taper(tt, o)
+    else r *= cone(tt, pw)
     if (ridge) r *= 1 + ridge * (saw(tt * ridges) - 0.4) * (1 - tt * 0.75) * lerp(1, Math.max(0, -cb) * 1.7, face)
     if (grooves) r *= 1 - 0.07 * (0.5 + 0.5 * Math.cos(ph * grooves)) * (1 - tt)
     // fine keratin fibres where there are enough sides to show them

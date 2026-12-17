@@ -30,14 +30,16 @@ export function wobble(r, n = 8) {
 
 /**
  * A centre line that starts at p heading `dir`, curls towards `bend` by `curve` radians over length L
- * while the curl direction turns `twist` radians about the line. curl > 0 puts more of the curve at the tip.
+ * while the curl direction turns `twist` radians about the line. curl > 0 puts more of the curve at the tip;
+ * spiral k makes curvature grow as (distance from the tip)^-k, so the line winds into a log spiral.
  * Returns arrays p, d (direction), b (towards the inside of the curl), one entry per step.
  */
-export function curveLine(p, dir, bend, L, { curve = 0, twist = 0, curl = 0, steps = 8 } = {}) {
+export function curveLine(p, dir, bend, L, { curve = 0, twist = 0, curl = 0, spiral = 0, steps = 8 } = {}) {
   let d = norm(dir), b = perp(bend, d)
   const P = [p], D = [d], Bv = [b], ds = L / steps
   let wsum = 0
-  const w = i => Math.max(0.05, 1 + curl * ((i + 0.5) / steps * 2 - 1))
+  // spiral k: curvature grows as (distance from the tip)^-k, the log spiral of a horn grown at its base
+  const w = i => { const x = (i + 0.5) / steps; return Math.max(0.05, 1 + curl * (x * 2 - 1)) * (spiral ? (1.04 - x) ** -spiral : 1) }
   for (let i = 0; i < steps; i++) wsum += w(i)
   for (let i = 0; i < steps; i++) {
     const a = curve * w(i) / wsum

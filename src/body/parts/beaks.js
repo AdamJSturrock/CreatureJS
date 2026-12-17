@@ -23,11 +23,12 @@ export function beak(ctx, spec) {
   const dir = spec.dir ? norm(spec.dir) : f.dir, up = perp(f.up, dir)
   // the tomium runs a little below the chain's centre line, so the upper half holds most of the head
   const base = mad(f.pos, up, -sign * D * (spec.edge ?? 0.25)), back = R * 0.5
-  const line = curveLine(mad(base, dir, -back), dir, scale(up, -sign), L + back, { curve: hook, curl: 0.8, steps: rows })
+  const line = curveLine(mad(base, dir, -back), dir, scale(up, -sign), L + back, { curve: hook, spiral: spec.spiral ?? 0.9, steps: rows })
   const P = [], M = [], cl = chainLen(chain)
   for (let i = 0; i <= rows; i++) {
     const s = i / rows, c = line.p[i], d = line.d[i], upv = perp(scale(line.b[i], -sign), d), lat = cross(d, upv)
-    const taper = Math.max(0, 1 - s ** (spec.blunt ? 2.5 : 1.25)) ** 0.75
+    // a power cone like every pointed part: (distance from the tip)^power
+    const taper = Math.max(0, 1 - s) ** (spec.power ?? (spec.blunt ? 0.42 : 0.68))
     let w = W * taper * (lower ? 0.93 : 1), h = D * (lower ? 0.55 : 1) * taper ** 0.8 * lerp(1, 0.75, s)
     // where flesh is still inside, the sheath must cover it
     const tt = t + (s * (L + back) - back) / cl, cap = chain.radiusAt(1) / cl
