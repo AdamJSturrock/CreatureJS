@@ -19,7 +19,8 @@
 // | nail      | as horn: broad and flat, lying on a digit, cuticle                                                   |
 // | hoof      | radius*, length* (wall height), toes (1 or 2), toe (forward reach), heel, joint                      |
 // | quills    | from, to, theta, spread, rows, count, length* (profile), radius*, lean, curve, jitter               |
-// | plate     | length*, width, thickness, dome, keel, lip, scallop, scallops, square, point, tilt, shed, lift, cells|
+// | plate     | length*, width, thickness, dome, keel, lip, scallop, scallops, square, point, tilt, shed, lift, cells,|
+// |           | wear, sit (false lets the free edge lie lower than a thickness), glow                                |
 // | plateRow  | from, to, count, theta, length/width/thickness (profiles over the row), overlap, plus plate fields   |
 // | shell     | from, to, theta, span, lift, thickness, dome, ridges, ridge, segments, groove, serrate, rim, notch,  |
 // |           | flare (rim stands off the body), square, cells                                                      |
@@ -36,7 +37,8 @@
 // | gill      | length*, radius, barbs, barb, curve, dir, lean                                                      |
 // | tendril   | from, to, theta, spread (patch) or t (fringe), count, length* (profile), radius, droop, curl,  |
 // |           | lift, vary, glow, bead, slot                                                                        |
-// | tuft      | from, to, theta, spread, count, length* (profile), width, lift, droop, curl, clump, spray, jitter  |
+// | tuft      | from, to, theta, spread, count, length* (profile), width, lift, droop, curl, clump, spray, jitter, |
+// |           | soft (default true: short broad clumps with rounded ends; false for quill-like locks)               |
 // | feather   | from, to, theta, spread, count, length* (profile), width, lift, flight, rows                        |
 // | growths   | type* (bead, trumpet, pod, barnacle, papilla, lichen, lure), from, to, theta, spread, spacing,      |
 // |           | size* (profile over the patch), height, edge, jitter, slot, count                                   |

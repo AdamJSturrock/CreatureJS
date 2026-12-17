@@ -22,25 +22,34 @@ export function membrane(ctx, spec) {
   const windows = spec.windows ?? 0
   const rows = ctx.lod(Math.max(spec.rows ?? 10, windows ? 14 : 0), 4, 48), cols = ctx.lod(Math.max(spec.cols ?? 7, windows * 4), 3, 40), r = ctx.rng('membrane')
   const scallop = spec.scallop ?? 0.22, billow = spec.billow ?? 0.06, veins = spec.veins ?? 3, vein = spec.vein ?? 1.6
-  const th = (spec.thickness ?? 0.004) * u, wob = wobble(r, 6)
+  const th = (spec.thickness ?? 0.0018) * u, wob = wobble(r, 6)
   const edge = (e, s) => {
     const t = lerp(e.from ?? 0, e.to ?? 1, s)
     return e.theta === undefined ? e.chain.point(t) : ctx.surf(e.chain, t, e.theta).pos
   }
-  // vein paths across a panel: each splits at 40% and again at 70% of the way out
-  const branches = []
-  for (let j = 1; j <= veins; j++) {
-    const v0 = j / (veins + 1), dv = 0.42 / (veins + 1)
-    for (const a of [-1, 1]) for (const b of [-1, 1]) branches.push(s => v0 + a * dv * 0.55 * smoothstep(0.4, 1, s) + b * dv * 0.3 * smoothstep(0.7, 1, s))
+  // Veins wander and fork at their own places, thinning after each fork, so no two panels match
+  // and nothing lines up like grain. Each branch: where it starts, its path across the panel, its width.
+  const veinsOf = rr => {
+    const out = []
+    const grow = (s0, v0, w, depth, drift) => {
+      const wob = wobble(rr, 5), amp = (0.18 + rr.next() * 0.2) / (veins + 1), ph = rr.next()
+      const path = s => v0 + drift * (s - s0) + amp * wob(ph + s * 0.9) * Math.min(1, (s - s0) * 4)
+      out.push({ s0, path, w })
+      if (depth < 2) {
+        const sf = s0 + 0.18 + rr.next() * 0.3
+        if (sf < 0.85) for (const k of [-1, 1]) if (depth === 0 || rr.chance(0.6)) grow(sf, path(sf), w * 0.68, depth + 1, drift + k * (0.25 + rr.next() * 0.35) / (veins + 1))
+      }
+    }
+    for (let j = 1; j <= veins; j++) grow(0, j / (veins + 1) + (rr.next() - 0.5) * 0.3 / (veins + 1), 0.55 / cols + 0.025, 0, (rr.next() - 0.5) * 0.15 / (veins + 1))
+    return out
   }
-  const veinAt = (v, s) => {
-    let d = 1
-    for (const f of branches) d = Math.min(d, Math.abs(v - f(s)))
-    const w = (0.55 / cols + 0.02) * (1 - 0.55 * s)
-    return Math.max(bump(d, w) * (1 - 0.5 * s), bump(v, 0.9 / cols), bump(v - 1, 0.9 / cols))
+  const veinOf = list => (v, s) => {
+    let best = 0
+    for (const b of list) if (s >= b.s0) best = Math.max(best, bump(v - b.path(s), b.w * (1 - 0.5 * s)) * (1 - 0.55 * s) * (b.w * cols * 1.6))
+    return Math.min(1, Math.max(best, bump(v, 0.9 / cols), bump(v - 1, 0.9 / cols)))
   }
   for (let p = 0; p < edges.length - 1; p++) {
-    const A = edges[p], B = edges[p + 1], P = [], S = [], F = []
+    const A = edges[p], B = edges[p + 1], P = [], S = [], F = [], veinAt = veinOf(veinsOf(ctx.rng('veins' + p)))
     const span = len(sub(edge(A, 1), edge(B, 1)))
     // the sheet's own normal, from the middle of the patch
     const n0 = norm(cross(sub(edge(B, 0.5), edge(A, 0.5)), sub(mix3(edge(A, 0.9), edge(B, 0.9), 0.5), mix3(edge(A, 0.1), edge(B, 0.1), 0.5))))
@@ -73,7 +82,7 @@ export function membrane(ctx, spec) {
       slot: SLOT.membrane, skinAt: (i, k) => S[i * W + k],
       skip: (i, k) => F[i * W + k].hole && F[i * W + k + 1].hole && F[(i + 1) * W + k].hole && F[(i + 1) * W + k + 1].hole,
       thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt + f.rim * 0.8) * edgeThin(i / rows) },
-      meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp(0.2 + 0.7 * f.vt + 0.3 * f.rim), f.s] } }
+      meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp(0.08 + 0.6 * f.vt + 0.3 * f.rim), f.s] } }
     })
   }
 }

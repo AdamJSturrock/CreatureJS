@@ -6,15 +6,21 @@ import { add, sub, mad, dot, norm, clamp, lerp, smoothstep, TAU } from '../../co
 import { SLOT } from '../sink.js'
 import { gridNormals, emitGrid, collar, prof, bump, wobble } from './kit.js'
 
-// Profile round the rim: [radius share, height in thicknesses]. The first row is the edge of the top.
-// The third value is how much of the lift a row takes: the underside slopes from a raised rim back to the skin.
-const RIM = [[0.9, 1, 1], [0.97, 0.82, 1], [1, 0.45, 1], [0.96, 0.06, 0.9], [0.84, -0.2, 0.35], [0.68, -0.75, 0]]
-const RIM_LOW = [[0.9, 1, 1], [1, 0.45, 1], [0.95, 0.02, 0.85], [0.8, -0.3, 0.3], [0.62, -0.8, 0]]
+// Profile from the edge of the top grid out to the rim and back under it, as
+// [radius share, height in thicknesses, share of the lift, kind]. A plate is thickest at its root and
+// thins outwards in growth bands (each band a small step down, a growth line) to a thin worn lip.
+// The underside slopes from the raised rim back into the skin, a dark recess where dirt collects.
+const TOP_R = 0.6
+const RIM_HERO = [[0.6, 1, 1, 'top'], [0.69, 0.95, 1, 'top'], [0.715, 0.87, 1, 'step'], [0.8, 0.82, 1, 'top'], [0.825, 0.74, 1, 'step'], [0.91, 0.66, 1, 'top'],
+  [0.97, 0.4, 1, 'lip'], [1, 0.14, 1, 'edge'], [0.96, 0, 0.9, 'under'], [0.85, -0.22, 0.35, 'under'], [0.68, -0.75, 0, 'under']]
+const RIM_GAME = [[0.6, 1, 1, 'top'], [0.76, 0.9, 1, 'top'], [0.79, 0.8, 1, 'step'], [0.91, 0.66, 1, 'top'], [0.975, 0.36, 1, 'lip'], [1, 0.12, 1, 'edge'],
+  [0.93, -0.04, 0.75, 'under'], [0.64, -0.8, 0, 'under']]
+const RIM_LOW = [[0.6, 1, 1, 'top'], [0.9, 0.7, 1, 'top'], [1, 0.18, 1, 'edge'], [0.9, -0.12, 0.6, 'under'], [0.62, -0.8, 0, 'under']]
 // A square grid pressed into a disc keeps rows straight across the middle, so grooves and keels stay crisp.
 const disc = (u, v) => [u * Math.sqrt(1 - v * v / 2), v * Math.sqrt(1 - u * u / 2)]
 
 /**
- * Lay a dome over the body.
+ * Lay a plate over the body.
  * place(x, y)   body point and normal under plate coordinates x (towards the free edge) and y (across), each -1..1
  * T             thickness in metres. lift(x, y) raises the whole section (tilted shingles, vaults)
  * top(x, y, r)  extra height of the upper face in multiples of T (keels, ridges, grooves)
@@ -32,34 +38,36 @@ function dome(ctx, a, { place, T, lift = () => 0, top = () => 0, outline = () =>
     }
     return { p: mad(g.pos, g.normal, T * (h + (isTop ? top(g.x, g.y, g.r) : 0)) + lift(g.x, g.y) * share), g }
   }
-  // curvature marks wear: the bevel and rim are worn pale, the underside is a dark recess
-  const meta = (r, isTop, uv, edge = 0) => ({ uv, info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [isTop ? clamp(0.75 + r * 0.25) : 0.35, edge ? 0.8 : isTop ? 0.1 * r : -0.4, 1, r] })
+  // wear (field curvature): lips and growth lines worn pale, the underside a dark recess for dirt
+  const WEAR = { top: 0.05, step: 0.45, lip: 0.75, edge: 0.9, under: -0.6 }
+  const meta = (r, kind, uv) => ({ uv, info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [kind === 'under' ? 0.22 : clamp(0.78 + r * 0.22), WEAR[kind] ?? 0.05 * r, kind === 'under' ? 1 : clamp(1.15 - r), r] })
   // the top
   const P = [], G = [], m = n + 1
   for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) {
-    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * 0.9, dy * 0.9, 1, true)
+    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * TOP_R, dy * TOP_R, 1, true)
     P.push(q.p); G.push(q.g)
   }
   const NT = gridNormals(P, m, m), c = (n >> 1) * m + (n >> 1), flipT = dot(NT[c], G[c].normal) < 0
-  emitGrid(ctx.sink, P, m, m, { normals: NT, flip: flipT, slot, skin, meta: (i, k) => meta(G[i * m + k].r, true, [k / n, i / n]) })
+  emitGrid(ctx.sink, P, m, m, { normals: NT, flip: flipT, slot, skin, meta: (i, k) => meta(G[i * m + k].r, 'top', [k / n, i / n]) })
   // the rim walks round the edge of the square grid
   const loop = []
   for (let k = 0; k < n; k++) loop.push([k, 0])
   for (let i = 0; i < n; i++) loop.push([n, i])
   for (let k = n; k > 0; k--) loop.push([k, n])
   for (let i = n; i > 0; i--) loop.push([0, i])
-  const cols = loop.length, rim = (ctx.detail < 0.8 ? RIM_LOW : RIM).map(([r, h, l], i) => [i ? r * (r === 1 ? 1 + lip * 0.06 : 1) : r, h, l])
+  const table = ctx.detail < 0.8 ? RIM_LOW : ctx.detail > 1.2 ? RIM_HERO : RIM_GAME
+  const cols = loop.length, rim = table.map(([r, h, l, kind], i) => [i ? r * (r === 1 ? 1 + lip * 0.06 : 1) : r, h, l, kind])
   const Q = [], RG = []
-  for (const [r, h, l] of rim) for (const [k, i] of loop) {
-    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * r, dy * r, h, r === 0.9, l)
+  for (const [r, h, l, kind] of rim) for (const [k, i] of loop) {
+    const [dx, dy] = disc(-1 + 2 * k / n, -1 + 2 * i / n), q = point(dx * r, dy * r, h, kind === 'top' || kind === 'step', l)
     Q.push(q.p); RG.push(q.g)
   }
   const R = rim.length, NR = gridNormals(Q, R, cols, true)
-  // the first rim row is the top's edge: share its normals so the bevel rolls without a seam
+  // the first rim row is the top's edge: share its normals so the surface runs on without a seam
   loop.forEach(([k, i], j) => { NR[j] = flipT ? NT[i * m + k].map(v => -v) : NT[i * m + k] })
-  const e = 2 * cols, out = sub(Q[e], mad(RG[e].pos, RG[e].normal, 0)), flipR = dot(NR[e + 1 * 0], out) < 0
+  const e = rim.findIndex(x => x[3] === 'edge') * cols, out = sub(Q[e], RG[e].pos), flipR = dot(NR[e], out) < 0
   if (flipR) for (let j = 0; j < cols; j++) NR[j] = NR[j].map(v => -v)
-  emitGrid(ctx.sink, Q, R, cols, { wrap: true, normals: NR, flip: flipR, slot, skin, meta: (i, k, j) => meta(rim[i][0], i < 2, [j / cols, i / (R - 1)], i >= 1 && i <= 2) })
+  emitGrid(ctx.sink, Q, R, cols, { wrap: true, normals: NR, flip: flipR, slot, skin, meta: (i, k, j) => meta(rim[i][0], rim[i][3], [j / cols, i / (R - 1)]) })
   if (dress && ctx.detail >= 0.45) {
     // the welt grows from the underside: the last three rim rows, deepest first
     const W = []
@@ -109,9 +117,11 @@ function plateAt(ctx, spec, a, { t, length, width, T, shed, skin }) {
   return dome(ctx, a, {
     place, T, skin, n, lip: spec.lip ?? 0.5, glow: !!spec.glow,
     outline: outlineOf(spec, ctx.rng(`plate:${t.toFixed(4)}:${a.theta.toFixed(3)}`), n),
-    // the free edge rides up over its neighbour; the rooted edge tucks under the one before
-    lift: x => T * (tilt * (x + 1) * 0.9 + rest * (x + 1) * 2 - 0.25 * Math.max(0, -x)),
-    top: (x, y, r) => crown * (1 - r * r) + keel * bump(y, 0.22) * (0.6 + 0.4 * x) * (1 - r * 0.6)
+    // the free edge rides up by at least a thickness, so it rests on the plate below instead of sinking
+    // into it; the rooted edge tucks under the one before
+    lift: x => T * (Math.max(tilt * 1.8, spec.sit === false ? 0 : 1) * (x + 1) / 2 + rest * (x + 1) * 2 - 0.25 * Math.max(0, -x)),
+    // a low crown (no cushions) and a sharp keel that runs out towards the free edge
+    top: (x, y, r) => crown * 0.5 * (1 - r * r) + keel * Math.max(0, 1 - Math.abs(y) / 0.2) ** 1.6 * (0.55 + 0.45 * x) * (1 - r * 0.5)
   })
 }
 

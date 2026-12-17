@@ -16,7 +16,7 @@ function flowOf(chain, t, spec) {
 }
 
 /** One lock: a three-sided tapered ribbon along a path. Returns nothing; writes to the sink. */
-function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin, chain, t, theta, slot = SLOT.strand, flat = 0.35, target, pull = 0, lie = null }) {
+function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin, chain, t, theta, slot = SLOT.strand, flat = 0.35, target, pull = 0, lie = null, soft = true }) {
   const P = [], M = []
   let p = mad(root, n, -width * 0.6), d = norm(mad(perp(dir, n), n, Math.tan(lift))), prev = p
   const ds = length / rows
@@ -27,8 +27,9 @@ function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin,
       if (h < floor && h > -length) { const g = ctx.grad(p, lie); p = mad(p, g, floor - h); d = norm(sub(p, prev)) }
     }
     prev = p
-    const s = i / rows, up = perp(n, d), lat = cross(d, up), w = width * Math.max(0, 1 - s) ** 0.75 * (i === rows ? 0 : 1)
-    P.push(mad(p, lat, w), mad(p, up, w * flat), mad(p, lat, -w))
+    // a soft brush: full width most of the way, then a rounded end instead of a needle point
+    const s = i / rows, up = perp(n, d), lat = cross(d, up), w = width * (soft ? Math.max(0, 1 - s ** 2.4) ** 0.5 : Math.max(0, 1 - s) ** 0.75) * (i === rows ? 0 : 1)
+    P.push(mad(p, lat, w), mad(p, up, w * flat), mad(p, lat, -w), mad(p, up, -w * flat * 0.3))
     M.push(s)
     // gravity, the lift at the tip and the pull towards the clump's tip
     let nd = mad(d, [0, -1, 0], droop * ds / length * 2)
@@ -37,12 +38,12 @@ function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin,
     d = norm(nd)
     p = mad(p, d, ds)
   }
-  const N = gridNormals(P, rows + 1, 3, true)
-  // the ribbon's winding follows the side it was built from
-  const flip = dot(N[4], sub(P[4], mad(P[3], sub(P[5], P[3]), 0.5))) < 0
-  emitGrid(ctx.sink, P, rows + 1, 3, {
+  const N = gridNormals(P, rows + 1, 4, true)
+  // the lock's winding follows the side it was built from: the top normal must point up off the skin
+  const flip = dot(N[5], sub(P[5], mad(P[4], sub(P[6], P[4]), 0.5))) < 0
+  emitGrid(ctx.sink, P, rows + 1, 4, {
     wrap: true, normals: N, flip, slot, skin,
-    meta: (i, k, j) => ({ uv: [j / 3, M[i]], info: [chain, 0, 0, 0], chainT: [t, theta, 0, 0], field: [lerp(0.35, 1, Math.min(1, M[i] * 2.5)), 0, 0.4, M[i]] })
+    meta: (i, k, j) => ({ uv: [j / 4, M[i]], info: [chain, 0, 0, 0], chainT: [t, theta, 0, 0], field: [lerp(0.35, 1, Math.min(1, M[i] * 2.5)), 0, 0.4, M[i]] })
   })
 }
 
@@ -54,13 +55,15 @@ function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin,
 export function tuft(ctx, spec) {
   const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain], r = ctx.rng('tuft')
   const from = spec.from ?? 0, to = spec.to ?? 1, L0 = prof(spec.length, 0.5, 0.1) * u
-  const W = (spec.width ?? prof(spec.length, 0.5, 0.1) * 0.2) * u, spacing = (spec.spacing ?? W / u * 0.6) * u
-  const max = ctx.lod(spec.count ?? 80, 4, 600), rows = ctx.lod(spec.rows ?? 4, 2, 10)
+  // soft (the default): shorter, broader clumps with rounded ends that lie close; soft: false for quills
+  const soft = spec.soft ?? true, short = soft ? 0.72 : 1
+  const W = (spec.width ?? prof(spec.length, 0.5, 0.1) * 0.2) * u * (soft ? 1.35 : 1), spacing = (spec.spacing ?? W / u * 0.6) * u
+  const max = ctx.lod(spec.count ?? 80, 4, 600), rows = ctx.lod(spec.rows ?? 3.2, 2, 10)
   const roots = scatter(ctx, { chain: chain.id, from, to, theta: spec.theta ?? 0, spread: spec.spread ?? 1.6, spacing: spacing / Math.sqrt(Math.max(0.3, ctx.detail)), max, rng: r })
   const clumps = [], clump = spec.clump ?? 0.5, spray = spec.spray ?? 0
   // every few locks start a clump; the rest lean their tips towards its tip
   for (const q of roots) {
-    const f = q.f, len0 = prof(spec.length, f, 0.1) * u * (1 + (r.next() - 0.5) * (spec.jitter ?? 0.5)) * (1 - 0.55 * q.edge ** 2)
+    const f = q.f, len0 = prof(spec.length, f, 0.1) * u * short * (1 + (r.next() - 0.5) * (spec.jitter ?? 0.5)) * (1 - 0.55 * q.edge ** 2)
     const flow = flowOf(chain, q.t, spec), dir = norm(lerp3(perp(flow, q.normal), q.normal, spray))
     q.len = len0; q.dir = dir
     let c = clumps.find(c => len(sub(c.pos, q.pos)) < spacing * 2.6)
@@ -70,7 +73,7 @@ export function tuft(ctx, spec) {
   for (const q of roots) {
     if (q.len <= 0) continue
     lock(ctx, q.pos, q.normal, q.dir, {
-      length: q.len, width: W * (0.7 + r.next() * 0.6) * (q.len / L0) ** 0.3, lift: (spec.lift ?? 0.55) * (0.6 + r.next() * 0.8) + spray * 0.8,
+      length: q.len, width: W * (0.7 + r.next() * 0.6) * (q.len / L0 / short) ** 0.3, lift: (spec.lift ?? 0.55) * (soft ? 0.65 : 1) * (0.6 + r.next() * 0.8) + spray * 0.8, soft,
       droop: (spec.droop ?? 0.15) * q.len / L0, curl: (spec.curl ?? 0.25) * (0.6 + r.next() * 0.8), rows, skin: q.skin,
       chain: chain.id, t: q.t, theta: q.theta, slot: SLOT[spec.slot ?? 'strand'], flat: spec.flat ?? 0.5, target: q.clump.tip, pull: clump,
       lie: { chain: chain.id, R: chain.radiusAt(clamp(q.t)), work: ctx.workAt(chain, clamp(q.t)), tubes: ctx.tubesNear(q.pos, q.len * 1.5), ground: true }
