@@ -9,6 +9,8 @@ import * as kit from '../clades/kit/index.js'
 import { wild } from './judge.js'
 import { GROWERS } from './plans.js'
 import { MODULES } from './modules/index.js'
+import { livingRoles } from '../skin/palette.js'
+import { hash } from '../core/rng.js'
 
 const designOf = ctx => ctx.genome.design ?? ctx.genome.skin?.design ?? wild(ctx.genome.seed, ctx.genome.skin?.wish)
 const SKINS = new WeakMap()
@@ -91,5 +93,13 @@ export default defineClade({
     b.info.shapes = shapes
     return { ground: end.ground, measure: end.measure }
   },
-  skin: (g, ctx) => ({ ...designOf(ctx).skin, ...SKINS.get(ctx) })
+  // Colours chosen by rule from home, covering, blood, diet, defence and size (src/skin/palette.js), every
+  // role of them; a design's own palette edits win, then any module's, role by role.
+  skin(g, ctx) {
+    const d = designOf(ctx), mod = SKINS.get(ctx) ?? {}
+    // a module's covering (wet skin, a giant's hide) is the one the colours must suit
+    const life = mod.covering ? { ...d, covering: mod.covering, skin: { ...d.skin, covering: mod.covering } } : d
+    const rule = livingRoles(life, { planet: ctx.genome.planet, seed: hash(`wild/${d.seed}/colour`) })
+    return { ...d.skin, life: d, ...mod, palette: { ...rule, ...d.skin?.palette, ...mod.palette } }
+  }
 })

@@ -192,3 +192,18 @@ test('the shape budget leaves off a module that piles many shapes on a full body
   assert.equal(small.info.shapes.find(x => x.by === 'module:test-bumps').masses, BUDGET.small - 2)
   MODULES.delete('test-lumps'); MODULES.delete('test-bumps')
 })
+
+test('every wild animal carries a full palette chosen by rule, and design edits win', () => {
+  for (const s of [12, 4122]) {
+    const p = grow(resolveGenome({ seed: s }))
+    assert.ok(Object.keys(p.skin.palette).length >= 12, `${Object.keys(p.skin.palette).length} roles`)
+  }
+  const d = structuredClone(wild(12)), a = grow(resolveGenome(wildGenome(d)))
+  d.skin.palette = { accent: 0x123456 }
+  const b = grow(resolveGenome(wildGenome(d)))
+  assert.equal(b.skin.palette.accent, 0x123456)
+  assert.equal(b.skin.palette.dorsal, a.skin.palette.dorsal)
+  // positive control: a different home gives different colours
+  const sea = structuredClone(d); sea.home = 'abyss'; sea.life = { ...sea.life, home: 'abyss' }; delete sea.skin.palette
+  assert.notEqual(grow(resolveGenome(wildGenome(sea))).skin.palette.dorsal, a.skin.palette.dorsal)
+})
