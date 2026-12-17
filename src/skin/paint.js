@@ -193,9 +193,9 @@ export function paint(plan, mesh, opts = {}) {
     } else if (slot === SLOT.membrane) {
       set(base, G.membrane)
       const thin = 1 - smoothstep(0.1, 0.5, thick)
-      set(tmp, G.inner); mixTo(base, tmp, thin * 0.25)
-      set(mark, G.inner); mul(mark, 0.7); mixTo(mark, G.membrane, 0.25)
-      pattern[v] = veins.field[v]; pmask = 0.75
+      set(tmp, G.inner); mixTo(base, tmp, thin * 0.08)
+      set(mark, G.membrane); mul(mark, 0.62); mixTo(mark, G.inner, 0.18)
+      pattern[v] = veins.field[v]; pmask = 0.55
       rough = 0.38; detail = 0.2
     } else if (slot === SLOT.gel) {
       set(base, G.glow); set(mark, base)

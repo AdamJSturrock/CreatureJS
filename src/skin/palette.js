@@ -169,7 +169,9 @@ export function palette(opts = {}) {
   // Blood shows through thin tissue. Mixed in OKLab, so a blue body and red blood never pass through magenta.
   const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
   lch.socket = viaLab([Math.min(0.24, d[0] * 0.5), 0.02, d[2]], [0.2, 0.06, blood], 0.3)
-  lch.membrane = viaLab([clamp(f[0] * 0.85 + 0.06, 0.3, 0.6), f[1] * 0.8, f[2]], [0.45, 0.1, blood], 0.22)
+  lch.membrane = viaLab([clamp(f[0] * 0.85 + 0.06, 0.3, 0.6), f[1] * 0.8, f[2]], [0.45, 0.1, blood], 0.15)
+  // In front light a membrane is skin; the blood shows when it is backlit (materials scatter through `inner`).
+  lch.membrane[1] = Math.min(lch.membrane[1], Math.max(0.03, f[1] * 1.3))
   lch.glow = [0.86, 0.17, wrap((opts.planet?.glow ?? S.glow) + shift)]
   lch.tooth = [0.86, 0.025, wrap(80 + hueDelta(80, lch.hardTip[2]) * 0.3)]
   lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]
