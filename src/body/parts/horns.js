@@ -50,6 +50,8 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     let rb = r, rs = r * flat
     if (flare) { rb = R * Math.max(0.1, 1 - 0.75 * smoothstep(0.1, 0.9, tt)) * cap(tt) * (1 + base * Math.exp(-tt * 14)); rs = r * flat }
     if (keel && cb > 0) rs *= 1 - keel * cb * cb
+    // teeth along the inside of the curl (mandibles, sickle claws)
+    if (o.teeth && cb > 0.3 && tt > 0.15 && tt < 0.88) rb *= 1 + (o.toothSize ?? 0.35) * saw(tt * o.teeth * 1.2) * cb ** 3
     return [rb, rs]
   }
   const section = (c, d, b, t) => {

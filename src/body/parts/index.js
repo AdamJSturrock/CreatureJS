@@ -52,8 +52,9 @@ import * as face from './eyes.js'
 import { HORNS } from './horns.js'
 import { PLATES } from './plates.js'
 import { SHEETS } from './sheets.js'
+import { BEAKS } from './beaks.js'
 
-export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }
