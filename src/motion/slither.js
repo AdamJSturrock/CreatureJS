@@ -44,7 +44,8 @@ export function createSlither(motion) {
   const raise = clamp(d.raise ?? 0, 0, 0.6), sLead = Math.min(L * 0.7, Math.max(headLen, raise * L))
   const lead = ax.s.findIndex(s => s >= sLead - 1e-9)
   const zLead = bind[lead][2], zMid = bind.reduce((a, p) => a + p[2], 0) / bind.length
-  for (const c of plan.chains) if (c.role === 'tail' && ax.joints.includes(c.tip)) claim(motion, c, { weight: 0, owner: 'slither' })
+  // the body lies on the head's path: no follow-through on it
+  for (const c of plan.chains) if ((c.role === 'tail' || c.role === 'neck') && ax.joints.includes(c.tip) || c.role === 'neck' && ax.joints.includes(c.base)) claim(motion, c, { weight: 0, owner: 'slither' })
 
   // the trail: world x, z at fixed spacing, newest at `top`
   const step = L / 96, cap = Math.ceil(L * 1.7 / step) + 8, tx = new Float64Array(cap), tz = new Float64Array(cap)

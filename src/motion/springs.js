@@ -220,19 +220,24 @@ const PRESET = {
   tail: { hz: 1.9, zeta: 0.4, sag: 0.12, fall: 0.45, stream: 0.12, drag: 0.3 },
   ear: { hz: 3.2, zeta: 0.32, sag: 0.04, stream: 0.05, drag: 0.3 },
   antenna: { hz: 2.6, zeta: 0.22, sag: 0.06, stream: 0.12, drag: 0.6 },
-  tentacle: { hz: 0.9, zeta: 0.75, sag: 0.55, stream: 0.4, drag: 2 },
+  tentacle: { hz: 0.9, zeta: 0.75, sag: 0.55, stream: 0.4, drag: 2, hold: 0.1 },
   frill: { hz: 2.4, zeta: 0.4, sag: 0.08, stream: 0.2, drag: 1.5 },
   trunk: { hz: 1.2, zeta: 0.55, sag: 0.4, stream: 0.08, drag: 0.3 },
   stalk: { hz: 2.2, zeta: 0.28, sag: 0.04, stream: 0.08, drag: 0.4 },
-  jowl: { hz: 2.8, zeta: 0.35, sag: 0.3, stream: 0, drag: 0 }
+  jowl: { hz: 2.8, zeta: 0.35, sag: 0.3, stream: 0, drag: 0 },
+  // a heavy neck carries its head a moment late; only big bodies show it (see heavy())
+  neck: { hz: 1.3, zeta: 0.85, sag: 0, fall: 0.2, stream: 0, drag: 0.2, heavy: 0.45 }
 }
 // Thin chains with no flesh of their own (streamers, ribbons, whips) stream like cloth.
-const STREAMER = { hz: 1.4, zeta: 0.6, sag: 0.05, fall: 0.5, stream: 0.5, drag: 3 }
+const STREAMER = { hz: 1.4, zeta: 0.6, sag: 0.05, fall: 0.5, stream: 0.5, drag: 3, hold: 0.05 }
 /**
  * Roles the springs layer moves. A chain may also opt in with style.spring = { hz, zeta, sag, fall, stream }:
  * hz frequency at the base, zeta damping ratio, sag share of gravity, fall loss of stiffness at the tip,
  * stream how far the flow of air or water bends it back when the body moves (0..1),
- * drag how fast the air or water stops it, per second (three times more under water).
+ * drag how fast the air or water stops it, per second (three times more under water),
+ * heavy: the chain only swings on big bodies, up to this share of the full effect (necks),
+ * hold: damping of the whole chain against the body, as a ratio (0.3 by default; low for streamers).
+ * Footfalls ('step' events) kick every chain downward, more on big bodies, so giants tremble at each step.
  */
 export const SPRING_ROLES = Object.keys(PRESET)
 
@@ -249,6 +254,9 @@ export function createSprings(motion) {
     // a chain's own style.spring tunes the role's preset field by field
     const base = c.style?.spring ? { ...(preset ?? PRESET.jowl), ...c.style.spring } : preset
     if (!base || c.joints.length < 2) continue
+    // chains that only big bodies let swing: none below 3 m, their full share from 15 m
+    const share = base.heavy ? base.heavy * clamp((size - 3) / 12) : 1
+    if (share < 0.02) continue
     const n = c.joints.length - 1, len = [], t = [], r = []
     let total = 0
     for (let k = 0; k <= n; k++) {
@@ -256,14 +264,18 @@ export function createSprings(motion) {
       len.push(k ? len3(boneOf(pose, j)) : 0); total += len[k]
       t.push(c.jt[k]); r.push(c.radiusAt(c.jt[k]))
     }
-    items.push({ c, n, base, len, t, r, total, x: new Float64Array((n + 1) * 3), v: new Float64Array((n + 1) * 3), a: new Float64Array((n + 1) * 3), M: [], dt: -1, ready: false })
+    items.push({ c, n, base, share, len, t, r, total, x: new Float64Array((n + 1) * 3), v: new Float64Array((n + 1) * 3), a: new Float64Array((n + 1) * 3), M: [], dt: -1, ready: false })
   }
   if (!items.length) return null
   const g = motion.gravity ?? 9.81
+  // heavy footfalls shake everything that hangs: a downward kick, more towards the tips, felt by big bodies
+  const heft = clamp((size - 1) / 9) * Math.sqrt(g * size) * 0.25
+  let thud = 0
+  if (heft > 0) motion.on('step', e => { thud += clamp(e.strength ?? 0.3, 0, 1.5) })
 
   function setup(it) {
     const cl = claimOf(motion, it.c) ?? {}, b = it.base
-    it.weight = cl.weight ?? 1
+    it.weight = (cl.weight ?? 1) * it.share
     it.sag = cl.sag ?? b.sag
     it.stream = cl.stream ?? b.stream ?? 0
     it.drag = (cl.drag ?? b.drag ?? 0) * (1 + 2 * (motion.state.submerged ?? 0))
@@ -302,6 +314,7 @@ export function createSprings(motion) {
           for (let i = 0; i < 3; i++) { const d = P[J[0] * 3 + i] - a[i]; a[i] += d; for (let k = 0; k <= n; k++) x[k * 3 + i] += d }
         } else {
           setup(it)
+          if (thud > 0) for (let k = 1; k <= n; k++) v[k * 3 + 1] -= thud * heft * it.t[k]
           const gs = g * it.sag * (1 - 0.85 * sub)
           // the flow past a moving body leans the chain back along its path, more towards the tip
           const bv = it.bv ?? (it.bv = [0, 0, 0]), kb = 1 - Math.exp(-dt / 0.15)
@@ -311,7 +324,7 @@ export function createSprings(motion) {
           // far above the ground nothing can touch it
           const clearance = P[J[0] * 3 + 1] - motion.sample(P[J[0] * 3], P[J[0] * 3 + 2]).height > it.total * 1.05
           // substeps short enough for the stiffest particle; the base moves linearly across them
-          const steps = Math.min(8, Math.ceil(dt * it.wmax / 0.5)), h = dt / steps
+          const steps = Math.min(8, Math.ceil(dt * Math.max(it.wmax, 2 * (it.base.hold ?? 0.3) * it.w[1]) / 0.5)), h = dt / steps, hold = it.base.hold ?? 0.3
           const b0x = a[0], b0y = a[1], b0z = a[2], b1x = P[J[0] * 3], b1y = P[J[0] * 3 + 1], b1z = P[J[0] * 3 + 2]
           v[0] = (b1x - b0x) / dt; v[1] = (b1y - b0y) / dt; v[2] = (b1z - b0z) / dt
           for (let st = 1; st <= steps; st++) {
@@ -322,14 +335,17 @@ export function createSprings(motion) {
               const o = k * 3, w = it.w[k], z = it.z[k], L = len[k]
               // the goal hangs off the simulated parent by the animated bone, so it is always reachable;
               // gravity and the flow bend each bone a little, and the bends add up towards the tip
-              const sagY = -Math.min(gs / (w * w), L * 0.6), lean = flow * L
+              // the droop adds up bone by bone, so cap each bone's share by the count: long chains do not pour down
+              const sagY = -Math.min(gs / (w * w), L * Math.min(0.6, 2 / n)), lean = flow * L
               const j0 = J[k - 1] * 3, j1 = J[k] * 3
               const gx = px + P[j1] - P[j0] - bx0 * lean, gy = py + P[j1 + 1] - P[j0 + 1] + sagY - by0 * lean, gz = pz + P[j1 + 2] - P[j0 + 2] - bz0 * lean
               const ox = x[o], oy = x[o + 1], oz = x[o + 2], q = (k - 1) * 3
               // spring towards the goal, damped against the parent's motion (symplectic Euler)
-              v[o] += (-w * w * (ox - gx) - 2 * z * w * (v[o] - v[q])) * h
-              v[o + 1] += (-w * w * (oy - gy) - 2 * z * w * (v[o + 1] - v[q + 1])) * h
-              v[o + 2] += (-w * w * (oz - gz) - 2 * z * w * (v[o + 2] - v[q + 2])) * h
+              // muscle tone also damps the whole chain swinging against the body, not only joint against joint
+              const hb = 2 * hold * it.w[1]
+              v[o] += (-w * w * (ox - gx) - 2 * z * w * (v[o] - v[q]) - hb * (v[o] - v[0])) * h
+              v[o + 1] += (-w * w * (oy - gy) - 2 * z * w * (v[o + 1] - v[q + 1]) - hb * (v[o + 1] - v[1])) * h
+              v[o + 2] += (-w * w * (oz - gz) - 2 * z * w * (v[o + 2] - v[q + 2]) - hb * (v[o + 2] - v[2])) * h
               // the medium holds it back, more towards the light tip
               const dg = Math.exp(-it.drag * (0.5 + it.t[k]) * h)
               v[o] *= dg; v[o + 1] *= dg; v[o + 2] *= dg
@@ -362,6 +378,7 @@ export function createSprings(motion) {
         const Qp = parent < 0 ? pose.root.q : pose.worldQ(parent)
         aimRun(pose, J, targets, Qp, pose.worldP(J[0]), { weight: it.weight, write: true })
       }
+      if (dt > 0) thud = 0
     }
   }
 }
