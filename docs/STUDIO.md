@@ -7,14 +7,14 @@ The Studio is the creature editor in the browser. It opens on a wild animal nobo
 It is a static page with no build step. Serve the repository folder over HTTP (module workers and import maps do not work from `file://`), then open the address in Chrome, Edge, Safari or Firefox.
 
 ```sh
-cd xenofauna
+cd CreatureJS
 python3 -m http.server 8080
 # or: npx http-server -p 8080
 ```
 
 Then open <http://localhost:8080/>.
 
-On GitHub Pages the same page works at `https://<user>.github.io/xenofauna/`: every path in it is relative.
+On GitHub Pages the same page works at `https://<user>.github.io/creaturejs/`: every path in it is relative.
 
 The renderer is three.js `WebGPURenderer`, with its WebGL 2 backend when WebGPU is missing. Add `?webgl` to the address to force WebGL 2. Without either, the page says what the browser needs.
 

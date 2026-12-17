@@ -90,7 +90,7 @@ test('genome codes are short and decode exactly', () => {
   }
   const code = encodeGenome({ clade: first, seed: 1 })
   assert.throws(() => decodeGenome(code.slice(0, 14)), /cut short|damaged|different version/)
-  assert.throws(() => decodeGenome('hello'), /Not a Xenofauna genome code/)
+  assert.throws(() => decodeGenome('hello'), /Not a CreatureJS genome code/)
 })
 
 test('a child resembles both parents', () => {

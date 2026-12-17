@@ -204,7 +204,7 @@ test('the page pins three 0.187.0 and every studio import resolves', () => {
       assert.ok(existsSync(resolve(dirname(f), spec)), `${f}: ${spec} does not exist`)
       checked++
     }
-    // No absolute paths: the site must work under /xenofauna/ on GitHub Pages.
+    // No absolute paths: the site must work under /creaturejs/ on GitHub Pages.
     assert.ok(!/from '\/|import\('\//.test(src), `${f} uses an absolute path`)
   }
   assert.ok(checked > 30)

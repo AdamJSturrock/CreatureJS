@@ -349,7 +349,7 @@ export class Fur {
     this.renderer = renderer
     this.options = { budget: 4, maxInstances: 64, capacity: 1200000, points: 12, spacing: 1.4, shadows: true, tufts: 24000, cards: false, ...options }
     this.object = new Group()
-    this.object.name = 'xeno.fur'
+    this.object.name = 'creature.fur'
     this.sets = new Map()
     this.byCreature = new Map()
     this.budget = new TimeBudget(this.options.budget)

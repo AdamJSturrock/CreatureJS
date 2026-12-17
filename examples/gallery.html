@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xenofauna gallery</title>
+  <title>CreatureJS gallery</title>
   <style>
     html, body { margin: 0; height: 100%; background: #15171a; color: #d8d4cc; font: 13px/1.4 system-ui, sans-serif; overflow: hidden }
     canvas { display: block }
@@ -20,7 +20,7 @@
       "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
       "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "xenofauna": "../src/index.js"
+      "creaturejs": "../src/index.js"
     }
   }
   </script>
@@ -40,7 +40,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { createCreature, CLADES } from 'xenofauna'
+import { createCreature, CLADES } from 'creaturejs'
 
 const params = new URLSearchParams(location.search)
 const $ = id => document.getElementById(id)

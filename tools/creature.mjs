@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Xenofauna on the command line. Every command prints JSON, so it can be scripted.
+// CreatureJS on the command line. Every command prints JSON, so it can be scripted.
 //
-//   node tools/xeno.mjs new rex --clade stalker --seed 3
-//   node tools/xeno.mjs tweak rex legs.length+0.2 size=3.5
-//   node tools/xeno.mjs look rex --views side,quarter --out rex.png
-//   node tools/xeno.mjs pose rex '{"jaw.open":"80%","spine.arch":0.3}'
-//   node tools/xeno.mjs strip rex --action walk --out walk.png
-//   node tools/xeno.mjs export rex --out rex.glb --clips idle,walk,run,call,strike
+//   node tools/creature.mjs new rex --clade stalker --seed 3
+//   node tools/creature.mjs tweak rex legs.length+0.2 size=3.5
+//   node tools/creature.mjs look rex --views side,quarter --out rex.png
+//   node tools/creature.mjs pose rex '{"jaw.open":"80%","spine.arch":0.3}'
+//   node tools/creature.mjs strip rex --action walk --out walk.png
+//   node tools/creature.mjs export rex --out rex.glb --clips idle,walk,run,call,strike
 //
-// Creatures live as small JSON files in a workspace folder (--workspace, $XENO_WORKSPACE,
-// or ./xeno-workspace), with undo history. A creature argument may also be a path to a
+// Creatures live as small JSON files in a workspace folder (--workspace, $CREATURE_WORKSPACE,
+// or ./creature-workspace), with undo history. A creature argument may also be a path to a
 // genome .json file or inline JSON such as '{"clade":"stalker","seed":3}'.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
@@ -33,7 +33,7 @@ const TOP = ['seed', 'size', 'age', 'sex', 'archetype', 'niche', 'domain', 'name
 
 /** Workspace folder for creature files. */
 export function workspace(dir) {
-  const root = resolve(dir ?? process.env.XENO_WORKSPACE ?? 'xeno-workspace')
+  const root = resolve(dir ?? process.env.CREATURE_WORKSPACE ?? 'creature-workspace')
   mkdirSync(root, { recursive: true })
   return root
 }
@@ -284,7 +284,7 @@ export async function exportCreature(ws, ref, opts = {}) {
 
 // ---------- command line
 
-const HELP = `xeno <command> [creature] [options]
+const HELP = `creature <command> [creature] [options]
   clades                              list clades
   genes <clade>                       genes of a clade with ranges
   new [name] --clade c --seed n [--size m --archetype a --age x]
@@ -299,7 +299,7 @@ const HELP = `xeno <command> [creature] [options]
   breed <a> <b> [--name n --seed s]
   planet [--seed s --world '{"gravity":0.4}' --count 6]
   export <c> [--out f.glb --clips idle,walk,run,call,strike --quality game --mesh-only --rig-json]
-Options: --workspace dir (default $XENO_WORKSPACE or ./xeno-workspace). Output is JSON.`
+Options: --workspace dir (default $CREATURE_WORKSPACE or ./creature-workspace). Output is JSON.`
 
 async function main(argv) {
   const pos = [], opt = {}

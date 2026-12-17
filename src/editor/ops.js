@@ -4,7 +4,7 @@
 // grows and lives, and says in plain words what it changed to keep it so ("moved the hips under its
 // weight so it can stand on two legs").
 //
-//   import { apply } from 'xenofauna/src/editor/ops.js'
+//   import { apply } from 'creaturejs/src/editor/ops.js'
 //   const { design, notes } = apply(wild(7), { op: 'setJob', part: 'fore', job: 'arm' })
 //
 // Parts are named by src/editor/anatomy.js: body, head, neck, tail, skin, a limb key (hind, fore,

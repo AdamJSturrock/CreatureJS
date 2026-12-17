@@ -143,6 +143,6 @@ export function ribbonMaterial({ fetch, spec, uniforms: U, vertex = vertexIndex 
     along: vS, shade: vShade, clump: vClump, feather
   }, { gloss: U.gloss, sheen: U.sheen, rim: U.rim, wetness: U.wet })
   m.setupLightingModel = () => lighting
-  m.name = feather ? 'xeno.feathers' : 'xeno.fur'
+  m.name = feather ? 'creature.feathers' : 'creature.fur'
   return m
 }

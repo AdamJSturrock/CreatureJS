@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Xenofauna as an MCP server over stdio, with no dependencies.
-//   claude mcp add xenofauna -- node /path/to/xenofauna/tools/mcp.mjs --workspace /path/to/creatures
+// CreatureJS as an MCP server over stdio, with no dependencies.
+//   claude mcp add creaturejs -- node /path/to/CreatureJS/tools/mcp.mjs --workspace /path/to/creatures
 // Creatures are saved as small JSON files in the workspace, with undo history.
 // See docs/AGENTS.md.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import * as X from './xeno.mjs'
+import * as X from './creature.mjs'
 import { RECIPES, compileRecipe } from '../src/rig/recipe.js'
 
 // stdout carries protocol messages only
@@ -85,7 +85,7 @@ const TOOLS = [
     run: async a => {
       let data = a.json
       if (typeof data === 'string') data = JSON.parse(data)
-      if (a.path?.endsWith('.glb')) { const { readGLB } = await import('../src/runtime/export.js'); const x = readGLB(readFileSync(a.path)).json.scenes[0].extras?.xenofauna; if (!x?.genome) throw new Error('That GLB has no Xenofauna genome'); data = { genome: x.genome, controls: x.controls } }
+      if (a.path?.endsWith('.glb')) { const { readGLB } = await import('../src/runtime/export.js'); const x = readGLB(readFileSync(a.path)).json.scenes[0].extras?.creaturejs; if (!x?.genome) throw new Error('That GLB has no CreatureJS genome'); data = { genome: x.genome, controls: x.controls } }
       else if (a.path) data = JSON.parse(readFileSync(a.path, 'utf8'))
       const c = X.loadCreature(ws, data); c.name = a.name; X.saveCreature(ws, c)
       return text(X.summary(c))
@@ -103,12 +103,12 @@ function withLook(result, a, who) {
   return { content: [{ type: 'text', text: JSON.stringify(result, null, 1) }, { type: 'image', data: readFileSync(r.image).toString('base64'), mimeType: 'image/png' }] }
 }
 
-const INSTRUCTIONS = `Xenofauna grows procedural alien creatures from small genomes. Loop: create_creature, look, tweak_creature (or set look: true on edits), look again. Change one or two genes at a time by about 0.1 and look after each change. Pose and animate with control values from describe_controls, never raw joints. Creatures are saved in ${ws}.`
+const INSTRUCTIONS = `CreatureJS grows procedural alien creatures from small genomes. Loop: create_creature, look, tweak_creature (or set look: true on edits), look again. Change one or two genes at a time by about 0.1 and look after each change. Pose and animate with control values from describe_controls, never raw joints. Creatures are saved in ${ws}.`
 
 async function handle(msg) {
   const { id, method, params } = msg
   switch (method) {
-    case 'initialize': return { protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'xenofauna', version: VERSION }, instructions: INSTRUCTIONS }
+    case 'initialize': return { protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'creaturejs', version: VERSION }, instructions: INSTRUCTIONS }
     case 'ping': return {}
     case 'tools/list': return { tools: TOOLS.map(({ run, ...t }) => t) }
     case 'tools/call': {

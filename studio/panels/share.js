@@ -14,8 +14,8 @@ export function open(app, root) {
   const g = () => app.genome
   const code = () => encodeGenome(g())
   const link = () => location.href.split('#')[0] + '#' + code()
-  const snippet = () => `import { createCreature } from 'xenofauna'
-import { decodeGenome } from 'xenofauna/genome/codec'
+  const snippet = () => `import { createCreature } from 'creaturejs'
+import { decodeGenome } from 'creaturejs/genome/codec'
 
 // ${g().name?.common ?? g().clade}
 const creature = createCreature(decodeGenome('${code()}'))
@@ -85,7 +85,7 @@ async function card(app) {
   x.restore()
   const left = pw + 10, width = W - left - 80
   x.fillStyle = '#9a9488'; x.font = '500 18px system-ui, sans-serif'
-  x.fillText('XENOFAUNA · FIELD GUIDE', left, 110)
+  x.fillText('CREATUREJS · FIELD GUIDE', left, 110)
   x.fillStyle = '#ebe4d6'; x.font = '400 76px "Fraunces Variable", Georgia, serif'
   let y = wrap(x, g.name?.common ?? g.clade, left, 200, width, 80)
   x.fillStyle = '#9a9488'; x.font = 'italic 300 32px "Fraunces Variable", Georgia, serif'

@@ -203,7 +203,7 @@ function pupilSD(kind, p, size) {
 
 function eyeMaterial(look) {
   const m = new MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, ior: 1.376, specularIntensity: 0.4 })
-  m.name = 'xeno.eye'
+  m.name = 'creature.eye'
   const code = attribute('chainT', 'vec4'), field = attribute('field', 'vec4')
   const iris = vec3(...look.iris), dark = vec3(...look.irisDark), sclera = vec3(...look.sclera)
   m.colorNode = Fn(() => {
@@ -270,6 +270,6 @@ export function tslMaterials(look, uniforms) {
   const clear = new MeshSSSNodeMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 })
   surfaceNodes(clear, look, u, 'clear')
   const eye = eyeMaterial(look)
-  body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'
+  body.name = 'creature.body'; hard.name = 'creature.hard'; clear.name = 'creature.clear'
   return [body, hard, clear, eye]
 }

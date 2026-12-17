@@ -1,4 +1,4 @@
-// Xenofauna: procedural alien creatures for three.js.
+// CreatureJS: procedural alien creatures for three.js.
 
 export { createCreature, Creature, buildGeometry } from './runtime/creature.js'
 export * from './genome/index.js'

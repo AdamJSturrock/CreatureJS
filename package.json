@@ -1,5 +1,5 @@
 {
-  "name": "xenofauna",
+  "name": "creaturejs",
   "version": "0.1.0-dev",
   "description": "Procedural alien creatures for three.js: body, skin, rig, voice and movement from one genome",
   "type": "module",
@@ -29,7 +29,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AdamJSturrock/xenofauna.git"
+    "url": "git+https://github.com/AdamJSturrock/CreatureJS.git"
   },
   "keywords": [
     "three",

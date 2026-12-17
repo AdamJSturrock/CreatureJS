@@ -93,13 +93,13 @@ function page() {
   "three/webgpu": "/node_modules/three/build/three.webgpu.js",
   "three/tsl": "/node_modules/three/build/three.tsl.js",
   "three/addons/": "/node_modules/three/examples/jsm/",
-  "xenofauna": "/src/index.js" } }</script>
+  "creaturejs": "/src/index.js" } }</script>
 <style>body { margin: 0; background: #222 }</style></head><body>
 <script type="module">
 try {
   const THREE = await import('three')
   const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js')
-  const X = await import('xenofauna')
+  const X = await import('creaturejs')
   window.shoot = cfg => cfg.crowd ? crowd(THREE, RoomEnvironment, X, cfg) : shoot(THREE, RoomEnvironment, X, cfg)
 } catch (e) { window.loadError = String(e.stack ?? e) }
 

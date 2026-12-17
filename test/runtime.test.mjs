@@ -82,7 +82,7 @@ test('GLSL materials inject every chunk into the three.js physical shader', asyn
   const { ShaderLib } = await import('three')
   const { glslMaterials } = await import('../src/materials/glsl.js')
   const mats = glslMaterials(beast.look, beast.uniforms)
-  const marks = [['RE_Direct_Xeno', 'xLayer(uRelN0', 'xGround', 'normal = normalize(normal + xDN)', 'totalEmissiveRadiance += uGlowColor', 'roughnessFactor = clamp', 'indirectSpecular *= xAO', 'material.clearcoat = clamp'], ['RE_Direct_Xeno', 'xrelief'], ['RE_Direct_Xeno'], ['xIris', 'xpupil', 'material.clearcoat *=']]
+  const marks = [['RE_Direct_Creature', 'xLayer(uRelN0', 'xGround', 'normal = normalize(normal + xDN)', 'totalEmissiveRadiance += uGlowColor', 'roughnessFactor = clamp', 'indirectSpecular *= xAO', 'material.clearcoat = clamp'], ['RE_Direct_Creature', 'xrelief'], ['RE_Direct_Creature'], ['xIris', 'xpupil', 'material.clearcoat *=']]
   mats.forEach((m, i) => {
     const sh = { uniforms: {}, defines: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader }
     m.onBeforeCompile(sh)

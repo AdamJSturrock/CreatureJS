@@ -139,7 +139,7 @@ void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, floa
 // Light through thin flesh and membranes, and a little wrapped diffuse for soft skin.
 // The scattering term matches MeshSSSNodeMaterial with the settings tsl.js gives it.
 const DIRECT = /* glsl */`
-void RE_Direct_Xeno(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+void RE_Direct_Creature(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float ndl = dot(geometryNormal, directLight.direction);
   float wrap = max(0.0, (ndl + uWrap) / (1.0 + uWrap) - max(ndl, 0.0));
@@ -149,7 +149,7 @@ void RE_Direct_Xeno(const in IncidentLight directLight, const in vec3 geometryPo
   reflectedLight.directDiffuse += directLight.color * (wrap * 0.6 * BRDF_Lambert(material.diffuseContribution) + back * xThin * uTransl * uScatter);
 }
 #undef RE_Direct
-#define RE_Direct RE_Direct_Xeno
+#define RE_Direct RE_Direct_Creature
 `
 
 const FRAG_COLOR = /* glsl */`
@@ -329,7 +329,7 @@ function extend(mat, look, uniforms, kind) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)
   }
-  mat.customProgramCacheKey = () => 'xeno-' + key
+  mat.customProgramCacheKey = () => 'creature-' + key
   return mat
 }
 
@@ -410,7 +410,7 @@ const EYE_FRAG_COLOR = /* glsl */`
 
 function eyeMaterial(look, uniforms) {
   const m = new MeshPhysicalMaterial({ roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, ior: 1.376, specularIntensity: 0.4 })
-  m.name = 'xeno.eye'
+  m.name = 'creature.eye'
   const u = { uIris: { value: new Color(...look.iris) }, uIrisDark: { value: new Color(...look.irisDark) }, uSclera: { value: new Color(...look.sclera) }, uTime: uniforms.time, uBlink: uniforms.blink }
   m.userData.uniforms = u
   m.onBeforeCompile = sh => {
@@ -424,7 +424,7 @@ function eyeMaterial(look, uniforms) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + EYE_FRAG_COLOR)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= mix(0.15, 1.0, xField.x);')
   }
-  m.customProgramCacheKey = () => 'xeno-eye'
+  m.customProgramCacheKey = () => 'creature-eye'
   return m
 }
 
@@ -446,6 +446,6 @@ export function glslMaterials(look, uniforms) {
   }), 320, 640), look, uniforms, 'hard')
   const clear = extend(new MeshPhysicalMaterial({ roughness: 0.42, metalness: 0, side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.15, specularIntensity: 0.5 }), look, uniforms, 'clear')
   const eye = eyeMaterial(look, uniforms)
-  body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'
+  body.name = 'creature.body'; hard.name = 'creature.hard'; clear.name = 'creature.clear'
   return [body, hard, clear, eye]
 }

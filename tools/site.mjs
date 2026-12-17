@@ -19,7 +19,7 @@ const swap = (text, from, to, where) => {
 const three = kind => ({
   three: join(root, 'node_modules/three/build', kind === 'webgpu' ? 'three.webgpu.js' : 'three.module.js'),
   'three/webgpu': join(root, 'node_modules/three/build/three.webgpu.js'), 'three/tsl': join(root, 'node_modules/three/build/three.tsl.js'),
-  'three/addons': join(root, 'node_modules/three/examples/jsm'), xenofauna: join(root, 'src/index.js')
+  'three/addons': join(root, 'node_modules/three/examples/jsm'), creaturejs: join(root, 'src/index.js')
 })
 const common = { bundle: true, format: 'esm', minify: true, target: 'es2022', legalComments: 'eof', metafile: true, outdir: join(out, 'assets'), entryNames: '[name]-[hash]', chunkNames: 'part-[hash]', absWorkingDir: root, logLevel: 'warning' }
 const entryOf = (r, name) => {

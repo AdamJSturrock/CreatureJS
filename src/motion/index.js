@@ -11,7 +11,7 @@ import * as limits from './limits.js'
 import { createGround } from './ground.js'
 
 // Layers from other modules load on their own, so one that fails to load leaves the rest of the body moving.
-const optional = (name, load) => load.catch(e => { console.error(`xenofauna: motion layer ${name} did not load:`, e.message); return {} })
+const optional = (name, load) => load.catch(e => { console.error(`creaturejs: motion layer ${name} did not load:`, e.message); return {} })
 const [swim, fly, slither, jet, arms, actions, life, springs] = await Promise.all([
   optional('swim', import('./swim.js')), optional('fly', import('./fly.js')), optional('slither', import('./slither.js')),
   optional('jet', import('./jet.js')), optional('arms', import('./arms.js')), optional('actions', import('./actions.js')),
@@ -206,7 +206,7 @@ export class Motion {
     for (const { name, create } of LAYERS) {
       if (skip.includes(name)) continue
       let layer = null
-      try { layer = create(this) } catch (e) { console.error(`xenofauna: motion layer ${name} failed to start:`, e) }
+      try { layer = create(this) } catch (e) { console.error(`creaturejs: motion layer ${name} failed to start:`, e) }
       if (layer) { layer.name ??= name; this.layers.push(layer) }
     }
     this.update(0)

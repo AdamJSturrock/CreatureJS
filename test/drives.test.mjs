@@ -282,7 +282,7 @@ test('drives: deterministic, finite at any step, and cheap', () => {
     for (let i = 0; i < 400; i++) m.update(1 / 60, { velocity: [0.2, 0, 1] })
     for (const l of m.layers) if (l.times) {
       const ms = l.times.slice(100).sort((a, b) => a - b)[Math.floor(l.times.length * 0.2)]
-      if (process.env.XENO_COST) console.log(`${name} ${l.name} ${(ms * 1000).toFixed(1)} us`)
+      if (process.env.CREATURE_COST) console.log(`${name} ${l.name} ${(ms * 1000).toFixed(1)} us`)
       assert.ok(ms < 0.2, `${name} ${l.name} costs ${ms.toFixed(3)} ms`)
     }
   }

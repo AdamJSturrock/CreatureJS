@@ -1,6 +1,6 @@
 // Fur, manes and feathers for three.js creatures.
 //
-//   import { Fur } from 'xenofauna/fur/index'
+//   import { Fur } from 'creaturejs/fur/index'
 //   const fur = new Fur(renderer)          // WebGPURenderer: compute on WebGPU, instanced tufts on WebGL2
 //   scene.add(fur.object)
 //   fur.add(creature)                      // any creature whose skin is fur or feather

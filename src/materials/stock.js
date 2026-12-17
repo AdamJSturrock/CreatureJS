@@ -24,6 +24,6 @@ export function stockMaterials(look) {
   const hard = new MeshPhysicalMaterial({ vertexColors: true, roughness: look.hard.roughness, metalness: 0, clearcoat: look.hard.clearcoat, clearcoatRoughness: 0.3 })
   const clear = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0, side: DoubleSide, transparent: false })
   const eye = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 })
-  body.name = 'xeno.body'; hard.name = 'xeno.hard'; clear.name = 'xeno.clear'; eye.name = 'xeno.eye'
+  body.name = 'creature.body'; hard.name = 'creature.hard'; clear.name = 'creature.clear'; eye.name = 'creature.eye'
   return [body, hard, clear, eye]
 }

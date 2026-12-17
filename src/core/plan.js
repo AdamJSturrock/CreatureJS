@@ -1,4 +1,4 @@
-// The BodyPlan is the one contract in Xenofauna. A clade writes a plan with
+// The BodyPlan is the one contract in CreatureJS. A clade writes a plan with
 // this builder. The mesher, the rig, the skin and the motion only read plans.
 //
 // Space: metres, right-handed. +Y up, +Z forward (the way three.js lookAt and

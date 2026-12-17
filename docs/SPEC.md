@@ -1,4 +1,4 @@
-# Xenofauna 0.1 specification
+# CreatureJS 0.1 specification
 
 Procedural alien creatures for three.js. One small JSON genome grows the body, skeleton, skin, eyes, voice, name and movement of a creature. No models, no textures to download, no animation clips.
 
@@ -97,7 +97,7 @@ See [CONTRACTS.md](CONTRACTS.md). A clade writes a `BodyPlan`; everything else r
 ## API
 
 ```js
-import { createCreature, breed, createBiosphere } from 'xenofauna'
+import { createCreature, breed, createBiosphere } from 'creaturejs'
 
 const beast = createCreature({ clade: 'hexhorn', size: 5, seed: 7 })
 scene.add(beast)

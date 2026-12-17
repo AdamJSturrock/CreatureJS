@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xenofauna: one creature</title>
+  <title>CreatureJS: one creature</title>
   <style>html, body { margin: 0; height: 100%; background: #1d2024; overflow: hidden } canvas { display: block }</style>
   <script type="importmap">
   {
@@ -12,7 +12,7 @@
       "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
       "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "xenofauna": "../src/index.js"
+      "creaturejs": "../src/index.js"
     }
   }
   </script>
@@ -21,7 +21,7 @@
 <script type="module">
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createCreature } from 'xenofauna'
+import { createCreature } from 'creaturejs'
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2))

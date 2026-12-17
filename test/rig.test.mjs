@@ -121,7 +121,7 @@ test('bone names are readable and unique', () => {
 test('export: GLB with skin, aligned bones, sockets, clips and the genome, reloads exactly in three.js', async () => {
   const { glb, json, plan: p, mesh } = exportGLB({ clade: 'stalker', seed: 2 }, { clips: ['idle', 'crouch', 'call'], quality: 'far' })
   const back = readGLB(glb)
-  assert.equal(back.json.scenes[0].extras.xenofauna.genome.seed, 2)
+  assert.equal(back.json.scenes[0].extras.creaturejs.genome.seed, 2)
   assert.equal(json.skins[0].joints.length, p.joints.length + 1)
   assert.ok(back.json.nodes.some(n => n.name === 'socket_mouth'))
   assert.deepEqual(back.json.animations.map(a => a.name), ['idle', 'crouch', 'call'])
@@ -155,7 +155,7 @@ test('export: GLB with skin, aligned bones, sockets, clips and the genome, reloa
 })
 
 test('mcp server: initialize, list tools, create, tweak and look over stdio', async () => {
-  const ws = mkdtempSync(join(tmpdir(), 'xeno-mcp-'))
+  const ws = mkdtempSync(join(tmpdir(), 'creature-mcp-'))
   const p = spawn(process.execPath, [new URL('../tools/mcp.mjs', import.meta.url).pathname, '--workspace', ws], { stdio: ['pipe', 'pipe', 'ignore'] })
   let buf = '', id = 0
   const waiting = new Map()
@@ -163,7 +163,7 @@ test('mcp server: initialize, list tools, create, tweak and look over stdio', as
   const call = (method, params) => new Promise(ok => { const n = ++id; waiting.set(n, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n') })
   const tool = async (name, args) => (await call('tools/call', { name, arguments: args })).result
   try {
-    assert.equal((await call('initialize', { protocolVersion: '2025-06-18', capabilities: {} })).result.serverInfo.name, 'xenofauna')
+    assert.equal((await call('initialize', { protocolVersion: '2025-06-18', capabilities: {} })).result.serverInfo.name, 'creaturejs')
     const names = (await call('tools/list', {})).result.tools.map(t => t.name)
     for (const n of ['list_clades', 'describe_genes', 'create_creature', 'tweak_creature', 'look', 'filmstrip', 'describe_controls', 'pose', 'play_recipe', 'breed', 'create_biosphere', 'export_glb', 'save', 'load', 'undo']) assert.ok(names.includes(n), n)
     assert.ok(!(await tool('create_creature', { name: 'a', clade: 'stalker', seed: 4 })).isError)

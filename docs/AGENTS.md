@@ -1,4 +1,4 @@
-# Xenofauna for AI agents and artists
+# CreatureJS for AI agents and artists
 
 Grow a creature, look at it, change it, pose it, animate it and export a rigged file, each in one step, from an MCP client or the command line. Both keep creatures as small JSON files in a workspace folder, with undo.
 
@@ -9,28 +9,28 @@ The server is `tools/mcp.mjs`: stdio, no dependencies beyond the library itself.
 **Claude Code**
 
 ```sh
-claude mcp add xenofauna -- node /path/to/xenofauna/tools/mcp.mjs --workspace /path/to/creatures
+claude mcp add creaturejs -- node /path/to/CreatureJS/tools/mcp.mjs --workspace /path/to/creatures
 ```
 
 Or check it into a project as `.mcp.json`:
 
 ```json
-{ "mcpServers": { "xenofauna": { "command": "node", "args": ["/path/to/xenofauna/tools/mcp.mjs", "--workspace", "/path/to/creatures"] } } }
+{ "mcpServers": { "creaturejs": { "command": "node", "args": ["/path/to/CreatureJS/tools/mcp.mjs", "--workspace", "/path/to/creatures"] } } }
 ```
 
 **Codex** (`~/.codex/config.toml`)
 
 ```toml
-[mcp_servers.xenofauna]
+[mcp_servers.creaturejs]
 command = "node"
-args = ["/path/to/xenofauna/tools/mcp.mjs", "--workspace", "/path/to/creatures"]
+args = ["/path/to/CreatureJS/tools/mcp.mjs", "--workspace", "/path/to/creatures"]
 ```
 
 **Claude Desktop, Cursor and other MCP clients** take the same `command` and `args` in their `mcpServers` settings.
 
-**No MCP?** Every tool has a command-line twin that prints JSON: `node tools/xeno.mjs help`. Pictures are written to files; open them with whatever reads images.
+**No MCP?** Every tool has a command-line twin that prints JSON: `node tools/creature.mjs help`. Pictures are written to files; open them with whatever reads images.
 
-The workspace defaults to `$XENO_WORKSPACE`, then `./xeno-workspace`.
+The workspace defaults to `$CREATURE_WORKSPACE`, then `./creature-workspace`.
 
 ## Tools
 

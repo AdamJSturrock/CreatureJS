@@ -1,4 +1,4 @@
-// Xenofauna Studio: one living creature on a patch of its home ground, and the
+// CreatureJS Studio: one living creature on a patch of its home ground, and the
 // tools to evolve, shape, size, breed and take it home.
 
 import * as THREE from 'three/webgpu'
@@ -247,7 +247,7 @@ function setTitle(genome, fresh) {
   $('#binomial').textContent = genome.name?.binomial ?? ''
   const f = $('#facts')
   f.replaceChildren(...factsOf(genome).map(t => Object.assign(document.createElement('span'), { textContent: t })))
-  document.title = `${name} · Xenofauna Studio`
+  document.title = `${name} · CreatureJS Studio`
 }
 
 function syncButtons() {

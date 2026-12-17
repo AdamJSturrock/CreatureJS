@@ -48,7 +48,7 @@ export function reliefTextures(name) {
   let out
   if (T.reliefMap && (T.RELIEFS ?? []).includes(r)) {
     const m = T.reliefMap(r)
-    out = { normal: texture(m.normal, m.size, 'xeno.relief.' + r), extra: texture(m.extra, m.size, 'xeno.extra.' + r), size: m.size, features: m.features ?? 12 }
+    out = { normal: texture(m.normal, m.size, 'creature.relief.' + r), extra: texture(m.extra, m.size, 'creature.extra.' + r), size: m.size, features: m.features ?? 12 }
   } else {
     const old = (T.DETAILS ?? []).includes(r) ? r : TO_OLD[r], m = T.detailMap(old, { size: 256 }), n = m.size
     const data = new Uint8Array(n * n * 4), extra = new Uint8Array(n * n * 4).fill(128)
@@ -56,7 +56,7 @@ export function reliefTextures(name) {
       data[i * 4] = m.normal[i * 4]; data[i * 4 + 1] = m.normal[i * 4 + 1]; data[i * 4 + 2] = m.normal[i * 4 + 3]; data[i * 4 + 3] = m.cavity[i]
       extra[i * 4 + 2] = 0; extra[i * 4 + 3] = 0
     }
-    out = { normal: texture(data, n, 'xeno.relief.' + r), extra: texture(extra, n, 'xeno.extra.' + r), size: n, features: FEATURES[old] ?? 12 }
+    out = { normal: texture(data, n, 'creature.relief.' + r), extra: texture(extra, n, 'creature.extra.' + r), size: n, features: FEATURES[old] ?? 12 }
   }
   cache.set(r, out)
   return out
@@ -67,7 +67,7 @@ export function breakupTexture() {
   if (!T.breakupMap) return null
   if (cache.has('breakup')) return cache.get('breakup')
   const m = T.breakupMap()
-  const t = texture(m.data, m.size, 'xeno.breakup')
+  const t = texture(m.data, m.size, 'creature.breakup')
   cache.set('breakup', t)
   return t
 }

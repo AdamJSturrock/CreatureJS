@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Xenofauna: fur</title>
+<title>CreatureJS: fur</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">{ "imports": {
   "three": "../node_modules/three/build/three.webgpu.js",
   "three/webgpu": "../node_modules/three/build/three.webgpu.js",
   "three/tsl": "../node_modules/three/build/three.tsl.js",
   "three/addons/": "../node_modules/three/examples/jsm/",
-  "xenofauna": "../src/index.js" } }</script>
+  "creaturejs": "../src/index.js" } }</script>
 <style>
   html, body { margin: 0; height: 100%; background: #1c1d20; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden }
   canvas { display: block }
@@ -34,7 +34,7 @@
 import * as THREE from 'three/webgpu'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { createCreature } from 'xenofauna'
+import { createCreature } from 'creaturejs'
 import { Fur } from '../src/fur/gpu.js'
 
 // Lights relative to the camera: [right, up, towards the camera].

@@ -85,7 +85,7 @@ function shortPlanet(p) {
 export function decodeGenome(code) {
   if (typeof code !== 'string') throw new TypeError('decodeGenome takes the string made by encodeGenome')
   const parts = code.trim().split('.')
-  if (parts[0] !== FORMAT) throw new SyntaxError(`Not a Xenofauna genome code (it should start with "${FORMAT}.")`)
+  if (parts[0] !== FORMAT) throw new SyntaxError(`Not a CreatureJS genome code (it should start with "${FORMAT}.")`)
   if (parts.length < 3 || parts.length > 4) throw new SyntaxError('A genome code has three or four parts separated by dots')
   const clade = CLADES.get(parts[1])
   if (!clade) throw new RangeError(`This code is for clade "${parts[1]}", which is not loaded. Known clades: ${[...CLADES.keys()].sort().join(', ')}`)

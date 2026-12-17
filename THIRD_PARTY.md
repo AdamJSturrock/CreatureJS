@@ -1,6 +1,6 @@
 # Credits
 
-Xenofauna learned from these projects. Where code was adapted, the file says so at the top and the licence is noted here.
+CreatureJS learned from these projects. Where code was adapted, the file says so at the top and the licence is noted here.
 
 | Project | Licence | Used for |
 | --- | --- | --- |

@@ -3,9 +3,9 @@
 Every creature comes with a skeleton grown from its body plan and a **control rig**: a few dozen named numbers that are all 0 at rest and mean the same thing on every body. Pose and animate with controls, never with raw joints. Joint limits always hold, and planted feet stay on the ground whatever you ask for.
 
 ```js
-import { describeControls, applyControls } from 'xenofauna/rig/controls'
-import { playRecipe, withRecipes } from 'xenofauna/rig/recipe'
-import { exportGLB } from 'xenofauna/runtime/export'
+import { describeControls, applyControls } from 'creaturejs/rig/controls'
+import { playRecipe, withRecipes } from 'creaturejs/rig/recipe'
+import { exportGLB } from 'creaturejs/runtime/export'
 
 const rig = describeControls(plan)                 // what this body has, units, safe ranges
 applyControls(pose, { 'body.y': '-40%', 'jaw.open': 0.5 })   // a still pose
@@ -117,7 +117,7 @@ A recipe may also set `duration` and `loop`. Each goal change is a spring step r
 
 Strides are recorded from where the gait clock wraps for exactly one cycle, with the small seam that springs leave spread over the cycle, so they loop. Idle crossfades its end into its start. Actions run until the animal has recovered.
 
-The mesh has up to four primitives (`xeno.body`, `xeno.hard`, `xeno.clear`, `xeno.eye`) sharing one vertex buffer: positions, normals, `TEXCOORD_0`, vertex colours in `COLOR_0` (linear), and `_SURFACE` (roughness, glow, detail strength, pattern mask) for custom shaders. Materials are metallic-roughness with clearcoat on hard parts and eyes. Blender connects the vertex colours to the base colour on import. The genome is in `scenes[0].extras.xenofauna`, so `load` can reopen the creature from the file.
+The mesh has up to four primitives (`creature.body`, `creature.hard`, `creature.clear`, `creature.eye`) sharing one vertex buffer: positions, normals, `TEXCOORD_0`, vertex colours in `COLOR_0` (linear), and `_SURFACE` (roughness, glow, detail strength, pattern mask) for custom shaders. Materials are metallic-roughness with clearcoat on hard parts and eyes. Blender connects the vertex colours to the base colour on import. The genome is in `scenes[0].extras.creaturejs`, so `load` can reopen the creature from the file.
 
 `exportRig(input)` gives the same skeleton as JSON: bones with parent, head, tail, axes, chain, role and limit; sockets; feet; and the controls. `readGLB(bytes)` reads a GLB back for checks.
 

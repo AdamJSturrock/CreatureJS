@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Xenofauna: random creatures on the move</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CreatureJS: random creatures on the move</title>
 <style>
 html,body{margin:0;height:100%;background:#3a3b3d;overflow:hidden;font:14px/1.3 system-ui,sans-serif;color:#eceae4}
 canvas{display:block}
@@ -9,12 +9,12 @@ button:hover{background:#2a2c2f}button.on{background:#e9e4d6;color:#1a1b1c}#new{
 .tag{position:fixed;transform:translate(-50%,0);text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;font-size:12px;opacity:.85;white-space:nowrap}
 #msg{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#17181acc;padding:8px 14px;border-radius:8px}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","xenofauna":"../src/index.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","creaturejs":"../src/index.js"}}</script>
 </head><body><div id="msg">Growing creatures</div><div id="bar"></div>
 <script type="module">
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { wild } from 'xenofauna'
+import { wild } from 'creaturejs'
 import { Builder } from '../studio/builder.js'
 import { Pace } from '../studio/pace.js'
 import { assemble, release, unpackGeometry } from '../studio/live.js'

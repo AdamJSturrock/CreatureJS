@@ -1,6 +1,6 @@
 // Wild animals: a seed goes in, an animal nobody designed comes out.
 //
-//   import { wild, wildGenome, describeDesign } from 'xenofauna/src/wild/index.js'
+//   import { wild, wildGenome, describeDesign } from 'creaturejs/src/wild/index.js'
 //   const design = wild(7)                       // judged best of several inventions for seed 7
 //   const beast = createCreature(wildGenome(design))
 //   console.log(describeDesign(design))

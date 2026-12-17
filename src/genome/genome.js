@@ -182,7 +182,7 @@ const FIELDS = ['v', 'clade', 'archetype', 'seed', 'size', 'age', 'sex', 'axes',
 export function resolveGenome(input = {}, { strict = true } = {}) {
   if (!isObj(input)) throw new TypeError(`A genome is an object such as { clade: 'hexhorn', seed: 7 }, got ${JSON.stringify(input)}`)
   if (input.v !== undefined && !(Number.isInteger(input.v) && input.v >= 1)) throw new TypeError(`genome.v must be a whole number, got ${JSON.stringify(input.v)}`)
-  if (input.v > GENOME_VERSION) throw new RangeError(`This genome uses format ${input.v}, written by a newer Xenofauna. This version reads format ${GENOME_VERSION} and older`)
+  if (input.v > GENOME_VERSION) throw new RangeError(`This genome uses format ${input.v}, written by a newer CreatureJS. This version reads format ${GENOME_VERSION} and older`)
   for (const k of Object.keys(input)) if (!FIELDS.includes(k)) {
     const near = FIELDS.find(f => editDistance(k, f) <= (f.length > 4 ? 2 : 1))
     if (near && strict) throw new TypeError(`Unknown genome field "${k}". Did you mean "${near}"?`)

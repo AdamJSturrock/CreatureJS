@@ -4,7 +4,7 @@ Everything here is plain JSON and runs in node, workers and browsers without thr
 
 ```js
 import { resolveGenome, encodeGenome, decodeGenome, breed, mutate, herd,
-  createBiosphere, fieldGuide, findSpecies, createPicker, describeGenes } from 'xenofauna/genome/index'
+  createBiosphere, fieldGuide, findSpecies, createPicker, describeGenes } from 'creaturejs/genome/index'
 ```
 
 ## The genome

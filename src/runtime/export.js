@@ -9,7 +9,7 @@
 //   a `root` bone at the ground under the plan's bones, named like `leg_fore_L_2`,
 //   bone axes along the bone (+Y towards the child, +Z towards the chain's up side) unless boneFrames: 'identity',
 //   sockets as empty nodes (`socket_mouth`, +Z along the socket),
-//   baked clips from Motion and recipes, and the genome in scene.extras.xenofauna so it can be reopened.
+//   baked clips from Motion and recipes, and the genome in scene.extras.creaturejs so it can be reopened.
 
 import { resolveGenome, grow } from '../genome/genome.js'
 import '../clades/index.js'
@@ -179,10 +179,10 @@ function materials(plan) {
   const look = resolveLook(plan), pbr = (roughness, extra = {}) => ({ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: roughness }, ...extra })
   const coat = (f, r) => ({ extensions: { KHR_materials_clearcoat: { clearcoatFactor: f, clearcoatRoughnessFactor: r } } })
   return [
-    { name: 'xeno.body', ...pbr(look.body.roughness, look.body.clearcoat ? coat(look.body.clearcoat, 0.35) : {}) },
-    { name: 'xeno.hard', ...pbr(look.hard.roughness, coat(look.hard.clearcoat, 0.3)) },
-    { name: 'xeno.clear', ...pbr(0.45), doubleSided: true },
-    { name: 'xeno.eye', ...pbr(0.05, coat(1, 0.02)) }
+    { name: 'creature.body', ...pbr(look.body.roughness, look.body.clearcoat ? coat(look.body.clearcoat, 0.35) : {}) },
+    { name: 'creature.hard', ...pbr(look.hard.roughness, coat(look.hard.clearcoat, 0.3)) },
+    { name: 'creature.clear', ...pbr(0.45), doubleSided: true },
+    { name: 'creature.eye', ...pbr(0.05, coat(1, 0.02)) }
   ]
 }
 
@@ -205,8 +205,8 @@ export function exportGLB(input, opts = {}) {
   const { plan, mesh, genome } = source(input, quality)
   const bin = new Bin(), n = plan.joints.length, names = boneNames(plan), R = boneFrames(plan, frameMode)
   const nodes = [], gltf = {
-    asset: { version: '2.0', generator: 'Xenofauna' },
-    scene: 0, scenes: [{ name: genome?.name ?? plan.clade, nodes: [0], extras: { xenofauna: { v: 1, genome, controls, quality, boneFrames: frameMode } } }],
+    asset: { version: '2.0', generator: 'CreatureJS' },
+    scene: 0, scenes: [{ name: genome?.name ?? plan.clade, nodes: [0], extras: { creaturejs: { v: 1, genome, controls, quality, boneFrames: frameMode } } }],
     nodes, meshes: [], materials: materials(plan), buffers: [], bufferViews: bin.views, accessors: bin.accessors,
     extensionsUsed: ['KHR_materials_clearcoat']
   }

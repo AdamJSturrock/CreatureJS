@@ -1,4 +1,4 @@
-// Coats out of Xenofauna: strands as curves for tools that take grooms (USD BasisCurves, read by
+// Coats out of CreatureJS: strands as curves for tools that take grooms (USD BasisCurves, read by
 // Blender, Houdini, Maya and Unreal), ribbons as plain triangles, and hair cards with a baked lock
 // atlas for engines that draw neither. All in bind pose, from the same coat field the renderers use.
 // No three.js here.

@@ -2,7 +2,7 @@
 // edit show on the body, or say in one line why not? The answer for each is 'works', 'says' (refused
 // with a reason, before or after growing) or 'broken' (the body did not change and nothing was said).
 //
-//   import { surveyEdits } from 'xenofauna/src/editor/survey.js'
+//   import { surveyEdits } from 'creaturejs/src/editor/survey.js'
 //   const rows = surveyEdits(designs, grow)   // grow(design) -> plan
 
 import { apply } from './ops.js'
