@@ -932,7 +932,7 @@ function seat(b, C, R, depth, field) {
  * Step an eye up and forward over the side of the head, seated in the skin at each step, until its
  * front can be seen from the three-quarter view on the far side (the view that looks across the
  * face at it): eyes move towards the upper corners of the skull, as a horse's sit, and are seen
- * across the forehead. At most about 6 radii up and 1.7 forward along the skin; if no place is
+ * across the forehead (a ray's end up on top). At most about 9 radii up and 2 forward along the skin; if no place is
  * clear the eye stays where it was. Flesh built later is handled when the eye is meshed.
  */
 function across(b, c, C, gaze, R, s, depth = 0.6) {
@@ -945,8 +945,8 @@ function across(b, c, C, gaze, R, s, depth = 0.6) {
   if (seen(C)) return C
   // climb the side of the head towards the brow and the front, keeping the ball seated in the skin
   let P = C
-  for (let k = 1; k <= 14; k++) {
-    P = seat(b, mad(mad(P, U, R * 0.45), F, R * 0.12), R, depth, f)
+  for (let k = 1; k <= 20; k++) {
+    P = seat(b, mad(mad(P, U, R * 0.45), F, R * 0.1), R, depth, f)
     if (seen(P)) return P
   }
   return C

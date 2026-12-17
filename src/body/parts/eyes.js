@@ -110,7 +110,7 @@ const QUARTER = [0.75, 0.32, 0.85]
 /**
  * An eye that modules have since covered with flesh (a crown slab, a brow shelf, a visor) slides
  * out along its gaze, a tenth of its radius at a time, until the middle of the iris can be seen
- * from at least one of the views: at most 0.8 radii for a camera eye (lids follow, since they fit
+ * from at least one of the views: at most 1.2 radii for a camera eye (lids follow, since they fit
  * to the socket), 2.5 for a lens whose centre must stay in the skin.
  */
 function unbury(ctx, spec) {
@@ -128,7 +128,7 @@ function unbury(ctx, spec) {
   }
   // A camera eye may slide 0.8 of its radius; a lens (ocellus or compound dome) up to 2.5, as long
   // as its centre stays in the skin, so it never floats in front of the face.
-  const lens = spec.form === 'ocellus' || spec.form === 'compound', steps = lens ? 25 : 8
+  const lens = spec.form === 'ocellus' || spec.form === 'compound', steps = lens ? 25 : 12
   for (let k = 0; k <= steps; k++) {
     const C = mad(spec.at, g, R * 0.1 * k)
     if (lens && k && field.eval(C[0], C[1], C[2], work) > R * 0.15) break
