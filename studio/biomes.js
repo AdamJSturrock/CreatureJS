@@ -28,12 +28,14 @@ export const BIOMES = {
 const BY_SCHEME = {
   forest: 'moss', jungle: 'moss', savanna: 'steppe', desert: 'sand', canyon: 'redrock', tundra: 'snow', slate: 'slate',
   abyss: 'deep', pelagic: 'open', reef: 'reef', volcanic: 'embers', marsh: 'mire', dusk: 'dusk', warning: 'basalt',
-  bone: 'bone', oilslick: 'basalt', ochre: 'ochre', glacier: 'snow', fungal: 'cave', ash: 'embers', rust: 'redrock', lichen: 'slate'
+  bone: 'bone', oilslick: 'basalt', ochre: 'ochre', glacier: 'snow', fungal: 'cave', ash: 'embers', rust: 'redrock', lichen: 'slate',
+  // homes of wild animals (src/wild/invent.js HOMES)
+  steppe: 'steppe', cave: 'cave', ocean: 'open', sky: 'sky'
 }
 
 /**
- * The home for a creature: its skin scheme picks the ground, its medium the air or water.
- * @param {string} scheme  palette scheme name
+ * The home for a creature: its home or skin scheme picks the ground, its medium the air or water.
+ * @param {string} scheme  a wild animal's home, or a palette scheme name
  * @param {'land'|'sea'|'air'|'amphibious'|'burrower'} medium
  * @param {boolean} grounded  whether the body has feet on the ground
  */

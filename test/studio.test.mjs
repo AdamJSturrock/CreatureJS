@@ -216,3 +216,17 @@ test('paint and build agree with the runtime on vertex counts', () => {
   const plan = grow({ seed: 9 }), mesh = buildBody(plan, 'far'), skin = paint(plan, mesh)
   assert.equal(skin.color.length / 3, mesh.count)
 })
+
+test('a wild animal survives the share link and exports to GLB', async () => {
+  const { encodeGenome, decodeGenome } = await import('../src/genome/codec.js')
+  const { named } = await import('../studio/naming.js')
+  const a = await job({ type: 'invent', seed: 77 })
+  const g = named(a.genome), code = encodeGenome(g), back = decodeGenome(code)
+  assert.deepEqual(back.skin.design, g.skin.design)
+  assert.deepEqual(back.name, g.name)
+  assert.ok(code.length < 8000, `link is ${code.length} characters`)
+  const r = await job({ type: 'glb', genome: g, quality: 'far' })
+  assert.ok(!r.error, r.error)
+  // A GLB starts with the magic word 'glTF'.
+  assert.equal(String.fromCharCode(...r.glb.slice(0, 4)), 'glTF')
+})

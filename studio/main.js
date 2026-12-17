@@ -129,7 +129,7 @@ function dragQuality() {
 function put(genome, result, quality, { keepWalk = true, scale } = {}) {
   const old = app.creature, stage = app.stage
   result.genome = genome
-  stage.setHome({ scheme: result.info?.painted?.palette?.scheme, medium: mediumOf(genome), grounded: result.plan.grounded, size: genome.size })
+  stage.setHome({ scheme: genome.skin?.design?.home ?? result.info?.painted?.palette?.scheme, medium: mediumOf(genome), grounded: result.plan.grounded, size: genome.size })
   const c = assemble(result, { ground: (x, z) => stage.terrain.sample(x, z), from: keepWalk ? old : null, uniforms: old?.uniforms, material: app.materialKind })
   if (!keepWalk || !old) {
     // Start on the walking ring, facing along it.

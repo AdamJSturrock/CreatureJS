@@ -121,7 +121,7 @@ export function open(app, root) {
     clearInterval(timer); clearTimeout(lineup.t)
     app.crowd.clear(); app.clickHook = null; app.planetTip = null; app.hideMain = false; app.frameCrowd = false
     const c = app.creature
-    if (c) app.stage.setHome({ scheme: c.mesh.geometry.userData.painted?.palette?.scheme, medium: c.genome.domain ?? CLADES.get(c.genome.clade)?.medium ?? 'land', grounded: c.plan.grounded, size: c.genome.size })
+    if (c) app.stage.setHome({ scheme: c.genome.skin?.design?.home ?? c.mesh.geometry.userData.painted?.palette?.scheme, medium: c.genome.domain ?? CLADES.get(c.genome.clade)?.medium ?? 'land', grounded: c.plan.grounded, size: c.genome.size })
   }
   lineup()
   return { close }

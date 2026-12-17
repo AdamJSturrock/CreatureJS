@@ -4,7 +4,7 @@
 // sized from the creature each time its size changes.
 
 import * as THREE from 'three/webgpu'
-import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, mx_worley_noise_float } from 'three/tsl'
+import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, mx_worley_noise_float, cameraPosition } from 'three/tsl'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { makeTerrain } from './terrain.js'
 import { Props } from './props.js'
@@ -71,11 +71,12 @@ export class Stage {
 
     // Ground: a disc of terrain under the animal, rebuilt when the scale changes.
     this.groundTint = { low: uniform(new THREE.Color(0x1d1c1a)), high: uniform(new THREE.Color(0x2e2b27)), fleck: uniform(new THREE.Color(0x3b3a33)), scale: uniform(1), caustic: uniform(0), light: uniform(new THREE.Color(0xd8f4ff)) }
-    const gm = this.groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 })
+    // Dull dry ground: little specular, so back light does not glare off it.
+    const gm = this.groundMat = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.95, metalness: 0, specularIntensity: 0.12 })
     const gp = positionWorld.xz.div(this.groundTint.scale)
     const big = mx_noise_float(gp.mul(0.35)).mul(0.5).add(0.5), mid = mx_noise_float(gp.mul(2.3)).mul(0.5).add(0.5), fine = mx_noise_float(gp.mul(19)).mul(0.5).add(0.5)
     const cells = mx_worley_noise_float(gp.mul(5.5))
-    gm.colorNode = mix(mix(this.groundTint.low, this.groundTint.high, big.mul(0.6).add(mid.mul(0.4))), this.groundTint.fleck, smoothstep(0.62, 0.8, fine).mul(0.6)).mul(smoothstep(0.0, 0.35, cells).mul(0.25).add(0.75))
+    gm.colorNode = mix(mix(this.groundTint.low, this.groundTint.high, big.mul(0.6).add(mid.mul(0.4))), this.groundTint.fleck, smoothstep(0.66, 0.86, fine).mul(0.32)).mul(smoothstep(0.0, 0.35, cells).mul(0.25).add(0.75))
     // Under water, light from the surface dances on the floor.
     const cp = gp.mul(1.6), wob = mx_noise_float(cp.mul(0.4).add(time.mul(0.07))).mul(0.6)
     const caustic = smoothstep(0.0, 0.12, mx_worley_noise_float(cp.add(wob).add(time.mul(0.05)))).oneMinus().pow(2)
@@ -149,7 +150,10 @@ export class Stage {
     this.scene.environmentIntensity = home.water ? 0.1 : home.air ? 0.35 : 0.18
     this.groundTint.caustic.value = home.water ? 1 : 0
     this.groundTint.light.value.setHex(home.key)
-    this.fill.intensity = home.air ? 1.1 : home.water ? 0.6 : 0.32
+    this.fill.intensity = home.air ? 1.1 : home.water ? 0.6 : 0.5
+    // The fill is the home's own sky, so ground away from the pool of light keeps its colour.
+    this.fill.color.setHex(home.sky[1]).lerp(new THREE.Color(home.key), 0.25).multiplyScalar(home.air || home.water ? 1.6 : 2.2)
+    this.fill.groundColor.setHex(home.ground[0])
   }
 
   _makeGround(size, home) {
@@ -184,7 +188,9 @@ export class Stage {
       const wp = positionWorld.xz.div(this.groundTint.scale)
       const ripple = mx_noise_float(wp.mul(0.8).add(time.mul(0.05))).mul(0.5).add(0.5)
       wm.colorNode = this.sky.horizon.mul(ripple.mul(1.6).add(0.6))
-      wm.opacityNode = float(0.55)
+      // Fade the far ceiling into the haze so no hard horizon shows.
+      const far = positionWorld.xz.sub(cameraPosition.xz).length().div(this.groundTint.scale)
+      wm.opacityNode = float(0.55).mul(smoothstep(22, 7, far))
       this.water = new THREE.Mesh(new THREE.CircleGeometry(R, 64), wm)
       this.water.rotation.x = Math.PI / 2
       this.water.position.y = size * 6
@@ -211,7 +217,7 @@ export class Stage {
       k.shadow.camera.near = s * 2; k.shadow.camera.far = s * 20
       k.shadow.normalBias = s * 0.004
       this.rim.target.position.copy(c.centre)
-      this.rim.position.copy(c.centre).addScaledVector(viewDir, -s * 4).addScaledVector(side, s * 1.2).setY(c.centre.y + s * 2.4)
+      this.rim.position.copy(c.centre).addScaledVector(viewDir, -s * 3).addScaledVector(side, s * 1.2).setY(c.centre.y + s * 4.2)
       this.under.target.position.copy(c.centre)
       this.under.position.copy(c.centre).addScaledVector(viewDir, s * 2).setY(c.centre.y - s * 2)
       if (c.grounded && this.ground) {
