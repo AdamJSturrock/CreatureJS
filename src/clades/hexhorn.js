@@ -63,10 +63,10 @@ export default defineClade({
 
     // ---- trunk: a wedge that climbs from the rump to the hump ----------------
     // Heights of the flesh, top and bottom, at six stations from the rump to the chest.
-    const lift = (legL - 1) * 0.3
-    const zs = [-0.16, 0.03, 0.28, 0.52, 0.74, 0.95].map(z => z * BL)
+    const lift = (legL - 1) * 0.3 + 0.05
+    const zs = [-0.16, 0.03, 0.27, 0.49, 0.7, 0.88].map(z => z * BL)
     const tilt = [-0.25, -0.2, 0, 0.3, 0.5, 0.45]
-    const top = [0.5, 0.54, 0.62, 0.72, 0.84, 0.79].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.03, 0.1, 0.07][i] * hump)
+    const top = [0.5, 0.54, 0.62, 0.71, 0.8, 0.76].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.02, 0.07, 0.05][i] * hump)
     const bot = [0.3, 0.32, 0.31, 0.3, 0.33, 0.38].map((y, i) => y + lift + slope * Math.min(0, tilt[i]) * 0.8 - (bulk - 1) * [0.1, 0.15, 0.3, 0.3, 0.2, 0.15][i])
     const hw = [0.13, 0.16, 0.195, 0.22, 0.24, 0.2].map(w => w * bulk)
     const cy = top.map((t, i) => (t + bot[i]) / 2), hh = top.map((t, i) => (t - bot[i]) / 2)
@@ -120,9 +120,9 @@ export default defineClade({
     const wide = Math.sqrt(bulk)
     const legSpec = {
       // shoulder or hip, elbow or knee, wrist or ankle, foot base, toe. y of the elbow/knee and wrist/ankle scale with leg length
-      fore: { at: 0.9, pts: [[0.2, shY, 0.86], [0.285, 0.35, 0.81], [0.295, 0.14, 0.88], [0.295, 0.065, 0.9], [0.295, 0.035, 1.0]], rad: [0.105, 0.092, 0.078, 0.085, 0.08], order: 0, lim: LIM.fore },
-      mid: { at: 0.53, pts: [[0.16, at(cy, 0.46) - 0.02, 0.46], [0.245, 0.31, 0.42], [0.25, 0.125, 0.48], [0.25, 0.055, 0.5], [0.25, 0.033, 0.59]], rad: [0.098, 0.086, 0.077, 0.08, 0.077], order: 1, lim: LIM.fore },
-      hind: { at: 0.18, pts: [[0.12, hipY, 0.0], [0.19, 0.31, 0.08], [0.19, 0.14, -0.04], [0.19, 0.05, -0.01], [0.19, 0.032, 0.08]], rad: [0.095, 0.08, 0.074, 0.08, 0.076], order: 2, lim: LIM.hind }
+      fore: { at: 0.9, pts: [[0.2, shY, 0.8], [0.29, 0.39, 0.75], [0.3, 0.15, 0.82], [0.295, 0.065, 0.84], [0.295, 0.035, 0.94]], rad: [0.105, 0.092, 0.078, 0.085, 0.08], order: 0, lim: LIM.fore },
+      mid: { at: 0.53, pts: [[0.16, at(cy, 0.43) - 0.02, 0.43], [0.25, 0.34, 0.39], [0.255, 0.135, 0.45], [0.25, 0.055, 0.47], [0.25, 0.033, 0.56]], rad: [0.098, 0.086, 0.077, 0.08, 0.077], order: 1, lim: LIM.fore },
+      hind: { at: 0.18, pts: [[0.12, hipY, 0.0], [0.195, 0.34, 0.08], [0.195, 0.15, -0.04], [0.19, 0.05, -0.01], [0.19, 0.032, 0.08]], rad: [0.095, 0.08, 0.074, 0.08, 0.076], order: 2, lim: LIM.hind }
     }
     const legs = []
     for (const [key, L] of Object.entries(legSpec)) b.pair((s, n) => {
@@ -185,20 +185,20 @@ export default defineClade({
     // The head is a keeled armoured wedge carried nose-down under the front of the hump,
     // ending in an anchor-shaped blade horn. Eyes sit small and deep under jagged brows.
     const nl = g('neck.length'), drop = g('head.drop'), Hs = g('head.size') * (allo.head ?? 1)
-    const n0 = [0, shY + 0.02, 0.8 * BL], n2 = [0, shY - 0.05 - 0.08 * drop, (0.83 + 0.11 * nl) * BL]
+    const n0 = [0, shY + 0.02, 0.8 * BL], n2 = [0, shY - 0.08 - 0.1 * drop, (0.9 + 0.15 * nl) * BL]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2,
       points: [n0, mix(n0, n2, 0.5), n2], radius: [0.17 * bulk, 0.15 * bulk, 0.13 * Hs], width: [1.1, 1.05, 1], height: [1.15, 1.1, 1.05], blend: 0.08, limits: [{ max: 0.45, twist: 0.25 }] })
     E(neck, add(mix(n0, n2, 0.5), [0, 0.05, -0.02]), [0.15 * bulk, 0.1, 0.12], qEuler(0.3, 0, 0), 0.05)
     E(neck, add(mix(n0, n2, 0.7), [0, -0.09, 0.0]), [0.11 * bulk, 0.08, 0.09], [0, 0, 0, 1], 0.05)
 
-    const L = 0.44 * Hs, pitch = (34 + 26 * drop) * D, S = g('snout.length')
+    const L = 0.48 * Hs, pitch = (34 + 26 * drop) * D, S = g('snout.length')
     const fr = headFrame(neck, { length: L, pitch, origin: n2 })
     const P = (x, y, z) => fr.P(x, y, z > 0.5 ? 0.5 + (z - 0.5) * S : z), V = fr.V
     // world direction to head-local, for gazes given in world terms
     const local = w => [w[0], w[1] * Math.cos(pitch) + w[2] * Math.sin(pitch), -w[1] * Math.sin(pitch) + w[2] * Math.cos(pitch)]
     const head = b.chain({ name: 'head', role: 'head', on: neck, at: 1, joints: 1,
       points: [P(0, 0.0, -0.05), P(0, 0.04, 0.3), P(0, 0.02, 0.66), P(0, -0.04, 0.97)],
-      radius: [0.3, 0.29, 0.23, 0.18].map(r => r * L), width: [1.1, 1.05, 0.95, 0.88], height: [1.0, 0.95, 0.95, 1.0], square: 0.5, blend: 0.1 * L,
+      radius: [0.24, 0.23, 0.19, 0.15].map(r => r * L), width: [1.0, 0.95, 0.9, 0.85], height: [0.95, 0.92, 0.92, 0.96], square: 0.5, blend: 0.1 * L,
       limits: [{ max: 0.5, twist: 0.3 }] })
     // the armoured roof of the skull: two facets meeting in a keel, like a ship's prow
     b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.1, 0.22, 0.46), r: [0.13 * L, 0.045 * L, 0.5 * L], rot: qLook(V(0, -0.1, 1), V(s * 0.5, 1, 0)), round: 0.03 * L, blend: 0.03 * L }))
@@ -276,11 +276,12 @@ export default defineClade({
 
     // ---- tail -----------------------------------------------------------------
     const tl = g('tail.length'), club = g('tail.club')
-    const t0 = [0, at(cy, zs[0]) + 0.02, zs[0] + 0.03]
-    const TL = 1.3 * tl
+    const t0 = [0, at(cy, zs[0]) - 0.01, zs[0] + 0.04]
+    const TL = 2.2 * tl
     const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 5,
-      points: [t0, [0, t0[1] - 0.015, t0[2] - 0.12 * TL], [0, t0[1] - 0.08 * TL, t0[2] - 0.23 * TL], [0, t0[1] - 0.17 * TL, t0[2] - 0.3 * TL], [0, t0[1] - 0.25 * TL, t0[2] - 0.34 * TL]],
-      radius: [0.12 * bulk, 0.092, 0.066, 0.044, 0.022 + 0.03 * club], width: 1.15, height: 1.0, blend: 0.07, limits: [{ max: 0.3, twist: 0.1 }] })
+      // the tail swings a little to one side: a resting animal is never quite symmetrical
+      points: [t0, [-0.01 * TL, t0[1] - 0.02, t0[2] - 0.12 * TL], [-0.04 * TL, t0[1] - 0.08 * TL, t0[2] - 0.22 * TL], [-0.08 * TL, t0[1] - 0.15 * TL, t0[2] - 0.29 * TL], [-0.12 * TL, t0[1] - Math.min(0.21 * TL, t0[1] - 0.06), t0[2] - 0.32 * TL]],
+      radius: [0.17 * bulk, 0.14, 0.105, 0.068, 0.03 + 0.03 * club], width: 1.2, height: 1.0, blend: 0.07, limits: [{ max: 0.3, twist: 0.1 }] })
     if (club > 0.1) {
       const tip = tail.point(0.92)
       E(tail, tip, [0.06 * club + 0.02, 0.05 * club + 0.02, 0.07 * club + 0.02], [0, 0, 0, 1], 0.025)
@@ -299,11 +300,11 @@ export default defineClade({
     const seam = (on, t, th, w, rad) => b.part('tusk', { on, t: clamp(t), theta: th, dir: [Math.cos(th), -Math.sin(th), 0], length: w, radius: rad,
       sink: w * 0.5 / rad, curve: 0, flat: 0.6, blunt: 0.9, ridge: 0, slot: 'gel', collar: false, sides: 4, rings: 2 })
     const seamR = (0.009 + 0.013 * glow) * psz
-    const plate = (on, t, theta, spec) => b.part('plate', { on, t: clamp(t), theta, dome: 0.3, tilt: 0.28, lift: 0.015, square: 2.4, lip: 0.6, scallop: 0.26, scallops: 3, ...spec })
+    const plate = (on, t, theta, spec) => b.part('plate', { on, t: clamp(t), theta, dome: 0.25, tilt: 0.2, lift: 0.008, square: 2.4, lip: 0.6, scallop: 0.26, scallops: 3, ...spec })
     for (let i = 0; i < nP; i++) {
       const f = (i + 0.5) / nP, z = lerp(-0.08, 0.86, f) * BL, len = (0.94 * BL / nP) * lerp(1.45, 1.75, f) * psz
       const t = clamp((z - zs[0]) / spineLen), dt = len / 2 / sLen
-      const T = lerp(0.026, 0.038, f) * psz, rs = at(hh, z) * 1.05 + 0.08 * hump * bell(z, 0.76 * BL, 0.2)
+      const T = lerp(0.022, 0.03, f) * psz, rs = at(hh, z) * 1.05 + 0.08 * hump * bell(z, 0.76 * BL, 0.2)
       // a keeled plate on the midline, then rows down each side, lower rows only over the shoulders
       const cols = [{ th: 0, half: 0.44, k: 1 }, { th: 0.8, half: 0.4, k: 0.9 }, { th: -0.8, half: 0.4, k: 0.9 }]
       if (f > 0.4) cols.push({ th: 1.45, half: 0.34, k: 0.78 }, { th: -1.45, half: 0.34, k: 0.78 })
@@ -314,8 +315,8 @@ export default defineClade({
         plate(spine, tc, C.th + (side ? j * 0.3 : 0), { length: L2 * (1 + j), width: w, thickness: T * (side ? 0.85 : 1), keel: side ? 0.6 : 1.6 + keel, point: side ? 0.15 : 0.3, cells: side ? 4 : 5 })
         if (glow > 0.05) for (const h of [-0.5, 0.5]) seam(spine, tc - dt * C.k * 0.88, C.th + h * C.half * 0.95, w * 0.42, seamR * (side ? 0.7 : 1))
       }
-      const rise = T * (2 + 1.7 * 0.28), hr = 0.028 * psz
-      if (keel > 0.05) b.part('horn', { on: spine, t: clamp(t - dt * 0.72), theta: 0, dir: norm([0, 1, -1.05]), bend: [0, -0.5, -1], length: (0.05 + 0.13 * f * f) * keel * psz + rise, radius: hr * (1 + 0.5 * f),
+      const rise = T * (2 + 1.7 * 0.2), hr = 0.026 * psz
+      if (keel > 0.05) b.part('horn', { on: spine, t: clamp(t - dt * 0.72), theta: 0, dir: norm([0, 1, -1.05]), bend: [0, -0.5, -1], length: (0.03 + 0.09 * f * f) * keel * psz + rise, radius: hr * (1 + 0.5 * f),
         sink: -rise * 0.8 / hr, curve: 1.05, flat: 0.3, keel: 0.5, base: 0.35, ridge: 0, sides: 6, rings: 5, collar: false })
     }
     // the carapace runs on over the neck to the skull shield
@@ -360,7 +361,7 @@ export default defineClade({
 
 // One look per sub-species: where it lives shows in its hide. Muted, with chroma kept for the glow.
 const SKINS = {
-  ploughback: { scheme: 'volcanic', palette: { dorsal: 0x3e3129, flank: 0x4c4139, ventral: 0x7a7063, limb: 0x4a3f36, extremity: 0x2f2620, accent: 0xff7b1c, hard: 0x261e17, hardTip: 0x4e4134, glow: 0xe0520c, iris: 0xd98a2a } },
+  ploughback: { scheme: 'volcanic', palette: { dorsal: 0x564d45, flank: 0x60574e, ventral: 0x8c8274, limb: 0x5c534a, extremity: 0x463f38, accent: 0xff7b1c, hard: 0x3a3028, hardTip: 0x6a5a48, glow: 0xe0520c, iris: 0xd98a2a } },
   basaltbull: { scheme: 'volcanic', covering: 'stone', pattern: { kind: 'reticulated', coverage: 0.3, size: 1.3 }, palette: { dorsal: 0x2a2624, flank: 0x34302d, ventral: 0x5a544e, hard: 0x1c1816, hardTip: 0x3e3833, glow: 0xff5a12 } },
   saltrunner: { scheme: 'desert', pattern: { kind: 'saddle', coverage: 0.35 }, palette: { dorsal: 0x6b5843, flank: 0x7d6a52, ventral: 0xa89880, limb: 0x6a5845, extremity: 0x3e3226, hard: 0x3a3027, hardTip: 0x7a6a56, glow: 0xffb347 } },
   cinderhorn: { scheme: 'ash', pattern: { kind: 'speckle', coverage: 0.35 }, palette: { dorsal: 0x2e2b29, flank: 0x3b3735, ventral: 0x5e5955, hard: 0x1a1716, hardTip: 0x3e3832, glow: 0xff6a1a, accent: 0xff6a1a } },
