@@ -120,3 +120,31 @@ test('teleporting restarts motion at the new place and heading', () => {
   assert.ok(steps >= before, 'listeners carried over')
   c.dispose()
 })
+
+test('level of detail follows screen size and keeps built levels', async () => {
+  const { PerspectiveCamera } = await import('three')
+  const c = createCreature({ clade: 'stalker', seed: 6 }, { quality: 'game', material: 'stock' }).setLod()
+  const cam = new PerspectiveCamera(40, 1, 0.1, 1000)
+  const at = d => { cam.position.set(0, 1, d); cam.updateMatrixWorld(); c.updateMatrixWorld(true); c.mesh.onBeforeRender(null, null, cam); return c.quality }
+  assert.equal(at(1.5), 'hero')
+  assert.equal(at(200), 'far')
+  const far = c.mesh.geometry
+  assert.equal(at(1.5), 'hero')
+  assert.equal(at(200), 'far')
+  assert.equal(c.mesh.geometry, far, 'levels are kept, not rebuilt')
+  assert.ok(c.mesh.geometry.userData.reach.length === c.plan.joints.length)
+  c.dispose()
+})
+
+test('a voice player hears the creature', () => {
+  const c = createCreature({ clade: 'stalker', seed: 6 }, { quality: 'far', material: 'stock' })
+  const heard = []
+  const player = { listen: m => m.on('voice', e => heard.push(e)) }
+  c.setVoice(player)
+  c.motion.emit('voice', { kind: 'call', intensity: 1, position: [0, 1, 0] })
+  assert.equal(heard.length, 1)
+  c.setVoice(null)
+  c.motion.emit('voice', { kind: 'call', intensity: 1, position: [0, 1, 0] })
+  assert.equal(heard.length, 1, 'silenced')
+  c.dispose()
+})

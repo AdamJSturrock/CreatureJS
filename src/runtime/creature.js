@@ -13,9 +13,11 @@ import { qInv, qRotate, qLook } from '../core/math.js'
 import { DRAWS, stockMaterials } from '../materials/stock.js'
 import { resolveLook } from '../materials/look.js'
 import { glslMaterials } from '../materials/glsl.js'
+import { createVoicePlayer } from '../voice/player.js'
 
 const { paint, bakeColor } = skinPaint
 
+const _v = new Vector3(), _w = new Vector3()
 const toArray = v => v == null ? v : Array.isArray(v) ? v : [v.x, v.y, v.z]
 
 /**
@@ -108,14 +110,17 @@ export class Creature extends Group {
     this.mesh.bind(this.skeleton, new Matrix4())
     this.mesh.boundingSphere = new Sphere()
     this.add(this.mesh)
-    this.reach = jointReach(this.plan, geometry)
+    this.reach = geometry.userData.reach = jointReach(this.plan, geometry)
     this.sockets = new Map()
     this.hitVolumes = this._makeHitVolumes()
     const want = options.material ?? 'auto'
     if (want === 'auto') {
       this.setMaterial(options.renderer?.isWebGPURenderer ? 'tsl' : 'glsl')
-      this.mesh.onBeforeRender = renderer => this._autoMaterial(renderer)
+      this._auto = true
     } else this.setMaterial(want)
+    this.mesh.onBeforeRender = (renderer, scene, camera) => this._beforeRender(renderer, camera)
+    this.lod = null
+    this._levels = new Map([[this.quality, geometry]])
     this._root = new Vector3()
     this._rootQ = new Quaternion()
     this.update(0)
@@ -172,10 +177,48 @@ export class Creature extends Group {
     for (const m of [].concat(old)) if (!mats.includes(m)) m.dispose()
   }
 
-  _autoMaterial(renderer) {
-    this.mesh.onBeforeRender = () => {}
-    const want = renderer.isWebGPURenderer ? 'tsl' : 'glsl'
-    if (this.materialKind !== want) this.setMaterial(want)
+  _beforeRender(renderer, camera) {
+    if (this._auto) {
+      this._auto = false
+      const want = renderer.isWebGPURenderer ? 'tsl' : 'glsl'
+      if (this.materialKind !== want) this.setMaterial(want)
+    }
+    if (this.lod && camera?.isPerspectiveCamera) this._pickLevel(camera)
+  }
+
+  /**
+   * Switch quality by how much of the screen height the creature fills, with hysteresis.
+   * Each level is built the first time it is needed and kept. Pass null to stop.
+   * @param {{ hero?: number, game?: number, herd?: number } | boolean | null} [levels]  share of screen height above which each quality is used; below the last, 'far'
+   */
+  setLod(levels = true) {
+    this.lod = levels === true ? { hero: 0.55, game: 0.16, herd: 0.045 } : levels || null
+    return this
+  }
+
+  _pickLevel(camera) {
+    const s = this.mesh.boundingSphere, c = _v.copy(s.center).applyMatrix4(this.mesh.matrixWorld)
+    const d = Math.max(1e-3, c.distanceTo(camera.getWorldPosition(_w))), scale = this.mesh.matrixWorld.getMaxScaleOnAxis()
+    const share = s.radius * scale * 2 / (2 * d * Math.tan(camera.fov * Math.PI / 360) / camera.zoom)
+    const order = ['hero', 'game', 'herd', 'far'], cur = order.indexOf(this.quality)
+    let want = 'far'
+    for (const q of order) if (this.lod[q] !== undefined && share >= this.lod[q] * (order.indexOf(q) < cur ? 1.15 : 0.87)) { want = q; break }
+    if (want !== this.quality) this.setQuality(want)
+  }
+
+  /**
+   * Give the creature a voice: its 'voice' events (calls, threats, breaths from actions and life)
+   * play through createVoicePlayer from src/voice/player.js. Pass an AudioContext, a three.js
+   * AudioListener, a player, or null to silence it. Returns the player.
+   */
+  setVoice(audio) {
+    this._unvoice?.()
+    this._unvoice = null
+    if (!audio) return null
+    const player = audio.listen ? audio : createVoicePlayer(audio.context ?? audio)
+    this._unvoice = player.listen(this.motion)
+    this.voicePlayer = player
+    return player
   }
 
   /**
@@ -295,10 +338,12 @@ export class Creature extends Group {
    */
   setQuality(quality) {
     if (quality === this.quality) return this
-    const g = buildGeometry(this.plan, quality), old = this.mesh.geometry
+    const old = this.mesh.geometry, g = this._levels.get(quality) ?? buildGeometry(this.plan, quality)
     this.mesh.geometry = g
-    this.reach = jointReach(this.plan, g)
-    old.dispose()
+    g.userData.reach ??= jointReach(this.plan, g)
+    this.reach = g.userData.reach
+    if (this.lod) this._levels.set(quality, g)
+    else { old.dispose(); this._levels = new Map([[quality, g]]) }
     this.quality = quality
     this.syncPose()
     return this
@@ -309,7 +354,8 @@ export class Creature extends Group {
 
   /** Free GPU memory. The creature cannot be drawn again afterwards. */
   dispose() {
-    this.mesh.geometry.dispose()
+    this._unvoice?.()
+    for (const g of new Set([this.mesh.geometry, ...this._levels.values()])) g.dispose()
     for (const m of [].concat(this.mesh.material)) m.dispose()
     this.skeleton.dispose()
     this.removeFromParent()
