@@ -28,7 +28,7 @@ Plates below are clay renders made with `tools/raster.mjs`, read left to right, 
 
 ![Torsos](parts/torsos.png)
 
-`torso(b, options, ctx)` builds a spine chain from the rump (t 0) to the chest (t 1) and lays the trunk over it as masses: a ribcage deep at the keel, a waist, a pelvis, shoulder blades sloping back to the withers, hip crests and seat bones, a keel along the brisket, a vertebral ridge and grooves for ribs, the flank hollow and skin folds. It keeps daylight under the chest: the brisket never comes lower than a set share of the shoulder height.
+`torso(b, options, ctx)` builds a spine chain from the rump (t 0) to the chest (t 1) and lays the trunk over it: masses for a ribcage deep at the keel, a waist, a pelvis, shoulder blades sloping back to the withers, hip crests and seat bones, a keel along the brisket and a vertebral ridge; carved hollows for the flank, behind the shoulder blade, between the ribs and along the costal arch, deepest on gaunt runners. The back is an S, with a dip behind the withers that deepens as the trunk sags between its legs. Heavy bodies hang a drape along the lower flank and a fold behind the shoulder, each a roll of skin with a groove under it, and can run pleats under the belly. It keeps daylight under the chest: the brisket never comes lower than a set share of the shoulder height.
 
 | Type | Use it for |
 | --- | --- |
@@ -54,13 +54,15 @@ Plates below are clay renders made with `tools/raster.mjs`, read left to right, 
 | `ridge` | 0 to 1 | Size of the vertebral knuckles along the back |
 | `chest`, `hips` | 0.8 to 1.4, 0.6 to 1.3 | Mass of the fore and hind quarters |
 | `keel` | 0 to 1 | Ridge along the brisket |
-| `folds` | 0 to 1 | Skin folds on the belly and behind the shoulder |
+| `folds` | 0 to 1 | Hanging folds on the lower flank and behind the shoulder |
+| `sag` | 0 to 1 | How far the trunk sags between its girdles; `allo.terrain` adds to it |
+| `pleats` | 0 to 1 | Grooves along the underside of the belly |
 | `segments`, `waist` | 2 to 4, 0.3 to 0.9 | Segmented only: thorax plates and petiole width |
 | `rim` | 0 to 1 | Dome only: overhang of the vault |
 
 It returns `{ spine, L, H, depth, breadth, chestBottom, belly, bulk, hip(s), shoulder(s), girdle(t, s), neck, tail, marks }`. `hip(s)` and `shoulder(s)` give `{ pos, t, r, top }` for side `s` (+1 left, -1 right); `girdle(t, s)` places extra limbs along the trunk; `dome` adds `rim(angle)`. `marks` holds the withers, croup, keel and loin.
 
-`neck(b, body, options, ctx)` grows an S-curved neck from the chest: a broad base set high in the chest, a crest of muscle along the top, bands down each side and the windpipe below. Options: `length` (0.15 to 1.4 body lengths), `rise` (0.1 to 1.3 radians), `thick` (0.6 to 1.5), `curve` (0 to 1), `crest` (0 to 1), `droop` (0 to 1). It returns `{ chain, tip, dir, r }`; pass `chain` to `head()`.
+`neck(b, body, options, ctx)` grows an S-curved neck from the chest: a broad base set high in the chest, a crest of muscle along the top, bands down each side, the windpipe below and the jugular groove beside it. Options: `length` (0.15 to 1.4 body lengths), `rise` (0.1 to 1.3 radians), `thick` (0.6 to 1.5), `curve` (0 to 1), `crest` (0 to 1), `droop` (0 to 1), `pleats` (grooves along the throat, 0 to 1), `folds` (layered folds hanging under the throat, 0 to 1; heavy torsos default to 0.7). It returns `{ chain, tip, dir, r }`; pass `chain` to `head()`.
 
 ## Limbs
 
@@ -68,7 +70,9 @@ It returns `{ spine, L, H, depth, breadth, chestBottom, belly, bulk, hip(s), sho
 
 `limb(b, body, options, ctx)` lays a hinged chain from a girdle down to the ground and dresses it. Joint limits come from the bind pose: every hinge folds the way it is already bent, about the axis of that bend, and can fold further than it can straighten. Load-bearing limbs register their foot as a contact; free limbs (raptorial, wing, flipper, tentacle) do not.
 
-The dressing is what makes a limb read as anatomy. Mammal limbs get a thigh that starts at the hip crest and croup, hamstrings curving to the stifle, quadriceps, a calf and an Achilles tendon standing off the shin to the point of the hock, a tendon down the cannon; forelimbs get a deltoid lapping onto the blade, a triceps filling the angle behind the shoulder, the point of the elbow, a forearm that tapers to a knobbed wrist, and a fold where the arm leaves the chest. Every hinge gets a bony flare outside and skin folds inside, more of them on big animals. Muscle bellies never get shorter than they are thick, so stout limbs never grow balls.
+Each bone's section is written into the chain itself, so it holds whether the mesher keeps the limb as flesh or sweeps a thin shin as a tube: a bony end wider than it is deep, a muscle belly high on the bone, a pinch of tendon above the next joint, a foot that is broad and low. Pillars stay columns. Stilt bones are narrowest mid-shaft and flare like trumpets into joints wider side to side than front to back.
+
+The dressing is what makes a limb read as anatomy. Mammal limbs get a thigh that starts at the hip crest and croup, hamstrings curving to the stifle, quadriceps, a calf and an Achilles tendon standing off the shin to the point of the hock, a tendon down the cannon; forelimbs get a deltoid lapping onto the blade, a triceps filling the angle behind the shoulder, the point of the elbow, a forearm that tapers to a knobbed wrist, a web of skin from the elbow to the chest with the armpit carved behind it, a web from the stifle to the flank with the groin carved behind it, and pinches either side of the hock and wrist tendons. Every hinge gets a flat-faced bony end outside and skin folds inside; on big animals these are stacked rolls with a groove under each. Muscle bellies never get shorter than they are thick, so stout limbs never grow balls.
 
 | Type | Use it for |
 | --- | --- |
@@ -102,13 +106,15 @@ The dressing is what makes a limb read as anatomy. Mammal limbs get a thigh that
 
 It returns `{ chain, points, dirs, s, L, R, type, where, grounded, root, build, foot, marks }`. `marks` holds the hip, knee, hock and crest, or the shoulder, elbow and wrist. `pair(b, body, options, ctx)` grows both sides.
 
-`build(b, { torso, fore, hind, mid, tail, legs }, ctx)` grows a whole walking body in one call. The legs set the trunk's posture when the torso does not say otherwise: hopper hind legs tip the back up, knuckle arms raise the shoulders and choose a hunched trunk, stilts slim the trunk, pillars choose a heavy one, sprawled and arched legs choose their trunks. `legs` (0.25 to 2.5) is the leg length in body lengths and sets the hip height.
+`webs(b, limbs, { to, scallop, ring })` stretches a scalloped membrane between neighbouring limbs from their roots out to `to`: the umbrella between radial arms, or skin between splayed fingers.
+
+`build(b, { torso, fore, hind, mid, tail, legs, webs }, ctx)` grows a whole walking body in one call. The legs set the trunk's posture when the torso does not say otherwise: hopper hind legs tip the back up, knuckle arms raise the shoulders and choose a hunched trunk, stilts slim the trunk, pillars choose a heavy one, sprawled and arched legs choose their trunks. `legs` (0.25 to 2.5) is the leg length in body lengths and sets the hip height. When every limb is a tentacle, the arms are joined at the root by webs.
 
 ## Feet
 
 ![Feet](parts/feet.png)
 
-`foot(b, leg, options, ctx)` is called by `limb()`; call it yourself only for a limb you laid by hand. Every claw and nail meets its toe through a cuticle; hooves use the `hoof` part with its coronet. On slender legs, where flesh toes would be lost at coarse detail, toes become chains of their own.
+`foot(b, leg, options, ctx)` is called by `limb()`; call it yourself only for a limb you laid by hand. Toes are chains: each rises over its knuckle and comes down on a pad, so they survive coarse detail as tubes and can grip. Every claw and nail meets its toe through a cuticle; hooves use the `hoof` part with its coronet. The ground presses every standing pad flat, and heavier animals splay their toes wider.
 
 | Type | Use it for |
 | --- | --- |
@@ -118,12 +124,12 @@ It returns `{ chain, points, dirs, s, L, R, type, where, grounded, root, build, 
 | `bird2` | Two forward toe chains, like a running bird |
 | `cloven` | A split hoof with dewclaws |
 | `hoof` | A single hoof |
-| `pillar` | An elephantine cushion as wide as the shin, nails round the front |
+| `pillar` | A columnar cushion pressed flat by the ground, short blunt nails set into its front under rolls of skin |
 | `webbed` | Long splayed toe chains with a scalloped web between them |
 | `sucker` | A disc with a cupped underside (region `sucker`) |
 | `pincer` | Two opposed hooks at the tip of an arthropod leg |
 | `hook` | One curved hook at the tip of an arthropod leg |
-| `knuckles` | Fingers curled under, weight on the knuckle pads, a thumb set back |
+| `knuckles` | Fingers that roll over on to their middle knuckles and curl back under the palm, a thumb set back |
 | `flipper` | A flattened paddle tip |
 
 | Option | Range | What it does |
@@ -195,4 +201,6 @@ The plate shows the seven horn sets, then crest, spines, sail, plates, throat sa
 | `belly(b, on, at, dir, front, r, blend)` | A muscle belly along `dir`, its front towards `front` |
 | `skinHit(b, chains, from, dir, reach)` | The first point on the finished flesh of `chains` walking from `from` along `dir` |
 | `fold(b, on, chains, path, out, { width, depth })` | A crease laid on the skin along a path, in overlapping pieces so the groove stays even |
+| `hollow(b, on, chains, from, dir, { r, depth, along })` | A hollow carved into the skin where a ray from `from` meets it; carves `on` only, so a hollow on the trunk never bites a limb |
+| `ruck(b, on, chains, path, out, { r, hang })` | A fold with depth: a roll of skin along the path with a smooth groove tucked under it on the `hang` side. Keep `r` above about three flesh cells; finer wrinkles belong to the skin's relief maps |
 | `side(s, p)` | Mirror `[out, up, forward]` to side `s` |
