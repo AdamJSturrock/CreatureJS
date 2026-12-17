@@ -4,6 +4,7 @@ import { grow, CLADES } from '../src/genome/genome.js'
 import '../src/clades/sicklecrest.js'
 import { buildBody } from '../src/body/build.js'
 import { meshProblems } from '../src/body/check.js'
+import { validateBody } from '../src/body/validate.js'
 
 // 24 seeds grow; a sample of them is meshed, so the file runs in a few seconds
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1), MESHED = new Set([1, 5, 9, 14, 20])
@@ -36,6 +37,8 @@ test('24 seeds grow, a sample meshes clean at game and herd quality, both feet o
       const mesh = buildBody(plan, q)
       assert.ok(mesh.triangles > 1000)
       assert.deepEqual(meshProblems(mesh, plan.joints.length), [], `seed ${seed} ${q}`)
+      // every part touches the body, sinks its root and stays finite
+      assert.deepEqual(validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind)).map(p => p.message), [], `seed ${seed} ${q}`)
       // no part may fly off the body: everything stays below the crest's own reach
       let top = -Infinity
       for (let i = 1; i < mesh.position.length; i += 3) top = Math.max(top, mesh.position[i])

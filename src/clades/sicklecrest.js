@@ -7,7 +7,7 @@ import { defineClade, gene, count } from '../genome/genome.js'
 import { allometry } from '../genome/allometry.js'
 import { add, sub, norm, mix, lerp, qLook, qAxis, perp } from '../core/math.js'
 import { headFrame, cameraEye } from './kit/head.js'
-import { fold } from './kit/shape.js'
+import { fold, skinHit } from './kit/shape.js'
 import { palette } from '../skin/palette.js'
 
 const TYPICAL = 2.6
@@ -32,9 +32,9 @@ function sickleHead(b, neck, { length: L, pitch, snout = 1, hook = 0.7, eye = 1 
   const head = b.chain({
     name: 'head', role: 'head', on: neck, at: 1, joints: 1,
     points: [P(0, 0.07, 0), P(0, 0.13, 0.25), P(0, 0.115, 0.52), P(0, 0.055, 0.74), P(0, -0.01, 0.9), P(0, -0.1 - 0.05 * hook, 0.99)],
-    radius: [0.15, 0.18, 0.155, 0.115, 0.075, 0.02].map(r => r * L), width: [0.95, 0.9, 0.74, 0.56, 0.48, 0.55], height: [1.0, 1.05, 1.15, 1.25, 1.3, 1.1], square: 0.35, blend: 0.08 * L
+    radius: [0.16, 0.19, 0.165, 0.12, 0.078, 0.02].map(r => r * L), width: [0.95, 0.9, 0.8, 0.58, 0.48, 0.55], height: [1.05, 1.1, 1.2, 1.28, 1.3, 1.1], square: 0.35, blend: 0.08 * L
   })
-  const c = { b, P, V, L, head, temper: 'menacing' }
+  const c = { b, P, V, L, head, temper: 'menacing', recess: 0.5, brow: 0.6 }
   b.pair(s => {
     // brow shelf: overhangs the eye and runs back into the crest root
     b.mass({ on: head, shape: 'capsule', at: P(s * 0.07, 0.255, 0.74), to: P(s * 0.125, 0.25, 0.44), r: [0.038 * L, 0.045 * L], blend: 0.04 * L })
@@ -56,6 +56,8 @@ function sickleHead(b, neck, { length: L, pitch, snout = 1, hook = 0.7, eye = 1 
   b.mass({ on: head, shape: 'capsule', at: P(0, 0.21, 0.76), to: P(0, 0.29, 0.5), r: [0.035 * L, 0.075 * L], blend: 0.06 * L })
   b.mass({ on: head, shape: 'capsule', at: P(0, 0.29, 0.5), to: P(0, 0.2, 0.08), r: [0.07 * L, 0.04 * L], blend: 0.05 * L })
   b.mass({ on: head, at: P(0, 0.1, 0.03), r: [0.11 * L, 0.09 * L, 0.06 * L], blend: 0.04 * L })
+  // a crisp keel down the middle of the face, from the crest root to the beak, so the blade grows out of the skull
+  b.mass({ on: head, shape: 'wedge', at: P(0, 0.215, 0.5), to: P(0, 0.1, 0.86), r: [0.07 * L, 0.08 * L, 0.03 * L, 0.035 * L], up: V(0, 1, 0.15), round: 0.008 * L, blend: 0.03 * L })
 
   // lower jaw, modelled a little open and closed at rest
   const open = 0.04, hinge = [-0.04, 0.22], swing = (x, y, z) => {
@@ -74,7 +76,6 @@ function sickleHead(b, neck, { length: L, pitch, snout = 1, hook = 0.7, eye = 1 
     b.mass({ on: jaw, at: swing(s * 0.09, -0.1, 0.27), r: [0.04 * L, 0.06 * L, 0.08 * L], blend: 0.035 * L })
     b.carve({ on: head, shape: 'crease', at: P(s * 0.11, -0.04, 0.34), to: P(s * 0.07, -0.03, 0.82), r: 0.014 * L, depth: 0.008 * L, region: 'lip' })
   })
-  b.carve({ on: head, all: true, at: swing(0, -0.04, 0.4), r: [0.05 * L, 0.045 * L, 0.13 * L], region: 'mouth', blend: 0.02 * L })
   // the beak: a deep keratin sheath over the front of the snout that ends in a hook
   b.part('claw', { on: head, at: P(0, -0.05 - 0.04 * hook, 0.96), dir: V(0, -1, 0.35), bend: V(0, 0, -1), length: (0.07 + 0.05 * hook) * L, radius: 0.03 * L, flat: 0.55, curve: 0.5, thin: 0, keel: 0.5, sink: 0.45, sides: 10, rings: 6, cuticle: 0, collar: false })
 
@@ -146,7 +147,7 @@ export default defineClade({
     // rib cage: deep, narrow, highest over the shoulders
     muscle(b, spine, at(0.46, 0.04), [0, -0.12, 1], [0, 1, 0], [0.1 * bulk, 0.185 * bulk, 0.26 * BL], 0.07)
     // keel and prow of the chest
-    b.mass({ on: spine, shape: 'capsule', at: at(0.34, -0.12 - 0.05 * bulk), to: at(0.66, -0.08 - 0.04 * bulk), r: [0.025 * bulk, 0.04 * bulk], blend: 0.04 })
+    b.mass({ on: spine, shape: 'wedge', at: at(0.3, -0.1 - 0.05 * bulk), to: at(0.68, -0.06 - 0.04 * bulk), r: [0.035 * bulk, 0.03, 0.03 * bulk, 0.045], up: [0, -1, 0.15], round: 0.006, blend: 0.04 })
     // belly: tucked up behind the ribs
     muscle(b, spine, at(0.15, -0.02), [0, 0.25, 1], [0, 1, 0], [0.078 * bulk, 0.095 * bulk, 0.15 * BL], 0.07)
     // pelvis and the bony hip crest
@@ -192,7 +193,7 @@ export default defineClade({
         name: 'leg' + n, role: 'leg', on: spine, at: 0.2, points: [hip, knee, ankle, ball, toe],
         // the muscle bellies live in the chain's own profile, so they survive when a far or thin leg is drawn as a tube:
         // thigh, knee, calf, lean shin, broad ankle, slender metatarsus, ball of the foot, toe
-        radius: [0.085, 0.1 * TH, 0.095 * TH, 0.078 * TH, 0.058, 0.066 * TH, 0.06, 0.05, 0.047, 0.04, 0.036, 0.036, 0.04, 0.034, 0.03, 0.027, 0.024].map(r => r * LIMB),
+        radius: [0.088, 0.105 * TH, 0.1 * TH, 0.084 * TH, 0.066, 0.076 * TH, 0.07, 0.058, 0.054, 0.046, 0.042, 0.042, 0.046, 0.038, 0.033, 0.029, 0.026].map(r => r * LIMB),
         width: [0.95, 0.9, 0.85, 0.8, 0.85, 0.82, 0.86, 0.9, 1.05, 0.92, 0.88, 0.95, 1.15, 1.1, 1.05, 1, 1],
         height: [1, 1.15, 1.25, 1.2, 1.05, 1.3, 1.25, 1.1, 1, 1.1, 1.2, 1.15, 0.85, 0.8, 0.75, 0.75, 0.75], blend: 0.06,
         limits: [{ max: 1.3, twist: 0.35 }, { axis: [1, 0, 0], min: -0.6, max: 1.35 }, { axis: [1, 0, 0], min: -1.45, max: 0.55 }, { axis: [1, 0, 0], min: -0.9, max: 1.1 }, { max: 0 }]
@@ -218,7 +219,7 @@ export default defineClade({
     const neckPts = [n0, add(n0, [0, 0.15 * NL, 0.06 + 0.04 * NC]), add(n0, [0, 0.27 * NL, 0.1 + 0.02 * NC]), add(n0, [0, 0.35 * NL, 0.15 - 0.01 * NC])]
     const neck = b.chain({
       name: 'neck', role: 'neck', on: spine, at: 1, joints: 3, points: neckPts, up: [0, 0.3, -1],
-      radius: [0.1 * bulk, 0.072, 0.064, 0.062], width: [0.95, 0.9, 0.9, 0.95], height: [1.35, 1.35, 1.25, 1.15], blend: 0.08,
+      radius: [0.108 * bulk, 0.08, 0.072, 0.068], width: [0.95, 0.9, 0.9, 0.95], height: [1.4, 1.4, 1.3, 1.2], blend: 0.08,
       limits: [{ max: 0.55, twist: 0.3 }]
     })
     // throat: deep and pale under the jaw, the muscle that holds the neck up behind
@@ -234,9 +235,11 @@ export default defineClade({
 
     // --- the sickle crest: a laterally flattened bone blade from the brow, sweeping back over the neck
     const CS = g('horns.size') * ORN * (1 - young * 0.55), sweep = g('crest.sweep'), rake = g('crest.rake')
-    const root = P(0, 0.29, 0.55), a0 = 0.42 + rake, up0 = norm([rng.bell() * 0.015, Math.cos(a0), -Math.sin(a0)])
-    b.part('horn', { on: h.head, at: root, dir: up0, bend: [0, -Math.sin(a0), -Math.cos(a0)], length: 0.7 * CS * HEAD, radius: 0.08 * Math.sqrt(CS) * HEAD, flat: 0.3,
-      curve: 1.3 * sweep, curl: -0.05, thin: -0.35, base: 0.3, ridge: 0.045, ridges: 13, keel: 0.3, sink: 0.6, sides: 12, rings: 24, collar: { width: 1.0, height: 0.45 } })
+    const a0 = 0.42 + rake, up0 = norm([rng.bell() * 0.015, Math.cos(a0), -Math.sin(a0)]), CR = 0.098 * Math.sqrt(CS) * HEAD
+    // seat the root a measured depth under the skull roof, so the blade grows out of bone, not out of the air
+    const roof = skinHit(b, [h.head], P(0, 0.08, 0.53), up0, 0.6), root = add(roof, up0.map(v => -v * CR * 0.55))
+    b.part('horn', { on: h.head, at: root, dir: up0, bend: [0, -Math.sin(a0), -Math.cos(a0)], length: 0.8 * CS * HEAD, radius: CR, flat: 0.27,
+      curve: 1.3 * sweep, curl: -0.05, thin: -0.5, base: 0.3, ridge: 0.045, ridges: 13, keel: 0.3, sink: 0.3, sides: 12, rings: 24, collar: { width: 0.55, height: 0.15 } })
     const crest = { root, dir: up0 }
 
     // loose skin folds across the throat
@@ -250,17 +253,17 @@ export default defineClade({
     const ML = g('mane.length') * ORN
     if (ML > 0.05) {
       // ragged proto-feather plumes in clumps, longest at the nape, sweeping back down the neck
-      b.part('tuft', { on: neck, from: 0.04, to: 1, theta: 0, spread: 1.7, length: [0.1 * ML, 0.19 * ML, 0.25 * ML, 0.27 * ML], width: 0.02, lift: 0.32, droop: 0.18, curl: 0.25, clump: 0.75, jitter: 0.55, count: 120 })
-      b.part('tuft', { on: h.head, from: 0.0, to: 0.36, theta: 0, spread: 1.3, length: [0.24 * ML, 0.16 * ML], width: 0.018, lift: 0.4, droop: 0.1, curl: 0.3, clump: 0.7, jitter: 0.5, count: 40, flow: -1 })
+      b.part('tuft', { on: neck, from: 0.04, to: 1, theta: 0, spread: 0.85, length: [0.12 * ML, 0.22 * ML, 0.3 * ML, 0.32 * ML], width: 0.02, lift: 0.55, droop: 0.12, curl: 0.25, clump: 0.6, jitter: 0.55, count: 110 })
+      b.part('tuft', { on: h.head, from: 0.0, to: 0.36, theta: 0, spread: 0.8, length: [0.24 * ML, 0.16 * ML], width: 0.018, lift: 0.4, droop: 0.1, curl: 0.3, clump: 0.7, jitter: 0.5, count: 40, flow: -1 })
     }
 
     // --- dorsal serration from the shoulders to the tail tip
     const SS = g('spines.size') * ORN
     // low triangular scutes; the radius never exceeds 40% of the length, so each stays a clean blade
-    const scute = (on, t, len) => { if (len > 0.01) b.part('spine', { on, t, theta: 0, lean: -1.35, length: len, radius: Math.min(0.011, len * 0.4), flat: 0.3, sides: 4, rings: 3, collar: false }) }
+    const scute = (on, t, len) => { if (len > 0.01) b.part('spine', { on, t, theta: 0, lean: -0.95, length: len, radius: Math.min(0.012, len * 0.35), flat: 0.3, sides: 4, rings: 3, collar: false }) }
     if (SS > 0.05) {
-      for (let i = 0; i < 11; i++) scute(spine, 0.92 - i * 0.085, 0.032 * SS)
-      for (let i = 0; i < 18; i++) { const t = 0.03 + i * 0.053; scute(tail, t, 0.032 * SS * (1 - t * 0.6)) }
+      for (let i = 0; i < 11; i++) scute(spine, 0.92 - i * 0.085, 0.042 * SS)
+      for (let i = 0; i < 18; i++) { const t = 0.03 + i * 0.053; scute(tail, t, 0.04 * SS * (1 - t * 0.6)) }
     }
 
     // --- arms: folded and raptorial. Upper arm back along the ribs, forearm forward, hand hanging
@@ -327,7 +330,7 @@ export default defineClade({
     // The type specimen's own colours, unless a planet's light should repaint it.
     const own = scheme === 'redscythe' && !ctx.planet
     const roles = own
-      ? { dorsal: 0x222428, flank: 0x36332f, ventral: 0x7c705f, limb: 0x37302a, extremity: 0x1f1a17, accent: 0x9e4a2e, mark: 0x5a3026, mark2: 0x3e2a24, hard: 0x3c352f, hardTip: 0xd2c4aa, iris: 0xb07a26, sclera: 0x1a1512, tooth: 0xd8cdb8, dust: 0x4f463e, callus: 0x5a524a }
+      ? { dorsal: 0x303236, flank: 0x4a453f, ventral: 0x9a8e7a, limb: 0x4a3e35, extremity: 0x2c2420, accent: 0x9e4a2e, mark: 0x7a3a28, mark2: 0x4e3a30, hard: 0x3c352f, hardTip: 0xd2c4aa, iris: 0xb07a26, sclera: 0x1a1512, tooth: 0xd8cdb8, dust: 0x4f463e, callus: 0x5a524a }
       : ctx.planet ? { sclera: 0x1a1512 } : { sclera: 0x1a1512, dust: 0x4d443c }
     const pal = palette({ scheme: scheme === 'redscythe' ? 'rust' : scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'hunter', roles })
     return {
