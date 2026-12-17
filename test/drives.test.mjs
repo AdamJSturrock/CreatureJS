@@ -1,0 +1,157 @@
+// Drives without legs and secondary motion: swim, fly, slither, jet, arms, springs.
+// Synthetic plans stand in for clades, so these tests only depend on the plan contract.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PlanBuilder } from '../src/core/plan.js'
+import { allometry } from '../src/genome/allometry.js'
+import { Motion } from '../src/motion/index.js'
+
+const finish = (b, size, medium, opts = {}) => {
+  const plan = b.finish({ size, ...opts })
+  plan.allo = allometry(size, { medium })
+  plan.genome = { seed: 7 }
+  return plan
+}
+const line = (a, b, n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + (b[k] - v) * i / (n - 1)))
+
+/** A snake: trunk, head, long tail. Drives: slither. */
+export function snakePlan({ size = 2, drive = {} } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 10, points: line([0, 0.03, -0.3], [0, 0.03, 0.3], 4), radius: [0.026, 0.03, 0.03, 0.026], width: 1.15, height: 0.85 })
+  const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 3, points: line([0, 0.03, 0.3], [0, 0.03, 0.4], 3), radius: [0.024, 0.021, 0.022], width: 1.1, height: 0.85 })
+  b.chain({ name: 'head', role: 'head', on: neck, at: 1, points: [[0, 0.03, 0.4], [0, 0.032, 0.44], [0, 0.028, 0.48]], radius: [0.026, 0.024, 0.013], width: [1.25, 1.2, 0.9], height: [0.75, 0.7, 0.6] })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 14, points: line([0, 0.03, -0.3], [0, 0.026, -0.6], 4), radius: [0.026, 0.02, 0.011, 0.003], width: 1.1, height: 0.85 })
+  b.drive('slither', drive)
+  return finish(b, size, 'land')
+}
+
+/** A fish or eel: trunk, head, tail with a caudal fin, a pair of pectoral fins and a dorsal frill. */
+export function fishPlan({ size = 1.2, drive = { type: 'undulate' } } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 6, points: line([0, 0, -0.15], [0, 0, 0.2], 4), radius: [0.07, 0.09, 0.085, 0.07], width: 0.55, height: 1.25 })
+  b.chain({ name: 'head', role: 'head', on: spine, at: 1, points: [[0, 0, 0.2], [0, 0, 0.29], [0, -0.01, 0.36]], radius: [0.065, 0.05, 0.02], width: 0.6, height: 1 })
+  const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: line([0, 0, -0.15], [0, 0.005, -0.55], 4), radius: [0.065, 0.04, 0.02, 0.012], width: 0.5, height: 1.2 })
+  b.pair((s, n) => b.chain({ name: 'pectoral' + n, role: 'fin', on: spine, at: 0.8, points: [[s * 0.04, -0.03, 0.12], [s * 0.1, -0.06, 0.07], [s * 0.15, -0.08, 0.03]], radius: [0.014, 0.009, 0.004], width: 2.5, height: 0.4, build: 'sweep' }))
+  b.chain({ name: 'caudal.top', role: 'fin', on: tail, at: 1, points: [[0, 0.005, -0.55], [0, 0.06, -0.62], [0, 0.11, -0.66]], radius: [0.01, 0.007, 0.003], width: 0.4, height: 2.5, build: 'sweep' })
+  b.chain({ name: 'caudal.bottom', role: 'fin', on: tail, at: 1, points: [[0, 0.005, -0.55], [0, -0.05, -0.62], [0, -0.1, -0.66]], radius: [0.01, 0.007, 0.003], width: 0.4, height: 2.5, build: 'sweep' })
+  b.chain({ name: 'dorsal', role: 'frill', on: spine, at: 0.6, joints: 3, points: [[0, 0.1, 0.05], [0, 0.16, 0.0], [0, 0.19, -0.06]], radius: [0.012, 0.008, 0.003], width: 0.4, height: 1, build: 'sweep' })
+  b.drive(drive.type ?? 'undulate', drive)
+  return finish(b, size, 'sea')
+}
+
+/** A whale: deep body, head, tail with flukes, four hydrofoil flippers. Drives: vertical undulation and rowing. */
+export function whalePlan({ size = 14 } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 6, points: line([0, 0, -0.25], [0, 0.01, 0.25], 4), radius: [0.1, 0.13, 0.14, 0.13], width: 1, height: 1.05 })
+  b.chain({ name: 'head', role: 'head', on: spine, at: 1, points: [[0, 0.01, 0.25], [0, 0.0, 0.38], [0, -0.02, 0.48]], radius: [0.12, 0.1, 0.05], width: 1.05, height: 0.9 })
+  const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: line([0, 0, -0.25], [0, 0.02, -0.62], 4), radius: [0.1, 0.06, 0.03, 0.015], width: [1, 0.8, 0.7, 0.9], height: [1.05, 1.2, 1.1, 0.6] })
+  b.pair((s, n) => b.chain({ name: 'fluke' + n, role: 'fin', on: tail, at: 1, points: [[s * 0.01, 0.02, -0.62], [s * 0.08, 0.02, -0.66], [s * 0.15, 0.02, -0.71]], radius: [0.016, 0.012, 0.004], width: 1, height: 0.3, build: 'sweep' }))
+  b.pair((s, n) => b.chain({ name: 'fore' + n, role: 'fin', on: spine, at: 0.85, points: [[s * 0.1, -0.06, 0.17], [s * 0.2, -0.1, 0.12], [s * 0.3, -0.13, 0.05], [s * 0.36, -0.14, 0.0]], radius: [0.03, 0.022, 0.014, 0.006], width: 1, height: 0.3, build: 'sweep' }))
+  b.pair((s, n) => b.chain({ name: 'hind' + n, role: 'fin', on: spine, at: 0.15, points: [[s * 0.09, -0.06, -0.16], [s * 0.17, -0.09, -0.2], [s * 0.24, -0.11, -0.25]], radius: [0.025, 0.017, 0.006], width: 1, height: 0.3, build: 'sweep' }))
+  b.drive('undulate', { plane: 'vertical', from: 0.45, amplitude: 0.08 })
+  b.drive('row', { chains: ['fore.L', 'fore.R', 'hind.L', 'hind.R'] })
+  return finish(b, size, 'sea')
+}
+
+/** A ray: flat body with three fin rays per side and a whip tail. Drives: ray. */
+export function rayPlan({ size = 3 } = {}) {
+  const b = new PlanBuilder()
+  const body = b.chain({ name: 'body', role: 'spine', joints: 4, points: line([0, 0, -0.2], [0, 0, 0.22], 3), radius: [0.06, 0.08, 0.05], width: 1.6, height: 0.4 })
+  b.pair((s, n) => {
+    for (const [i, z, l] of [[0, 0.12, 0.3], [1, 0.0, 0.48], [2, -0.13, 0.3]]) {
+      const zt = z - 0.06 - i * 0.04
+      b.chain({ name: `wing${i}${n}`, role: 'fin', on: body, at: 0.5, joints: 4, points: [[s * 0.06, 0, z], [s * (0.06 + l * 0.5), 0.005, (z + zt) / 2], [s * (0.06 + l), 0.01, zt]], radius: [0.03, 0.016, 0.004], width: 1.5, height: 0.3, build: 'sweep' })
+    }
+  })
+  b.chain({ name: 'tail', role: 'tail', on: body, at: 0, joints: 10, points: line([0, 0, -0.2], [0, 0, -0.9], 4), radius: [0.02, 0.01, 0.006, 0.003], build: 'sweep' })
+  b.drive('ray', {})
+  return finish(b, size, 'sea', { measure: 'span' })
+}
+
+/** A bell with a skirt and hanging tentacles. Drives: jet, drift. */
+export function jellyPlan({ size = 1 } = {}) {
+  const b = new PlanBuilder()
+  const bell = b.chain({ name: 'bell', role: 'bell', joints: 4, points: [[0, 0, 0], [0, 0.12, 0], [0, 0.22, 0], [0, 0.27, 0]], radius: [0.2, 0.21, 0.16, 0.05], up: [0, 0, 1] })
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), side = s > 0.01 ? '.L' : s < -0.01 ? '.R' : ''
+    b.chain({ name: `skirt${i}${side}`, role: 'frill', on: bell, at: 0, joints: 3, points: [[s * 0.19, 0.01, c * 0.19], [s * 0.22, -0.08, c * 0.22], [s * 0.21, -0.16, c * 0.21]], radius: [0.03, 0.02, 0.006], width: 1.8, height: 0.3, build: 'sweep' })
+    b.chain({ name: `tentacle${i}${side}`, role: 'tentacle', on: bell, at: 0, joints: 10, points: [[s * 0.12, 0, c * 0.12], [s * 0.13, -0.3, c * 0.13], [s * 0.12, -0.6, c * 0.12], [s * 0.1, -0.9, c * 0.1]], radius: [0.012, 0.009, 0.006, 0.002], build: 'sweep' })
+  }
+  b.drive('jet', {})
+  b.drive('drift', {})
+  return finish(b, size, 'sea', { measure: 'height' })
+}
+
+/** A four-winged flier with a tail, perching legs and a head. Drives: flap. */
+export function flierPlan({ size = 1.4 } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: line([0, 0.3, -0.12], [0, 0.32, 0.14], 3), radius: [0.045, 0.055, 0.05], height: 1.2 })
+  b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, 0.32, 0.14], [0, 0.36, 0.2], [0, 0.38, 0.24]], radius: [0.035, 0.03, 0.03] })
+  b.chain({ name: 'head', role: 'head', on: spine, at: 1, points: [[0, 0.38, 0.24], [0, 0.39, 0.3], [0, 0.37, 0.36]], radius: [0.035, 0.03, 0.01] })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: line([0, 0.3, -0.12], [0, 0.29, -0.5], 3), radius: [0.03, 0.015, 0.004] })
+  b.pair((s, n) => {
+    for (const [k, at, z] of [['fore', 0.85, 0.1], ['hind', 0.25, -0.06]]) {
+      const L = k === 'fore' ? 1 : 0.8
+      b.chain({ name: k + 'wing' + n, role: 'wing', on: spine, at, points: [[s * 0.04, 0.34, z], [s * (0.04 + 0.16 * L), 0.35, z + 0.0], [s * (0.04 + 0.34 * L), 0.35, z - 0.02], [s * (0.04 + 0.48 * L), 0.35, z - 0.05], [s * (0.04 + 0.62 * L), 0.35, z - 0.1]], radius: [0.016, 0.012, 0.009, 0.006, 0.003], width: 3, height: 0.3, build: 'sweep' })
+    }
+    const leg = b.chain({ name: 'leg' + n, role: 'leg', on: spine, at: 0.4, points: [[s * 0.04, 0.27, 0.0], [s * 0.06, 0.15, 0.04], [s * 0.06, 0.03, -0.01], [s * 0.06, 0.0, 0.03]], radius: [0.02, 0.012, 0.008, 0.006], build: 'sweep' })
+    b.foot(leg, { radius: 0.006, kind: 'claw' })
+  })
+  b.drive('flap', {})
+  return finish(b, size, 'air', { measure: 'span' })
+}
+
+/** An eight-armed walker: a mantle on a ring of tentacles. Drives: arms, jet. */
+export function octopusPlan({ size = 1.5 } = {}) {
+  const b = new PlanBuilder()
+  const mantle = b.chain({ name: 'mantle', role: 'spine', joints: 3, points: [[0, 0.12, 0.02], [0, 0.22, -0.04], [0, 0.3, -0.12]], radius: [0.09, 0.11, 0.07], up: [0, 0, 1] })
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) / 8 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), side = s > 0.01 ? '.L' : s < -0.01 ? '.R' : ''
+    b.chain({ name: `arm${i}${side}`, role: 'tentacle', on: mantle, at: 0, joints: 10, points: [[s * 0.06, 0.08, c * 0.06 + 0.02], [s * 0.2, 0.03, c * 0.2], [s * 0.4, 0.015, c * 0.4], [s * 0.6, 0.008, c * 0.6]], radius: [0.03, 0.02, 0.01, 0.003], build: 'sweep' })
+  }
+  b.drive('arms', {})
+  b.drive('jet', { chain: 'mantle' })
+  return finish(b, size, 'amphibious', { measure: 'span' })
+}
+
+/** A small tailed quadruped body without legs, for springs alone. */
+export function tailPlan({ size = 1.5 } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: line([0, 0.5, -0.3], [0, 0.52, 0.3], 3), radius: 0.12 })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: line([0, 0.52, -0.3], [0, 0.5, -1.1], 4), radius: [0.06, 0.04, 0.02, 0.01] })
+  b.pair((s, n) => b.chain({ name: 'ear' + n, role: 'ear', on: spine, at: 1, joints: 3, points: [[s * 0.06, 0.62, 0.3], [s * 0.1, 0.75, 0.28], [s * 0.12, 0.85, 0.26]], radius: [0.03, 0.02, 0.005] }))
+  return finish(b, size, 'land', { ground: false })
+}
+
+const run = (plan, { seconds = 3, dt = 1 / 60, velocity = [0, 0, 0], each } = {}) => {
+  const m = new Motion(plan)
+  for (let t = 0; t < seconds; t += dt) { m.update(dt, { velocity }); each?.(m, t) }
+  return m
+}
+// only the layers under test, so tail moods and fidgets do not move the chains
+const alone = (m, keep = ['travel', 'springs']) => { m.layers = m.layers.filter(l => keep.includes(l.name)); return m }
+const finite = pose => pose.P.every(Number.isFinite) && pose.Q.every(Number.isFinite)
+const tipOf = (plan, name) => plan.chains.find(c => c.name === name).tip
+
+test('springs: a tail lags when the body accelerates and settles after', () => {
+  const plan = tailPlan(), m = alone(new Motion(plan)), tip = tipOf(plan, 'tail')
+  const rest = () => { const p = m.pose.worldP(tip), r = m.pose.root.pos; return [p[0] - r[0], p[1] - r[1], p[2] - r[2]] }
+  for (let i = 0; i < 400; i++) m.update(1 / 60)
+  const settled = rest()
+  // sudden sideways acceleration: the tip should swing the other way (positive control)
+  let maxLag = 0
+  for (let i = 0; i < 30; i++) { m.update(1 / 60, { velocity: [3, 0, 0], heading: 0 }); maxLag = Math.max(maxLag, settled[0] - rest()[0]) }
+  assert.ok(maxLag > 0.02, `tail tip should trail the push, lagged ${maxLag.toFixed(3)} m`)
+  for (let i = 0; i < 600; i++) m.update(1 / 60, { velocity: [0, 0, 0], heading: 0 })
+  const end = rest()
+  assert.ok(Math.hypot(end[0] - settled[0], end[1] - settled[1], end[2] - settled[2]) < 0.01, 'tail settles back')
+})
+
+test('springs: no explosion at any step up to 0.1 s, and calm after a teleport', () => {
+  const plan = tailPlan(), m = new Motion(plan), tip = tipOf(plan, 'tail')
+  for (const dt of [0.001, 0.016, 0.05, 0.1]) for (let i = 0; i < 100; i++) m.update(dt, { velocity: [Math.sin(i) * 6, 0, Math.cos(i * 0.7) * 6], heading: i * 0.3 })
+  assert.ok(finite(m.pose))
+  m.state.pos = [500, 0, -300]; m.update(1 / 60)
+  const a = m.pose.worldP(tip); m.update(1 / 60); const b = m.pose.worldP(tip)
+  assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 0.05, 'tail does not whip after a teleport')
+})
