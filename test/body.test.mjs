@@ -131,10 +131,11 @@ import { meshProblems } from '../src/body/check.js'
     const { CLADES, resolveGenome, grow } = await import('../src/genome/genome.js')
     await import('../src/clades/index.js')
     const { buildBody } = await import('../src/body/build.js')
-    const seeds = +(process.env.BODY_SEEDS ?? 2), bad = []
+    // One seed per clade by default (BODY_SEEDS=n for more), the quality turning over all four.
+    const seeds = +(process.env.BODY_SEEDS ?? 1), bad = []
     let n = 0
     for (const clade of CLADES.keys()) for (let seed = 1; seed <= seeds; seed++) {
-      const quality = ['far', 'herd', 'game', 'hero'][(seed + n++) % 3]
+      const quality = ['far', 'herd', 'game', 'hero'][n++ % 4]
       try {
         // Known: in sheets about one cell thick, surface nets rarely winds a pair of triangles the
         // same way along one edge. Up to four such edges pass; open edges and inward faces never do.
