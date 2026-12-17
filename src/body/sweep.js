@@ -59,13 +59,15 @@ export function sweepChain(plan, chain, sink, q = {}, { from = 0, cell = 0, infl
     .filter(t => t === from || t === 1 || clear.every(c => Math.abs(c.t - t) < 1e-9 || Math.hypot(...sub(chain.point(t), c.p)) > c.d))
 
   // Frames carried along without twist.
-  let up = perp(chain.up, dir(from, 1))
+  let up = perp(chain.up, dir(from, 1)), hand = 0
   const rows = order.map(t => {
     const corner = corners.some(c => Math.abs(c - t) < 1e-6)
     const d = corner ? norm(add(dir(t, -1), dir(t, 1))) : dir(t, t >= 1 ? -1 : 1)
     up = perp(up, d)
+    // The side's sign is chosen once, at the first ring: flipping it later would mirror the tube.
     let side = cross(up, d)
-    if (dot(side, chain.frame(clamp(t)).side) < 0) side = scale(side, -1)
+    if (hand === 0) hand = dot(side, chain.frame(clamp(t)).side) < 0 ? -1 : 1
+    side = scale(side, hand)
     // A corner ring is a mitre: wider so both bones keep their thickness.
     const mitre = corner ? 1 / Math.max(0.5, Math.sqrt((1 + dot(dir(t, -1), dir(t, 1))) / 2)) : 1
     const e = 0.002, a = clamp(t - e, from, 1), b = clamp(t + e, from, 1)

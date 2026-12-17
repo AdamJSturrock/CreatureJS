@@ -69,7 +69,7 @@ export function validateBody(plan, mesh, opts = {}) {
   }
   for (const [r, p] of pieces) p.root = r
   // Each piece evaluates the field with only the primitives round it.
-  const workOf = p => p.work ??= field.near((p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2, Math.hypot(p.hi[0] - p.lo[0], p.hi[1] - p.lo[1], p.hi[2] - p.lo[2]) / 2 + tol * 3)
+  const workOf = p => !p ? field.all : p.work ??= field.near((p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2, Math.hypot(p.hi[0] - p.lo[0], p.hi[1] - p.lo[1], p.hi[2] - p.lo[2]) / 2 + tol * 3)
   const loose = []
   for (const p of pieces.values()) {
     const size = Math.hypot(p.hi[0] - p.lo[0], p.hi[1] - p.lo[1], p.hi[2] - p.lo[2])
