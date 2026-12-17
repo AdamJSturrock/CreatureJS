@@ -283,6 +283,11 @@ test('bakeClip records a stride that loops', () => {
   let worst = 0
   for (const j of c.joints) for (let k = 0; k < 4; k++) worst = Math.max(worst, Math.abs(j.rotation[k] - j.rotation[F * 4 + k]))
   assert.ok(worst < 0.05, `loop seam ${worst}`)
+  // and the legs really move through the cycle
+  const plan = quadruped(), knee = c.joints[plan.chains.find(ch => ch.name === 'hind.L').joints[1]]
+  let span = 0
+  for (let f = 0; f <= F; f++) span = Math.max(span, Math.abs(knee.rotation[f * 4] - knee.rotation[0]))
+  assert.ok(span > 0.05, `knee swing ${span}`)
   assert.ok(Math.abs(c.root.position[F * 3 + 2]) < 0.01)
 })
 

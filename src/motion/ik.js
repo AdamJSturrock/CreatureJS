@@ -110,7 +110,7 @@ export function bendFor(rig, d) {
 }
 
 /** Soft reach: distances up to `start` pass through, beyond it they ease towards `max` and never pass it. */
-export function softReach(d, max, start = max * 0.94) {
+export function softReach(d, max, start = max * 0.97) {
   if (d <= start) return d
   const w = max - start
   return start + w * (1 - Math.exp(-(d - start) / w))

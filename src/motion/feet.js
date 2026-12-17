@@ -51,7 +51,10 @@ export class Footing {
     const still = st.speed < this.m.gears.walk * 0.15 ? 1 : 0
     const local = [l.home[0] * narrow + f.rest[0] * still, 0, l.home[2] + f.rest[2] * still]
     const w = yawRot(h, local)
-    return [st.pos[0] + st.vel[0] * ahead + w[0], 0, st.pos[2] + st.vel[2] * ahead + w[2]]
+    // where the body will be: current velocity, eased towards what the host asks for
+    const want = this.m.input.velocity ?? [0, 0, 0], dx = want[0] - st.vel[0], dz = want[2] - st.vel[2], dv = Math.hypot(dx, dz)
+    const reach = Math.min(dv, this.m.gears.accel * ahead) * 0.5 * ahead / Math.max(dv, 1e-9)
+    return [st.pos[0] + st.vel[0] * ahead + dx * reach + w[0], 0, st.pos[2] + st.vel[2] * ahead + dz * reach + w[2]]
   }
   ground(l, p, out, normal) {
     const g = this.m.sample(p[0], p[2]), n = g.normal ?? [0, 1, 0], k = l.tip[1]
@@ -79,7 +82,9 @@ export class Footing {
         f.since += dt
         const hipW = this.hip(l), fb = l.foot ? yawRot(f.yaw, l.foot.bind) : [0, 0, 0]
         const reach = Math.hypot(hipW[0] - f.station[0] + fb[0], hipW[1] - f.station[1] + fb[1], hipW[2] - f.station[2] + fb[2]) / l.ik.reach
-        const stretched = reach > 0.985 && f.since > this.minSwing
+        // a foot left behind steps before its leg runs out of reach, whatever the clock says
+        const behind = (f.station[0] - hipW[0]) * st.vel[0] + (f.station[2] - hipW[2]) * st.vel[2] < 0
+        const stretched = reach > (behind ? 0.94 : 1.02) && f.since > 0.04
         const wants = clock.moving || this.error(i) > 0.1
         if (stretched || (clock.running && window && wants && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5)) {
           f.stance = false; f.t = 0; f.from = f.pos.slice(); f.yaw0 = f.yaw

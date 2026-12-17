@@ -3,6 +3,7 @@
 // is a recording of one steady stride.
 
 import { Motion } from './index.js'
+import { qMul, qInv, qSlerp } from '../core/math.js'
 
 /**
  * Record one cycle of steady locomotion.
@@ -47,6 +48,21 @@ export function bakeClip(plan, { gait = 'auto', speed = 'walk', fps = 30, durati
     const p = pose.root.pos
     root.position.splice(f * 3, 3, ...(inPlace ? [p[0] - start[0], p[1], p[2] - start[2] - v * times[f]] : [p[0], p[1], p[2]]))
     root.rotation.splice(f * 4, 4, ...pose.root.q)
+  }
+  // spread what is left of the seam (springs never repeat exactly) over the cycle, so the clip loops cleanly
+  if (moving) {
+    const F = frames - 1
+    for (const J of joints) {
+      const r = J.rotation, a = [r[0], r[1], r[2], r[3]], z = [r[F * 4], r[F * 4 + 1], r[F * 4 + 2], r[F * 4 + 3]]
+      const fix = qMul(a, qInv(z))
+      for (let f = 1; f <= F; f++) {
+        const q = qMul(qSlerp([0, 0, 0, 1], fix, f / F), [r[f * 4], r[f * 4 + 1], r[f * 4 + 2], r[f * 4 + 3]])
+        if (f === F) q.splice(0, 4, ...a)
+        for (let k = 0; k < 4; k++) r[f * 4 + k] = q[k]
+      }
+      const p = J.position
+      for (let k = 0; k < 3; k++) { const d = p[k] - p[F * 3 + k]; for (let f = 1; f <= F; f++) p[f * 3 + k] += d * f / F }
+    }
   }
   return { name: moving ? m.state.gait : 'idle', fps, duration: period, period, gait: m.state.gait, speed: v, times, joints, root }
 }

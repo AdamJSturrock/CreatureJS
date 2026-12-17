@@ -67,16 +67,16 @@ export function analyse(plan) {
     l.ik = limbRig(plan, l.legJoints, { bend })
     // standing hip height: the bind height, lowered when the bind leg is so straight it leaves no room to step
     const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
-    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.9)
+    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.88)
   }
+  // the longest stance the shortest-reaching leg can make, letting the hip vault a little at each end
+  const room = Math.min(...legs.map(l => {
+    const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1], up = (l.stand - ankle) * 0.94, R = l.ik.reach * 0.95
+    return Math.max(R * 0.3, 1.8 * Math.sqrt(Math.max(0, R * R - up * up)))
+  }))
   const hip = legs.reduce((s, l) => s + l.hip[1], 0) / legs.length
   const reach = legs.reduce((s, l) => s + l.length, 0) / legs.length
   const width = legs.reduce((s, l) => s + Math.abs(l.home[0]), 0) / legs.length
-  // the longest stance the shortest-reaching leg can make at standing height
-  const room = Math.min(...legs.map(l => {
-    const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1], up = (l.hip[1] - ankle) * 0.97, R = l.ik.reach * 0.92
-    return Math.max(R * 0.3, 1.7 * Math.sqrt(Math.max(0, R * R - up * up)))
-  }))
   return { legs, pairs, style, hip, reach, width, sprawl, room, hop: hint.hop ?? (style === 'hopper' && P === 1) }
 }
 

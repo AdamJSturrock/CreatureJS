@@ -8,8 +8,9 @@ import { clamp, lerp, sub, mad, qAxis, qMul, qInv, qNorm, qSlerp, qRotate, qEule
 
 const yawInv = (h, v) => { const c = Math.cos(h), s = Math.sin(h); return [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c] }
 const pow = (q, t) => qSlerp([0, 0, 0, 1], q, t)
+const ankleOf = l => l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
 
-const GIRDLE = { sprawl: 0.5, biped: 0.22, cursorial: 0.08, knuckle: 0.12, many: 0.12, hopper: 0.04 }
+const GIRDLE = { sprawl: 0.9, biped: 0.22, cursorial: 0.08, knuckle: 0.12, many: 0.12, hopper: 0.04 }
 const CROUCH = { stand: 1, walk: 0.985, wave: 0.99, tetrapod: 0.985, tripod: 0.97, trot: 0.96, pace: 0.96, canter: 0.94, gallop: 0.91, bound: 0.9, run: 0.94, hop: 0.9 }
 
 export class Body {
@@ -60,8 +61,9 @@ export class Body {
         if (f.stance || f.t > 0.6) {
           // the ankle of a flat foot, and the highest the hip can be over it
           const fb = l.foot?.bind ?? [0, 0, 0], hp = f.stance ? local[l.i] : yawInv(heading, sub(mad(f.to, st.vel, -f.left), root)), dx = hp[0] - fb[0] - l.hip[0], dz = hp[2] - fb[2] - l.hip[2]
-          const R = l.ik.reach * 0.93
-          cap = Math.min(cap, (f.stance ? f.station[1] : f.to[1]) - fb[1] + Math.sqrt(Math.max(0, R * R - dx * dx - dz * dz)) - (l.hip[1] - p.y))
+          // a foot so far out that only crouching could reach it is about to step: let it, rather than squat
+          const R = l.ik.reach * 0.93, h2 = R * R - dx * dx - dz * dz, low = (l.stand - ankleOf(l)) * 0.72
+          if (h2 > low * low) cap = Math.min(cap, (f.stance ? f.station[1] : f.to[1]) - fb[1] + Math.sqrt(h2) - (l.hip[1] - p.y))
         }
       }
       const nominal = gy / w + p.stand * crouch
