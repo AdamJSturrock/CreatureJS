@@ -80,18 +80,22 @@ export function assemble(result, o = {}) {
   c.sockets = new Map()
   c.hitVolumes = c._makeHitVolumes()
   if (o.material) c.setMaterial(o.material).catch(() => c.setMaterial('stock'))
-  if (typeof c._beforeRender === 'function') c.mesh.onBeforeRender = (renderer, scene, camera) => c._beforeRender(renderer, camera)
+  if (typeof c._beforeRender === 'function') c.mesh.onBeforeRender = (renderer, scene, camera) => c._beforeRender(renderer, camera, scene)
   c.lod = null
   c._levels = new Map([[quality, geometry]])
   c._root = new Vector3()
   c._rootQ = new Quaternion()
   c.update(0)
+  // a furred animal grows its coat at its first draw
+  c.fur = o.fur ?? 'auto'
+  c._growCoat?.()
   c.studio = { info: result.info, ms: result.ms, triangles: result.triangles }
   return c
 }
 
 /** Free a creature's GPU memory. */
 export function release(c) {
+  c.setFur?.(false)
   c.removeFromParent()
   for (const g of c._levels?.values() ?? [c.mesh.geometry]) g.dispose()
   for (const m of [].concat(c.mesh.material)) m.dispose()
