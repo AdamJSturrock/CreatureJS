@@ -83,13 +83,13 @@ export default defineClade({
     const H = 0.86 * NR * NL, n = [[0, lie, 0], [0, lie + 0.012 * H, 0.14], [0, 0.3 * H, 0.21], [0, 0.6 * H, 0.08], [0, 0.8 * H, -0.03], [0, 0.94 * H, 0.02], [0, H, 0.1]]
     const neck = b.chain({
       name: 'neck', role: 'neck', on: spine, at: 1, joints: 10, points: n.map(p => [p[0], p[1], p[2] * NL]),
-      radius: [0.9, 0.84, 0.78, 0.74, 0.74, 0.72, 0.6].map(r => r * R), width: [1.18, 1.22, 1.3, 1.38, 1.52, 1.56, 1.3], height: 0.8,
+      radius: [0.95, 0.92, 0.88, 0.85, 0.84, 0.8, 0.64].map(r => r * R), width: [1.18, 1.25, 1.35, 1.42, 1.52, 1.55, 1.3], height: 0.8,
       up: [0, 0.42, -0.906], blend: 0.05, soft: 1, limits: [{ max: 0.6, twist: 0.3 }]
     })
 
     // --- tail: on back in a long curve, thinning to a whip that lifts off the ground at the tip
     const TL = g('tail.length'), W = g('tail.whip'), z0 = tz[0]
-    const tp = [[tx[0], TR[0] * lie, z0], [-0.14 * CV, lie * 0.92, z0 - 0.22 * TL], [-0.26 * CV, lie * 0.8, z0 - 0.46 * TL], [-0.1 * CV, lie * 0.62, z0 - 0.68 * TL], [0.14 * CV, 0.045, z0 - (0.82 + 0.08 * W) * TL], [0.24 * CV, 0.1 + 0.04 * W, z0 - (0.92 + 0.16 * W) * TL]]
+    const tp = [[tx[0], TR[0] * lie, z0], [-0.16 * CV, lie * 0.92, z0 - 0.3 * TL], [-0.3 * CV, lie * 0.8, z0 - 0.62 * TL], [-0.12 * CV, lie * 0.62, z0 - 0.9 * TL], [0.16 * CV, 0.045, z0 - (1.08 + 0.1 * W) * TL], [0.28 * CV, 0.1 + 0.05 * W, z0 - (1.2 + 0.2 * W) * TL]]
     const tail = b.chain({
       name: 'tail', role: 'tail', on: spine, at: 0, joints: 12, points: tp,
       radius: [0.92 * R, 0.8 * R, 0.62 * R, 0.44 * R, 0.24 * R, 0.07 * R], width: [1.18, 1.14, 1.06, 1, 1, 1], height: [0.85, 0.85, 0.9, 0.95, 1, 1],
@@ -146,14 +146,14 @@ export default defineClade({
     // --- soft parts
     const FH = g('fins.height'), FL = g('fins.lower'), PL = g('fins.pleats'), HO = g('hood.size') * allo.appendage, SPAN = g('hood.span')
     // the hood: a pleated fan round the nape, cupped forward round the head
-    b.part('frill', { on: neck, t: 0.76, theta: 0, span: 4.6 * SPAN, length: [0.3, 0.42, 0.48, 0.5, 0.52, 0.5, 0.48, 0.42, 0.3].map(l => l * HO), tilt: 0.25 + g('hood.cup') * 0.75,
+    b.part('frill', { on: neck, t: 0.78, theta: 0, span: 4.8 * SPAN, length: [0.36, 0.44, 0.46, 0.4, 0.34, 0.4, 0.46, 0.44, 0.36].map(l => l * HO), tilt: 0.05 + g('hood.cup') * 0.5,
       rays: Math.round(24 * PL), scallop: 0.1, pleat: 0.03 })
     // curtains: one along the back from the hood to the whip, one under the neck, two skirts along the trunk's lower flanks
-    b.part('fin', { on: neck, from: 0.05, to: 0.84, theta: 0, height: [0.12, 0.14, 0.16, 0.18].map(v => v * FH), lean: 0.25, pleats: Math.round(14 * PL), pleat: 0.035, scallop: 0.06 })
+    b.part('fin', { on: neck, from: 0.05, to: 0.84, theta: 0, height: [0.15, 0.17, 0.19, 0.2].map(v => v * FH), lean: 0.25, pleats: Math.round(14 * PL), pleat: 0.035, scallop: 0.06 })
     b.part('fin', { on: spine, from: 0, to: 1, theta: 0, height: [0.16, 0.2, 0.19, 0.15].map(v => v * FH), lean: 0.3, pleats: Math.round(22 * PL), pleat: 0.035, scallop: 0.06 })
     b.part('fin', { on: tail, from: 0, to: 0.82, theta: 0, height: [0.15, 0.12, 0.07, 0.02].map(v => v * FH), lean: 0.4, pleats: Math.round(16 * PL), pleat: 0.03, scallop: 0.05 })
     if (FL > 0.05) {
-      b.part('fin', { on: neck, from: 0.3, to: 0.78, theta: Math.PI, height: [0.12, 0.17, 0.14, 0.05].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.035, scallop: 0.06 })
+      b.part('fin', { on: neck, from: 0.3, to: 0.78, theta: Math.PI, height: [0.15, 0.19, 0.16, 0.06].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.035, scallop: 0.06 })
       for (const s of [1, -1]) {
         b.part('fin', { on: spine, from: 0, to: 0.96, theta: s * 1.58, height: [0.13, 0.17, 0.15, 0.1].map(v => v * FL), lean: 0.35, pleats: Math.round(20 * PL), pleat: 0.035, scallop: 0.06 })
         b.part('fin', { on: tail, from: 0, to: 0.5, theta: s * 1.75, height: [0.08, 0.05, 0.015].map(v => v * FL), lean: 0.4, pleats: Math.round(9 * PL), pleat: 0.03, scallop: 0.05 })
@@ -181,8 +181,8 @@ export default defineClade({
     return {
       covering: { base: 'scale', iridescence: 0.35, roughness: 0.4 },
       palette: {
-        dorsal: '#1d1a3a', flank: '#2b2752', ventral: '#a39883', extremity: '#171530', mark: '#141230', mark2: '#3e3870',
-        accent: '#d2481e', inner: '#c23d1c', membrane: '#cf9f72', hard: '#b8924a', hardTip: '#e8d6a8', iris: '#d99a2b', socket: '#17152e'
+        dorsal: '#1d1a3a', flank: '#2b2752', ventral: '#8c8272', extremity: '#171530', mark: '#141230', mark2: '#3e3870',
+        accent: '#d2481e', inner: '#c23d1c', membrane: '#8f6f5a', hard: '#b8924a', hardTip: '#e8d6a8', iris: '#d99a2b', socket: '#17152e'
       },
       patterns: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }],
       reliefs: [{ map: 'shingle', repeat: 8, depth: 0.7, mask: 0 }, { map: 'scute', repeat: 4, depth: 0.6, mask: 1 }]
