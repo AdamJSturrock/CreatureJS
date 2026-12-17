@@ -30,8 +30,8 @@
   <label>Fur <input id="fur" type="checkbox" checked></label>
 </div>
 <div id="stats"></div>
-<script type="module" src="../assets/fur-4MHA5F74.js"></script>
-<script>setTimeout(() => { if (document.querySelector('canvas')) return
+<script type="module" src="../assets/fur-4MHA5F74.js" onerror="const k = 'again' + location.pathname, n = +(sessionStorage[k] ?? 0); if (n < 2) { sessionStorage[k] = n + 1; location.reload() }"></script>
+<script>setTimeout(() => { if (document.querySelector('canvas')) return sessionStorage.removeItem('again' + location.pathname)
 const p = document.createElement('p'); p.style.cssText = 'position:fixed;inset:auto 0 45% 0;margin:auto;text-align:center;color:#eceae4;font:16px system-ui;z-index:99'
 p.innerHTML = 'This is taking longer than it should. <a href="" style="color:inherit">Reload the page</a>'; document.body.append(p) }, 12000)</script></body>
 </html>
