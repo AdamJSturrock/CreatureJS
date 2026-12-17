@@ -266,13 +266,17 @@ export function radial(b, d, g, ctx) {
 /** Bells: a gas or water bell pulsing over a curtain of trailing tentacles. No head; eyes on the rim. */
 export function bell(b, d, g, ctx) {
   const B = d.body, R = 0.32 * B.dome, top = 1.2 + B.trail * 0.6
-  const pts = [[0, top - R * 0.95, 0], [0, top - R * 0.4, 0], [0, top, 0]]
-  const spine = b.chain({ name: 'bell', role: 'bell', joints: 3, points: pts, radius: [R * 1.1, R * 1.05, R * 0.75], width: 1, height: 1, up: [0, 0, 1], soft: 1 })
+  const pts = [[0, top - R * 0.7, 0], [0, top - R * 0.3, 0], [0, top, 0]]
+  const spine = b.chain({ name: 'bell', role: 'bell', joints: 3, points: pts, radius: [R * 0.95, R * 1.05, R * 0.75], width: 1, height: 1, up: [0, 0, 1], soft: 1 })
   b.mass({ on: spine, at: [0, top - R * 0.35, 0], r: [R * 1.18, R * 0.62, R * 1.18], blend: R * 0.3 })
-  // the hollow underside of the bell
-  b.carve({ on: spine, at: [0, top - R * 1.05, 0], r: [R * 0.85, R * 0.55, R * 0.85], region: 'inner' })
-  // lit organs under the dome
-  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; b.mass({ on: spine, at: [Math.sin(a) * R * 0.45, top - R * 0.25, Math.cos(a) * R * 0.45], r: R * 0.14, blend: R * 0.06 }); b.carve({ on: spine, at: [Math.sin(a) * R * 0.52, top - R * 0.16, Math.cos(a) * R * 0.52], r: R * 0.09, region: 'glow' }) }
+  // the underside is a soft dent: a carve deep enough to hollow the bell cuts its rim off as a loose ring
+  b.carve({ on: spine, shape: 'hollow', at: [0, top - R * 1.6, 0], r: [R * 0.8, R * 0.5, R * 0.8], depth: R * 0.3, region: 'inner' })
+  // lit organs as spots on the outside of the dome: a carve inside the flesh would leave a hollow bubble
+  for (let i = 0; i < 6; i++) {
+    const a = (i + 0.25) / 6 * TAU, out = [Math.sin(a), 0, Math.cos(a)], at = [out[0] * R * 1.16, top - R * 0.5, out[2] * R * 1.16]
+    b.mass({ on: spine, at, r: R * 0.07, blend: R * 0.04 })
+    b.carve({ on: spine, at: mad(at, out, R * 0.06), r: R * 0.045, region: 'glow' })
+  }
   const body = { spine, L: 1 }, limbs = [], n = B.tentacles
   for (let i = 0; i < n; i++) {
     const a = (i + 0.5) / n * TAU, s = Math.sin(a) >= 0 ? 1 : -1, rim = [Math.sin(a) * R * 0.95, top - R * 0.92, Math.cos(a) * R * 0.95]

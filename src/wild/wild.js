@@ -44,22 +44,24 @@ export default defineClade({
     // who added how many shapes: plan.info.shapes, read by the budget below and by gate tools
     const shapes = [], mark = { m: 0, c: 0, p: 0 }
     const tally = by => { shapes.push({ by, masses: b.masses.length - mark.m, carves: b.carves.length - mark.c, parts: b.parts.length - mark.p }); mark.m = b.masses.length; mark.c = b.carves.length; mark.p = b.parts.length }
-    const run = (use, parts) => {
+    const run = (use, parts, more = {}) => {
       const m = MODULES.get(use.id)
       if (!m) return null
-      const got = m.grow(b, parts, d, { ...ctx, params: use.params ?? {}, g }) ?? {}
+      const got = m.grow(b, parts, d, { ...ctx, params: use.params ?? {}, g, ...more }) ?? {}
       if (got.skin) Object.assign(skin, got.skin)
       return got
     }
-    // a whole module grows the body plan itself; otherwise the plan's grower does
-    const whole = uses.find(u => u.slot === 'whole' && MODULES.has(u.id))
-    const start = snapshot(b), grower = GROWERS[d.plan] ?? GROWERS.quadruped
+    const over = () => b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves
+    // A whole module grows the body plan itself; otherwise the plan's grower does. A body over the shape
+    // budget is grown again lean (ctx.lean: leave off optional detail), and a whole module still over it
+    // gives way to the plan's own grower, so no animal carries lumps on lumps.
+    let whole = uses.find(u => u.slot === 'whole' && MODULES.has(u.id))
+    const start = snapshot(b), grower = GROWERS[d.plan] ?? GROWERS.quadruped, skin0 = { ...skin }
+    const reset = () => { restore(b, start); for (const k of Object.keys(skin)) delete skin[k]; Object.assign(skin, skin0) }
     let parts = whole ? run(whole, {}) : grower(b, d, g, ctx)
-    if (!whole && (b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves)) {
-      // over budget on its own: grow it again without the optional folds, pleats and rib lines
-      restore(b, start)
-      parts = grower(b, d, g, { ...ctx, lean: true })
-    }
+    if (over() && whole) { reset(); parts = run(whole, {}, { lean: true }) }
+    if (over() && whole) { shapes.push({ by: 'module:' + whole.id, masses: 0, carves: 0, parts: 0, dropped: true }); reset(); whole = null; parts = grower(b, d, g, ctx) }
+    if (over() && !whole) { reset(); parts = grower(b, d, g, { ...ctx, lean: true }) }
     tally(whole ? 'module:' + whole.id : 'plan:' + d.plan)
     const end = parts.end ?? {}, fills = new Set(whole ? parts.fills ?? MODULES.get(whole.id).fills ?? [] : [])
     const on = { head: parts.head, spine: parts.body?.spine, neck: parts.neck }

@@ -40,6 +40,9 @@
 //   ctx      the clade context (size, age, allo, rng(label) for seeded randomness, genome) plus
 //              params   this module's rolled parameters (always within its ranges)
 //              g(id)    the wild clade's genes, so sliders still work
+//              lean     true when the body broke the shape budget (60 masses, 60 carves; wild.js BUDGET) at
+//                       first and is grown again: leave off optional detail. A whole module still over the
+//                       budget when lean gives way to the plan's own grower.
 //            A module may return { skin: {...} } (covering modules do) to merge into the plan's skin.
 //
 // Order of growth: whole, torso, limb, foot, neck, head, tail, armour, crest, organ, covering.

@@ -239,3 +239,29 @@ test('upright animals stand over their pelvis, have hands with thumbs, and stay 
     assert.equal(t.tunnels, 0, `${form} tunnels`)
   }
 })
+
+test('a whole module over the shape budget is grown lean, then gives way to the plan grower', async () => {
+  const { BUDGET } = await import('../src/wild/wild.js')
+  let leanSeen = false
+  defineModule({ id: 'test-heavy-bell', slot: 'whole', fits: () => 0, grow(b, parts, d, ctx) {
+    if (ctx.lean) leanSeen = true
+    const spine = b.chain({ name: 'bell', role: 'bell', joints: 3, points: [[0, 1, 0], [0, 1.4, 0]], radius: 0.3 })
+    for (let i = 0; i < BUDGET.masses + 20; i++) b.mass({ on: spine, at: spine.point(i / 80), r: 0.05 })
+    return { body: { spine } }
+  } })
+  const d = structuredClone(wild(3, { plan: 'bell' }))
+  d.modules = [{ slot: 'whole', id: 'test-heavy-bell', params: {} }]
+  const p = grow(resolveGenome(wildGenome(d)))
+  assert.ok(leanSeen, 'the module was asked to grow lean')
+  assert.ok(p.masses.length <= BUDGET.masses && p.carves.length <= BUDGET.carves)
+  assert.ok(p.info.shapes.some(x => x.by === 'module:test-heavy-bell' && x.dropped))
+  assert.ok(p.info.shapes.some(x => x.by === 'plan:bell'), 'the plan grower made the body')
+  MODULES.delete('test-heavy-bell')
+})
+
+test('the bell grown by the plan is one piece', async () => {
+  const { topology } = await import('../tools/gate.mjs'), { buildBody } = await import('../src/body/build.js')
+  const d = structuredClone(wild(10009, { plan: 'bell' })); d.modules = []
+  const p = grow(resolveGenome(wildGenome(d))), t = topology(buildBody(p, 'herd'), p)
+  assert.equal(t.loose, 0); assert.equal(t.tunnels, 0)
+})
