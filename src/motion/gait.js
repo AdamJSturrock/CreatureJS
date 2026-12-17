@@ -14,8 +14,9 @@ import { Body } from './body.js'
 // highest stride frequency, in multiples of the leg's pendulum frequency; small many-legged bodies step faster
 const FMAX = 6
 const fmax = a => a?.style === 'many' ? 8 : FMAX
-// at full speed a stride covers between about one and five and a half hip heights, as in real runners
-const STRIDE = [0.95, 5.5]
+// at full speed a stride covers between about one and seven leg lengths: walkers near one, gallopers up to
+// seven or eight (cheetah, greyhound)
+const STRIDE = [1, 7]
 const base = name => name.replace(/\.(L|R)$/, '')
 
 /**
@@ -104,7 +105,9 @@ export function soleOf(plan, l) {
   for (const c of plan.chains) if (chains.has(c.parent)) chains.add(c.id)
   let low = tip[1] - l.radius
   for (const id of chains) {
+    // a chain built as bones has no flesh of its own: its look comes from parts
     const c = plan.chains[id]
+    if (c.build === 'bones') continue
     c.joints.forEach((j, i) => { const p = J[j].pos; if (close(p)) low = Math.min(low, p[1] - c.radiusAt(c.jt[i]) * c.heightAt(c.jt[i])) })
   }
   for (const m of plan.masses) {
@@ -147,8 +150,8 @@ export function gears(plan, gravity = 9.81) {
   // fastest cadence and lowest duty factor, and for giants to a Froude number their bones can take
   // sprawling lizards and crocodiles run at well under half the speed of a mammal of their mass
   const hump = topSpeed(kg, gravity) * (a?.style === 'sprawl' ? 0.42 : 1)
-  const hip = a ? a.legs.reduce((s, l) => s + l.hip[1], 0) / a.legs.length : h
-  const legs = a ? Math.min(a.room * 1.25 * f0 * fmax(a) / 0.18, STRIDE[1] * hip * f0 * fmax(a)) : Infinity
+  const leg = a ? a.legs.reduce((s, l) => s + l.length, 0) / a.legs.length : h
+  const legs = a ? Math.min(a.room * 1.25 * f0 * fmax(a) / 0.18, STRIDE[1] * leg * f0 * fmax(a)) : Infinity
   const run = Math.min(hump, legs, Math.sqrt(maxFroude(plan.size) * gravity * h))
   const walk = Math.min(Math.sqrt(0.22 * gravity * h), run * 0.45), trot = clamp(Math.sqrt(gravity * h), walk * 1.4, run * 0.7)
   return {
@@ -265,10 +268,10 @@ export function timing(a, v, gravity, current, forced) {
     const room = a.room * (/canter|gallop|bound/.test(name) ? 1.25 : 1)
     const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, room / duty)
     // the least-effort search moves the cadence off the Froude rule, but never so far the feet run out of room
-    // a stride is never shorter than about a hip height nor longer than five and a half
-    const hip = a.hipY ?? (a.hipY = a.legs.reduce((s, l) => s + l.hip[1], 0) / a.legs.length), top = f0 * fmax(a)
+    // a stride is never shorter than about a leg length nor longer than seven
+    const leg = a.legLength ?? (a.legLength = a.legs.reduce((s, l) => s + l.length, 0) / a.legs.length), top = f0 * fmax(a)
     let freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / room), f0 * 0.9, top)
-    freq = clamp(freq, Math.min(top, v / (STRIDE[1] * hip)), Math.max(f0 * 0.5, v / (STRIDE[0] * hip)))
+    freq = clamp(freq, Math.min(top, v / (STRIDE[1] * leg)), Math.max(f0 * 0.5, v / (STRIDE[0] * leg)))
     // at the top of the range a foot spends less of the stride down, as fast runners do
     duty = Math.max(0.16, Math.min(duty, room * freq / Math.max(v, 1e-6)))
     return { gait: name, duty, freq, froude: fr, f0, run: clamp((0.5 - duty) / 0.2) }
