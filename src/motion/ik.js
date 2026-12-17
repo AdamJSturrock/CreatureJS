@@ -78,7 +78,10 @@ export function limbRig(plan, joints, { bend = [0, 0, 1], zig = true } = {}) {
     lo = Math.max(lo, Math.min(s1, s2)); hi = Math.min(hi, Math.max(s1, s2))
   }
   if (hi < lo) hi = lo
-  return { joints, len: lens, dir: dirs, u0, n0, k, kb, reach: lens.reduce((a, b) => a + b, 0), lo, hi, straight }
+  const rig = { joints, len: lens, dir: dirs, u0, n0, k, kb, reach: lens.reduce((a, b) => a + b, 0), lo, hi, straight }
+  // the shortest the limb can fold to within its limits
+  rig.min = planar(rig, hi, [0, 0])
+  return rig
 }
 
 // end distance of the planar chain at bend factor s, and the end angle

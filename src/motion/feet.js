@@ -123,12 +123,14 @@ export class Footing {
         }
         // a leg whose reach is growing (left behind, or swung away by its girdle) steps before it runs out
         const stretched = (reach > (behind || growing ? 0.94 : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
-        const critical = reach > 0.985 || swing > l.hipMax * 1.12
-        f.urge = (critical ? 10 : 0) + (stretched ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
+        // a leg folded as far as its joints allow cannot hold a foot any closer: step it out
+        const cramped = now < (l.ik.min / l.ik.reach) * 1.04 + 0.02 && f.since > 0.04
+        const critical = reach > 0.985 || swing > l.hipMax * 1.12 || (cramped && now < l.ik.min / l.ik.reach)
+        f.urge = (critical ? 10 : 0) + (stretched || cramped ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
         const due = clock.running && window && clock.moving && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5
         const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : 0.1) || crowd)
         if (due) { this.lift(i, remain, clock, false); flying++; continue }
-        if (stretched || critical || settle) queue.push(i)
+        if (stretched || cramped || critical || settle) queue.push(i)
         f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
         // roll: settle after touchdown, peel off towards the end of stance
         const p = clock.moving ? f.since / Math.max(stanceTime, 1e-3) : 0, R = f.roll

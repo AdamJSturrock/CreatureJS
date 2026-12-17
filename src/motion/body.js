@@ -64,7 +64,7 @@ export class Body {
     // desired hip height per pair: nominal over its ground, capped by what the stance legs can reach
     const caps = []
     const want = this.pairs.map(p => {
-      let gy = 0, w = 0, cap = Infinity
+      let gy = 0, w = 0, cap = Infinity, floor = -Infinity
       for (const l of p.legs) {
         const f = feet[l.i], wt = f.stance ? 1 : 0.4
         gy += ground[l.i] * wt; w += wt
@@ -75,11 +75,13 @@ export class Body {
           // a foot so far out that only crouching could reach it is about to step: let it, rather than squat
           const R = l.ik.reach * 0.93, h2 = R * R - dx * dx - dz * dz, low = (l.stand - ankleOf(l)) * 0.72
           if (h2 > low * low) cap = Math.min(cap, hp[1] - fb[1] + Math.sqrt(h2) - (l.hip[1] - p.y))
+          // and never so low that the leg would have to fold tighter than its joints allow
+          if (f.stance) { const r = l.ik.min * 1.08, f2 = r * r - dx * dx - dz * dz; if (f2 > 0) floor = Math.max(floor, hp[1] - fb[1] + Math.sqrt(f2) - (l.hip[1] - p.y)) }
         }
       }
       const nominal = gy / w + p.stand * crouch
       caps.push(cap)
-      return Math.min(nominal, cap)
+      return Math.max(Math.min(nominal, cap), Math.min(floor, cap))
     })
     // support load: inverted pendulum while walking, compression while running
     let load = 0
