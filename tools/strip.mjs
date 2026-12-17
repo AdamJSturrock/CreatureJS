@@ -57,7 +57,9 @@ export async function filmstrip(opts) {
   // a path plot follows two strides at least, so there is something to see
   const every = +(opts.every ?? (speed > 0 && period > 0 ? period / frames * (plot0 === 'paths' ? Math.max(1, 16 / frames) : 1) : 0.12))
   const plot = opts.plot ?? 'strip', view = opts.view ?? 'side', mode = opts.mode ?? 'color'
-  const contacts = plan.contacts.map(c => c.joint)
+  // planted-foot markers follow the legs the gait layer moves, or every contact when none does
+  const legList = motion.layer('gait')?.analysis.legs
+  const contacts = legList ? legList.map(l => l.contact.joint) : plan.contacts.map(c => c.joint)
   const shots = [], track = contacts.map(() => [])
   let turnOff = false
   const before = steps.length

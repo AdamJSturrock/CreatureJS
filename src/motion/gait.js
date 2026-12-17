@@ -21,9 +21,12 @@ const base = name => name.replace(/\.(L|R)$/, '')
  * plan.info.gait (optional): { style: 'biped' | 'cursorial' | 'sprawl' | 'many' | 'hopper' | 'knuckle', gaits: [...] }
  */
 export function analyse(plan) {
-  if (!plan.contacts?.length) return null
+  // tentacles that walk are the arms drive's to move
+  const arms = plan.drives?.some(d => d.type === 'arms')
+  const contacts = (plan.contacts ?? []).filter(c => !(arms && plan.chains[c.chain].role === 'tentacle'))
+  if (!contacts.length) return null
   const J = plan.joints
-  const legs = plan.contacts.map((c, i) => {
+  const legs = contacts.map((c, i) => {
     const chain = plan.chains[c.chain], joints = chain.joints.slice()
     const kind = c.kind ?? 'paw', P = joints.map(j => J[j].pos)
     const segs = []

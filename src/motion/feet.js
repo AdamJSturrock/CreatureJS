@@ -164,8 +164,8 @@ export class Footing {
   }
   swing(i, dt, clock, window, remain, stanceTime) {
     const { m, a } = this, l = a.legs[i], f = this.feet[i], st = m.state, up = upOf(m)
-    const left = f.reactive ? Math.max(dt, f.end - m.time) : window && f.swingTime > this.minSwing * 0.5 ? remain : Math.max(dt, this.minSwing * 0.35)
-    f.t = f.t + (1 - f.t) * Math.min(1, dt / Math.max(left, dt))
+    // a swing lasts three frames at least, however small and quick the animal
+    const left = Math.max(f.reactive ? f.end - m.time : window && f.swingTime > this.minSwing * 0.5 ? remain : this.minSwing * 0.35, dt * 3 * (1 - f.t))
     f.left = left
     f.load = 0
     if (f.t < 0.75) {
@@ -173,6 +173,7 @@ export class Footing {
       this.ground(l, this.home(l, f, ahead, clock.moving ? clock.run : 0), f.to, f.normal)
       f.next = settleOn(frameAhead(m, ahead), up, f.normal)
     }
+    f.t = f.t + (1 - f.t) * Math.min(1, dt / Math.max(left, dt))
     const s = minJerk(f.t / 0.9), A = f.from, B = f.to, run = clock.moving ? clock.run : 0
     const arc = Math.sin(Math.PI * clamp(f.t) ** lerp(0.85, 0.6, run))
     for (let k = 0; k < 3; k++) f.pos[k] = lerp(A[k], B[k], s) + up[k] * f.lift * arc
