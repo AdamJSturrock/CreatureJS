@@ -7,7 +7,7 @@ The aim: anything evolution has tried, on any body where it makes sense. **have*
 |---|---|---|
 | Four-legged | most mammals, lizards | have |
 | Two-legged, level back | birds, theropods | have |
-| **Upright two-legged, hands free** | apes, humans, penguins, meerkats | missing |
+| **Upright two-legged, hands free** | apes, humans, penguins, meerkats | part: wild plan `upright` (ape, bear, bird, lizard, insect, four-armed), hands with thumbs; motion still walks them as level bipeds |
 | Knuckle and fist walking | gorillas, chimpanzees | have |
 | Six legs, eight legs, many legs | insects, spiders, centipedes | have |
 | No legs | snakes, worms, caecilians | have |

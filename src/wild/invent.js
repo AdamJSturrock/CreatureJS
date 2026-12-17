@@ -7,6 +7,7 @@
 import { Rng, hash } from '../core/rng.js'
 import { clamp, lerp } from '../core/math.js'
 import { pickModule, rollParams, modulesFor, fitOf, MODULES } from './modules/index.js'
+import { uprightBody } from './upright.js'
 import './modules/all.js'
 
 /** Pick a key of { option: weight }. */
@@ -45,17 +46,17 @@ export const HOMES = {
 const DOMAIN_ODDS = { land: 0.56, sea: 0.15, air: 0.12, marsh: 0.1, burrow: 0.07 }
 
 /** Body plans, and what kind of life each suits. */
-export const PLANS = ['quadruped', 'biped', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
+export const PLANS = ['quadruped', 'biped', 'upright', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
 const PLAN_ODDS = {
-  land: { quadruped: 0.4, biped: 0.14, hexapod: 0.14, centaur: 0.06, serpent: 0.08, segmented: 0.06, octopod: 0.06, radial: 0.03 },
-  marsh: { quadruped: 0.36, serpent: 0.2, swimmer: 0.12, hexapod: 0.1, radial: 0.1, segmented: 0.06, centaur: 0.04 },
+  land: { quadruped: 0.38, biped: 0.12, upright: 0.08, hexapod: 0.13, centaur: 0.05, serpent: 0.08, segmented: 0.06, octopod: 0.06, radial: 0.03 },
+  marsh: { quadruped: 0.36, serpent: 0.2, swimmer: 0.12, hexapod: 0.1, radial: 0.1, segmented: 0.06, centaur: 0.04, upright: 0.04 },
   sea: { swimmer: 0.6, bell: 0.14, radial: 0.14, serpent: 0.12 },
   air: { flier: 0.82, bell: 0.18 },
   burrow: { serpent: 0.38, quadruped: 0.36, segmented: 0.26 }
 }
 // Body length in metres, low and high, by plan.
 const SIZES = {
-  quadruped: [0.15, 30], biped: [0.3, 9], hexapod: [0.05, 9], octopod: [0.03, 2.5], centaur: [0.8, 6], serpent: [0.4, 18],
+  quadruped: [0.15, 30], biped: [0.3, 9], upright: [0.35, 3.2], hexapod: [0.05, 9], octopod: [0.03, 2.5], centaur: [0.8, 6], serpent: [0.4, 18],
   segmented: [0.05, 4], swimmer: [0.4, 50], flier: [0.12, 9], radial: [0.15, 6], bell: [0.2, 24]
 }
 
@@ -116,9 +117,10 @@ export function life(r, wish = {}) {
  * @param {number|string} seed
  * @param {object} wish  any of { home, domain, plan, size, diet, hunt, defend, sense, social, active, legs, pace,
  *   covering, hero } to hold fixed
+ * @param {object} [o]  { modules = true } false skips choosing modules (shape statistics only)
  * @returns {object} design
  */
-export function invent(seed, wish = {}) {
+export function invent(seed, wish = {}, { modules = true } = {}) {
   const r = new Rng(hash('wild/' + seed)), f = k => r.fork(k)
   const L = life(r.fork('life'), wish), why = {}
   const { home, domain, plan, size, diet, hunt, defend, sense, social } = L
@@ -127,17 +129,17 @@ export function invent(seed, wish = {}) {
 
   // How it moves follows from the plan and how it feeds.
   const pace = wish.pace ?? {
-    swimmer: 'swim', bell: 'drift', flier: 'glide', serpent: 'crawl', segmented: 'crawl', radial: 'crawl', octopod: 'crawl'
+    upright: 'steady', swimmer: 'swim', bell: 'drift', flier: 'glide', serpent: 'crawl', segmented: 'crawl', radial: 'crawl', octopod: 'crawl'
   }[plan] ?? (domain === 'marsh' ? 'lurk' : choose(f('pace'), big ? { heavy: 0.8, stride: size < 14 ? 0.12 : 0 }
     : hunt === 'chase' || defend === 'flee' ? { fleet: 0.85, leap: small ? 0.3 : 0.05, stride: 0.06 }
     : hunt === 'ambush' ? { lurk: 0.6, steady: 0.4 }
     : { fleet: 0.32, steady: 0.36, lurk: 0.12, leap: small ? 0.2 : 0.05, stride: 0.04 }))
 
   const body = { quadruped: legged, biped: legged, hexapod: legged, octopod: legged, centaur: legged, segmented: legged }[plan]
-  const shape = (body ?? other)(f('body'), L, pace, why, wish)
+  const shape = plan === 'upright' ? uprightBody(f('body'), { ...L, form: wish.form }, why) : (body ?? other)(f('body'), L, pace, why, wish)
 
   // One thing it is known for. Everything else stays quiet.
-  const legsOn = !!body, crawler = shape.crawler
+  const legsOn = !!body || plan === 'upright', crawler = shape.crawler
   const heroOdds = {
     horns: legsOn && !crawler ? (diet === 'plant' ? 1 : defend === 'armour' || defend === 'bluff' ? 0.6 : 0.3) : 0,
     sail: (plan === 'quadruped' || plan === 'serpent' || plan === 'swimmer' || plan === 'biped') ? (hot ? 0.8 : 0.3) : 0,
@@ -149,7 +151,7 @@ export function invent(seed, wish = {}) {
     crest: !crawler && (defend === 'bluff' || social === 'herd' || social === 'pair') ? 0.9 : 0.2,
     glow: dark ? 1.6 : 0.1,
     frill: plan === 'serpent' || defend === 'bluff' ? 0.6 : 0,
-    arms: plan === 'centaur' ? 1.5 : 0
+    arms: plan === 'centaur' ? 1.5 : plan === 'upright' ? 1.2 : 0
   }
   const hero = wish.hero ?? choose(f('hero'), heroOdds)
   why.hero = {
@@ -171,7 +173,7 @@ export function invent(seed, wish = {}) {
     ...shape.fields, neck, head, tail, ornaments, skin, modules: [], why
   }
   delete design.crawler
-  design.modules = chooseModules(f('modules'), design)
+  design.modules = modules ? chooseModules(f('modules'), design) : []
   const star = design.modules.find(u => u.hero)
   if (star) {
     // the module is the focal point now: the body's own ornaments step back to quiet spines at most
@@ -281,6 +283,7 @@ function other(T, L, pace, why) {
 function neckOf(N, L, shape, hero) {
   const { plan, diet, hunt, size } = L, big = size > 6
   if (['serpent', 'radial', 'bell', 'segmented', 'octopod'].includes(plan) || shape.crawler) return { length: 0.15, rise: 0.2, thick: 1, curve: 0.5 }
+  if (plan === 'upright') return { length: shape.fields.body.neck, rise: 1.4, thick: 1, curve: 0.3 }
   if (plan === 'swimmer') return { length: hero === 'neck' ? N.range(0.8, 1.2) : 0.15, rise: hero === 'neck' ? 0.5 : 0.05, thick: 1, curve: 0.3 }
   if (plan === 'centaur') return { length: N.range(0.2, 0.32), rise: 0.6, thick: N.range(0.9, 1.15), curve: N.next() }
   return {
@@ -292,7 +295,7 @@ function neckOf(N, L, shape, hero) {
 
 function headOf(D, L, shape, hero, why) {
   const { plan, diet, hunt, sense, domain, size, home } = L, small = size < 0.5, dark = HOMES[home].light < 0.15
-  const family = shape.crawler ? choose(D, { insect: 0.7, turret: 0.3 })
+  const family = plan === 'upright' ? shape.fields.head : shape.crawler ? choose(D, { insect: 0.7, turret: 0.3 })
     : plan === 'radial' || plan === 'bell' ? 'turret'
     : plan === 'serpent' ? choose(D, { serpent: 1, predator: diet === 'meat' ? 0.4 : 0, shovel: domain === 'marsh' ? 0.4 : 0.1, flat: shape.fields?.body?.form === 'worm' ? 0.6 : 0 })
     : choose(D, {
@@ -328,6 +331,7 @@ function headOf(D, L, shape, hero, why) {
 function tailOf(A, L, shape, hero, pace, why) {
   const { plan, domain, size, diet } = L
   if (!shape.tail) return null
+  if (plan === 'upright') return shape.fields.body.tail === 'prop' ? { type: 'rudder', length: A.range(0.85, 1.1) } : { type: 'fan', length: 0.32 }
   if (shape.crawler && hero !== 'tail') return A.chance(0.35) ? { type: 'stinger', length: A.range(0.7, 1.1) } : null
   if (plan === 'swimmer') {
     const form = shape.form
@@ -348,7 +352,7 @@ function tailOf(A, L, shape, hero, pace, why) {
 
 function ornamentsOf(O, L, shape, hero, why) {
   const { plan, diet, size, defend } = L, big = size > 6, small = size < 0.7, k = h => hero === h, out = []
-  const legsOn = ['quadruped', 'biped', 'hexapod', 'centaur'].includes(plan) && !shape.crawler
+  const legsOn = ['quadruped', 'biped', 'upright', 'hexapod', 'centaur'].includes(plan) && !shape.crawler
   if (k('horns') || (legsOn && diet === 'plant' && O.chance(0.2))) out.push({ kind: 'horns', on: 'head', type: choose(O, { swept: 0.3, spiral: big ? 0.22 : 0.1, forked: 0.15, antler: small ? 0.05 : 0.18, crown: 0.08, nasal: 0.14, plough: big ? 0.15 : 0.03 }), size: k('horns') ? O.range(1.1, 1.6) : O.range(0.45, 0.7) })
   if (k('sail')) out.push({ kind: 'sail', on: 'spine', height: O.range(0.35, 0.6) })
   if (k('plates')) out.push({ kind: 'plates', on: 'spine', size: O.range(0.16, 0.24) })
@@ -360,7 +364,7 @@ function ornamentsOf(O, L, shape, hero, why) {
 
 function skinOf(C, L, shape, hero, why, wish) {
   const { plan, domain, size, defend, home } = L, H = HOMES[home], big = size > 6
-  const covering = wish.covering ?? (shape.crawler || plan === 'segmented' ? 'chitin'
+  const covering = wish.covering ?? shape.fields?.covering ?? (shape.crawler || plan === 'segmented' ? 'chitin'
     : plan === 'bell' ? 'gel' : plan === 'radial' ? (domain === 'sea' ? 'gel' : 'slick')
     : domain === 'sea' ? choose(C, { slick: 0.6, scale: 0.3, gel: H.light < 0.15 ? 0.5 : 0.05 })
     : domain === 'marsh' ? 'slick'

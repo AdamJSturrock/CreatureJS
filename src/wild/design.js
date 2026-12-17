@@ -10,7 +10,7 @@ import { TORSOS } from '../clades/kit/torso.js'
 
 const DOMAINS = ['land', 'marsh', 'sea', 'air', 'burrow']
 const DIETS = ['plant', 'meat', 'omni', 'insect', 'filter', 'carrion']
-const FORMS = { serpent: ['snake', 'worm'], swimmer: ['fluke', 'eel', 'ray', 'flipper'], flier: ['membrane', 'tandem', 'glider'], radial: ['radial'], bell: ['bell'] }
+const FORMS = { upright: ['ape', 'bear', 'bird', 'lizard', 'insect', 'fourarm'], serpent: ['snake', 'worm'], swimmer: ['fluke', 'eel', 'ray', 'flipper'], flier: ['membrane', 'tandem', 'glider'], radial: ['radial'], bell: ['bell'] }
 const TAIL_TYPES = [...Object.keys(TAILS), 'fluke']
 
 /**
@@ -52,7 +52,7 @@ const AN = w => /^[aeiou]/.test(w) ? 'an' : 'a'
 const SIZE = s => s < 0.05 ? 'a tiny' : s < 0.5 ? 'a small' : s < 2 ? 'a medium-sized' : s < 6 ? 'a large' : s < 20 ? 'a huge' : 'a colossal'
 const METRES = s => s < 1 ? `${Math.round(s * 100)} cm` : `${s < 10 ? s.toFixed(1) : Math.round(s)} m`
 const PLAN_WORDS = {
-  quadruped: 'four-legged walker', biped: 'two-legged runner', hexapod: 'six-legged walker', octopod: 'eight-legged crawler', centaur: 'four-legged walker with two free arms',
+  quadruped: 'four-legged walker', biped: 'two-legged runner', upright: 'upright walker with free hands', hexapod: 'six-legged walker', octopod: 'eight-legged crawler', centaur: 'four-legged walker with two free arms',
   serpent: 'legless crawler', segmented: 'many-legged crawler', swimmer: 'swimmer', flier: 'flier', radial: 'radial animal', bell: 'bell'
 }
 const DIET_WORDS = { plant: 'eats plants', meat: 'hunts other animals', omni: 'eats what it finds', insect: 'eats small crawling things', filter: 'filters food from the water', carrion: 'eats the dead' }

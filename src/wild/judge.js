@@ -19,7 +19,7 @@ const BREADTH = { cursorial: 0.78, heavy: 1.3, hunched: 1.1, sprawled: 1.6, segm
 const DROOP = { whip: 0.5, rudder: 0.15, club: 0.35, fan: 0.2, paddle: 0.2, plume: 0.9, prehensile: 0.6, stinger: -1.5, split: 0.3, fluke: 0 }
 const LIFT = { whip: 0.4, rudder: 0.1, club: 0.3, fan: 0.35, paddle: 0.15, plume: 1.1, prehensile: 0.2, stinger: 1.5, split: 0.2, fluke: 0 }
 const STOUT = { pillar: 1.6, plantigrade: 1.1, digitigrade: 1, unguligrade: 0.9, stilt: 0.7, arched: 0.45, sprawled: 1, hopper: 1, knuckle: 1.2 }
-const WALKERS = ['quadruped', 'biped', 'hexapod', 'octopod', 'centaur', 'segmented', 'flier']
+const WALKERS = ['quadruped', 'biped', 'upright', 'hexapod', 'octopod', 'centaur', 'segmented', 'flier']
 
 /**
  * A stick figure of a design in trunk lengths: segments { a: [y, z], b: [y, z], r, kind, w }, feet z
@@ -49,6 +49,20 @@ export function sketch(d) {
       const end = [mid[0] - tl * 0.5 * Math.sin(dr * 0.8 - li * 0.7), mid[1] - tl * 0.48]
       add('tail', a0, mid, 0.07, 0.07); add('tail', mid, end, 0.03, 0.03)
     }
+    return { segs, feet, hip: H, grounded: true }
+  }
+  if (plan === 'upright' && d.body) {
+    const B = d.body, H = B.legs, ly = Math.cos(B.lean), lz = Math.sin(B.lean), R = 0.17 * B.girth
+    add('trunk', [H, 0], [H + ly, lz], R, R * 1.3)
+    add('leg', [H, 0], [0, 0.04 * H], 0.08 * B.girth, 0.1)
+    feet.push(-0.03, 0.17 * H)
+    const sh = [H + ly * 0.9, lz * 0.9]
+    add('arm', sh, [sh[0] - B.arms * 0.9, sh[1] + 0.12], 0.06, 0.06)
+    const top = [H + ly * 1.02, lz * 1.02], nt = [top[0] + B.neck, top[1] + B.neck * 0.35]
+    add('neck', top, nt, R * 0.4)
+    const hl = d.head?.length ?? 0.36
+    add('head', nt, [nt[0], nt[1] + hl], hl * 0.3, hl * 0.32)
+    if (d.tail?.type === 'rudder') { add('tail', [H, -0.05], [0.05, -H * 0.95], 0.09, 0.09); feet.push(-H * 0.95) }
     return { segs, feet, hip: H, grounded: true }
   }
   if (plan === 'serpent') {
@@ -125,7 +139,7 @@ export function descriptor(d) {
   for (const s of sk.segs) for (const p of [s.a, s.b]) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], p[k] - s.r); hi[k] = Math.max(hi[k], p[k] + s.r) }
   for (const s of sk.segs) w = Math.max(w, s.w)
   const len = hi[1] - lo[1], tall = hi[0] - Math.max(0, lo[0])
-  const plans = ['quadruped', 'biped', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
+  const plans = ['quadruped', 'biped', 'upright', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
   const heroes = ['horns', 'sail', 'plates', 'spines', 'neck', 'tail', 'head', 'crest', 'glow', 'frill', 'arms']
   return [
     plans.indexOf(d.plan) / plans.length * 3, Math.min(d.legs ?? 0, 10) / 4, tall / Math.max(0.3, len) * 1.5, (d.legLength ?? 0) * 1.2,
@@ -139,7 +153,7 @@ let POOL = null
 function pool() {
   if (POOL) return POOL
   POOL = []
-  for (let i = 0; i < 160; i++) POOL.push(descriptor(invent('pool/' + i)))
+  for (let i = 0; i < 160; i++) POOL.push(descriptor(invent('pool/' + i, {}, { modules: false })))
   return POOL
 }
 const dist = (a, b) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0))

@@ -67,6 +67,7 @@ test('the judge: stilts that carry a huge body are spindly', () => {
 })
 
 test('the judge is fast enough to choose among candidates', () => {
+  wild(-1)
   const t0 = performance.now()
   for (let s = 0; s < 20; s++) wild(s)
   const each = (performance.now() - t0) / 20 / 8
@@ -183,14 +184,20 @@ test('the shape budget leaves off a module that piles many shapes on a full body
   const lumps = n => ({ fits: () => 0, slot: 'organ', grow(b, parts) { for (let i = 0; i < n; i++) b.mass({ on: parts.body.spine, at: parts.body.spine.point(i / n), r: 0.01 }) } })
   defineModule({ id: 'test-lumps', ...lumps(40) })
   defineModule({ id: 'test-bumps', ...lumps(BUDGET.small - 2) })
+  // a body already over budget: a whole body of seventy masses
+  defineModule({ id: 'test-full', slot: 'whole', fits: () => 0, grow(b) {
+    const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, 0.3, -0.5], [0, 0.3, 0.5]], radius: 0.1 })
+    for (let i = 0; i < 70; i++) b.mass({ on: spine, at: spine.point(i / 70), r: 0.05 })
+    return { body: { spine } }
+  } })
   const d = structuredClone(wild(4122, { plan: 'quadruped', size: 15 }))
-  const withModule = id => { const x = structuredClone(d); x.modules = [{ slot: 'organ', id, params: {} }]; return grow(resolveGenome(wildGenome(x))) }
+  const withModule = id => { const x = structuredClone(d); x.modules = [{ slot: 'whole', id: 'test-full', params: {} }, { slot: 'organ', id, params: {} }]; return grow(resolveGenome(wildGenome(x))) }
   const big = withModule('test-lumps'), small = withModule('test-bumps')
   assert.ok(big.masses.length > BUDGET.masses, 'the body is already full')
   assert.ok(big.info.shapes.find(x => x.by === 'module:test-lumps').dropped, 'forty more lumps are left off')
   // positive control: a small module on the same full body is kept
   assert.equal(small.info.shapes.find(x => x.by === 'module:test-bumps').masses, BUDGET.small - 2)
-  MODULES.delete('test-lumps'); MODULES.delete('test-bumps')
+  MODULES.delete('test-lumps'); MODULES.delete('test-bumps'); MODULES.delete('test-full')
 })
 
 test('every wild animal carries a full palette chosen by rule, and design edits win', () => {
@@ -206,4 +213,29 @@ test('every wild animal carries a full palette chosen by rule, and design edits 
   // positive control: a different home gives different colours
   const sea = structuredClone(d); sea.home = 'abyss'; sea.life = { ...sea.life, home: 'abyss' }; delete sea.skin.palette
   assert.notEqual(grow(resolveGenome(wildGenome(sea))).skin.palette.dorsal, a.skin.palette.dorsal)
+})
+
+test('upright animals stand over their pelvis, have hands with thumbs, and stay one piece', async () => {
+  const { topology } = await import('../tools/gate.mjs')
+  const { buildBody } = await import('../src/body/build.js')
+  const { UPRIGHT_FORMS } = await import('../src/wild/upright.js')
+  for (const form of Object.keys(UPRIGHT_FORMS)) {
+    const d = wild(2, { plan: 'upright', form })
+    assert.equal(d.body.form, form)
+    assert.deepEqual(validateDesign(d), [])
+    const p = grow(resolveGenome(wildGenome(d))), spine = p.chains.find(c => c.name === 'spine')
+    const pelvis = spine.point(0), top = spine.point(1)
+    // the spine stands: it rises far more than it leans
+    assert.ok(top[1] - pelvis[1] > 2 * Math.abs(top[2] - pelvis[2]), `${form} spine stands`)
+    assert.ok(p.sockets['hand.L'] && p.sockets['hand.R'], `${form} has hands`)
+    assert.ok(p.chains.some(c => /thumb/.test(c.name)), `${form} has thumbs`)
+    assert.ok(p.masses.length <= 60 && p.carves.length <= 60, `${form} ${p.masses.length}/${p.carves.length} shapes`)
+    assert.ok(p.joints.length <= 96, `${form} ${p.joints.length} joints`)
+    if (form === 'fourarm') assert.ok(p.chains.some(c => c.name === 'arm2.L'))
+  }
+  // one piece: no tunnel through the flesh at herd quality, for two builds that used to have them
+  for (const form of ['bear', 'bird']) {
+    const p = grow(resolveGenome(wildGenome(wild(1, { plan: 'upright', form })))), t = topology(buildBody(p, 'herd'), p)
+    assert.equal(t.tunnels, 0, `${form} tunnels`)
+  }
 })
