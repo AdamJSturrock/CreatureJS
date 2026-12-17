@@ -100,9 +100,9 @@ try {
 
 // Lights are placed relative to the camera: [right, up, towards the camera]. key is warm and soft from the upper left, rim cool from behind.
 const LIGHTS = {
-  studio: { bg: 0x4b4c4e, floor: 0x4b4c4e, env: 0.32, key: [0xffe3c8, 3.1, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.6, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.28], exposure: 1.05, bloom: [0.55, 0.45, 0.95] },
-  rim: { bg: 0x16181c, floor: 0x1d1e21, env: 0.08, key: [0xffe2c4, 0.7, [-0.6, 0.6, 0.8]], rim: [0xffd6a8, 7, [0.1, 0.55, -1.2]], fill: [0x6070a0, 0x101010, 0.1], exposure: 1.1, bloom: [0.7, 0.5, 0.9] },
-  dusk: { bg: 0x262c3a, floor: 0x2e2c2a, env: 0.2, key: [0xff9a55, 3.4, [-1, 0.35, 0.3]], rim: [0x7f9cff, 1.8, [0.9, 0.6, -0.9]], fill: [0x5a6e9a, 0x2a1e18, 0.45], exposure: 1.05, bloom: [0.8, 0.5, 0.85] }
+  studio: { bg: 0x4b4c4e, floor: 0x4b4c4e, env: 0.32, key: [0xffe3c8, 3.1, [-0.75, 1.05, 0.55]], rim: [0xbcd0ff, 2.6, [0.8, 0.55, -1.1]], fill: [0xc8d0dc, 0x3a3630, 0.28], exposure: 1.05, bloom: [0.45, 0.4, 1.8] },
+  rim: { bg: 0x16181c, floor: 0x1d1e21, env: 0.08, key: [0xffe2c4, 0.7, [-0.6, 0.6, 0.8]], rim: [0xffd6a8, 7, [0.1, 0.55, -1.2]], fill: [0x6070a0, 0x101010, 0.1], exposure: 1.1, bloom: [0.6, 0.5, 1.5] },
+  dusk: { bg: 0x262c3a, floor: 0x2e2c2a, env: 0.2, key: [0xff9a55, 3.4, [-1, 0.35, 0.3]], rim: [0x7f9cff, 1.8, [0.9, 0.6, -0.9]], fill: [0x5a6e9a, 0x2a1e18, 0.45], exposure: 1.05, bloom: [0.6, 0.5, 1.6] }
 }
 const VIEWS = { side: [1, 0.08, 0], front: [0, 0.1, 1], back: [0, 0.25, -1], top: [0.001, 1, 0.0001], quarter: [0.75, 0.32, 0.85], rear: [0.8, 0.4, -0.8], low: [0.6, -0.12, 0.9] }
 const GAITS = { walk: 0.25, trot: 0.9, run: 2.2, gallop: 3 }
@@ -248,6 +248,9 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
     const place = (light, d) => light.position.copy(centre).addScaledVector(right, d[0] * span * 2).addScaledVector(up, d[1] * span * 2).addScaledVector(back, d[2] * span * 2)
     place(key, L.key[2]); key.target.position.copy(centre)
     place(rim, L.rim[2]); rim.target.position.copy(centre)
+    // Pipelines compile asynchronously on WebGPU: build them and render a few frames before taking the picture.
+    if (renderer.compileAsync) await renderer.compileAsync(scene, cam)
+    for (let i = 0; i < 3; i++) { present(); await new Promise(r => requestAnimationFrame(r)) }
     // Background plate first, then the creature, so an empty picture is caught.
     c.visible = false
     if (human) human.visible = false

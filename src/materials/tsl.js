@@ -116,13 +116,16 @@ function surfaceNodes(mat, look, u, kind) {
   mat.colorNode = color
   // Roughness and occlusion: the same formulas as glsl.js.
   const r0 = surface.x.add(rough).clamp(0.03, 1)
-  const r1 = mix(r0, float(0.12), wet)
+  const r1 = mix(r0, float(0.12), wet.mul(0.6))
   mat.roughnessNode = min(r1.pow(4).add(vari).pow(0.25), 1)
   mat.aoNode = mix(float(0.45), float(1), smoothstep(0.1, 0.85, field.x)).mul(mix(float(0.7), float(1), shade))
-  mat.normalNode = normalize(N0.add(dn))
+  const normal = normalize(N0.add(dn)).toVar('xNormal')
+  mat.normalNode = normal
   if (kind !== 'hard' && mat.clearcoat > 0) {
-    mat.clearcoatNode = wet.mul(look.wet).clamp(0, 1)
-    mat.clearcoatRoughnessNode = fine.mul(0.12).add(0.07).clamp(0.045, 1)
+    // The wet film lies on the relief, so its highlights break up over scales and folds. Same in glsl.js.
+    mat.clearcoatNode = smoothstep(0.3, 1, wet).mul(look.wet * 0.5).clamp(0, 1)
+    mat.clearcoatRoughnessNode = fine.mul(0.15).add(0.12).clamp(0.045, 1)
+    mat.clearcoatNormalNode = normal
   }
 
   // Glow: steady, pulse or a wave running down the chains; the pose's glow channel takes over when it is driven.

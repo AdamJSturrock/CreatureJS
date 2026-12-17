@@ -204,7 +204,7 @@ const FRAG_COLOR = /* glsl */`
 // Roughness: paint's value, the relief offsets and the relief lost below a pixel, then the wet film. Same in tsl.js.
 const FRAG_ROUGH = /* glsl */`
 roughnessFactor = clamp(xSurface.x + xRough, 0.03, 1.0);
-roughnessFactor = mix(roughnessFactor, 0.12, xWet);
+roughnessFactor = mix(roughnessFactor, 0.12, xWet * 0.6);
 roughnessFactor = min(1.0, pow(pow(roughnessFactor, 4.0) + xVar, 0.25));
 `
 
@@ -214,8 +214,15 @@ normal = normalize(normal + xDN);
 
 const FRAG_COAT = /* glsl */`
 #if defined( USE_CLEARCOAT ) && defined( WET_COAT )
-  material.clearcoat = clamp(uWetMax * xWet, 0.0, 1.0);
-  material.clearcoatRoughness = clamp(0.07 + xFine * 0.12, 0.045, 1.0);
+  material.clearcoat = clamp(uWetMax * 0.5 * smoothstep(0.3, 1.0, xWet), 0.0, 1.0);
+  material.clearcoatRoughness = clamp(0.12 + xFine * 0.15, 0.045, 1.0);
+#endif
+`
+
+// The wet film lies on the relief, so its highlights break up over scales and folds.
+const FRAG_COAT_NORMAL = /* glsl */`
+#if defined( USE_CLEARCOAT ) && defined( WET_COAT )
+  clearcoatNormal = normal;
 #endif
 `
 
@@ -281,6 +288,7 @@ function extend(mat, look, uniforms, kind) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_COAT)
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n' + FRAG_COAT_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)
   }
