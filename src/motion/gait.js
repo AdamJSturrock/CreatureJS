@@ -11,7 +11,6 @@ import { limbRig } from './ik.js'
 import { Footing } from './feet.js'
 import { Body } from './body.js'
 
-const log10 = x => Math.log(x) / Math.LN10
 // highest stride frequency, in multiples of the leg's pendulum frequency
 const FMAX = 4
 const base = name => name.replace(/\.(L|R)$/, '')
