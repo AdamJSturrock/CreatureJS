@@ -96,7 +96,11 @@ export default defineClade({
     // ---- survey -------------------------------------------------------------
     // Surface points for the veins and flutes, read from the bell before any detail is added.
     const flesh = [bell, ...ribs]
-    const onBell = (a, y) => skinHit(b, flesh, [Math.sin(a) * 0.05, y, Math.cos(a) * 0.05], [Math.sin(a) * profile(y), (y - rim) * 0.6, Math.cos(a) * profile(y)], 1)
+    // rays start inside the rib wall, so they leave through the outer skin and not the hollow
+    const onBell = (a, y) => {
+      const r = profile(y) * (1 + skew * Math.sin(a) * 1.5) - lerp(0.03, 0.07, clamp((y - rim) / (top - rim))) * BB
+      return skinHit(b, flesh, [Math.sin(a) * r, y, Math.cos(a) * r], [Math.sin(a), (y - rim) * 0.6 / R, Math.cos(a)], 0.3)
+    }
     const lean = g('crown.lean'), h = [Math.sin(lean * 0.6), 0, -Math.cos(lean * 0.6)]
     const rv = ctx.rng('veins'), NV = Math.round(3 + 4 * g('veins.amount')), veins = []
     const tilt = Math.atan2(h[0], h[2])
@@ -119,6 +123,8 @@ export default defineClade({
       return [top - 0.06, lerp(rim, top, 0.66), lerp(rim, top, 0.33), rim + 0.03].map(y => onBell(a, y))
     }).filter((_, i) => i % 3 !== 1)
     const crownAt = onBell(tilt, top - 0.02)
+    const NE = g('rim.eyes'), sc = g('rim.scallop')
+    const rimAt = Array.from({ length: NE * 2 }, (_, i) => onBell(i / (NE * 2) * TAU, rim + (i % 2 ? 0.03 : 0.035)))
 
     // Hollow under the umbrella, and a clean rim.
     b.carve({ on: bell, all: true, at: [0, rim - 0.06, 0], r: [R * 0.9, (top - rim) * 0.8, R * 0.9], blend: 0.03 })
@@ -130,29 +136,26 @@ export default defineClade({
 
     // ---- rim --------------------------------------------------------------
     // Scalloped margin: a lappet between each pair of eyes, hanging just below the rim.
-    const NE = g('rim.eyes'), sc = g('rim.scallop')
     for (let i = 0; i < NE; i++) {
-      const a = (i + 0.5) / NE * TAU, r = profile(rim + 0.03) + 0.005, on = ribOf(a)
-      b.mass({ on, at: [Math.sin(a) * r, rim - 0.005 - 0.014 * sc, Math.cos(a) * r], r: [0.05 * R * 24 / NE, 0.024 + 0.022 * sc, 0.05 * R * 24 / NE], rot: qEuler(0, a, 0), blend: 0.012 })
+      const a = (i + 0.5) / NE * TAU, q = rimAt[i * 2 + 1], on = ribOf(a)
+      b.mass({ on, at: [q[0], rim - 0.005 - 0.014 * sc, q[2]], r: [0.05 * R * 24 / NE, 0.024 + 0.022 * sc, 0.05 * R * 24 / NE], rot: qEuler(0, a, 0), blend: 0.012 })
     }
     // Eye-beads: dark glassy lenses, each set in a pearl socket in the notch between two lappets.
     for (let i = 0; i < NE; i++) {
-      const a = i / NE * TAU, y = rim + 0.035, r = profile(y), out = [Math.sin(a), 0.1, Math.cos(a)], on = ribOf(a)
-      const p = [Math.sin(a) * r, y, Math.cos(a) * r], er = 0.012 * eyeK * R / 0.5 * Math.sqrt(24 / NE)
+      const a = i / NE * TAU, out = [Math.sin(a), 0.1, Math.cos(a)], on = ribOf(a)
+      const p = rimAt[i * 2], er = 0.012 * eyeK * R / 0.5 * Math.sqrt(24 / NE)
       b.mass({ on, at: mad(p, out, er * 0.15), r: [er * 1.9, er * 1.7, er * 1.9], rot: qEuler(0, a, 0), blend: er * 0.7 })
       b.carve({ on, at: mad(p, out, er * 1.1), r: er * 1.15, blend: er * 0.3, region: 'socket' })
-      b.part('horn', { on, at: mad(p, out, er * 0.1), dir: out, length: er * 0.75, radius: er, blunt: 1, curve: 0, ridge: 0, base: 0, thin: -0.45, sides: 8, rings: 4, sink: 0.6, collar: false, slot: 'hard' })
+      b.part('horn', { on, at: mad(p, out, er * 0.35), dir: out, length: er * 0.75, radius: er, blunt: 1, curve: 0, ridge: 0, base: 0, thin: -0.45, sides: 8, rings: 4, sink: 0.6, collar: false, slot: 'hard' })
     }
-    // Velarium: a thin scalloped skirt flaring out under the rim.
-    b.part('frill', { on: bell, t: 0, theta: 0, span: TAU, length: 0.06 * R / 0.5 * (0.6 + 0.6 * sc), tilt: -1.3, rays: NE, scallop: 0.4, pleat: 0.12, thickness: 0.002, rows: 3, cols: NE * 3 })
 
     // ---- crown ------------------------------------------------------------
     // A coiled volute grown out of the apex like a nautilus: ribbed, flattened, tightening inward.
     const CS = g('crown.size') * orn, turns = g('crown.turns')
     if (CS > 0.12) {
-      const up = norm(add([0, 1, 0], scale3(h, 0.35)))
+      const up = norm(add([0, 1, 0], scale3(h, 0.15)))
       b.mass({ on: bell, at: mad(crownAt, [0, -1, 0], 0.02), r: [0.11 * CS, 0.06 * CS, 0.11 * CS], blend: 0.05 })
-      b.part('horn', { on: bell, at: mad(crownAt, up, -0.02 * CS), dir: up, bend: h, length: 1.05 * CS, radius: 0.13 * CS * BB, curve: turns * TAU, curl: 0.55, twist: 0,
+      b.part('horn', { on: bell, at: mad(crownAt, up, 0.02 * CS), dir: up, bend: h, length: 1.0 * CS, radius: 0.13 * CS * BB, curve: turns * TAU, curl: 0.55, twist: 0,
         ridge: 0.13, ridges: 24, flat: 0.72, base: 0.3, thin: -0.2, blunt: 0.25, sides: 14, rings: 40, sink: 0.4, slot: 'flesh', collar: { width: 1.1, height: 0.45 } })
       b.focus(mad(crownAt, up, 0.12 * CS), 0.22 * CS, 1.8)
     }
@@ -180,9 +183,9 @@ export default defineClade({
       const a = (i + 0.25) / NA * TAU + rng.range(-0.25, 0.25), sa = Math.sin(a), side = sa > 0.05 ? '.L' : sa < -0.05 ? '.R' : ''
       const L = 0.95 * AL * rng.range(0.82, 1.12), r0 = 0.1, sw = rng.range(0.6, 1) * (rng.chance() ? 1 : -1)
       const P = (r, y, tw = 0) => [Math.sin(a + tw) * r, y, Math.cos(a + tw) * r]
-      const pts = [P(r0, rim - 0.02), P(r0 + 0.07, rim - L * 0.25, 0.12 * sw), P(r0 + 0.12, rim - L * 0.5, -0.06 * sw), P(r0 + 0.2, rim - L * 0.76, 0.2 * sw), P(r0 + 0.3, rim - L, 0.42 * sw)]
-      const arm = b.chain({ name: `arm${i}${side}`, role: 'tentacle', on: bell, at: 0, build: 'bones', joints: 2, points: pts,
-        radius: [0.01, 0.008, 0.007, 0.005, 0.0025], style: { sides: 5, ignoreSize: true }, limits: [{ max: 0.6 }] })
+      const pts = [P(r0 * 0.6, rim - 0.04), P(r0 + 0.07, rim - L * 0.25, 0.12 * sw), P(r0 + 0.12, rim - L * 0.5, -0.06 * sw), P(r0 + 0.2, rim - L * 0.76, 0.2 * sw), P(r0 + 0.3, rim - L, 0.42 * sw)]
+      const arm = b.chain({ name: `arm${i}${side}`, role: 'tentacle', on: bell, at: 0, build: 'sweep', joints: 2, points: pts,
+        radius: [0.02, 0.016, 0.013, 0.01, 0.005], style: { sides: 6, ignoreSize: true }, limits: [{ max: 0.6 }] })
       for (const s of [1, -1]) {
         b.part('fin', { on: arm, from: 0.02, to: 0.98, theta: s * Math.PI / 2, height: [0.06, 0.11, 0.13, 0.11, 0.07, 0.02].map(x => x * AF), lean: 0.04,
           pleats: Math.round(3 + 2 * AF), pleat: 0.5 * AF, scallop: 0.1, rays: Math.round(7 + 3 * AF), cup: 0.45 * s, thickness: 0.0018, rows: 20, cols: 3 })
@@ -208,13 +211,8 @@ export default defineClade({
       const tip = pts[4], d = norm(sub(tip, pts[3]))
       b.part('horn', { on: t, at: tip, dir: d, joint: t.tip, length: 0.014, radius: 0.0055, blunt: 1, curve: 0, base: 0, thin: -0.5, sides: 6, rings: 3, sink: 0.3, collar: false, slot: 'gel' })
     }
-    const NFil = Math.round(g('tentacles.count') * 2)
-    for (let i = 0; i < NFil; i++) {
-      const a = (i + 0.37) / NFil * TAU + rng.range(-0.08, 0.08), on = ribOf(a), out = [Math.sin(a), 0, Math.cos(a)]
-      const p = [Math.sin(a) * profile(rim) * 0.9, rim + 0.005, Math.cos(a) * profile(rim) * 0.9]
-      b.part('horn', { on, at: p, dir: norm(add([0, -1, 0], scale3(out, 0.35 * SP))), bend: out, length: 0.9 * TL * rng.range(0.4, 1), radius: 0.0022, curve: rng.range(-0.5, 0.9), twist: rng.range(-0.6, 0.6),
-        thin: 0.4, base: 0.3, ridge: 0, sides: 4, rings: 6, sink: 0.4, collar: false, slot: 'flesh' })
-    }
+    for (const rib of ribs) b.part('tendril', { on: rib, from: 0.86, to: 1, theta: 0, spread: 1.6, count: Math.max(1, Math.round(g('tentacles.count') / 7)), length: 0.8 * TL,
+      radius: 0.0032, droop: 1.1, curl: 0.55, lift: 0.2, vary: 0.7, rows: 10 })
 
     // ---- motion -------------------------------------------------------------
     b.drive('jet', { bell: 'bell', skirt: ribs.map(r => r.name), squeeze: 0.28 })
@@ -240,9 +238,9 @@ export default defineClade({
     // Smoky violet-teal glass, a pale cyan glassy rim, warm coral light only in the organs, rose silk.
     const glow = g('glow.amount') * (1 + (allo.glow ?? 0) * 0.3)
     return {
-      scheme: 'fungal', covering: { base: 'gel', translucency: 0.9 }, glow,
+      scheme: 'fungal', covering: { base: 'gel', translucency: 0.9 }, glow, gelGlow: 0.6 + 0.35 * glow, gelTint: 0.88,
       palette: {
-        dorsal: '#2a3140', flank: '#323d4c', ventral: '#38475a', limb: '#5d8790', extremity: '#5b8288',
+        dorsal: '#2a3140', flank: '#323d4c', ventral: '#38475a', limb: '#36424f', extremity: '#557b82',
         mark: '#4de3c3', mark2: '#ff8c78', accent: '#4de3c3', glow: '#ff8a68', membrane: '#c08e9a', inner: '#e0b2b8',
         hard: '#0e1211', hardTip: '#27302d', iris: '#2a2f2b', socket: '#dbe6e6', callus: '#bcd3d4'
       },

@@ -5,6 +5,7 @@ import { grow, resolveGenome, CLADES } from '../src/genome/genome.js'
 import { buildBody } from '../src/body/build.js'
 import { Field } from '../src/body/field.js'
 import { SLOT } from '../src/body/sink.js'
+import { validateBody } from '../src/body/validate.js'
 
 const clade = CLADES.get('abyssarch')
 
@@ -17,6 +18,7 @@ test('abyssarch: random seeds build at game and herd quality', () => {
       const mesh = buildBody(plan, q)
       assert.ok(mesh.triangles > 1000, `seed ${seed} ${q}: ${mesh.triangles} triangles`)
       for (let i = 0; i < mesh.position.length; i++) assert.ok(Number.isFinite(mesh.position[i]), `seed ${seed} ${q}: bad vertex`)
+      if (q === 'game') assert.deepEqual(validateBody(plan, mesh).filter(p => ['island', 'root', 'stab', 'finite'].includes(p.kind)).map(p => p.message), [], `seed ${seed}`)
     }
   }
 })

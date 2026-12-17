@@ -323,7 +323,7 @@ export default defineClade({
       ridge.slice(0, 5).forEach((r, i) => { if (rc.chance(0.4 + crust * 0.5)) shell(r.on, { at: mad(r.p, [0, 1, -0.4], r.h * 0.4) }, 0.012 * (1 - i * 0.1)) })
       for (const f of [...fore, ...hind]) {
         const big = f.name.startsWith('fore')
-        for (let i = 0, m = n(big ? 7 : 3); i < m; i++) shell(f, { t: rc.range(0.18, 0.9), theta: rc.range(1.15, 1.6) }, (big ? 0.012 : 0.009) * rc.range(0.5, 1))
+        for (let i = 0, m = n(big ? 7 : 3); i < m; i++) shell(f, { t: rc.range(0.34, 0.9), theta: rc.range(1.15, 1.6) }, (big ? 0.012 : 0.009) * rc.range(0.5, 1))
       }
     }
 
@@ -350,7 +350,7 @@ export default defineClade({
       scheme: look.scheme, covering: { base: 'hide', roughness: look.rough ?? 0.72, depth: 0.7 },
       palette: { ...look.palette, accent: look.palette.glow },
       pattern: look.pattern(scars),
-      glow: 0.9 + 0.3 * (allo.glow ?? 0)
+      glow: 0.9 + 0.3 * (allo.glow ?? 0), gelGlow: 0.95, gelTint: 0.9
     }
   }
 })
