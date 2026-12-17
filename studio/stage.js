@@ -327,9 +327,10 @@ export class CameraRig {
     this.pitch += (this.want.pitch - this.pitch) * k
     this.zoom += (this.want.zoom - this.zoom) * k
     const fov = this.camera.fov * Math.PI / 180, fit = c.radius / Math.sin(Math.min(fov, fov * this.aspect) / 2)
-    const want = fit * 1.22 * this.zoom
+    // Room for the title above and the dock below.
+    const want = fit * 1.38 * this.zoom
     this.dist = this.snap ? want : this.dist + (want - this.dist) * (1 - Math.exp(-dt * 2.2))
-    const aim = this.aim.copy(c.centre).setY(c.centre.y + c.radius * 0.16)
+    const aim = this.aim.copy(c.centre).setY(c.centre.y + c.radius * 0.05)
     if (this.snap) this.target.copy(aim)
     else this.target.lerp(aim, 1 - Math.exp(-dt * 6))
     this.snap = false

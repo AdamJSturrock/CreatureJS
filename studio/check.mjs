@@ -32,11 +32,14 @@ await new Promise(r => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}/`
 
 // --soft renders on the CPU (SwiftShader): slow, but it needs no GPU slot. It uses a small window.
-const browser = await chromium.launch({
+const launch = () => chromium.launch({
   channel: 'chrome', headless: !args.headed,
   args: args.soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox']
     : ['--use-angle=metal', '--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-features=WebGPU', '--disable-gpu-sandbox']
 })
+let browser = await launch()
+// A GPU process that crashes on page close takes the browser with it: start a fresh one for the next step.
+const fresh = async () => { if (!browser.isConnected()) browser = await launch() }
 const W = args.soft ? 1100 : 1440, H = args.soft ? 690 : 900
 const errors = [], log = []
 const report = {}
@@ -74,7 +77,7 @@ const partXY = (p, role) => p.evaluate(role => {
 try {
   for (const step of steps) {
     const t0 = Date.now()
-    try { await run(step) } catch (e) { errors.push(`[${step}] ` + String(e.stack ?? e)); for (const c of browser.contexts()) await c.close().catch(() => {}) }
+    try { await fresh(); await run(step) } catch (e) { errors.push(`[${step}] ` + String(e.stack ?? e)); for (const c of browser.contexts()) await c.close().catch(() => {}) }
     console.log(step, 'done in', Date.now() - t0, 'ms')
   }
 } catch (e) {
