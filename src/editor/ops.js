@@ -44,6 +44,7 @@ export const COMMANDS = {
   setJob: 'give a limb a job: { part, job: leg|arm|wing|flipper|tentacle, auto?: true to clear an override }',
   setType: 'choose a kind of part: { part, type } (a limb, tail, head family, torso, horn set or body form)',
   swapModule: 'put a module in a slot, or take it out: { slot, id | null, params? }',
+  freeBody: 'grow the body from its parts instead of one whole-body module, so every part can be edited: {}',
   addSegment: 'add body segments (or remove with a negative count): { part?: body|neck|tail, count = 1 }',
   addOrnament: 'add an ornament: { kind: horns|sail|plates|spines|crest|glow, type?, size? }',
   removeOrnament: 'remove an ornament: { kind }',
@@ -120,6 +121,7 @@ export function labelOf(cmd, design) {
     case 'setHome': return cap(`move to ${cmd.home}`)
     case 'mirror': return cmd.on === false ? cap(`${p}: one side`) : cap(`${p}: both sides`)
     case 'randomize': return cap(`new ${p}`)
+    case 'freeBody': return 'Free the body'
     case 'keep': return cmd.on === false ? cap(`let go of ${p}`) : cap(`keep ${p}`)
     default: return cap(cmd.op)
   }
@@ -203,12 +205,26 @@ const OPS = {
     }
     if (d.plan === 'swimmer') {
       if (d.body.form === 'fluke') { d.body.form = 'flipper'; notes.push('A second pair of flippers: it rows with four now, like a plesiosaur.'); if (d.tail) d.tail.type = 'rudder'; return 'fins' }
-      no('This swimmer already has all the fins its body can row with')
+      no('It already rows with all the fins it has room for; drag a fin to make them bigger')
     }
-    if (!WALKERS.includes(d.plan)) no(`A ${d.plan} grows no limbs; its body is the limb`)
-    if (d.limbs.length >= MAX_PAIRS) no(`${MAX_PAIRS} pairs is the most one trunk can carry and still move`)
     const job = cmd.job ?? 'leg'
     if (!JOBS[job]) no(`A limb's job is one of ${Object.keys(JOBS).join(', ')}`)
+    if (d.plan === 'serpent') no(job === 'wing' ? 'A serpent has no shoulders to carry wings; press New animal for a flier' : 'A serpent moves with its whole body; press New animal for something with legs')
+    if (!WALKERS.includes(d.plan)) no(`${cap(aPlan(d))} grows no ${job}s; press New animal for a walker`)
+    if (job === 'wing') return addWings(d, notes)
+    if (job === 'arm') return addArms(d, notes)
+    const W = whole(d)
+    if (W && FLIES.has(W)) no('A flier lands on one pair of legs; set its wings\' job to leg to walk on four')
+    if (d.limbs.length >= MAX_PAIRS) no(`${MAX_PAIRS} pairs is the most one trunk can carry and still move`)
+    if (W && !LEGS_OK.has(W)) free(d, notes, 'a new pair of legs')
+    // a two-legged animal without arms gets its front legs first, then middle pairs
+    const fore = d.limbs.find(l => l.at === 'fore')
+    if (!fore && d.plan === 'biped' && job === 'leg' && cmd.at === undefined) {
+      const hind = d.limbs.find(l => l.at === 'hind')
+      d.limbs.push({ job: 'leg', type: hind?.type === 'hopper' ? 'plantigrade' : hind?.type ?? 'digitigrade', at: 'fore', thick: r3((hind?.thick ?? 1) * 0.92) })
+      notes.push('Added front legs: it walks on four now.')
+      return 'fore'
+    }
     // the widest gap along the trunk, unless a place is asked for
     const at = cmd.at !== undefined ? clamp(+cmd.at, 0.12, 0.88) : widestGap(d)
     const hind = d.limbs.find(l => l.at === 'hind')
@@ -442,19 +458,28 @@ const OPS = {
     return 'module:' + m.slot
   },
 
+  freeBody(d, cmd, notes) {
+    if (!whole(d)) no('Its body already grows from its parts')
+    free(d, notes, 'any edit')
+    return cmd.part ?? 'body'
+  },
+
   addSegment(d, cmd, notes) {
     const n = Math.round(cmd.count ?? 1), p = cmd.part ?? 'body'
     if (!n) return p
     if (p === 'neck') { d.neck.length = r3(clamp(d.neck.length + n * 0.08, 0.1, 1.5)); return p }
     if (p === 'tail') { if (!d.tail) no('It has no tail'); d.tail.length = r3(clamp(d.tail.length + n * 0.12, ...TAIL_RANGES.length)); return p }
+    const W = whole(d)
+    if (W === 'arthropod' && d.plan !== 'segmented') no('Its shell has a set number of plates; add a pair of legs to make it longer')
+    if (W === 'serpent-coil' || W === 'eelfish') no('Its length is set by its coils; drag its tail to make it longer')
     if (d.plan === 'serpent') { d.body.length = r3(clamp(d.body.length + n * 0.8, 5, 16)); notes.push(n > 0 ? 'A longer body with more vertebrae.' : 'A shorter body.'); return p }
     if (d.plan === 'segmented') {
       // each segment of a centipede carries a pair of legs
       for (let k = 0; k < Math.abs(n); k++) {
-        if (n > 0) { if (d.limbs.length >= MAX_PAIRS) { notes.push(`${MAX_PAIRS} segments is the most it can carry.`); break } OPS.addLimbs(d, { job: 'leg' }, []) }
+        if (n > 0) { if (d.limbs.length >= MAX_PAIRS) { if (!k) no(`${MAX_PAIRS} segments is the most it can carry and still move; take one away first`); break } OPS.addLimbs(d, { job: 'leg' }, []) }
         else {
           const mids = d.limbs.filter(l => typeof l.at === 'number')
-          if (mids.length <= 1) { notes.push('It keeps at least three pairs of legs.'); break }
+          if (mids.length <= 1) { if (!k) no('It keeps at least three pairs of legs; press New animal for a shorter body'); break }
           d.limbs.splice(d.limbs.indexOf(mids[Math.floor(mids.length / 2)]), 1)
         }
       }
@@ -467,14 +492,28 @@ const OPS = {
     }
     if (d.torso?.type === 'segmented') { d.torso.segments = clamp((d.torso.segments ?? 3) + n, 2, 4); return p }
     if (d.torso) { longerTrunk(d, clamp((d.trunk ?? 1) + n * 0.12, 0.6, 1.8) / (d.trunk ?? 1)); notes.push(n > 0 ? 'A longer trunk.' : 'A shorter trunk.'); return p }
-    no('This body has no segments to add')
+    no({ swimmer: 'A swimmer\'s body is one streamlined piece; drag its tail to make it longer', radial: 'A radial body has no segments; add an arm instead', bell: 'A bell has no segments; add tentacles instead' }[d.plan] ?? 'This body has no segments; drag the rump to make it longer')
   },
 
   addOrnament(d, cmd, notes) {
     const k = cmd.kind
     if (!ORNAMENT_KINDS.includes(k)) no(`Ornaments: ${ORNAMENT_KINDS.join(', ')}`)
     d.ornaments ??= []
-    if ((k === 'horns' || k === 'crest') && !d.head) no('It has no head to wear them')
+    const W = whole(d), own = HERO_KINDS[W === 'arthropod' && (d.plan === 'segmented' || d.legs >= 10) ? 'centipede' : W]
+    if (own) {
+      // a body that dresses itself grows the ornaments it knows when they are its hero
+      if (!own.includes(k)) no(`The ${W.replace(/-/g, ' ')} body grows its own ${DRESSES.get(W)}; it can take ${own.join(' or ')}`)
+      if (d.hero === k) no(`Its ${k} are already its hero; drag them to make them bigger`)
+      d.ornaments = [{ kind: k, on: k === 'horns' || k === 'crest' ? 'head' : 'spine', size: 1.1 }, ...d.ornaments.filter(o => o.kind !== k)]
+      d.hero = k
+      notes.push(`It grows ${k} in its own way now.`)
+      return k
+    }
+    if (d.ornaments.some(o => o.kind === k) && !(k === 'horns' && cmd.type && cmd.type !== ornament(d, 'horns').type)) no(`It already has ${k === 'glow' ? 'glow' : k}; drag them to make them bigger, or roll them`)
+    const headless = !d.head || d.plan === 'bell' || (d.plan === 'shelled' && d.body?.form === 'snail')
+    if ((k === 'horns' || k === 'crest') && headless) no(`${cap(aPlan(d))} has no head to wear ${k}; add glow or spines instead`)
+    if (k === 'glow' && d.plan === 'bell') no('It glows already; choose another ornament')
+    if ((k === 'sail' || k === 'plates') && (d.plan === 'radial' || d.plan === 'bell')) no(`${cap(aPlan(d))} has no back to carry ${k}; add glow instead`)
     const on = k === 'horns' || k === 'crest' ? 'head' : 'spine'
     const fresh = { horns: { type: cmd.type ?? 'swept', size: cmd.size ?? 1.1 }, sail: { height: cmd.size ?? 0.45 }, plates: { size: cmd.size ?? 0.2 }, spines: { length: cmd.size ?? 0.18, count: 11 }, crest: { height: cmd.size ?? 1.6 }, glow: {} }[k]
     if (k === 'horns' && !HORN_SETS[fresh.type]) no(`Horn sets: ${Object.keys(HORN_SETS).join(', ')}`)
@@ -606,44 +645,111 @@ const OPS = {
   }
 }
 
+// --- bodies grown whole by one module ---------------------------------------------
+
+// Whole modules that are fliers, and those that can show more leg pairs or claws on their own.
+const FLIES = new Set(['skin-wing', 'four-wing', 'glider', 'living-wing'])
+const LEGS_OK = new Set(['arthropod', 'charger'])
+// what each of them grows when the design's hero names it
+const HERO_KINDS = { arthropod: ['horns', 'spines', 'glow'], centipede: ['spines', 'glow'], manta: ['glow', 'spines'], eelfish: ['crest', 'sail', 'spines', 'glow'], medusa: ['glow'], turret: ['glow'], leviathan: ['crest', 'spines', 'plates', 'glow'] }
+// whole modules that dress themselves, so the design's ornaments are not put on them
+const DRESSES = new Map([['arthropod', 'armour'], ['manta', 'skin and lobes'], ['medusa', 'frills and lights'], ['turret', 'warts and hood'], ['leviathan', 'crust and lures'], ['eelfish', 'fins and crest']])
+const whole = d => d.modules?.find(u => u.slot === 'whole')?.id ?? null
+
+// Take off a whole-body module so the body grows from its parts and can show the edit.
+function free(d, notes, what) {
+  const W = whole(d)
+  if (!W) return
+  d.modules = d.modules.filter(u => u.slot !== 'whole')
+  if (d.hero === W) d.hero = heroOf(d)
+  if (d.plan === 'flier' && !d.body?.form) d.body = { form: 'membrane', span: 1.5 }
+  notes.push(`Grew its body from its parts, in place of the ${W.replace(/-/g, ' ')} body, so it can take ${what}.`)
+}
+
+// Wings grow at the shoulders: the front limbs become wings and a flier's body carries them.
+function addWings(d, notes) {
+  if (d.plan === 'upright') no('An upright animal keeps its hands; press New animal for a flier')
+  if (d.plan === 'centaur') no('A centaur\'s shoulders carry its arms; set the arms\' job to wing')
+  const fore = d.limbs.find(l => l.at === 'fore')
+  if (fore && jobOf(fore) === 'wing') no('It already has wings; drag a wing tip to make them bigger')
+  if (fore) { for (const l of d.limbs.filter(o => o.at === 'fore')) setJob(d, l, 'wing', notes); return 'fore' }
+  const l = { job: 'leg', type: 'wing', at: 'fore', thick: 0.9 }
+  d.limbs.push(l)
+  setJob(d, l, 'wing', notes)
+  return 'fore'
+}
+
+// A pair of arms: the chest of a four-legged walker rises into a centaur's; a six- or eight-legged
+// one lifts its front pair; a two-legged one grows arms at the shoulders.
+function addArms(d, notes) {
+  if (d.plan === 'upright') return upright(d, { op: 'addLimbs' }, notes)
+  const W = whole(d), fore = d.limbs.find(l => l.at === 'fore')
+  if (W && FLIES.has(W)) no('A flier\'s hands are its wings; set the wings\' job to arm to get hands back')
+  if (d.limbs.some(l => l.at === 'arms')) no('It already has a pair of arms on its chest; drag a hand to make them longer')
+  if (d.plan === 'biped' || d.plan === 'flier') {
+    if (fore && jobOf(fore) === 'arm') no('It already has a pair of arms; drag a hand to make them longer')
+    if (fore && jobOf(fore) === 'wing') no('Its arms are its wings; set the wings\' job to arm to get hands back')
+    if (W && W !== 'runner-frame') free(d, notes, 'arms')
+    d.limbs.push({ job: armJob(d), type: 'hopper', at: 'fore', thick: 0.85, reach: ARM_REACH })
+    notes.push('Grew a pair of arms at the shoulders.')
+    return 'fore'
+  }
+  if (['hexapod', 'octopod', 'segmented'].includes(d.plan)) {
+    if (fore && jobOf(fore) === 'arm') no('Its front pair are already arms; drag a hand to make them longer')
+    for (const l of d.limbs.filter(o => o.at === 'fore')) setJob(d, l, 'arm', notes)
+    return 'fore'
+  }
+  // a four-legged walker: a chest rises over the front legs and carries the arms
+  if (W) free(d, notes, 'a chest with arms')
+  d.limbs.push({ job: armJob(d), type: 'hopper', at: 'arms', thick: 0.85, reach: ARM_REACH })
+  notes.push('Raised a chest over its front legs with a pair of arms.')
+  return 'arms'
+}
+const ARM_REACH = 0.4
+const armJob = d => d.diet === 'meat' || d.diet === 'insect' ? 'strike' : 'grasp'
+
 // --- jobs --------------------------------------------------------------------
 
 // Give one limb a job. The limb's type follows the job: a foot on the ground walks, a free end
 // grasps, skin spans a wing, a blade rows, soft joints coil.
 function setJob(d, l, job, notes) {
   if (jobOf(l) === job && !l.as) return
-  const was = jobOf(l), where = l.at
-  if (where === 'hind' && job !== 'leg' && WALKERS.includes(d.plan)) no('The hind pair carries the weight; it stays a pair of legs')
+  const was = jobOf(l), where = l.at, W = whole(d)
+  if (where === 'hind' && job !== 'leg' && WALKERS.includes(d.plan)) no('The hind legs carry its weight; change the front pair instead')
+  if (where === 'arms' && job === 'leg') no('Its chest arms cannot reach the ground; remove them for a four-legged walker')
+  if (W === 'arthropod' && job === 'arm' && where !== 'fore') no('Only the front pair of a jointed body can become claws; set the front pair\'s job to arm')
   delete l.as
-  if (was === 'wing' && job !== 'wing') d.modules = (d.modules ?? []).filter(u => !(u.slot === 'whole' && MODULES.get(u.id)?.tags.includes('flier')))
+  // a body grown whole by one module that cannot show the change grows from its parts instead
+  const keeps = W === 'arthropod' && (job === 'arm' || job === 'leg') || (W && FLIES.has(W) && job === 'wing')
+  if (W && !keeps && job !== 'wing' && !(was === 'wing' && FLIES.has(W))) free(d, notes, job === 'leg' ? 'the new legs' : `${job}s`)
+  if (was === 'wing' && job !== 'wing') d.modules = (d.modules ?? []).filter(u => !(u.slot === 'whole' && FLIES.has(u.id)))
   if (job === 'leg') {
     const hind = d.limbs.find(o => o.at === 'hind')
     l.job = 'leg'
     l.type = walks(l.type) && l.type !== 'hopper' ? l.type : where === 'fore' || where === 'arms' ? (hind?.type === 'hopper' ? 'plantigrade' : hind?.type ?? 'digitigrade') : midType(d, hind)
     delete l.reach
   } else if (job === 'arm') {
-    l.job = d.diet === 'meat' || d.diet === 'insect' ? 'strike' : 'grasp'
-    // a small grasping hand at the shoulders; hooked arms anywhere else
-    l.type = where === 'fore' && l.job === 'grasp' && l.type !== 'raptorial' ? 'hopper' : 'raptorial'
-    if (where === 'arms') l.type = 'raptorial'
-    l.reach ??= 0.8
+    l.job = W === 'arthropod' ? 'strike' : armJob(d)
+    // arms end in hands: small clawed hands at the shoulders or chest, hooked arms along the trunk
+    l.type = where === 'fore' || where === 'arms' ? 'hopper' : 'raptorial'
+    l.reach = where === 'fore' || where === 'arms' ? ARM_REACH : l.reach ?? 0.8
   } else if (job === 'wing') {
-    if (where !== 'fore' && WALKERS.includes(d.plan)) no('Wings grow at the shoulders: make the front pair wings')
+    if (where !== 'fore' && WALKERS.includes(d.plan)) no('Wings grow at the shoulders: set the front pair\'s job to wing')
     l.job = 'fly'; l.type = 'wing'; l.reach = Math.max(l.reach ?? 0, 1.4)
-    // a bare arm bone is no wing: a flier's body stretches skin between long fingers
-    const best = modulesFor('whole').filter(m => m.tags.includes('flier')).map(m => [m, fitOf(m, d)]).sort((a, b) => b[1] - a[1])[0]
-    if (best && best[1] > 0.3 && !d.modules?.some(u => u.id === best[0].id)) {
-      d.modules = (d.modules ?? []).filter(u => u.slot !== 'whole')
-      d.modules.push({ slot: 'whole', id: best[0].id, params: rollParams(best[0], new Rng(hash(`${d.id}/${best[0].id}`))) })
-      notes.push('Stretched skin between long fingers to make the wings.')
+    // a bare arm bone is no wing: a flier's body stretches skin or veined blades between long fingers
+    if (!(W && FLIES.has(W) && W !== 'glider')) {
+      const best = modulesFor('whole').filter(m => FLIES.has(m.id) && m.id !== 'glider' && m.id !== 'living-wing').map(m => [m, fitOf(m, d)]).sort((a, b) => b[1] - a[1])[0]
+      if (best && best[1] > 0) {
+        d.modules = (d.modules ?? []).filter(u => u.slot !== 'whole')
+        d.modules.push({ slot: 'whole', id: best[0].id, params: rollParams(best[0], new Rng(hash(`${d.id}/${best[0].id}`))) })
+        notes.push(best[0].id === 'four-wing' ? 'Grew two pairs of veined wings on its shoulders.' : 'Stretched skin between long fingers to make the wings.')
+      }
     }
   } else if (job === 'flipper') {
     l.job = 'swim'; l.type = 'flipper'; l.reach = clamp(l.reach ?? 0.6, 0.4, 1)
   } else if (job === 'tentacle') {
     l.job = 'grasp'; l.type = 'tentacle'; l.reach = Math.max(l.reach ?? 0, 1)
   }
-  // a hopper's front pair are small hands; on a quadruped they would fold under it
-  if (l.type === 'hopper' && where !== 'fore') l.type = 'raptorial'
   // when the type cannot show the job, the badge still says what the person chose
   if (jobOf(l) !== job) l.as = job
   if (was === 'leg' && job !== 'leg') notes.push(`Lifted the ${LIMB_PLACE[where] ?? 'middle'} ${job === 'arm' ? 'feet off the ground: they are hands now' : `limbs off the ground: they are ${job}s now`}.`)
@@ -753,8 +859,9 @@ function widestGap(d) {
   return best
 }
 
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1)
 const placeWords = at => at < 0.35 ? 'near the hips' : at > 0.65 ? 'near the shoulders' : 'in the middle of the trunk'
-const aPlan = d => ({ quadruped: 'a four-legged walker', biped: 'a two-legged runner', hexapod: 'a six-legged walker', octopod: 'an eight-legged crawler', centaur: 'a centaur', serpent: 'a serpent', segmented: 'a many-legged crawler', swimmer: 'a swimmer', flier: 'a flier', radial: 'a radial animal', bell: 'a bell' }[d.plan] ?? `a ${d.plan}`)
+const aPlan = d => d.plan === 'shelled' ? (d.body?.form === 'snail' ? 'a snail' : 'a tortoise') : ({ quadruped: 'a four-legged walker', biped: 'a two-legged runner', hexapod: 'a six-legged walker', octopod: 'an eight-legged crawler', centaur: 'a centaur', serpent: 'a serpent', segmented: 'a many-legged crawler', swimmer: 'a swimmer', flier: 'a flier', radial: 'a radial animal', bell: 'a bell' }[d.plan] ?? `a ${d.plan}`)
 
 function heroOf(d) {
   const star = d.modules?.find(u => u.hero)

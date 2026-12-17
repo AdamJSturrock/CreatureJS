@@ -12,6 +12,22 @@ import { chainParts, partLabel, jobOf, limbIndex } from '../src/editor/anatomy.j
 import { BY_ID, groupOfRole, groupOfPart } from './parts.js'
 
 const ray = new THREE.Ray(), v3 = new THREE.Vector3(), q = new THREE.Vector3()
+
+/**
+ * Hold the animal and the camera still while someone reaches for it: the walk stops (so the
+ * heading, and the camera that follows it, stop turning) and the idle drift waits. Several holders
+ * (the pointer over the body, a selected part) share one hold; the last to let go restores the walk.
+ * @param {object} app
+ * @param {string} who
+ * @param {boolean} on
+ */
+export function holdStill(app, who, on) {
+  const H = app.holding ??= { who: new Set(), was: false }
+  if (on && !H.who.size) H.was = app.still
+  if (on) H.who.add(who); else H.who.delete(who)
+  if (on) { app.still = true; if (app.stage?.view) app.stage.view.idle = 0 }
+  else if (!H.who.size) app.still = H.was
+}
 // attached parts that are an ornament of their own in the design
 const KIND_KEY = { horn: 'horns', antler: 'horns', spine: 'spines', quill: 'spines', plate: 'plates', scute: 'plates', sail: 'sail', glow: 'glow', lure: 'glow' }
 
@@ -144,6 +160,10 @@ export class Picker {
     if (handles?.dragging || handles?.hot) return
     const h = P ? this.hit(P) : null, id = h?.part ?? null
     document.getElementById('stage').classList.toggle('pointing', !!id)
+    // the pointer on the body holds it still; off it, the walk resumes after a moment
+    clearTimeout(this.letGo)
+    if (id) holdStill(this.app, 'pointer', true)
+    else this.letGo = setTimeout(() => holdStill(this.app, 'pointer', false), 700)
     if (id !== this.hovered) { this.hovered = id; this.paint() }
     if (id && P) {
       const job = this.job(id)

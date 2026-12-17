@@ -16,9 +16,10 @@
 // part for the next roll (Space), and a shelf offers parts grown in this animal's own style.
 
 import * as THREE from 'three/webgpu'
-import { apply, labelOf, shelf, dropCommand, jobOf, limbIndex, limbKeys, JOBS, chainParts, partLabel } from '../src/editor/index.js'
+import { apply, labelOf, shelf, dropCommand, jobOf, limbIndex, limbKeys, JOBS, chainParts, partLabel, explain } from '../src/editor/index.js'
 import { wildGenome } from '../src/wild/design.js'
 import { show, commit, flash } from './main.js'
+import { holdStill } from './pick.js'
 
 const designOf = g => g?.skin?.design ?? null
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion()
@@ -48,6 +49,7 @@ export class Handles {
     app.on('creature', () => { if (!this.dragging) { this.check(); this.refresh() } })
     app.on('frame', () => this.place())
     this.listen()
+    this.watchEdits()
   }
 
   // --- the editor API other tools use ------------------------------------------
@@ -67,7 +69,7 @@ export class Handles {
     if (r.error) { flash(r.error, 3600); return r }
     if (!r.changed) return r
     const g = this.genomeOf(r.design)
-    if (cmd.op !== 'swapModule') this.watch(d); else this.stuck = null
+    this.lastCmd = cmd
     commit(g, labelOf(cmd, d))
     show(g, { reason: 'edit' })
     if (r.part && this.app.pick?.selected === cmd.part && r.part !== cmd.part) this.app.pick.selected = r.part
@@ -75,20 +77,25 @@ export class Handles {
     return r
   }
 
-  // A body grown whole by one module (a charger, a sprawler) may shape a part itself and ignore the
-  // edit. Watch the next body: if nothing moved, say so and offer to grow the body from its parts.
-  watch(before) {
-    const whole = before?.modules?.find(u => u.slot === 'whole'), c = this.app.creature
-    this.watching = whole && c ? { sig: shapeSig(c.plan), whole: whole.id } : null
+  // Every edit, from a bead, the bar or the Edit panel, is checked once its body has grown: if nothing
+  // visible changed, say why in one line and what would work instead.
+  watchEdits() {
+    this.app.on('genome', ({ genome, reason }) => {
+      const c = this.app.creature, next = genome?.skin?.design
+      if (reason !== 'edit' || !c || !next) { if (reason !== 'drag') this.watching = null; return }
+      const prev = c.plan.info?.design
+      this.watching = JSON.stringify(prev) === JSON.stringify(next) ? null : { plan: c.plan, next: JSON.stringify(next), cmd: this.lastCmd ?? {} }
+      this.lastCmd = null
+    })
   }
 
   check() {
     const w = this.watching, c = this.app.creature
-    if (!w || !c) return
+    if (!w || !c || JSON.stringify(c.plan.info?.design) !== w.next) return
     this.watching = null
-    if (shapeSig(c.plan) !== w.sig) return
-    this.stuck = w.whole
-    flash(`The ${w.whole.replace(/-/g, ' ')} body shapes that itself. Free the body to shape it by hand.`, 5000)
+    const why = explain(c.plan.info.design, w.plan, c.plan, w.cmd)
+    this.stuck = why && c.plan.info.design.modules?.some(u => u.slot === 'whole') ? 'whole' : null
+    if (why) flash(why, 5000)
   }
 
   genomeOf(d) {
@@ -118,11 +125,7 @@ export class Handles {
   }
 
   // The animal stands still while a part is held in the hand, so a knee stays where you reach for it.
-  hold(on) {
-    const app = this.app
-    if (on && this.stillWas === undefined) { this.stillWas = app.still; app.still = true }
-    else if (!on && this.stillWas !== undefined) { app.still = this.stillWas; this.stillWas = undefined }
-  }
+  hold(on) { holdStill(this.app, 'selection', on) }
 
   clear() {
     for (const h of this.list) { this.group.remove(h.obj); for (const l of h.lines) l.geometry.dispose() }
@@ -132,6 +135,7 @@ export class Handles {
   /** Follow the posed body every frame. */
   place() {
     this.ui.place()
+    if (this.app.holding?.who.size && this.app.stage?.view) this.app.stage.view.idle = 0
     const c = this.app.creature, cam = this.app.stage.camera
     if (!c || !this.list.length) return
     const bind = c.plan.joints, s = c.scale.x
@@ -192,7 +196,6 @@ export class Handles {
     if (!h) return false
     const c = this.app.creature
     h.from = h.world.clone()
-    this.watch(this.design)
     this.dragging = h
     this.axis = null
     this.moved = 0
@@ -239,8 +242,9 @@ export class Handles {
     this.axis = null
     this.tip.hidden = true
     if (h) h.shift.set(0, 0, 0)
-    if (!h || !last) { this.watching = null; this.place(); return }
+    if (!h || !last) { this.place(); return }
     const g = this.genomeOf(last.design)
+    this.lastCmd = last.cmd
     commit(g, labelOf(last.cmd, this.start.design))
     if (last.part && this.app.pick) this.app.pick.selected = last.part
     // a limb that gave way (lifted off the ground, or planted) startles the animal
@@ -460,7 +464,8 @@ class Overlay {
       const split = !!d.limbs[i].side
       this.badge.append(el('button', { textContent: split ? 'one side' : 'both sides', title: 'Shape both sides together, or each alone', onclick: () => this.h.run({ op: 'mirror', part: key, on: split }) }))
     }
-    if (this.h.stuck && d.modules?.some(u => u.slot === 'whole')) this.badge.append(el('button', { textContent: 'free body', className: 'on', title: `Grow the body from its parts instead of the ${this.h.stuck.replace(/-/g, ' ')} module, so every part can be pulled`, onclick: () => { this.h.stuck = null; this.h.run({ op: 'swapModule', slot: 'whole', id: null }) } }))
+    const W = d.modules?.find(u => u.slot === 'whole')?.id
+    if (W) this.badge.append(el('button', { textContent: 'free body', className: this.h.stuck ? 'on' : '', title: `Grow the body from its parts instead of the ${W.replace(/-/g, ' ')} body, so every part can be pulled`, onclick: () => { this.h.stuck = null; this.h.run({ op: 'freeBody' }) } }))
     this.badge.append(
       el('button', { textContent: kept ? 'kept' : 'keep', className: kept ? 'on' : '', title: 'Keep this part when Space rolls a new animal', onclick: () => this.h.run({ op: 'keep', part: key, on: !kept }) }),
       el('button', { textContent: 'roll', title: 'A new one of these, in this animal\'s style', onclick: () => this.h.run({ op: 'randomize', part: key, seed: Math.floor(Math.random() * 1e6) }) }))
@@ -529,13 +534,6 @@ function trunkAt(c, point) {
   const hip = plan.chains.find(ch => ch.name === 'hind.L'), fore = plan.chains.find(ch => ch.name === 'fore.L')
   const z0 = hip ? plan.joints[hip.joints[0]].pos[2] : plan.bounds.min[2], z1 = fore ? plan.joints[fore.joints[0]].pos[2] : plan.bounds.max[2]
   return (p.z - z0) / ((z1 - z0) || 1)
-}
-
-// Where the joints are, relative to the animal's size: equal when an edit changed nothing visible.
-function shapeSig(plan) {
-  let out = ''
-  for (const j of plan.joints) out += Math.round(j.pos[0] / plan.size * 500) + ',' + Math.round(j.pos[1] / plan.size * 500) + ',' + Math.round(j.pos[2] / plan.size * 500) + ';'
-  return out
 }
 
 function paintImage(cv, img) {
