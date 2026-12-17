@@ -7,6 +7,7 @@
 //   --view side | quarter | front | top | rear | low    --mode color | clay | silhouette
 //   --plot strip | onion | paths    onion: ghosts in one tile, paths: foot tracks (red stance, blue swing)
 //   --turn 0.6 (rad/s)   --action call   --warm 2 (seconds before the first frame)
+//   --stop 0.3 (seconds into the strip when the creature is asked to stand still)
 //   --quality game | herd   --tile 360x300   --cols 4   --size 3   --archetype x   --genes '{..}'
 //   --ground hills | flat   --dt 0.0167 (simulation step)
 import { render, png, VIEWS } from './raster.mjs'
@@ -62,13 +63,16 @@ export async function filmstrip(opts) {
   const plot = opts.plot ?? 'strip', view = opts.view ?? 'side', mode = opts.mode ?? 'color'
   const contacts = plan.contacts.map(c => c.joint)
   const shots = [], track = contacts.map(() => [])
+  let turnOff = false
   const before = steps.length
   for (let f = 0; f < frames; f++) {
     const p = motion.pose
     shots.push({ mesh: skinMesh(plan, p, mesh), pos: [...motion.state.pos], P: Float32Array.from(p.P), heading: motion.state.heading, state: { ...motion.state } })
     if (f === frames - 1) break
     for (let t = 0; t < every - 1e-9; t += dt) {
-      steer(); motion.update(dt, input)
+      if (opts.stop !== undefined && f * every + t >= +opts.stop) { input.velocity = [0, 0, 0]; input.heading = motion.state.heading; turnOff = true }
+      if (!turnOff) steer()
+      motion.update(dt, input)
       const legs = motion.layer('gait')?.feet
       contacts.forEach((j, i) => track[i].push({ p: motion.pose.worldP(j), stance: legs ? legs[i]?.stance : true }))
     }

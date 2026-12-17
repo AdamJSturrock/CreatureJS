@@ -97,19 +97,29 @@ export class Motion {
     this.rng = new Rng(seed).fork('motion')
     this.pose = new Pose(plan)
     this.time = 0
-    /** What the host asks for. Distances in metres, angles in radians. heading null faces the direction of travel. */
-    this.input = { velocity: [0, 0, 0], heading: null, lookAt: null, alert: 0 }
+    /**
+     * What the host asks for. Distances in metres, angles in radians.
+     * velocity world m/s; heading null faces the direction of travel, a number holds that facing (a sidestep or a turn
+     * on the spot); gait 'auto' or a gait name to force one; lookAt, alert for the life layer.
+     */
+    this.input = { velocity: [0, 0, 0], heading: null, gait: 'auto', lookAt: null, alert: 0 }
     /**
      * What the creature is doing. Layers read and write this.
      * vel world velocity; local the same in the body frame (x left, z forward); accel body-frame acceleration;
-     * turn yaw rate; phase gait cycle 0..1; gait 'stand' | 'walk' | 'trot' | 'pace' | 'canter' | 'gallop' | 'bound' | 'hop' | 'run' | ...
+     * turn yaw rate; phase gait cycle 0..1; gait 'stand' | 'step' (settling or turning on the spot) | 'walk' | 'trot' | 'pace' |
+     * 'canter' | 'gallop' | 'bound' | 'hop' | 'run' | 'wave' | 'tetrapod' | 'tripod'.
+     * Legged bodies also get period (seconds per stride), duty (fraction of the stride a foot is down) and froude.
+     * slack 0..1, written by actions: legs let go of the ground (lying down, dying).
      */
     this.state = { pos: pos ? [...pos] : [0, 0, 0], heading: heading ?? 0, speed: 0, turn: 0, phase: 0, gait: 'stand', action: null, airborne: 0, submerged: 0, effort: 0,
       vel: [0, 0, 0], local: [0, 0, 0], accel: [0, 0, 0] }
     this.state.pos[1] = plan.grounded ? this.sample(this.state.pos[0], this.state.pos[2]).height : this.state.pos[1]
     /** walk, trot, run: speeds in m/s for this body; accel in m/s^2; turn in rad/s. */
     this.gears = gait.gears?.(plan, this.gravity) ?? defaultGears(plan, this.gravity)
-    /** Events from the last update: { type, ... }. Also sent to listeners added with on(). */
+    /**
+     * Events from the last update: { type, time, ... }. Also sent to listeners added with on().
+     * 'step' { leg, name, position, normal, strength 0..1, size } when a foot lands.
+     */
     this.events = []
     this.listeners = new Map()
     this.layers = []
