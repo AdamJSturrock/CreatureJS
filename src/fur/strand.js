@@ -47,13 +47,15 @@ export function strandAt(coat, slot) {
   // a hair reaches at most part of its length towards its clump
   const cm = Math.hypot(clump[0], clump[1], clump[2]), cmax = 0.6 * length
   if (cm > cmax) clump = [clump[0] * cmax / cm, clump[1] * cmax / cm, clump[2] * cmax / cm]
+  // each hair and each lock varies a little in tone
+  const tone = (0.87 + 0.26 * rnd(h + 8)) * (0.94 + 0.12 * rnd(cl.id + 9))
   // a lock leans its own way a little
   dir = turn(dir, normal, (rnd(cl.id + 7) - 0.5) * 0.6 * (under ? 0.4 : 1))
   return {
     slot, tri: t, bary: [ba, bb, bc], root, normal, dir, length,
     width: ch(7) * (under ? 0.7 : 1.2),
     lift: lift0 + (under ? 0.3 : 0) + (rnd(h + 5) - 0.5) * 0.3,
-    color: [ch(12), ch(13), ch(14)], ao: ch(15), under,
+    color: [ch(12) * tone, ch(13) * tone, ch(14) * tone], ao: ch(15), under,
     stiffness: spec.stiffness * (under ? 0.6 : 1), curl: spec.curl * (under ? 2.4 : 1), waves: spec.waves * (under ? 1.6 : 1),
     phase: rnd(h + 6) * Math.PI * 2, clump, pull: spec.pull * (under ? 0.3 : 1), clumpId: cl.id, seed: h,
     skin: { tri: [triangles[t * 3], triangles[t * 3 + 1], triangles[t * 3 + 2]], bary: [ba, bb, bc] }

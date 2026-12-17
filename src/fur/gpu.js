@@ -188,7 +188,9 @@ class CoatSet {
         S.record.element(r).assign(vec4(root, len))
         S.record.element(r.add(1)).assign(vec4(nrm, width))
         S.record.element(r.add(2)).assign(vec4(dir, lift))
-        S.record.element(r.add(3)).assign(vec4(c3.xyz, select(under, max(c3.w, 0.02).negate(), max(c3.w, 0.02))))
+        // each hair and each lock varies a little in tone
+        const tone = rnd(h.add(8)).mul(0.26).add(0.87).mul(rnd(cid.add(9)).mul(0.12).add(0.94))
+        S.record.element(r.add(3)).assign(vec4(c3.xyz.mul(tone), select(under, max(c3.w, 0.02).negate(), max(c3.w, 0.02))))
         S.record.element(r.add(4)).assign(vec4(clump, float(lod.z).add(phase.mul(0.999))))
         S.record.element(r.add(5)).assign(vec4(sway, lod.w))
       })

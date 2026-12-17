@@ -51,7 +51,7 @@ export const COATS = {
   },
   // A shaggy knuckle-walker: long coarse guard hair that hangs in heavy locks, short on the face and knuckles.
   vaultknuckle: {
-    length: 0.032, under: 0.45, underLength: 0.45, spacing: 0.0016, coverage: 3, lift: 0.2, fall: 0.85, stiffness: 0.5,
+    length: 0.032, under: 0.45, underLength: 0.45, spacing: 0.0016, coverage: 3, lift: 0.3, fall: 0.85, stiffness: 0.5,
     curl: 0.06, waves: 1.2, clump: 0.022, pull: 0.72, taper: 0.9, cowlick: 0.25, whorls: 1,
     agouti: { root: 0.55, band: 0.66, bandWidth: 0.14, bandGain: 1.35, tip: 0.8 },
     regions: { face: 0.28, muzzle: 0.14, ear: 0.4, lowerLeg: 0.75, foot: 0.12, ruff: 1.9, mane: 1.5, belly: 1.6, tail: 1.2, throat: 1.5 },
