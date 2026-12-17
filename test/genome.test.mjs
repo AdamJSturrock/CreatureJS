@@ -137,15 +137,17 @@ test('world rules are clamped and reach the body through allometry', () => {
   const heavy = makePlanet({ seed: 1, world: 'heavy' })
   const a = allometry(3, {}), h = allometry(3, { planet: heavy })
   assert.ok(h.limb > a.limb * 1.3 && h.limbLength < 0.8)
-  // Positive control: a clade's leg length gene really comes out shorter on a heavy world.
-  const clade = real.find(c => Object.keys(CLADES.get(c).genes).some(k => /^legs?\.length$/.test(k)))
-  if (clade) {
-    const id = Object.keys(CLADES.get(clade).genes).find(k => /^legs?\.length$/.test(k))
-    let seen = []
-    const spy = { ...CLADES.get(clade), id: 'test-spy', archetypes: undefined, grow: (b, g, ctx) => { seen.push(g(id)); return CLADES.get(clade).grow(b, g, ctx) } }
-    defineClade(spy)
-    grow({ clade: 'test-spy', seed: 1, genes: { [id]: 0.5 } }); grow({ clade: 'test-spy', seed: 1, genes: { [id]: 0.5 }, planet: heavy })
-    assert.ok(seen[1] < seen[0] * 0.85, `legs ${seen}`)
+  // Positive control: legs really come out shorter on a heavy world, for a clade that reads allo.limbLength.
+  const legs = plan => {
+    let len = 0
+    for (const c of plan.chains) if (c.role === 'leg') for (let i = 1; i <= 16; i++) { const p = c.point(i / 16), q = c.point((i - 1) / 16); len += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) }
+    return len / plan.size
+  }
+  for (const clade of real.filter(c => c !== 'stalker')) {
+    const g = { clade, seed: 1, axes: { robust: 0, ornate: 0 } }, earth = grow(g)
+    if (!earth.chains.some(c => c.role === 'leg')) continue
+    const ratio = legs(grow({ ...g, planet: heavy })) / legs(earth)
+    assert.ok(ratio < 0.96, `${clade} legs on a heavy world: ${ratio.toFixed(3)}`)
   }
 })
 

@@ -29,7 +29,7 @@ const TEMPER_ALIAS = { boldness: 'bold', calmness: 'calm', curiosity: 'curious',
 const alias = t => { const o = {}; for (const k in t ?? {}) o[TEMPER_ALIAS[k] ?? k] = t[k]; return o }
 
 // The fifth argument (or an object in place of the label) holds optional extras:
-// { label, group, axes: { robust, ornate, mature }, planet: 'limbLength' | 'bulk' | 'appendage' | 'wing' | false }
+// { label, group, axes: { robust, ornate, mature } }
 const extras = (label, more) => label && typeof label === 'object' ? label : { label, ...more }
 /** A number gene. `typical` is where the clade sits; 0.5 in the genome means exactly that. */
 export const gene = (min, max, typical = (min + max) / 2, label, more) => ({ min, max, typical, ...extras(label, more) })
@@ -97,19 +97,6 @@ export function geneLoadings(id, def) {
   if (has(ORNATE)) { ornate += 0.8; mature += 0.4 }
   if (robust > 0) mature += 0.25
   return { robust, ornate, mature }
-}
-
-/** Which planet rule scales a gene in grow(), from the clade or from its name. */
-function planetKey(id, def) {
-  if (def.planet !== undefined) return def.planet
-  if (def.options || !(def.min > 0)) return false
-  const w = words(id), has = re => w.some(x => re.test(x))
-  const size = has(/^(length|long|size|span|area|height|reach)$/)
-  if (has(/^(leg|legs|limb|limbs|stilt|stilts|shin|thigh)$/) && size) return 'limbLength'
-  if (has(/^(bulk|girth)$/)) return 'bulk'
-  if (has(/^(wing|wings)$/) && size) return 'wing'
-  if (has(/^(ear|ears|sail|sails|frill|frills|fin|fins|plume|plumes|hood|ruff|dome|domes|crest)$/) && size) return 'appendage'
-  return false
 }
 
 const humanLabel = id => {
@@ -299,12 +286,10 @@ export function grow(input) {
   const genome = resolveGenome(input)
   const clade = CLADES.get(genome.clade), b = new PlanBuilder({ genome, clade: clade.id }), rng = new Rng(genome.seed)
   const allo = allometry(genome.size, { medium: clade.medium, planet: genome.planet, age: genome.age })
-  const factor = planetFactors(clade, genome.planet)
   const g = id => {
     const def = clade.genes[id]
     if (!def) throw new RangeError(`${clade.id} has no gene "${id}".${hint(id, Object.keys(clade.genes))}`)
-    const v = readGene(def, genome.genes[id]), f = factor[id]
-    return f === undefined ? v : def.whole ? Math.round(v * f) : v * f
+    return readGene(def, genome.genes[id])
   }
   const ctx = { genome, size: genome.size, age: genome.age, sex: genome.sex, planet: genome.planet, axes: genome.axes, niche: genome.niche, domain: genome.domain, allo, rng: label => rng.fork('grow:' + label) }
   const end = clade.grow(b, g, ctx) ?? {}
@@ -313,20 +298,4 @@ export function grow(input) {
   plan.allo = ctx.allo
   plan.temper = { ...clade.temper, ...genome.temper }
   return plan
-}
-
-// Genes that a planet stretches: leg length by gravity, girth by cold, ears and
-// frills by heat, wings by thin air. Only with a planet, and only for genes
-// that are positive multipliers or lengths.
-function planetFactors(clade, planet) {
-  const mods = planetMods(planet), out = {}
-  if (!mods) return out
-  const share = { land: 1, burrower: 1, amphibious: 0.6, air: 0.5, sea: 0.1 }[clade.medium ?? 'land'] ?? 1
-  for (const [id, d] of Object.entries(clade.genes)) {
-    const k = planetKey(id, d)
-    if (!k) continue
-    const f = k === 'limbLength' ? 1 + (mods.limbLength - 1) * share : k === 'wing' ? Math.sqrt(mods.wingArea) : mods[k]
-    if (typeof f === 'number' && f !== 1) out[id] = f
-  }
-  return out
 }

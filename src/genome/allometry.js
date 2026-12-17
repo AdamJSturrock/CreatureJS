@@ -48,12 +48,12 @@ export function allometry(size, { medium = 'land', gravity, age = 0.6, planet = 
   const by = (k, s = share) => mods ? 1 + (mods[k] - 1) * s : 1
   const big = clamp(remap(log10(size), 0.3, 1.6, 0, 1))
   return {
-    limb: clamp(x ** (0.2 * load), 0.6, 1.9) * by('limbRadius'),
+    limb: clamp(x ** (0.13 * load), 0.65, 1.6) * by('limbRadius'),
     limbLength: by('limbLength'),
     head: clamp(x ** -0.12, 0.62, 1.4) * (1 + young * 0.35),
     eye: clamp(x ** -0.3, 0.3, 1.8) * (1 + young * 0.4) * (mods ? mods.eye : 1),
     neck: clamp(x ** (-0.06 * load), 0.75, 1.15),
-    bulk: (1 + big * 0.12 * share) * (mods ? mods.bulk : 1),
+    bulk: (1 + big * 0.08 * share) * (mods ? mods.bulk : 1),
     appendage: (mods ? mods.appendage : 1) * (1 - young * 0.3),
     wing: mods ? mods.wingArea : 1,
     upright: clamp(remap(log10(size), -1.3, 1.3, 0, 1) * load),
