@@ -5,8 +5,9 @@ import { SCHEMES, schemesFor } from '../../src/skin/palette.js'
 import { PRIMARY, PATTERNS } from '../../src/skin/patterns.js'
 import { COVERINGS } from '../../src/skin/coverings.js'
 import { oklch, toHex } from '../../src/skin/color.js'
-import { CLADES } from '../../src/genome/genome.js'
+import { mediumOf } from '../naming.js'
 import { show, commit } from '../main.js'
+import { edit } from './edit.js'
 
 const nice = s => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())
 const hex = lch => '#' + toHex(oklch(...lch)).toString(16).padStart(6, '0')
@@ -20,9 +21,16 @@ export function open(app, root) {
   const render = () => {
     root.replaceChildren()
     const g = app.genome, painted = app.creature?.mesh.geometry.userData.painted
-    const medium = g.domain ?? CLADES.get(g.clade)?.medium ?? 'land'
-    const scheme = g.skin.scheme ?? painted?.palette?.scheme
-    const set = (patch, label) => { const n = structuredClone(app.genome); n.skin = { ...n.skin, ...patch }; commit(n, label); show(n, { reason: 'edit' }) }
+    const medium = mediumOf(g)
+    const scheme = g.skin.design?.skin?.scheme ?? g.skin.scheme ?? painted?.palette?.scheme
+    const d = g.skin?.design
+    // A wild animal keeps its skin in its design: change it there, through the editor's commands.
+    const OPS = { scheme: v => ({ op: 'paint', scheme: v }), pattern: v => ({ op: 'setPattern', pattern: v }), covering: v => ({ op: 'setCovering', covering: v }) }
+    const set = (patch, label) => {
+      const [k, v] = Object.entries(patch)[0]
+      if (d && OPS[k]) { edit(app, OPS[k](v)); return }
+      const n = structuredClone(app.genome); n.skin = { ...n.skin, ...patch }; commit(n, label); show(n, { reason: 'edit' })
+    }
     root.append(h2('Skin'), h3('Colour'))
     const grid = el('div.thumbs', { style: { gridTemplateColumns: 'repeat(4, 1fr)' } })
     const names = [...schemesFor(medium), ...Object.keys(SCHEMES).filter(k => !schemesFor(medium).includes(k))]
@@ -34,9 +42,11 @@ export function open(app, root) {
     }
     root.append(grid)
     const layers = app.creature?.studio?.info?.layers ?? []
-    const pattern = typeof g.skin.pattern === 'string' ? g.skin.pattern : layers[0]?.kind ?? (layers.length ? null : 'none')
+    const given = g.skin.design?.skin?.pattern ?? g.skin.pattern
+    const pattern = typeof given === 'string' ? given : layers[0]?.kind ?? (layers.length ? null : 'none')
     root.append(h3('Markings'), chips([{ id: 'none', label: 'None' }, ...PRIMARY.filter(k => PATTERNS[k]).map(k => ({ id: k, label: nice(k) }))], pattern, id => set({ pattern: id }, `Markings: ${id}`)))
-    const cover = typeof g.skin.covering === 'string' ? g.skin.covering : painted?.covering?.name
+    const cv = g.skin.design?.skin?.covering ?? g.skin.covering
+    const cover = typeof cv === 'string' ? cv : painted?.covering?.name
     root.append(h3('Covering'), chips(Object.keys(COVERINGS).map(k => ({ id: k, label: nice(k) })), cover, id => set({ covering: id }, `Covering: ${id}`)))
     root.append(h3('Tint'), slider({ label: 'Hue shift', value: g.skin.hueShift ?? 0, min: -40, max: 40, step: 1, format: v => `${v > 0 ? '+' : ''}${v}°`,
       onchange: v => set({ hueShift: v }, 'Hue shift') }))

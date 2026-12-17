@@ -63,7 +63,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .thumb { position: relative; aspect-ratio: 16 / 11; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, 0.025) }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block }
-.thumb span { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: var(--mute); text-shadow: 0 1px 4px #000 }
+.thumb span { position: absolute; left: 4px; bottom: 4px; font-size: 10px; color: var(--ink); background: rgba(10, 11, 13, 0.62); border-radius: 4px; padding: 1px 5px }
 .thumb.on { border-color: var(--brass) }
 .thumb:hover span { color: var(--ink) }
 .thumb.wait img { opacity: 0 }

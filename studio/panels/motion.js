@@ -1,6 +1,7 @@
 // Motion: how fast it goes, what it does, and its voice.
 
 import { el, h2, h3, slider, note } from '../ui.js'
+import { edit } from './edit.js'
 
 const GEARS = ['Standing', 'Walking', 'Trotting', 'Running']
 const NICE = { call: 'Call', bite: 'Bite', strike: 'Strike', startle: 'Startle', threat: 'Threat', eat: 'Graze', drink: 'Drink', sniff: 'Sniff', sleep: 'Sleep', wake: 'Wake', hurt: 'Flinch', die: 'Collapse', signature: 'Display' }
@@ -19,6 +20,9 @@ export function open(app, root) {
       for (const a of acts) grid.append(el('button.btn', { onclick: () => act(app, a) }, NICE[a] ?? a.replace(/^./, s => s.toUpperCase())))
       root.append(grid)
     } else root.append(note('This body has no actions yet.'))
+    const d = app.genome.skin?.design
+    if (d) root.append(h3('Temper'), slider({ label: 'Calm to fierce', value: d.temper ?? d.head?.temper ?? 0.5, min: 0, max: 1, step: 0.01,
+      format: v => v < 0.3 ? 'Calm' : v < 0.7 ? 'Wary' : 'Fierce', onchange: v => edit(app, { op: 'setTemper', value: v }) }))
     root.append(h3('Voice'))
     const kinds = ['call', 'threat', 'chirp', 'hurt']
     const grid = el('div.actions')

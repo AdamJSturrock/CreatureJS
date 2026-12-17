@@ -7,6 +7,8 @@ import { createBiosphere, WORLDS } from '../../src/genome/biosphere.js'
 import { resolveWorld, makePlanet } from '../../src/genome/planet.js'
 import { CLADES } from '../../src/genome/genome.js'
 import { adopt, freshSeed, show, commit } from '../main.js'
+import { edit } from './edit.js'
+import { HOMES } from '../../src/wild/invent.js'
 import { fmtSize, named } from '../naming.js'
 
 const LABEL = { garden: 'Garden', heavy: 'Heavy', lowGravity: 'Low gravity', redDwarf: 'Red dwarf', ocean: 'Ocean', deepFreeze: 'Deep freeze', denseAir: 'Dense air', twilightRim: 'Twilight rim', scorch: 'Scorch' }
@@ -99,7 +101,10 @@ export function open(app, root) {
       h3('World'), ...sliders())
   }
   render()
-  root.append(h2('Planet'), title, sub, box,
+  // Its own home on this planet: moving changes the body to suit (fur in the cold, webbing in the marsh).
+  const d = app.genome.skin?.design
+  const homes = d ? el('div', {}, h3('Its home'), chips(Object.keys(HOMES).map(k => ({ id: k, label: k.charAt(0).toUpperCase() + k.slice(1) })), d.home, id => { close(); import('../main.js').then(m => m.openTab(null)); edit(app, { op: 'setHome', home: id }) })) : ''
+  root.append(h2('Planet'), homes, title, sub, box,
     el('div.actions', { style: { marginTop: '12px' } },
       el('button.btn', { onclick: () => { seed = freshSeed() % 100000; lineup() } }, 'Other species'),
       el('button.btn.primary', { onclick: () => { const g = structuredClone(app.genome); g.planet = { seed, world }; delete g.name; close(); commit(g, 'Move to planet'); show(g, { reason: 'edit' }) } }, 'Bring it here')),
