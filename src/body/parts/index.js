@@ -1,61 +1,178 @@
-// Hard and thin attachments. Each kind is a function (ctx, spec) that writes
-// into ctx.sink. Register new kinds in their own file and list them here.
+// Hard and soft attachments. Each kind is a function (ctx, spec) that writes into ctx.sink.
+// Kinds live in their own files; this file holds the registry and the placement context.
+//
+// Placement (every kind): on (chain), then either t + theta (grounded on the finished flesh) or at + dir
+// (an exact place). joint binds the whole part to one bone. Lengths are builder units (scaled by plan.unit).
+// collar: false | { width, height, region } on every hard part: a raised ring of skin at the root.
+//
+// | kind      | spec fields (all optional unless marked)                                                          |
+// | --------- | ------------------------------------------------------------------------------------------------- |
+// | horn      | length*, radius*, lean, splay, dir, bend, turn, curve, twist, curl, flat, keel, flare, blunt, thin,  |
+// |           | ridge, ridges, ridgeFace, grooves, base, sink, branches, branchAt, branchLength, branchAngle,         |
+// |           | fork, forkSpread, sides, rings, slot                                                                |
+// | spike     | as horn: short, straight, needle tip                                                                 |
+// | spine     | as horn: thin, flattened sideways, swept back                                                        |
+// | tusk      | as horn: thick, smooth, bullet tip, gum collar                                                       |
+// | claw      | as horn: flat sideways, keeled underneath, curved, with a cuticle                                    |
+// | tooth     | as horn: small, gum collar (the mouth module may replace it)                                         |
+// | nail      | as horn: broad and flat, lying on a digit, cuticle                                                   |
+// | hoof      | radius*, length* (wall height), toes (1 or 2), toe (forward reach), heel, joint                      |
+// | quills    | from, to, theta, spread, rows, count, length* (profile), radius*, lean, curve, jitter               |
+// | plate     | length*, width*, thickness, dome, keel, lip, scallop, scallops, shape, point, tilt, shed, rest       |
+// | plateRow  | from, to, count, theta, length/width/thickness (profiles over the row), overlap, plus plate fields   |
+// | shell     | from, to, theta, span, lift, thickness, dome, ridges, ridge, segments, serrate, rim, notch           |
+// | wingCase  | from, to, span, gap, lift, thickness, dome, ridges, joints: [left, right]                           |
+// | beak      | length*, width, depth, hook, lower (true for the lower half), serrate, tomium, cere                 |
+// | mandible  | length*, radius*, curve, teeth, flat, joint                                                         |
+// | casque    | from, to, height*, thickness, lean, peak, crest                                                     |
+// | membrane  | edges* [{ chain, from, to, theta, lift }], scallop, billow, veins, vein, windows, thickness, rows   |
+// | fin       | from, to, theta, height* (profile), lean, pleats, pleat, rays, scallop, thickness, cup               |
+// | fan       | length*, spread, rays, scallop, cup, pleat, dir, thickness                                          |
+// | frill     | t, span, length* (profile round it), tilt, rays, scallop, pleat, cup, from/to (hood along a neck)   |
+// | ear       | length*, width*, thickness, cup, tip, lean, splay, dir, fold                                        |
+// | gill      | length*, radius, barbs, barb, curve, dir, lean                                                      |
+// | tuft      | from, to, theta, spread, count, length* (profile), width, lift, droop, curl, clump, spray, jitter  |
+// | feather   | from, to, theta, spread, count, length* (profile), width, lift, flight, rows                        |
+// | growths   | type* (bead, trumpet, pod, barnacle, papilla, lichen, lure), from, to, theta, spread, spacing,      |
+// |           | size* (profile over the patch), height, edge, jitter, slot, count                                   |
+// | suckers   | from, to, theta, size* (profile), rows, count, cup                                                  |
+//
+// Channels written by parts (see src/body/sink.js):
+//   info    [chain, 0, 0, region]     chainT [t, theta, 0, 0] of the root, so collars paint like the body
+//   field   [ao, curvature, thickness 0..1 (membranes: light through), along 0 root..1 tip]
+//   uv      x across, y along (strands, fins, membranes, feathers); u round, v along (horns)
+// The face module adds its kinds through `KINDS` exported from eyes.js.
 
-import { add, mad, scale, norm, cross, perp, dot, clamp, lerp, TAU } from '../../core/math.js'
+import { add, sub, scale, mad, dot, cross, norm, perp, clamp, lerp, TAU } from '../../core/math.js'
+import { Rng, hash } from '../../core/rng.js'
 import { SLOT } from '../sink.js'
 import { weigh } from '../mesher.js'
-import { eye } from './eyes.js'
+import * as face from './eyes.js'
+import { HORNS } from './horns.js'
 
-/** A tapered, curved, optionally ridged spike. The base of every horn, tooth, claw and spine. */
-export function spike(ctx, spec) {
-  const { sink, plan } = ctx, u = plan.unit, a = ctx.anchor(spec)
-  const L = spec.length * u, R = spec.radius * u, curve = spec.curve ?? 0, flat = spec.flat ?? 1
-  const rings = Math.max(3, Math.round((spec.rings ?? 8) * ctx.detail)), sides = Math.max(4, Math.round((spec.sides ?? 8) * ctx.detail))
-  const ridge = spec.ridge ?? 0, ridges = spec.ridges ?? 6, sharp = spec.sharp ?? 1
-  let dir = norm(spec.dir ?? mad(a.normal, a.along, spec.lean ?? 0)), p = mad(a.pos, dir, -(spec.sink ?? 0.15) * R)
-  // `bend` is the direction the tip curls towards.
-  const bend = perp(spec.bend ?? a.along, dir), start = sink.count, slot = SLOT[spec.slot ?? 'hard']
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings, r = R * (1 - t ** sharp) * (1 - 0.0 * t) * (1 + ridge * Math.sin(t * ridges * TAU) * (1 - t)), up = perp(bend, dir), side = cross(dir, up)
-    for (let k = 0; k <= sides; k++) {
-      const th = k / sides * TAU, c = Math.cos(th), s = Math.sin(th)
-      const q = mad(mad(p, up, c * r), side, s * r * flat), n = norm(mad(add(scale(up, c), scale(side, s / flat)), dir, R / L))
-      sink.vert(q, n, a.skin, { uv: [k / sides, t], info: [spec.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [clamp(0.35 + t * 4), 0, 0.2, t] })
-    }
-    if (i < rings) {
-      dir = norm(mad(dir, bend, curve / rings))
-      p = mad(p, dir, L / rings)
-    }
+export const PARTS = { ...HORNS, ...(face.KINDS ?? { eye: face.eye }) }
+
+/** Register a part kind from outside the library. */
+export function definePart(kind, build) { PARTS[kind] = build }
+
+// Sweep chains: the same parallel-transported frames as src/body/sweep.js, so parts sit on the tube.
+function tubeOf(chain) {
+  const n = 64, rows = []
+  let up = perp(chain.up, chain.dir(0))
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, dir = chain.dir(t)
+    up = perp(up, dir)
+    let side = cross(up, dir)
+    if (dot(side, chain.frame(t).side) < 0) side = scale(side, -1)
+    rows.push({ t, p: chain.point(t), dir, up, side, r: chain.radiusAt(t), w: chain.widthAt(t), h: chain.heightAt(t) })
   }
-  const row = sides + 1
-  for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) { const q = start + i * row + k; sink.quad(q, q + 1, q + row + 1, q + row, slot) }
+  return rows
 }
-
-export const PARTS = { spike, horn: spike, tooth: spike, claw: spike, spine: spike, eye }
+function tubeRow(rows, t) {
+  const x = clamp(t) * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(x)), f = x - i, a = rows[i], b = rows[i + 1]
+  const m = (u, v) => [lerp(u[0], v[0], f), lerp(u[1], v[1], f), lerp(u[2], v[2], f)]
+  const dir = norm(m(a.dir, b.dir)), up = perp(m(a.up, b.up), dir)
+  return { p: m(a.p, b.p), dir, up, side: perp(m(a.side, b.side), up), r: lerp(a.r, b.r, f), w: lerp(a.w, b.w, f), h: lerp(a.h, b.h, f) }
+}
 
 /** Build all parts of a plan. Unknown kinds throw, so a typo never vanishes silently. */
 export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}) {
-  const skin = { joints: [], weights: [] }
+  const tubes = new Map(), works = new Map(), seed = plan.genome?.seed ?? 1
+  const tube = c => { let r = tubes.get(c.id); if (!r) tubes.set(c.id, r = tubeOf(c)); return r }
   const ctx = {
-    plan, field, sink, detail,
-    /** Resolve a part's placement to { pos, normal, along, side, skin, t, theta }. */
-    anchor(spec) {
-      const chain = plan.chains[spec.chain]
-      const t = spec.t ?? field.along(chain.id, ...(spec.at ?? chain.point(1))).t, theta = spec.theta ?? 0
-      weigh(plan, { a: chain.id, A: { t: clamp(t) }, mix: 0 }, skin)
-      const own = { joints: skin.joints.slice(), weights: skin.weights.slice() }
-      if (spec.joint !== undefined) { own.joints = [spec.joint]; own.weights = [1] }
-      if (spec.at) {
-        const f = chain.frame(clamp(t)), normal = spec.dir ? norm(spec.dir) : f.up
-        const along = perp(f.dir, normal)
-        return { pos: spec.at, normal, along, side: cross(normal, along), skin: own, t, theta }
+    plan, field, sink, detail, SLOT,
+    /** Where the body's own surface ends in the sink: parts sample flesh below these marks. */
+    flesh: { count: sink.count, tris: sink.tris.map(t => t.length) },
+    /** Round a count to the detail level. */
+    lod(n, min = 3, max = 1e4) { return Math.max(min, Math.min(max, Math.round(n * detail))) },
+    /** Seeded stream for the part being built. */
+    rng(label = '') { return new Rng(hash(`${seed}:part:${sink.partId}:${label}`)) },
+    /** Index of a named surface region, added to the plan if new. */
+    region(name) { if (!name) return 0; let i = plan.regions.indexOf(name); if (i < 0) i = plan.regions.push(name) - 1; return i },
+    /** Skin weights at a place on a chain. */
+    skinAt(chain, t) { const c = typeof chain === 'number' ? chain : chain.id, s = weigh(plan, { a: c, A: { t: clamp(t) }, mix: 0 }); return { joints: s.joints.slice(), weights: s.weights.slice() } },
+    /** Blend skin weights: list of [skin, weight]. Keeps the four largest. */
+    mixSkin(list) {
+      const m = new Map()
+      for (const [s, w] of list) if (w > 0) s.joints.forEach((j, i) => m.set(j, (m.get(j) ?? 0) + s.weights[i] * w))
+      const e = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), tot = e.reduce((s, x) => s + x[1], 0) || 1
+      return { joints: e.map(x => x[0]), weights: e.map(x => x[1] / tot) }
+    },
+    /** Field primitives near a place on a chain (cached). */
+    workAt(chain, t) {
+      const key = chain.id * 64 + Math.round(clamp(t) * 32)
+      let w = works.get(key)
+      if (!w) { const p = chain.point(Math.round(clamp(t) * 32) / 32), R = Math.max(chain.radiusAt(t) * Math.max(chain.widthAt(t), chain.heightAt(t)), 1e-4); w = field.near(p[0], p[1], p[2], R * 3.5 + field.kmax + chainLength(chain) / 24); works.set(key, w) }
+      return w
+    },
+    /** Signed distance to the flesh near anchor a. */
+    sdf(p, a) {
+      let d = a.work?.length ? field.eval(p[0], p[1], p[2], a.work) : 1e9
+      const c = plan.chains[a.chain]
+      if (c.build === 'sweep') d = Math.min(d, tubeDist(tube(c), p))
+      return d
+    },
+    /** Project a point on to the flesh near anchor a, moving mostly along n. Returns { pos, normal }. */
+    ground(p, n, a) {
+      let q = p
+      for (let i = 0; i < 3; i++) { const d = this.sdf(q, a); if (Math.abs(d) > 1e8) return { pos: p, normal: n }; q = mad(q, n, -d) }
+      const g = this.grad(q, a)
+      return { pos: mad(q, g, -this.sdf(q, a)), normal: g }
+    },
+    grad(p, a, e = (a.R ?? 0.01) * 0.04 + 1e-5) {
+      const f = (x, y, z) => this.sdf([p[0] + x, p[1] + y, p[2] + z], a)
+      const A = f(e, -e, -e), B = f(-e, -e, e), C = f(-e, e, -e), D = f(e, e, e)
+      return norm([A - B - C + D, -A - B + C + D, -A + B - C + D])
+    },
+    /** The skin of a chain at (t, theta): { pos, normal, along, side }. side points towards larger theta. */
+    surf(chain, t, theta) {
+      t = clamp(t)
+      const c = Math.cos(theta), s = Math.sin(theta)
+      if (chain.build === 'sweep') {
+        const r = tubeRow(tube(chain), t), normal = norm(add(scale(r.up, c / r.h), scale(r.side, s / r.w)))
+        const pos = mad(mad(r.p, r.up, c * r.r * r.h), r.side, s * r.r * r.w), along = perp(r.dir, normal)
+        return { pos, normal, along, side: perp(add(scale(r.up, -s), scale(r.side, c)), normal) }
       }
+      const f = chain.frame(t), R = chain.radiusAt(t), h = chain.heightAt(t), w = chain.widthAt(t)
+      const d = norm(add(scale(f.up, c * h), scale(f.side, s * w))), dth = add(scale(f.up, -s), scale(f.side, c))
       if (chain.build !== 'field') {
-        const f = chain.frame(t), c = Math.cos(theta), s = Math.sin(theta), normal = norm(add(scale(f.up, c), scale(f.side, s)))
-        const along = perp(f.dir, normal)
-        return { pos: chain.skin(t, theta), normal, along, side: cross(normal, along), skin: own, t, theta }
+        const normal = d
+        return { pos: chain.skin(t, theta), normal, along: perp(f.dir, normal), side: perp(dth, normal) }
       }
-      return { ...field.surface(chain, t, theta), skin: own, t, theta }
+      const work = this.workAt(chain, t)
+      let r = R * Math.hypot(c * h, s * w), e = 1, q
+      for (let i = 0; i < 14; i++) {
+        q = mad(f.pos, d, r); e = field.eval(q[0], q[1], q[2], work)
+        if (Math.abs(e) < R * 1e-3) break
+        r = Math.max(R * 0.02, r - e * 0.85)
+      }
+      if (Math.abs(e) > R * 0.03) { const g = field.surface(chain, t, theta); return { pos: g.pos, normal: g.normal, along: g.along, side: perp(dth, g.normal) } }
+      const n = field.normal(q[0], q[1], q[2], R * 0.04, work), normal = [n[0], n[1], n[2]]
+      return { pos: q, normal, along: perp(f.dir, normal), side: perp(dth, normal) }
+    },
+    /** Resolve a part's placement to { pos, normal, along, side, skin, t, theta, chain, R, work, ground }. */
+    anchor(spec) {
+      const chain = plan.chains[spec.chain], theta = spec.theta ?? 0
+      let t = spec.t
+      if (t === undefined) t = spec.at ? (chain.build === 'field' ? field.along(chain.id, ...spec.at).t : tubeNear(tube(chain), spec.at).t) : 1
+      const skin = this.skinAt(chain, t)
+      if (spec.joint !== undefined) { skin.joints = [spec.joint]; skin.weights = [1] }
+      const R = chain.radiusAt(clamp(t)) * Math.max(chain.widthAt(clamp(t)), chain.heightAt(clamp(t)))
+      const a = { skin, t, theta, chain: chain.id, R, work: null, ground: chain.build !== 'bones' }
+      const p0 = spec.at ?? chain.point(clamp(t))
+      a.work = field.near(p0[0], p0[1], p0[2], R * 2.5 + field.kmax + (spec.length ?? spec.radius ?? 0) * plan.unit * 1.5)
+      if (!a.work.length && chain.build !== 'sweep') a.ground = false
+      if (spec.at) {
+        const f = chain.frame(clamp(t)), dir = spec.dir ? norm(spec.dir) : f.up
+        let normal = dir
+        const d = a.ground ? this.sdf(spec.at, a) : 1e9
+        if (Math.abs(d) < Math.max(R, (spec.radius ?? 0) * plan.unit * 2)) normal = this.grad(spec.at, a)
+        else a.ground = false
+        const along = perp(f.dir, normal)
+        return Object.assign(a, { pos: spec.at, normal, dir, along, side: cross(normal, along) })
+      }
+      const g = this.surf(chain, t, theta)
+      return Object.assign(a, { pos: g.pos, normal: g.normal, dir: spec.dir ? norm(spec.dir) : g.normal, along: g.along, side: g.side })
     }
   }
   plan.parts.forEach((spec, i) => {
@@ -66,4 +183,20 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
   })
   sink.partId = -1
 }
-export { lerp, dot }
+
+function chainLength(c) { let s = 0, p = c.point(0); for (let i = 1; i <= 8; i++) { const q = c.point(i / 8); s += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } return s }
+
+function tubeNear(rows, p) {
+  let best = 1e18, t = 0
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = rows[i].p, d = sub(rows[i + 1].p, a), l2 = dot(d, d) || 1e-12, f = clamp(dot(sub(p, a), d) / l2), q = mad(a, d, f), e = dot(sub(p, q), sub(p, q))
+    if (e < best) { best = e; t = lerp(rows[i].t, rows[i + 1].t, f) }
+  }
+  return { t, d: Math.sqrt(best) }
+}
+function tubeDist(rows, p) {
+  const { t } = tubeNear(rows, p), r = tubeRow(rows, t), v = sub(p, r.p)
+  const x = dot(v, r.up) / r.h, y = dot(v, r.side) / r.w, l = Math.hypot(x, y, dot(v, r.dir))
+  return (l - r.r) * Math.min(r.h, r.w, 1)
+}
+export { lerp, dot, TAU, SLOT }

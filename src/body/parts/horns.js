@@ -1,0 +1,186 @@
+// Horns and their kin: spikes, spines, tusks, claws, teeth, nails, hooves and quill fields.
+// One tapered, curved, twisted tube with growth rings does most of the work.
+
+import { add, sub, scale, mad, dot, cross, norm, perp, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
+import { SLOT } from '../sink.js'
+import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof } from './kit.js'
+
+/** Defaults per kind. Anything in the spec wins. */
+export const HORN_PRESETS = {
+  horn: { curve: 0.9, ridge: 0.07, ridges: 9, base: 0.18, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
+  spike: { curve: 0.12, thin: 0.35, base: 0.2, sides: 7, rings: 4, collar: { width: 0.8, height: 0.3 } },
+  spine: { curve: 0.3, flat: 0.5, keel: 0.3, thin: 0.7, base: 0.25, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
+  tusk: { curve: 0.75, blunt: 0.45, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.05, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
+  claw: { curve: 1.15, flat: 0.5, keel: 0.6, thin: 0.15, base: 0.1, sides: 8, rings: 6, sink: 0.35, cuticle: 0.9, collar: { width: 0.45, height: 0.35 } },
+  tooth: { curve: 0.25, flat: 0.72, blunt: 0.1, sides: 6, rings: 3, sink: 0.3, collar: { width: 0.6, height: 0.25, region: 'gum' } },
+  nail: { curve: 0.5, flat: 2.2, keel: 0, blunt: 0.85, sides: 8, rings: 4, sink: 0.55, cuticle: 1, collar: { width: 0.35, height: 0.3 } }
+}
+
+const taper = (t, o) => {
+  const a = 1 + (o.blunt ?? 0) * 3, b = (1 - (o.blunt ?? 0) * 0.5) * (1 + (o.thin ?? 0))
+  return Math.max(0, 1 - t ** a) ** b
+}
+const saw = x => { const f = x - Math.floor(x); return f < 0.78 ? (f / 0.78) ** 1.6 : 1 - (f - 0.78) / 0.22 }
+
+/**
+ * Build one horn-like tube for anchor a. o holds the merged spec. Returns the centre line and radius
+ * function so callers can grow branches or dress the root.
+ * along0, along1 map the tube on to the part's along channel (branches start partway).
+ */
+export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } = {}) {
+  const u = ctx.plan.unit, L = o.length * u, R = o.radius * u, sink = (o.sink ?? 0.2) * R
+  const n = ctx.lod((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 1.7 : 0) + Math.abs(o.curve ?? 0) * 2, 3, 72)
+  const sides = ctx.lod(o.sides ?? 8, 4, 32), sign = a.theta < 0 ? -1 : 1
+  const dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
+  let bend = perp(o.bend ?? a.along, dir)
+  if (o.turn) bend = rot(bend, dir, o.turn * sign)
+  const fork = o.fork ? clamp(o.forkAt ?? 0.6, 0.2, 0.9) : 1
+  const line = curveLine(mad(a.pos, dir, -sink), dir, bend, L * fork + sink, { curve: (o.curve ?? 0) * fork, twist: (o.twist ?? 0) * fork * sign, curl: o.curl ?? 0, steps: n })
+  const flat = o.flat ?? 1, keel = o.keel ?? 0, ridge = o.ridge ?? 0, ridges = o.ridges ?? 6, face = o.ridgeFace ?? 0
+  const grooves = o.grooves ?? 0, flare = o.flare ?? 0, base = o.base ?? 0.15
+  const cap = t => t < 0.78 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.78) / 0.22) ** 2))
+  /** Radii [in the curl plane, sideways] at t along the beam. */
+  const radii = (t, ph = 0) => {
+    const tt = t * fork, cb = Math.cos(ph)
+    let r = R * (1 + base * Math.exp(-tt * 14))
+    if (flare) r *= cap(tt) * (1 + flare * smoothstep(0.1, 0.8, tt)) * (o.blade ?? 1)
+    else r *= taper(tt, o)
+    if (ridge) r *= 1 + ridge * (saw(tt * ridges) - 0.4) * (1 - tt * 0.75) * lerp(1, Math.max(0, -cb) * 1.7, face)
+    if (grooves) r *= 1 - 0.07 * (0.5 + 0.5 * Math.cos(ph * grooves)) * (1 - tt)
+    let rb = r, rs = r * flat
+    if (flare) { rb = R * Math.max(0.1, 1 - 0.75 * smoothstep(0.1, 0.9, tt)) * cap(tt) * (1 + base * Math.exp(-tt * 14)); rs = r * flat }
+    if (keel && cb > 0) rs *= 1 - keel * cb * cb
+    return [rb, rs]
+  }
+  const section = (c, d, b, t) => {
+    const lat = cross(d, b), out = []
+    for (let k = 0; k < sides; k++) {
+      const ph = k / sides * TAU, [rb, rs] = radii(t, ph)
+      out.push(add(c, add(scale(b, rb * Math.cos(ph)), scale(lat, rs * Math.sin(ph)))))
+    }
+    return out
+  }
+  const P = [], T = []
+  for (let i = 0; i <= n; i++) { const t = i / n; P.push(...section(line.p[i], line.d[i], line.b[i], t)); T.push(t) }
+  if (fork < 1) {
+    // close the beam inside the fork with a short dome
+    const e = n, [rb, rs] = radii(1), d = line.d[e], b = line.b[e], lat = cross(d, b)
+    for (const [f, s] of [[0.45, 0.75], [0.7, 0]]) {
+      for (let k = 0; k < sides; k++) { const ph = k / sides * TAU; P.push(add(mad(line.p[e], d, Math.min(rb, rs) * f), add(scale(b, rb * s * Math.cos(ph)), scale(lat, rs * s * Math.sin(ph))))) }
+      T.push(1)
+    }
+  }
+  const rows = T.length
+  emitGrid(ctx.sink, P, rows, sides, {
+    wrap: true, slot: SLOT[o.slot ?? 'hard'], skin: a.skin,
+    meta: (i, k, j) => {
+      const t = T[i], at = lerp(along0, along1, t * fork)
+      return { uv: [j / sides, t], info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [clamp(0.42 + t * 2.4), 0, clamp(radii(t)[0] / R), at] }
+    }
+  })
+  if (dressed && o.collar !== false && ctx.detail >= 0.45) {
+    const c = o.collar ?? {}, W = (c.width ?? 0.8) * R, H = (c.height ?? 0.3) * R
+    // the lowest ring that stands clear of the skin by about half the collar height
+    let x = 0, loop, mid
+    for (; x < n * 0.6; x += 0.25) {
+      const s = lineAt(line, x)
+      loop = section(s.p, s.d, s.b, x / n); mid = s.p
+      if (Math.min(...loop.map(q => dot(sub(q, a.pos), a.normal))) > H * 0.45 && dot(sub(s.p, a.pos), a.normal) > H) break
+    }
+    collar(ctx, a, loop, mid, { width: W, height: H, region: ctx.region(c.region), cuticle: o.cuticle ?? 0, toward: scale(bend, -1) })
+  }
+  // tines branch from the convex side of the beam and turn back towards its direction
+  const nb = o.branches ?? 0
+  if (nb > 0 && ctx.detail >= 0.3) {
+    const [b0, b1] = o.branchAt ?? [0.3, 0.8]
+    for (let i = 0; i < nb; i++) {
+      const tb = nb > 1 ? lerp(b0, b1, i / (nb - 1)) : (b0 + b1) / 2, s = lineAt(line, tb / fork * n)
+      const out = rot(scale(s.b, -1), s.d, (o.branchSpread ?? 0.5) * (i % 2 ? 1 : -1) + (o.branchTurn ?? 0) * sign)
+      const db = norm(rot(s.d, norm(cross(s.d, out)), o.branchAngle ?? 0.75))
+      const rb = Math.min(...radii(tb / fork)) / u
+      hornGeom(ctx, {
+        length: o.length * (o.branchLength ?? 0.42) * (1 - 0.14 * i), radius: rb * 0.72, dir: db, bend: s.d, curve: 0.45,
+        flat: lerp(1, flat, 0.5), ridge: ridge * 0.5, ridges: 4, base: 0.1, sink: 0, sides: Math.max(4, (o.sides ?? 8) - 2), rings: 4, slot: o.slot
+      }, { ...a, pos: s.p, normal: db }, { along0: tb, along1: 1, dressed: false })
+    }
+  }
+  if (fork < 1) {
+    const s = lineAt(line, n), lat = cross(s.d, s.b), [rb, rs] = radii(1)
+    for (const k of [-1, 1]) {
+      const dt = norm(rot(s.d, norm(cross(s.d, scale(lat, k))), o.forkSpread ?? 0.5))
+      hornGeom(ctx, {
+        ...o, length: o.length * (1 - fork) * 1.3, radius: Math.min(rb, rs * 0.9) / u, flat: flare ? Math.max(1, flat * 0.7) : flat, flare: flare * 0.4, blade: 1,
+        dir: dt, bend: s.b, curve: (o.curve ?? 0) * (1 - fork) + 0.15, fork: 0, branches: 0, sink: 0.6, base: 0, ridge: 0
+      }, { ...a, pos: mad(s.p, s.d, -rb * 0.2), normal: dt }, { along0: fork, along1: 1, dressed: false })
+    }
+  }
+  return { line, radii, dir }
+}
+
+const hornKind = name => (ctx, spec) => {
+  const o = { ...HORN_PRESETS[name], ...spec }
+  if (spec.collar && HORN_PRESETS[name].collar) o.collar = { ...HORN_PRESETS[name].collar, ...spec.collar }
+  hornGeom(ctx, o, ctx.anchor(spec))
+}
+
+/**
+ * A hoof round the end of a leg: a keratin wall over a flat sole, higher at the toe than the heel,
+ * one piece or cloven in two. The coronet is a band of skin where the wall meets the leg.
+ */
+export function hoof(ctx, spec) {
+  const { plan } = ctx, chain = plan.chains[spec.chain], u = plan.unit, a = ctx.anchor({ ...spec, t: spec.t ?? 1 })
+  const tip = plan.joints[chain.tip].pos, contact = plan.contacts.find(c => c.chain === chain.id)
+  const R = (spec.radius ?? chain.radiusAt(1) / u * 1.35) * u, H = (spec.length ?? spec.radius * 1.1) * u
+  const floor = spec.floor !== undefined ? spec.floor * u : tip[1] - (contact?.radius ?? chain.radiusAt(1))
+  let fwd = spec.dir ? norm(spec.dir) : chain.dir(1)
+  fwd = Math.abs(fwd[1]) > 0.95 ? [0, 0, 1] : perp(fwd, [0, 1, 0])
+  const up = [0, 1, 0], lat = cross(up, fwd), toes = spec.toes ?? 1, cols = ctx.lod(14, 8, 40), toe = spec.toe ?? 0.35, heel = spec.heel ?? 0.55
+  const skin = spec.joint !== undefined ? a.skin : { joints: [chain.tip], weights: [1] }
+  const V = [[0, 0.03, 0], [0.72, 0.0, 0], [1, 0.05, 0], [1, 0.2, 1], [1, 0.6, 1], [1, 1, 1]]
+  for (let d = 0; d < toes; d++) {
+    const s = toes > 1 ? (d ? 1 : -1) : 0, P = [], wall = []
+    for (const [rf, v, isWall] of V) {
+      for (let k = 0; k < cols; k++) {
+        const ph = k / cols * TAU, cf = Math.cos(ph), sf = Math.sin(ph)
+        const top = lerp(heel, 1, (1 + cf) / 2), y = isWall ? v * top : v, shrink = 1 - 0.2 * y
+        let rx = R * shrink * (toes > 1 ? 0.5 : 1), rz = R * shrink * (cf > 0 ? 1.05 + toe * 0.25 * (1 - y) : 0.82)
+        if (toes > 1 && sf * s < 0) rx *= 0.38
+        const c = add(add([tip[0], floor + y * H, tip[2]], scale(fwd, toe * R * 0.3 * (1 - y))), scale(lat, s * R * 0.48))
+        P.push(add(c, add(scale(fwd, rz * cf * rf), scale(lat, rx * sf * rf))))
+      }
+      if (isWall && v === 1) for (let k = 0; k < cols; k++) wall.push(P[P.length - cols + k])
+    }
+    const N = gridNormals(P, V.length, cols, true), flip = dot(N[3 * cols], fwd) < 0
+    emitGrid(ctx.sink, P, V.length, cols, {
+      wrap: true, normals: N, flip, slot: SLOT.hard, skin,
+      meta: i => ({ info: [chain.id, 0, 0, 0], chainT: [1, Math.PI, 0, 0], field: [i < 3 ? 0.5 : 0.6 + i * 0.07, 0, 1, 1 - V[i][1]] })
+    })
+    if (spec.collar !== false) {
+      const mid = wall.reduce((m, p) => add(m, scale(p, 1 / cols)), [0, 0, 0])
+      collar(ctx, { ...a, normal: up, skin }, wall, mid, { width: R * 0.35, height: R * 0.22, region: ctx.region(spec.collar?.region) })
+    }
+  }
+}
+
+/**
+ * Quills packed in staggered rows over part of a chain. Each is a thin spike with a small follicle collar.
+ * length and radius may be profiles over the patch (from -> to).
+ */
+export function quills(ctx, spec) {
+  const { plan } = ctx, chain = plan.chains[spec.chain], r = ctx.rng('quills')
+  const from = spec.from ?? 0.2, to = spec.to ?? 0.9, rows = spec.rows ?? 3, count = ctx.lod(spec.count ?? 12, 2), spread = spec.spread ?? 0.9, th0 = spec.theta ?? 0
+  const o = { ...HORN_PRESETS.spine, flat: 0.8, keel: 0, sides: spec.sides ?? 5, rings: spec.rings ?? 4, ...spec, collar: spec.collar ?? { width: 0.7, height: 0.4 } }
+  for (let row = 0; row < rows; row++) for (let i = 0; i < count; i++) {
+    const f = (i + (row % 2) * 0.5 + (r.next() - 0.5) * (spec.jitter ?? 0.3)) / count, t = lerp(from, to, clamp(f))
+    const g = rows > 1 ? row / (rows - 1) - 0.5 : 0, theta = th0 + g * spread + (r.next() - 0.5) * (spec.jitter ?? 0.3) * spread / rows
+    const edge = Math.min(1, Math.min(f, 1 - f) * 6 + 0.25) * (1 - Math.abs(g) * 0.5)
+    const len = prof(spec.length, f) * edge * (1 + (r.next() - 0.5) * 0.3), rad = prof(spec.radius, f, len * 0.06)
+    if (len <= 0) continue
+    hornGeom(ctx, { ...o, length: len, radius: rad, lean: (spec.lean ?? -1.1) + (r.next() - 0.5) * 0.2, splay: g * (spec.fan ?? 0.6), curve: (spec.curve ?? 0.25) * (0.8 + r.next() * 0.4) }, ctx.anchor({ chain: spec.chain, t, theta, joint: spec.joint }))
+  }
+}
+
+export const HORNS = {
+  horn: hornKind('horn'), spike: hornKind('spike'), spine: hornKind('spine'), tusk: hornKind('tusk'),
+  claw: hornKind('claw'), tooth: hornKind('tooth'), nail: hornKind('nail'), hoof, quills
+}
