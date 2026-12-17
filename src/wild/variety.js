@@ -24,6 +24,7 @@ import { MODULES, rollParams, fitOf } from './modules/index.js'
 import './recipes/walkers.js'
 import './recipes/others.js'
 import './recipes/fish.js'
+import './recipes/bells.js'
 
 export { RECIPES, recipesFor }
 
