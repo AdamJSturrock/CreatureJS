@@ -1,22 +1,220 @@
-// An eye: ball with an iris disc in its uv, and lids that hug it.
-import { mad, scale, norm, cross, perp, add, clamp, TAU } from '../../core/math.js'
+// Eyes: a ball with a cornea, an iris and a shaped pupil, held by two lids that blink.
+//
+// Channels on eye-slot vertices (slot 'eye'):
+//   uv       angle from the gaze axis: u, v in [-1, 1], radius 1 at 90 degrees.
+//            u runs to the creature's left (+X side of the eye frame), v runs up.
+//   chainT   [pupil, iris, pupilSize, form]
+//            pupil      index into PUPILS (round, slit, bar, w, ring, cross, pinhole, facets)
+//            iris       radius of the iris in uv units (0.62 means the iris edge is 56 degrees off the gaze)
+//            pupilSize  pupil radius as a share of the iris radius, 0..1, at rest
+//            form       0 camera eye, 1 compound eye, 2 ocellus
+//   field    [ao, 0, 0.5, uv radius]. ao darkens the ball under the upper lid and towards the socket.
+//
+// Lids are flesh (slot 'flesh') skinned to their own 'lid' joint, so motion blinks them by turning
+// that joint. Lid vertices carry the head's chainT and info like the skin round them, and
+// region 'lid' (see src/clades/kit/head.js) on the margin and the wet inner roll.
+//
+// spec (from b.part('eye', ...)):
+//   at, dir, radius   centre of the ball, gaze, ball radius in builder units
+//   joint             the eye bone; the ball follows it
+//   side              +1 left, -1 right. Mirrors the lid slant
+//   form              'camera' (default) | 'compound' | 'ocellus'
+//   pupil, iris, pupilSize
+//   lids              { upper, lower, top, bottom, tilt, arch }: lid joints, margin elevations at the
+//                     middle of the eye (radians above and below the gaze), slant of the upper lid
+//                     towards the outer corner and how domed the upper margin is (1 round, 0.5 flat)
+//   collar            a rim of flesh round the back of the ball (stalk eyes)
+
+import { mad, scale, norm, cross, perp, add, sub, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
 import { SLOT } from '../sink.js'
+import { MOUTH } from './mouth.js'
+
+export const PUPILS = ['round', 'slit', 'bar', 'w', 'ring', 'cross', 'pinhole', 'facets']
+const FORMS = { camera: 0, compound: 1, ocellus: 2 }
+const D = Math.PI / 180
 
 /**
- * spec: at (centre), dir (gaze), radius, lidJoints { upper, lower } optional.
- * uv holds the angle from the gaze axis: u, v in [-1, 1], radius 1 at 90 degrees.
+ * Signed distance to the pupil edge, negative inside. x, y are uv divided by the iris radius,
+ * so the iris edge is at radius 1. `size` is the pupil radius at rest as a share of the iris.
+ * Materials use the same shapes: keep this in step with any shader that draws pupils.
  */
+export function pupilShape(kind, x, y, size = 0.4) {
+  const ell = (a, b) => (Math.hypot(x / a, y / b) - 1) * Math.min(a, b)
+  switch (typeof kind === 'number' ? PUPILS[kind] : kind) {
+    case 'slit': return ell(size * 0.22, Math.min(0.92, size * 2.3))
+    case 'bar': return Math.max(Math.abs(x) - Math.min(0.85, size * 2), Math.abs(y) - size * 0.32 * (1 - 0.35 * (x * x)))
+    case 'w': { const c = 0.22 * Math.cos(x * 3.6) - 0.05; return Math.max(Math.abs(y - c) - size * 0.28, Math.abs(x) - 0.8) }
+    case 'ring': return Math.abs(Math.hypot(x, y) - 0.5) - size * 0.16
+    case 'cross': return Math.min(ell(size * 0.2, 0.85), ell(0.85, size * 0.2))
+    case 'pinhole': return Math.hypot(x, y) - size * 0.35
+    case 'facets': return 1
+    default: return Math.hypot(x, y) - size
+  }
+}
+
+/** Grey level of an eye at uv: 0 pupil, about 1 bright iris, dark limbal ring. For CPU painters and tests. */
+export function eyeShade(u, v, pupil = 'round', iris = 0.62, size = 0.4) {
+  const x = u / iris, y = v / iris, r = Math.hypot(x, y)
+  if (pupil === 'facets' || pupil === 7) return 0.55 + 0.45 * facet(u, v)
+  const p = pupilShape(pupil, x, y, size)
+  if (p < 0) return 0
+  const edge = smoothstep(0, 0.06, p), limbus = 1 - smoothstep(0.82, 1.02, r) * 0.75
+  const fibre = 0.85 + 0.15 * Math.cos(Math.atan2(y, x) * 23 + r * 7)
+  return r > 1.05 ? 0.12 : edge * limbus * fibre * lerp(1.15, 0.8, r)
+}
+
+// Hex facets: 1 in the middle of a facet, 0 on its rim.
+function facet(u, v) {
+  const s = 18, x = u * s, y = v * s * 1.1547, a = [x - Math.round(x), y - Math.round(y)]
+  const b = [x - Math.round(x - 0.5) - 0.5, y - Math.round(y - 0.5) - 0.5]
+  const d = Math.min(Math.hypot(...a), Math.hypot(...b))
+  return 1 - smoothstep(0.35, 0.5, d)
+}
+
+/** Frame of an eye: z gaze, x towards the creature's left, y up. */
+function frameOf(dir) {
+  const z = norm(dir), y = perp([0, 1, 0], z), x = cross(y, z)
+  return { x, y, z }
+}
+
 export function eye(ctx, spec) {
-  const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, z = norm(spec.dir), x = cross(perp([0, 1, 0], z), z), y = cross(z, x)
-  const rings = Math.max(5, Math.round(12 * ctx.detail)), sides = Math.max(8, Math.round(20 * ctx.detail)), start = sink.count
+  const form = spec.form ?? 'camera'
+  if (form === 'compound') return dome(ctx, spec, 1)
+  if (form === 'ocellus') return dome(ctx, spec, 2)
+  ball(ctx, spec)
+  if (spec.lids) { lid(ctx, spec, 1); lid(ctx, spec, -1) }
+  if (spec.collar) cup(ctx, spec)
+}
+
+function codes(spec, form) {
+  const p = PUPILS.indexOf(spec.pupil ?? 'round')
+  return [Math.max(0, p), spec.iris ?? 0.62, spec.pupilSize ?? (spec.pupil === 'round' ? 0.38 : 0.45), form]
+}
+
+/** The ball. The cornea bulges over the iris so the highlight sits on a dome. */
+function ball(ctx, spec) {
+  const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir)
+  const iris = spec.iris ?? 0.62, ch = codes(spec, 0), L = spec.lids, side = spec.side ?? 1
+  const rings = Math.max(8, Math.round(16 * ctx.detail)), sides = Math.max(12, Math.round(28 * ctx.detail)), start = sink.count, reach = 0.66 * Math.PI
   for (let i = 0; i <= rings; i++) {
-    const f = i / rings * Math.PI * 0.62, c = Math.cos(f), s = Math.sin(f)
+    // Rings crowd towards the iris edge, where the shape changes.
+    const f = (i / rings) ** 1.25 * reach, c = Math.cos(f), s = Math.sin(f), u = f / (Math.PI / 2)
+    const bulge = 1 + 0.07 * (1 - smoothstep(0, iris * 1.05, u) ** 1.0) * (1 - (u / (iris * 1.05)) ** 2 * 0.5)
     for (let k = 0; k <= sides; k++) {
       const th = k / sides * TAU, n = add(scale(z, c), add(scale(x, s * Math.cos(th)), scale(y, s * Math.sin(th))))
-      const u = f / (Math.PI / 2)
-      sink.vert(mad(a.pos, n, R), n, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], info: [spec.chain, 0, 0, 0], field: [clamp(1.15 - u), 0, 0.5, u] })
+      // How far under the upper lid this point is: shade it so the lid casts a soft shadow.
+      let ao = clamp(1.15 - u * 0.6)
+      if (L) {
+        const el = Math.asin(clamp(s * Math.sin(th), -1, 1)), az = Math.atan2(s * Math.cos(th) * side, c)
+        const top = margin(L, az, 1), under = smoothstep(top - 14 * D, top + 4 * D, el)
+        ao *= 1 - 0.55 * under
+      }
+      const nb = norm(add(n, scale(z, (bulge - 1) * 0.6 * Math.min(1, u * 3))))
+      sink.vert(mad(a.pos, n, R * bulge), nb, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], chainT: ch, info: [spec.chain, 0, 0, 0], field: [ao, 0, 0.5, u] })
     }
   }
   const row = sides + 1
   for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) { const q = start + i * row + k; sink.quad(q, q + row, q + row + 1, q + 1, SLOT.eye) }
 }
+
+/**
+ * Elevation of a lid margin at azimuth `az` (radians, positive towards the outer corner).
+ * which: 1 upper, -1 lower. Beyond the corners the margins cross, so the lids overlap there.
+ */
+export function margin(L, az, which) {
+  const corner = L.corner ?? Math.max(55 * D, (L.top - L.bottom) * 0.95 + 18 * D)
+  const w = Math.cos(Math.PI / 2 * clamp(az / corner, -1.6, 1.6)), mid = L.canthus ?? lerp(L.bottom, L.top, 0.42)
+  if (which > 0) {
+    const arch = L.arch ?? 1, ww = Math.sign(w) * Math.abs(w) ** arch
+    return mid + (L.top - mid) * ww + (L.tilt ?? 0) * clamp(az / corner, -1, 1)
+  }
+  return mid + (L.bottom - mid) * w + (L.tilt ?? 0) * 0.25 * clamp(az / corner, -1, 1)
+}
+
+// Profile of a lid across its margin: offset away from the opening (radians) and radius (ball radii).
+// The inner rows touch the ball, the roll makes the thick wet edge, the outer rows flare into the socket.
+function profile(detail, thick = 0.1, flare = 0.5, reach = 1.9) {
+  const rows = [], Ri = 1.012, Ro = 1 + thick, mid = (Ri + Ro) / 2, half = (Ro - Ri) / 2
+  for (const o of [0.55, 0.3, 0.12]) rows.push({ o, r: Ri, region: 1, ao: 0.35 })
+  const roll = Math.max(3, Math.round(5 * detail))
+  for (let i = 0; i <= roll; i++) {
+    const a = Math.PI * (1 - i / roll)
+    rows.push({ o: -half * 1.3 * Math.sin(a), r: mid + half * Math.cos(a), region: i < roll ? 1 : 0, ao: lerp(0.45, 0.75, i / roll) })
+  }
+  const outer = Math.max(5, Math.round(9 * detail))
+  for (let i = 1; i <= outer; i++) {
+    const f = i / outer, o = 0.04 + f * f * reach
+    rows.push({ o, r: Ro + flare * smoothstep(0.45, reach, o) + 0.03 * Math.sin(Math.min(1, o / 0.35) * Math.PI), region: 0, ao: lerp(0.78, 0.6, f) })
+  }
+  return rows
+}
+
+function lid(ctx, spec, which) {
+  const { sink, plan, field } = ctx, R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir), side = spec.side ?? 1, L = spec.lids
+  const centre = spec.at, joint = which > 0 ? L.upper : L.lower
+  const skin = { joints: [joint], weights: [1] }, region = Math.max(0, plan.regions.indexOf('lid'))
+  const loc = field.along(spec.chain, ...centre), chainT = [loc.t, loc.theta, 0, 0]
+  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.08, which > 0 ? 0.55 : 0.45, which > 0 ? 1.9 : 1.5)
+  const span = 115 * D, cols = Math.max(14, Math.round(26 * ctx.detail)), start = sink.count, xl = scale(x, side)
+  const P = (az, el, r) => {
+    const ce = Math.cos(el)
+    return mad(centre, add(add(scale(xl, ce * Math.sin(az)), scale(z, ce * Math.cos(az))), scale(y, Math.sin(el))), R * r)
+  }
+  const pos = []
+  for (let k = 0; k <= cols; k++) {
+    const az = (k / cols * 2 - 1) * span, m = margin(L, az, which)
+    for (const row of rows) pos.push(P(az, m + which * row.o, row.r))
+  }
+  const nr = rows.length, N = []
+  for (let k = 0; k <= cols; k++) for (let i = 0; i < nr; i++) {
+    const ka = pos[Math.max(0, k - 1) * nr + i], kb = pos[Math.min(cols, k + 1) * nr + i]
+    const ia = pos[k * nr + Math.max(0, i - 1)], ib = pos[k * nr + Math.min(nr - 1, i + 1)]
+    N.push(norm(cross(sub(kb, ka), sub(ib, ia))))
+  }
+  // The sheet is one surface, so one test on an outer row orients every normal and the winding.
+  const t = Math.floor(cols / 2) * nr + nr - 2, o = sub(pos[t], centre), flip = N[t][0] * o[0] + N[t][1] * o[1] + N[t][2] * o[2] < 0
+  for (let k = 0; k <= cols; k++) for (let i = 0; i < nr; i++) {
+    const row = rows[i], v = k * nr + i
+    sink.vert(pos[v], flip ? scale(N[v], -1) : N[v], skin, { chainT, info: [spec.chain, 0, 0, row.region ? region : 0], field: [row.ao, row.region ? 0.6 : 0, 0.3, 0] })
+  }
+  // cross(dk, di) is the face normal of quad (k, i) -> (k+1, i) -> (k+1, i+1)
+  for (let k = 0; k < cols; k++) for (let i = 0; i < nr - 1; i++) {
+    const q = start + k * nr + i, r = q + nr
+    if (flip) sink.quad(q, q + 1, r + 1, r, SLOT.flesh); else sink.quad(q, r, r + 1, q + 1, SLOT.flesh)
+  }
+}
+
+/** A round rim of flesh behind the ball, for eyes on stalks. Same profile as a lid. */
+function cup(ctx, spec) {
+  const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir)
+  const rows = profile(ctx.detail, 0.12, 0.2, 1.2), sides = Math.max(12, Math.round(22 * ctx.detail)), m0 = 62 * D, start = sink.count, nr = rows.length
+  const region = Math.max(0, plan.regions.indexOf('lid'))
+  for (let k = 0; k <= sides; k++) {
+    const ps = k / sides * TAU
+    for (const row of rows) {
+      const an = m0 + row.o, d = add(scale(z, Math.cos(an)), scale(add(scale(x, Math.cos(ps)), scale(y, Math.sin(ps))), Math.sin(an)))
+      const nn = row.o > 0.05 ? d : norm(add(d, scale(z, 0.5)))
+      sink.vert(mad(a.pos, d, R * row.r), nn, a.skin, { info: [spec.chain, 0, 0, row.region ? region : 0], field: [row.ao, 0, 0.3, 0] })
+    }
+  }
+  for (let k = 0; k < sides; k++) for (let i = 0; i < nr - 1; i++) { const q = start + k * nr + i, r = q + nr; sink.quad(q, q + 1, r + 1, r, SLOT.flesh) }
+}
+
+/** Compound eyes and ocelli: domes that stand proud of the head, with no lids. */
+function dome(ctx, spec, form) {
+  const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir), ch = codes(spec, form)
+  const rings = Math.max(6, Math.round((form === 1 ? 16 : 6) * ctx.detail)), sides = Math.max(8, Math.round((form === 1 ? 28 : 12) * ctx.detail)), start = sink.count
+  const reach = form === 1 ? 0.62 * Math.PI : 0.55 * Math.PI
+  for (let i = 0; i <= rings; i++) {
+    const f = i / rings * reach, c = Math.cos(f), s = Math.sin(f), u = f / (Math.PI / 2)
+    for (let k = 0; k <= sides; k++) {
+      const th = k / sides * TAU, n = add(scale(z, c), add(scale(x, s * Math.cos(th)), scale(y, s * Math.sin(th))))
+      sink.vert(mad(a.pos, n, R), n, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], chainT: ch, info: [spec.chain, 0, 0, 0], field: [clamp(1.2 - u * 0.5), 0, 0.5, u] })
+    }
+  }
+  const row = sides + 1
+  for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) { const q = start + i * row + k; sink.quad(q, q + row, q + row + 1, q + 1, SLOT.eye) }
+}
+
+/** Part kinds this module adds to the registry in ./index.js. */
+export const KINDS = { eye, ...MOUTH }
