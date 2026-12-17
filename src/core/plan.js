@@ -55,6 +55,23 @@ export class Chain {
 }
 
 const vec = p => [p[0], p[1], p[2]]
+const SHAPES = ['ellipsoid', 'box', 'capsule', 'crease']
+
+// The stored form of a mass or carve. Capsules and creases keep r = [r at c, r at to, r at to].
+function primitive(shape, at, to, r, rot, round, depth) {
+  if (!SHAPES.includes(shape)) throw new RangeError(`Unknown shape "${shape}". Known: ${SHAPES.join(', ')}`)
+  if (shape === 'capsule' || shape === 'crease') {
+    if (!to) throw new TypeError(`A ${shape} needs \`to\``)
+    const [r0, r1] = typeof r === 'number' ? [r, r] : r
+    const out = { shape, c: vec(at), to: vec(to), r: [r0, r1 ?? r0, r1 ?? r0], rot }
+    if (shape === 'crease') out.depth = depth ?? Math.max(r0, r1 ?? r0) * 0.4
+    return out
+  }
+  r = typeof r === 'number' ? [r, r, r] : vec(r)
+  const out = { shape, c: vec(at), r, rot }
+  if (shape === 'box') out.round = Math.min(round ?? Math.min(...r) * 0.25, Math.min(...r) * 0.999)
+  return out
+}
 
 export class PlanBuilder {
   constructor(meta = {}) {
@@ -122,18 +139,35 @@ export class PlanBuilder {
   /** Run fn for the left (+1, '.L') then the right (-1, '.R') side. Returns both results. */
   pair(fn) { return [fn(1, '.L'), fn(-1, '.R')] }
 
-  /** A muscle, belly, hump or cheek: an ellipsoid that melts into its chain. r = [x, y, z] before `rot` (a quaternion). */
-  mass({ on, at, r, rot = [0, 0, 0, 1], blend }) {
-    r = typeof r === 'number' ? [r, r, r] : r
-    this.masses.push({ chain: on.id, c: vec(at), r: vec(r), rot, k: blend ?? Math.min(...r) * 0.6 })
+  /**
+   * A muscle, belly, hump, cheek or bony landmark that melts into its chain.
+   * shape   'ellipsoid' (default)  r = [x, y, z] radii before `rot` (a quaternion)
+   *         'box'      a rounded box for muzzles, plates and brow shelves. r = half sizes before `rot`,
+   *                    `round` the edge radius (default a quarter of the smallest half size)
+   *         'capsule'  a tapered rod from `at` to `to`. r = radius, or [radius at `at`, radius at `to`].
+   *                    Brow ridges, cheekbones, clavicles, scapula spines, tendons
+   *         'crease'   a shallow groove from `at` to `to`: wrinkles, skin folds, muscle separation, lip lines.
+   *                    r = half width, `depth` how far it cuts in (default 0.4 of r). It fades out at both ends,
+   *                    so put the line on the skin. It removes flesh, so it is kept with the carves.
+   * blend   how softly it melts in (metres). Not used by creases.
+   */
+  mass({ on, at, to, r, rot = [0, 0, 0, 1], blend, shape = 'ellipsoid', round, depth, region }) {
+    if (shape === 'crease') return this.carve({ on, at, to, r, shape, depth, region })
+    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth) }
+    m.k = blend ?? Math.min(...m.r) * (shape === 'box' ? 0.4 : 0.6)
+    this.masses.push(m)
   }
 
-  /** Remove flesh: eye sockets, mouths, nostrils, gill slits. `region` names the exposed surface for the skin. */
-  carve({ on, at, r, rot = [0, 0, 0, 1], blend, region = 'skin', all = false }) {
-    r = typeof r === 'number' ? [r, r, r] : r
+  /**
+   * Remove flesh: eye sockets, mouths, nostrils, gill slits, wrinkles. `region` names the exposed surface for the skin.
+   * Takes the same shapes as mass(). `all` cuts the finished body instead of one chain.
+   */
+  carve({ on, at, to, r, rot = [0, 0, 0, 1], blend, region = 'skin', all = false, shape = 'ellipsoid', round, depth }) {
     let id = this.regions.indexOf(region)
     if (id < 0) id = this.regions.push(region) - 1
-    this.carves.push({ chain: on.id, c: vec(at), r: vec(r), rot, k: blend ?? Math.min(...r) * 0.35, region: id, all })
+    const m = { chain: on.id, ...primitive(shape, at, to, r, rot, round, depth) }
+    m.k = blend ?? Math.min(...m.r) * 0.35
+    this.carves.push({ ...m, region: id, all })
   }
 
   /**
@@ -188,7 +222,12 @@ export class PlanBuilder {
     const offset = [0, -floor, 0], move = p => scale(add(p, offset), s), length = x => Array.isArray(x) ? x.map(v => v * s) : x * s
     for (const j of this.joints) j.pos = move(j.pos)
     for (const c of this.chains) { c.points = c.points.map(move); c.radius = length(c.radius); c.blend *= s }
-    for (const m of [...this.masses, ...this.carves]) { m.c = move(m.c); m.r = scale(m.r, s); m.k *= s }
+    for (const m of [...this.masses, ...this.carves]) {
+      m.c = move(m.c); m.r = scale(m.r, s); m.k *= s
+      if (m.to) m.to = move(m.to)
+      if (m.round !== undefined) m.round *= s
+      if (m.depth !== undefined) m.depth *= s
+    }
     for (const p of this.parts) if (p.at) p.at = move(p.at)
     for (const c of this.contacts) c.radius *= s
     for (const k in this.sockets) this.sockets[k].pos = move(this.sockets[k].pos)

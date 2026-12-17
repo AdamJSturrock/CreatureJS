@@ -79,7 +79,7 @@ export function meshField(plan, field, sink, { triangles = 12000, relax = 1 } = 
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]
   const grow = (p, r) => { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k] - r); hi[k] = Math.max(hi[k], p[k] + r) } }
   for (const c of flesh) for (let i = 0; i <= 24; i++) { const t = i / 24; grow(c.point(t), c.radiusAt(t) * Math.max(1, c.widthAt(t), c.heightAt(t))) }
-  for (const m of plan.masses) grow(m.c, Math.max(...m.r))
+  for (const m of plan.masses) { grow(m.c, Math.max(...m.r) * (m.shape === "box" ? 1.75 : 1)); if (m.to) grow(m.to, Math.max(...m.r)) }
   const pad = h * 2.5 + field.kmax * 0.25
   const L = [0, 1, 2].map(k => axis(lo[k] - pad, hi[k] + pad, h, plan.focuses, k))
   const [X, Y, Z] = L, nx = X.length, ny = Y.length, nz = Z.length

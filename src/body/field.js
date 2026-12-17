@@ -4,7 +4,8 @@
 
 import { sub, dot, cross, scale, norm, perp, qRotate } from '../core/math.js'
 
-const SEG = 24, MASS = 14
+const SEG = 24, MASS = 24
+const SHAPE = { ellipsoid: 0, box: 1, capsule: 2, crease: 3 }
 
 function smin(a, b, k) {
   const h = k - Math.abs(a - b)
@@ -47,6 +48,42 @@ function ellipsoid(M, o, x, y, z) {
   return Math.max((l - 1) * l / Math.sqrt(ia * ia + ib * ib + ic * ic), l < 1 ? -rmin : -Infinity)
 }
 
+// Rounded box: unit axes at o+3, inner half sizes at o+15, edge radius at o+18.
+function box(M, o, x, y, z) {
+  x -= M[o]; y -= M[o + 1]; z -= M[o + 2]
+  const a = Math.abs(x * M[o + 3] + y * M[o + 4] + z * M[o + 5]) - M[o + 15]
+  const b = Math.abs(x * M[o + 6] + y * M[o + 7] + z * M[o + 8]) - M[o + 16]
+  const c = Math.abs(x * M[o + 9] + y * M[o + 10] + z * M[o + 11]) - M[o + 17]
+  const pa = a > 0 ? a : 0, pb = b > 0 ? b : 0, pc = c > 0 ? c : 0, m = a > b ? (a > c ? a : c) : (b > c ? b : c)
+  return Math.sqrt(pa * pa + pb * pb + pc * pc) + (m < 0 ? m : 0) - M[o + 18]
+}
+
+// Tapered capsule: start at o, axis at o+15, 1/|axis|^2 at o+18, radii at o+19 and o+20. Writes t to `T[0]`.
+const T = [0]
+function rod(M, o, x, y, z) {
+  const px = x - M[o], py = y - M[o + 1], pz = z - M[o + 2], dx = M[o + 15], dy = M[o + 16], dz = M[o + 17]
+  let t = (px * dx + py * dy + pz * dz) * M[o + 18]
+  t = t < 0 ? 0 : t > 1 ? 1 : t
+  T[0] = t
+  const qx = px - dx * t, qy = py - dy * t, qz = pz - dz * t
+  return Math.sqrt(qx * qx + qy * qy + qz * qz) - (M[o + 19] + (M[o + 20] - M[o + 19]) * t)
+}
+
+/** Signed distance to any packed mass or carve. A crease returns its distance to the groove's edge. */
+function prim(M, o, x, y, z) {
+  const type = M[o + 14]
+  return type === 0 ? ellipsoid(M, o, x, y, z) : type === 1 ? box(M, o, x, y, z) : rod(M, o, x, y, z)
+}
+
+// How far a crease pushes the surface in at a point. Fades at both ends of the line.
+function crease(M, o, x, y, z) {
+  const e = rod(M, o, x, y, z)
+  if (e >= 0) return 0
+  const u = -e / (M[o + 19] + (M[o + 20] - M[o + 19]) * T[0]), t = T[0], end = Math.min(t, 1 - t) * 4
+  const fade = end >= 1 ? 1 : end * end * (3 - 2 * end)
+  return M[o + 21] * u * u * fade
+}
+
 export class Field {
   constructor(plan) {
     this.plan = plan
@@ -77,11 +114,20 @@ export class Field {
     const pack = list => {
       const out = new Float64Array(list.length * MASS)
       list.forEach((m, i) => {
-        const o = i * MASS
-        const ax = [1, 0, 0].map((_, k) => qRotate(m.rot, [+(k === 0), +(k === 1), +(k === 2)]))
+        const o = i * MASS, type = SHAPE[m.shape ?? 'ellipsoid']
         out.set(m.c, o)
-        for (let k = 0; k < 3; k++) out.set(scale(ax[k], 1 / m.r[k]), o + 3 + k * 3)
-        out[o + 12] = Math.min(...m.r); out[o + 13] = m.k
+        out[o + 13] = m.k; out[o + 14] = type
+        if (type >= 2) {
+          const d = sub(m.to, m.c)
+          out.set(d, o + 15); out[o + 18] = 1 / Math.max(1e-12, dot(d, d))
+          out[o + 19] = m.r[0]; out[o + 20] = m.r[1]; out[o + 21] = m.depth ?? 0
+          out[o + 12] = Math.min(m.r[0], m.r[1])
+          return
+        }
+        const ax = [0, 1, 2].map(k => qRotate(m.rot, [+(k === 0), +(k === 1), +(k === 2)]))
+        for (let k = 0; k < 3; k++) out.set(type === 1 ? ax[k] : scale(ax[k], 1 / m.r[k]), o + 3 + k * 3)
+        out[o + 12] = Math.min(...m.r)
+        if (type === 1) { for (let k = 0; k < 3; k++) out[o + 15 + k] = m.r[k] - m.round; out[o + 18] = m.round }
       })
       return out
     }
@@ -101,8 +147,8 @@ export class Field {
     for (let c = 0; c < this.n; c++) {
       const s = [], m = [], k = []
       for (const i of this.segsOf[c]) if (reach === Infinity || segment(S, i * SEG, x, y, z, hit) < reach) s.push(i)
-      for (const i of this.massesOf[c]) if (reach === Infinity || ellipsoid(M, i * MASS, x, y, z) < reach) m.push(i)
-      for (const i of this.carvesOf[c]) if (reach === Infinity || ellipsoid(C, i * MASS, x, y, z) < reach) k.push(i)
+      for (const i of this.massesOf[c]) if (reach === Infinity || prim(M, i * MASS, x, y, z) < reach) m.push(i)
+      for (const i of this.carvesOf[c]) if (reach === Infinity || prim(C, i * MASS, x, y, z) < reach) k.push(i)
       if (s.length || m.length) list.push({ c, s, m, k })
     }
     return list
@@ -116,8 +162,8 @@ export class Field {
       const { c, s, m, k } = work[w]
       let d = 1e9
       for (let i = 0; i < s.length; i++) { const e = segment(S, s[i] * SEG, x, y, z, hit); if (e < d) d = e }
-      for (let i = 0; i < m.length; i++) { const o = m[i] * MASS; d = smin(d, ellipsoid(M, o, x, y, z), M[o + 13]) }
-      for (let i = 0; i < k.length; i++) { const o = k[i] * MASS; if (!this.plan.carves[k[i]].all) d = smax(d, -ellipsoid(C, o, x, y, z), C[o + 13]) }
+      for (let i = 0; i < m.length; i++) { const o = m[i] * MASS; d = smin(d, prim(M, o, x, y, z), M[o + 13]) }
+      for (let i = 0; i < k.length; i++) { const o = k[i] * MASS; if (this.plan.carves[k[i]].all) continue; d = C[o + 14] === 3 ? d + crease(C, o, x, y, z) : smax(d, -prim(C, o, x, y, z), C[o + 13]) }
       self[c] = d
       let v = d
       // children were evaluated first, because a child always has a higher id
@@ -128,7 +174,7 @@ export class Field {
       val[c] = v
     }
     for (let w = 0; w < work.length; w++) if (val[work[w].c] < best) best = val[work[w].c]
-    for (const i of this.globalCarves) best = smax(best, -ellipsoid(C, i * MASS, x, y, z), C[i * MASS + 13])
+    for (const i of this.globalCarves) { const o = i * MASS; best = C[o + 14] === 3 ? best + crease(C, o, x, y, z) : smax(best, -prim(C, o, x, y, z), C[o + 13]) }
     return best
   }
 
@@ -179,5 +225,5 @@ export class Field {
     const along = perp(f.dir, normal)
     return { pos, normal: [normal[0], normal[1], normal[2]], along, side: cross(normal, along), joint: chain.boneAt(t) }
   }
-  carveAt(i, x, y, z) { return ellipsoid(this.C, i * MASS, x, y, z) }
+  carveAt(i, x, y, z) { return prim(this.C, i * MASS, x, y, z) }
 }
