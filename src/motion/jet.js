@@ -40,9 +40,9 @@ export function createJet(motion) {
   const buoyant = !!jd || plan.chains.some(c => c.role === 'bell') || plan.drives.some(d => ['undulate', 'row', 'ray'].includes(d.type))
   if (!jd && !buoyant) return null
   // jets are slower than fish: bells crawl along at a body length a second at most, mantles (squid,
-  // octopus) manage about four, both under the swimming hump of their mass
+  // octopus) manage about eight, both under the swimming hump of their mass
   if (jd && motion.gears && !motion.gears.swim) {
-    const bellBody = plan.chains.some(c => c.role === 'bell'), kg = massOf(plan), top = Math.min(topSwim(kg), (bellBody ? 1 : 4) * size)
+    const bellBody = plan.chains.some(c => c.role === 'bell'), kg = massOf(plan), top = Math.min(topSwim(kg), (bellBody ? 1 : 8) * size)
     motion.gears.swim = { mass: kg, cruise: top * 0.3, top }
     if (!walker) Object.assign(motion.gears, { walk: top * 0.12, trot: top * 0.3, run: top * (bellBody ? 0.5 : 0.8) })
   }

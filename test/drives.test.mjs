@@ -303,7 +303,7 @@ test('flap: small fliers hover nose up when slow, big ones keep nearly level', (
     const f = m.pose.worldQ(0), q = f, fwd = [2 * (q[0] * q[2] + q[3] * q[1]), 2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])]
     return Math.atan2(fwd[1], Math.hypot(fwd[0], fwd[2]))
   }
-  const small = pitch(0.4), big = pitch(8)
+  const small = pitch(0.4), big = pitch(4)
   assert.ok(small > 0.3, `small flier pitches ${small.toFixed(2)} rad`)
   assert.ok(big < 0.25, `big flier pitches ${big.toFixed(2)} rad`)
 })
@@ -371,7 +371,7 @@ test('nothing hangs: a big legless flier asked to stop settles to the ground; a 
     for (let i = 0; i < 600; i++) m.update(1 / 60, { velocity: [0, 0, 0] })
     return m.state.airborne
   }
-  assert.equal(end(8), 0, 'big wings cannot hold still in the air')
+  assert.equal(end(4), 0, 'big wings cannot hold still in the air')
   assert.equal(end(0.4), 1, 'small wings hover')
 })
 
@@ -384,4 +384,13 @@ test('speeds follow mass: flight cruise near what animals of that weight fly at,
   }
   const fish = new Motion(fishPlan()), S = fish.gears.swim
   assert.ok(S.top <= topSwim(S.mass) + 1e-9 && fish.gears.run <= S.top, 'swims no faster than its mass allows')
+})
+
+test('flap: nothing that heavy flies; a flightless winged body stays down and keeps its walking gears', () => {
+  const light = new Motion(flierPlan({ size: 4, legs: true })), heavy = new Motion(flierPlan({ size: 9, legs: true }))
+  assert.equal(light.gears.fly.canFly, true, `a ${light.gears.fly.mass.toFixed(0)} kg flier of ${light.gears.fly.span.toFixed(1)} m flies`)
+  assert.equal(heavy.gears.fly.canFly, false, `a ${heavy.gears.fly.mass.toFixed(0)} kg body cannot`)
+  for (let i = 0; i < 300; i++) heavy.update(1 / 60, { velocity: [0, i < 60 ? 3 : 0, heavy.gears.run] })
+  assert.equal(heavy.state.airborne, 0, 'asked to climb and run, it stays on the ground')
+  assert.ok(heavy.gears.run < heavy.gears.fly.cruise, 'its run gear is a run, not a flight')
 })

@@ -15,7 +15,9 @@
 //   soar: 0.5,                 0 always flaps, 1 glides and soars whenever it can
 //   tandem: 0.25,              phase of the hind pair ahead of the fore pair in forward flight, cycles
 //   takeoff: 'run',            'run' flies when asked to run; 'climb' only when asked to climb
-//   cruise }                   cruise speed in m/s. Default from wing loading
+//   cruise,                    cruise speed in m/s. Default from wing loading
+//   flightless }               true keeps it on the ground. Bodies too heavy to fly (canFly in gears.fly) are
+//                              flightless anyway: wings folded, half spread for balance when running
 //
 // { type: 'glide',              skin between the limbs, spread ribs, flattened bodies
 //   chains: [...],              limbs that spread the skin. Default: paired arms and legs on the trunk
@@ -41,7 +43,7 @@
 import { qAxis, qFromTo, qSlerp, clamp, smoothstep, lerp, norm, sub } from '../core/math.js'
 import { drift, attitude, steer, turnBody, centreOf } from './springs.js'
 import { limbAxes, limbTurn, pairedChains } from './swim.js'
-import { massOf } from './gait.js'
+import { massOf, topSpeed } from './gait.js'
 
 const TAU = Math.PI * 2
 // Typical aspect ratio (span squared over area) and beat rate factor for each kind of wing.
@@ -67,7 +69,7 @@ export function topFlight(kg, gravity = 9.81) {
 }
 
 /**
- * Flight numbers for a winged body: { kind, mass kg, span m, area m^2, beat Hz, cruise, top, stall m/s }.
+ * Flight numbers for a winged body: { kind, mass kg, span m, area m^2, beat Hz, cruise, top, stall m/s, canFly }.
  * pairs is the number of wing pairs; air the planet's air in atmospheres; area overrides the span-based area.
  */
 export function flight(plan, { kind = 'bird', span, pairs = 1, gravity = 9.81, air = 1, mass, area } = {}) {
@@ -79,7 +81,11 @@ export function flight(plan, { kind = 'bird', span, pairs = 1, gravity = 9.81, a
   // (Pennycuick's wing loading of about 47 W^(1/3) N/m^2), so wings far too small or large still fly sensibly
   const W = m * gravity, usual = Math.sqrt(2 * 47 * W ** (1 / 3) / (rho * 0.6))
   const cruise = clamp(Math.sqrt(2 * W / (rho * S * K.cl)), usual * 0.7, usual * 1.4), top = Math.max(topFlight(m, gravity), cruise * 1.3)
-  return { kind, mass: m, span: b, area: S, beat, cruise, top, stall: cruise * 0.55 }
+  // nothing heavier than the great pterosaurs flies (about 250 kg in our air), nor anything heavier than the
+  // heaviest burst fliers of its span (a wild turkey: about 4 kg * span^2.6); denser air carries more, stronger
+  // gravity less
+  const carry = air / (gravity / 9.81), canFly = m <= Math.min(300, 4 * b ** 2.6 * Math.sqrt(pairs)) * carry
+  return { kind, mass: m, span: b, area: S, beat, cruise, top, stall: cruise * 0.55, canFly }
 }
 
 /** The first joint of the neck (or head) on the trunk, which turns back up when the trunk levels in flight. */
@@ -120,10 +126,12 @@ function flapper(motion, d) {
   const F = flight(plan, { kind, span, pairs: tandem ? 2 : 1, gravity: g, air: plan.genome?.planet?.air ?? 1 })
   const cruise = d.cruise ?? F.cruise
   // publish the numbers; a body that cannot walk moves at flight speeds
+  const flies = F.canFly && d.flightless !== true
   if (motion.gears) {
     const gr = motion.gears
-    gr.fly = { ...F, cruise }
-    if (!legged) Object.assign(gr, { walk: F.stall * 1.15, trot: cruise * 0.85, run: cruise * 1.15 })
+    gr.fly = { ...F, cruise, canFly: flies }
+    if (!flies) { if (!legged) { const top = topSpeed(F.mass, g); Object.assign(gr, { walk: top * 0.05, trot: top * 0.1, run: top * 0.2 }) } }
+    else if (!legged) Object.assign(gr, { walk: F.stall * 1.15, trot: cruise * 0.85, run: cruise * 1.15 })
     // with feet it walks and trots on the ground; asked to run it takes off, so its run is its cruise
     else { gr.run = cruise; gr.trot = Math.min(gr.trot, cruise / 1.3); gr.walk = Math.min(gr.walk, gr.trot * 0.6) }
   }
@@ -157,7 +165,22 @@ function flapper(motion, d) {
       const ws = Math.hypot(want[0], want[2]), gr = motion.gears ?? {}, steered = Math.abs(want[1]) > 0.02 * size
       const floor = legged ? floorOf() : restY()
       const tooSlow = canHover < 0.5 && Math.hypot(v[0], v[2]) < F.stall && !(want[1] > 0.02 * size)
-      // take off: when asked to climb, or to run (feet), or to move at all (no feet, resting on the ground)
+      // take off: when asked to climb, or to run (feet), or to move at all (no feet, resting on the ground).
+      // Too heavy to fly: it stays down, wings folded, half spread for balance when it runs
+      if (!flies) {
+        state.airborne = 0; state.fly = 0
+        if (!legged) { state.pos[1] = floor; state.vel[1] = 0; pose.root.pos = [...state.pos] }
+        const want2 = legged && ws > (gr.trot ?? size) ? 0.35 : 0
+        spread += (want2 - spread) * (dt > 0 ? 1 - Math.exp(-dt / 0.3) : 1)
+        if (spread < 0.01) { for (const w of wings) foldWing(w, 1); return }
+        phase += F.beat * 0.5 * dt
+        const psi = warp(phase, 0.5) * TAU
+        for (const w of wings) {
+          w.axes.forEach((ax, j) => pose.turn(ax.j, limbTurn(ax, j === 0 ? 0.25 * Math.cos(psi) * spread : 0, 0, 0)))
+          foldWing(w, 1 - spread)
+        }
+        return
+      }
       if (!air) {
         const lift = 0.35 * Math.sqrt(g * size)
         if (legged && (want[1] > 0.02 * size || state.airborne > 0.5)) { air = 1; auto = false; alt = state.pos[1]; avy = Math.max(v[1], lift) }
@@ -315,7 +338,8 @@ function glider(motion, gd) {
   const ratio = gd.ratio ?? 2.5, zs = limbs.map(c => c.point(0)[2]), zmid = zs.length ? (Math.max(...zs) + Math.min(...zs)) / 2 : 0
   if (motion.gears) {
     motion.gears.fly = { ...F, ratio }
-    if (!legged) Object.assign(motion.gears, { walk: F.stall, trot: F.cruise, run: F.cruise * 1.3 })
+    // on the ground a glider climbs and scrambles like a small runner; its glide speeds stay in gears.fly
+    if (!legged) { const top = topSpeed(F.mass, g); Object.assign(motion.gears, { walk: top * 0.15, trot: top * 0.4, run: top * 0.8 }) }
   }
   // each limb swings out to the side, the front ones reaching forward and the hind ones back
   const spreads = limbs.map(c => {
