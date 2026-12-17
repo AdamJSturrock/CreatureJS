@@ -186,3 +186,66 @@ export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, c
   })
 }
 const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
+
+/**
+ * Points packed over the body's own surface by Poisson spacing, on one chain between t = from..to and
+ * within `spread` radians of theta. Returns [{ pos, normal, t, theta, skin, edge }] where edge runs
+ * from 0 at the middle of the patch to 1 at its rim. spacing(t, edge) may vary with place.
+ */
+export function scatter(ctx, { chain, from = 0, to = 1, theta = 0, spread = TAU, spacing, max = 400, rng, round = true }) {
+  const { sink } = ctx, I = sink.tris[SLOT.flesh], end = ctx.flesh.tris[SLOT.flesh], full = spread >= TAU - 1e-3
+  const tc = (from + to) / 2, ht = Math.max(1e-6, Math.abs(to - from) / 2), hs = spread / 2
+  const where = v => {
+    if (sink.info[v * 4] !== chain || sink.info[v * 4 + 2] > 0.5) return -1
+    const t = sink.chainT[v * 4], dth = Math.atan2(Math.sin(sink.chainT[v * 4 + 1] - theta), Math.cos(sink.chainT[v * 4 + 1] - theta))
+    const a = Math.abs(t - tc) / ht, b = full ? 0 : Math.abs(dth) / hs
+    if (a > 1 || b > 1 || sink.info[v * 4 + 3] > 0) return -1
+    return round ? Math.hypot(a, b) : Math.max(a, b)
+  }
+  const tris = [], areas = []
+  let total = 0
+  for (let i = 0; i < end; i += 3) {
+    const a = I[i], b = I[i + 1], c = I[i + 2]
+    if (where(a) < 0 || where(b) < 0 || where(c) < 0 || where(a) > 1 || where(b) > 1 || where(c) > 1) continue
+    const P = k => [sink.position[k * 3], sink.position[k * 3 + 1], sink.position[k * 3 + 2]]
+    const ar = len(cross(sub(P(b), P(a)), sub(P(c), P(a)))) / 2
+    if (ar <= 0) continue
+    total += ar; tris.push(i); areas.push(total)
+  }
+  if (!tris.length) return []
+  const sp0 = typeof spacing === 'function' ? spacing(0.5, 0) : spacing
+  const n = Math.min(max * 8, Math.ceil(total / (sp0 * sp0) * 3) + 8), out = [], cell = sp0 * 0.75, grid = new Map()
+  const key = p => `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)},${Math.floor(p[2] / cell)}`
+  for (let j = 0; j < n && out.length < max; j++) {
+    const x = rng.next() * total
+    let lo = 0, hi = areas.length - 1
+    while (lo < hi) { const m = (lo + hi) >> 1; if (areas[m] < x) lo = m + 1; else hi = m }
+    const i = tris[lo], A = I[i], B = I[i + 1], C = I[i + 2]
+    let u = rng.next(), v = rng.next()
+    if (u + v > 1) { u = 1 - u; v = 1 - v }
+    const w = 1 - u - v, g = (arr, s, k) => arr[A * s + k] * w + arr[B * s + k] * u + arr[C * s + k] * v
+    const pos = [g(sink.position, 3, 0), g(sink.position, 3, 1), g(sink.position, 3, 2)]
+    const t = g(sink.chainT, 4, 0), edge = clamp(where(A) * w + where(B) * u + where(C) * v)
+    const sp = typeof spacing === 'function' ? spacing(clamp((t - Math.min(from, to)) / (2 * ht)), edge) : spacing
+    if (!(sp > 0)) continue
+    // reject if a neighbour is too close
+    let ok = true
+    const r = Math.ceil(sp / cell)
+    const [cx, cy, cz] = [0, 1, 2].map(k => Math.floor(pos[k] / cell))
+    for (let dz = -r; dz <= r && ok; dz++) for (let dy = -r; dy <= r && ok; dy++) for (let dx = -r; dx <= r && ok; dx++) {
+      const list = grid.get(`${cx + dx},${cy + dy},${cz + dz}`)
+      if (list) for (const q of list) if (dist3(q.pos, pos) < Math.min(sp, q.sp)) { ok = false; break }
+    }
+    if (!ok) continue
+    const near = w >= u && w >= v ? A : u >= v ? B : C, normal = norm([g(sink.normal, 3, 0), g(sink.normal, 3, 1), g(sink.normal, 3, 2)])
+    const skin = { joints: [], weights: [] }
+    for (let k = 0; k < 4; k++) if (sink.skinWeight[near * 4 + k] > 0) { skin.joints.push(sink.skinIndex[near * 4 + k]); skin.weights.push(sink.skinWeight[near * 4 + k]) }
+    const q = { pos, normal, t, theta: sink.chainT[near * 4 + 1], skin, edge, sp, f: clamp((t - Math.min(from, to)) / (2 * ht)) }
+    out.push(q)
+    const k = key(pos)
+    if (!grid.has(k)) grid.set(k, [])
+    grid.get(k).push(q)
+  }
+  return out
+}
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])

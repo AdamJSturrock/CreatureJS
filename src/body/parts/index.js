@@ -53,8 +53,9 @@ import { HORNS } from './horns.js'
 import { PLATES } from './plates.js'
 import { SHEETS } from './sheets.js'
 import { BEAKS } from './beaks.js'
+import { STRANDS } from './strands.js'
 
-export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...BEAKS, ...STRANDS, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }
@@ -109,19 +110,25 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
       if (!w) { const p = chain.point(Math.round(clamp(t) * 32) / 32), R = Math.max(chain.radiusAt(t) * Math.max(chain.widthAt(t), chain.heightAt(t)), 1e-4); w = field.near(p[0], p[1], p[2], R * 3.5 + field.kmax + chainLength(chain) / 24); works.set(key, w) }
       return w
     },
+    /** True where a chain is a tube here: built as a sweep, or swept by the mesher at this detail. */
+    tubular(chain, t = 0.5) { return chain.build === 'sweep' || (chain.build === 'field' && (field.upto?.[chain.id] ?? 1) <= t) },
     /** Signed distance to the flesh near anchor a. */
     sdf(p, a) {
       let d = a.work && size(a.work) ? field.eval(p[0], p[1], p[2], a.work) : 1e9
       const c = plan.chains[a.chain]
-      if (c.build === 'sweep') d = Math.min(d, tubeDist(tube(c), p))
+      if (c.build === 'sweep' || (c.build === 'field' && (field.upto?.[c.id] ?? 1) < 1)) d = Math.min(d, tubeDist(tube(c), p))
       return d
     },
     /** Project a point on to the flesh near anchor a, moving mostly along n. Returns { pos, normal }. */
     ground(p, n, a) {
       let q = p
-      for (let i = 0; i < 3; i++) { const d = this.sdf(q, a); if (Math.abs(d) > 1e8) return { pos: p, normal: n }; q = mad(q, n, -d) }
-      const g = this.grad(q, a)
-      return { pos: mad(q, g, -this.sdf(q, a)), normal: g }
+      const d0 = this.sdf(p, a)
+      if (Math.abs(d0) > 1e8) return { pos: p, normal: n }
+      for (let i = 0; i < 3; i++) { const d = i ? this.sdf(q, a) : d0; q = mad(q, n, -d) }
+      const g = this.grad(q, a), out = mad(q, g, -this.sdf(q, a))
+      // a lost projection (no flesh where it was looked for) keeps the point where it was
+      if (Math.hypot(out[0] - p[0], out[1] - p[1], out[2] - p[2]) > Math.abs(d0) * 3 + (a.R ?? 0) * 0.5) return { pos: p, normal: n }
+      return { pos: out, normal: g }
     },
     grad(p, a, e = (a.R ?? 0.01) * 0.04 + 1e-5) {
       const f = (x, y, z) => this.sdf([p[0] + x, p[1] + y, p[2] + z], a)
@@ -132,7 +139,7 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     surf(chain, t, theta) {
       t = clamp(t)
       const c = Math.cos(theta), s = Math.sin(theta)
-      if (chain.build === 'sweep') {
+      if (this.tubular(chain, t)) {
         const r = tubeRow(tube(chain), t), normal = norm(add(scale(r.up, c / r.h), scale(r.side, s / r.w)))
         const pos = mad(mad(r.p, r.up, c * r.r * r.h), r.side, s * r.r * r.w), along = perp(r.dir, normal)
         return { pos, normal, along, side: perp(add(scale(r.up, -s), scale(r.side, c)), normal) }
@@ -158,14 +165,14 @@ export function buildParts(plan, field, sink, { detail = 1, kinds = PARTS } = {}
     anchor(spec) {
       const chain = plan.chains[spec.chain], theta = spec.theta ?? 0
       let t = spec.t
-      if (t === undefined) t = spec.at ? (chain.build === 'field' ? field.along(chain.id, ...spec.at).t : tubeNear(tube(chain), spec.at).t) : 1
+      if (t === undefined) t = spec.at ? (chain.build === 'field' && (field.upto?.[chain.id] ?? 1) > 0 ? field.along(chain.id, ...spec.at).t : tubeNear(tube(chain), spec.at).t) : 1
       const skin = this.skinAt(chain, t)
       if (spec.joint !== undefined) { skin.joints = [spec.joint]; skin.weights = [1] }
       const R = chain.radiusAt(clamp(t)) * Math.max(chain.widthAt(clamp(t)), chain.heightAt(clamp(t)))
       const a = { skin, t, theta, chain: chain.id, R, work: null, ground: chain.build !== 'bones' }
       const p0 = spec.at ?? chain.point(clamp(t))
       a.work = field.near(p0[0], p0[1], p0[2], R * 2.5 + field.kmax + (spec.length ?? spec.radius ?? 0) * plan.unit * 1.5)
-      if (!size(a.work) && chain.build !== 'sweep') a.ground = false
+      if (!size(a.work) && !this.tubular(chain, clamp(t))) a.ground = false
       if (spec.at) {
         const f = chain.frame(clamp(t)), dir = spec.dir ? norm(spec.dir) : f.up
         let normal = dir
