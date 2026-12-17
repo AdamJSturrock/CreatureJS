@@ -51,8 +51,9 @@ import { weigh } from '../mesher.js'
 import * as face from './eyes.js'
 import { HORNS } from './horns.js'
 import { PLATES } from './plates.js'
+import { SHEETS } from './sheets.js'
 
-export const PARTS = { ...HORNS, ...PLATES, ...(face.KINDS ?? { eye: face.eye }) }
+export const PARTS = { ...HORNS, ...PLATES, ...SHEETS, ...(face.KINDS ?? { eye: face.eye }) }
 
 /** Register a part kind from outside the library. */
 export function definePart(kind, build) { PARTS[kind] = build }

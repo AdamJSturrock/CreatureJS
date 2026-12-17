@@ -94,14 +94,14 @@ export function gridNormals(P, rows, cols, wrap = false) {
 
 /**
  * Write a grid of points to the sink as quads.
- * opts: slot, wrap, flip, normals, skin (shared) or skinAt(i, k), meta(i, k) -> { uv, field, chainT, info },
+ * opts: slot, wrap, flip, normals, skin (shared) or skinAt(i, k), meta(i, k, j, back) -> { uv, field, chainT, info },
  *       push(i, k) -> distance to move along the normal (two-faced sheets), skip(i, k) -> true to leave a quad out
  */
 export function emitGrid(sink, P, rows, cols, opts = {}) {
   const wrap = !!opts.wrap, flip = !!opts.flip, N = opts.normals ?? gridNormals(P, rows, cols, wrap)
   const slot = opts.slot ?? SLOT.hard, out = wrap ? cols + 1 : cols, start = sink.count, s = flip ? -1 : 1
   for (let i = 0; i < rows; i++) for (let j = 0; j < out; j++) {
-    const k = j % cols, n = N[i * cols + k], m = opts.meta ? opts.meta(i, k, j) : {}
+    const k = j % cols, n = N[i * cols + k], m = opts.meta ? opts.meta(i, k, j, !!opts.back) : {}
     if (!m.uv) m.uv = [j / Math.max(1, out - 1), i / Math.max(1, rows - 1)]
     const off = opts.push ? opts.push(i, k) : 0, p = off ? mad(P[i * cols + k], n, off) : P[i * cols + k]
     sink.vert(p, s > 0 ? n : scale(n, -1), opts.skinAt ? opts.skinAt(i, k) : opts.skin, m)
