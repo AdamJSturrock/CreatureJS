@@ -243,7 +243,8 @@ export class Handles {
     const g = this.genomeOf(last.design)
     commit(g, labelOf(last.cmd, this.start.design))
     if (last.part && this.app.pick) this.app.pick.selected = last.part
-    show(g, { reason: 'edit' }).then(() => this.refresh())
+    // a limb that gave way (lifted off the ground, or planted) startles the animal
+    show(g, { reason: 'edit' }).then(ok => { this.refresh(); if (ok && last.cmd.op === 'setJob') this.app.creature?.play('startle').catch(() => {}) })
     flash(last.notes[0] ?? labelOf(last.cmd, this.start.design), 3000)
   }
 
@@ -428,10 +429,11 @@ class Overlay {
 #xf-badge button.on { color: #16140f; background: var(--brass); border-color: var(--brass) }
 #xf-badge .jobs { display: flex; gap: 3px }
 #xf-badge .jobs[hidden] { display: none }
-#xf-shelf { position: fixed; z-index: 6; left: 14px; top: 50%; transform: translateY(-40%); display: grid; grid-template-columns: repeat(2, 84px); gap: 6px; padding: 6px; max-height: 60vh; overflow-y: auto; background: rgba(10, 11, 13, 0.55); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); user-select: none }
+#xf-shelf { position: fixed; z-index: 6; left: 14px; top: 118px; display: grid; grid-template-columns: repeat(2, 84px); gap: 6px; padding: 6px; max-height: calc(100vh - 330px); overflow-y: auto; background: rgba(10, 11, 13, 0.55); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); user-select: none }
 #xf-shelf .item { width: 84px; display: grid; gap: 2px; justify-items: center; color: var(--mute); font-size: 10.5px; line-height: 1.15; text-align: center; cursor: grab; user-select: none; touch-action: none }
 #xf-shelf .item:hover { color: var(--ink) }
 #xf-shelf canvas { width: 84px; height: 60px; border-radius: 7px; background: rgba(255, 255, 255, 0.03) }
+@media (max-height: 520px) { #xf-shelf { grid-template-columns: repeat(3, 84px) } }
 @media (max-width: 700px) { #xf-shelf { top: auto; bottom: calc(96px + var(--safe-b)); left: 50%; transform: translateX(-50%); grid-template-columns: none; grid-auto-flow: column; max-width: 94vw; max-height: none; overflow-x: auto } }
 #xf-ghost { position: fixed; z-index: 9; pointer-events: none; opacity: 0.85; transform: translate(-50%, -50%) }
 `
