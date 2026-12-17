@@ -39,7 +39,7 @@ function casquefan(ctx, spec) {
   const skin = ctx.skinAt(chain, t), W = cols + 1
   emitSheet2(sink, P, H, rows + 1, W, {
     up: () => nf, slot: () => SLOT[spec.slot ?? 'hard'], skin: () => skin,
-    meta: (i, k) => { const m = M[i * W + k]; return { uv: [m.v, m.s], chainT: [t, 0, 0, 0], info: [chain.id, 0, 0, 0], field: [lerp(0.55, 1, m.s) * (1 - 0.25 * m.ray), m.ray * 0.5, 0.4, lerp(0.05, 1, smoothstep(0.35, 1, m.s))] } }
+    meta: (i, k) => { const m = M[i * W + k]; return { uv: [m.v, m.s], chainT: [t, 0, 0, 0], info: [chain.id, 0, 0, 0], field: [lerp(0.55, 1, m.s) * (1 - 0.25 * m.ray), m.ray * 0.5, 0.4, lerp(0.05, 1, smoothstep(0.3, 0.72, m.s))] } }
   })
 }
 definePart('casquefan', casquefan)
@@ -74,7 +74,7 @@ export default defineClade({
   archetypes: [
     { name: 'helmkite', size: 1.6, genes: {},
       skin: { scheme: 'slate', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.1, color: 'mark2' }],
-        palette: { dorsal: '#2c3b41', flank: '#3d585b', ventral: '#968a74', mark2: '#9a8e78', limb: '#3b3532', extremity: '#1f1b19', accent: '#c4562a', hard: '#4f5e58', hardTip: '#b5532a', membrane: '#a9aea6', iris: '#6a3c16', sclera: '#211d1a', inner: '#6b2a22' } } },
+        palette: { dorsal: '#2c3b41', flank: '#3d585b', ventral: '#968a74', mark2: '#9a8e78', limb: '#3b3532', extremity: '#1f1b19', accent: '#c4562a', hard: '#4f5e58', hardTip: '#c95a2a', membrane: '#a9aea6', iris: '#6a3c16', sclera: '#211d1a', inner: '#6b2a22' } } },
     { name: 'sawbill', size: 1.2, genes: { 'snout.length': 1.38, 'beak.hook': 0.65, 'beak.teeth': 11, 'casque.size': 0.6, 'casque.windows': 3, 'wings.chord': 0.85, 'neck.length': 1.3, 'tail.length': 1.2, 'fan.size': 0.75 },
       skin: { scheme: 'forest', covering: 'feather', pattern: [{ kind: 'bellyLine', coverage: 0.4, color: 'mark2' }, { kind: 'stripes', coverage: 0.4 }], palette: { hard: '#4a4638', hardTip: '#a8842e', membrane: '#8e8f78', sclera: '#26241f', extremity: '#1f1d18' } } },
     { name: 'lanternhelm', size: 2.2, genes: { 'casque.size': 1.5, 'casque.windows': 8, 'casque.sweep': 0.9, 'snout.length': 0.8, 'beak.teeth': 5, 'body.bulk': 1.15, 'ruff.size': 1.5, 'fan.size': 1.35, 'hindwings.size': 1.1 },
@@ -204,11 +204,11 @@ export default defineClade({
     })
 
     // Tail: a feathered rod falling back from the rump to a broad vertical fan.
-    const TL = 1.12 * g('tail.length') * (1 - young * 0.2), fanK = g('fan.size') * (1 - young * 0.3)
+    const TL = g('tail.length') * (1 - young * 0.2), fanK = g('fan.size') * (1 - young * 0.3)
     const tp = [[0, 1.0, -0.04], [0, 0.86, -0.38], [0, 0.71, -0.76], [0, 0.63, -1.12], [0, 0.68, -1.42]].map(([x, y, z]) => lift([x * 0, 1.0 + (y - 1.0) * TL, z * TL], 0.3)).map((p, i) => [0.025 * Math.sin(i * 1.3), p[1], p[2]])
     const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: tp, radius: [0.13, 0.08, 0.064, 0.055, 0.045].map(r => r * bulk ** 0.5), height: 1.1, width: 0.9, blend: 0.1,
       limits: [{ max: 0.45 }], style: { spring: { hz: 1.6, zeta: 0.5, sag: 0.05 } } })
-    b.part('casquefan', { on: tail, t: 1, dir: norm(sub(tp[4], tp[3])), plane: [0, 1, 0], length: 0.92 * fanK, spread: 1.6, rays: 12, scallop: 0.1, cup: 0.12, slot: 'hard' })
+    b.part('casquefan', { on: tail, t: 1, dir: norm(sub(tp[4], tp[3])), plane: [0, 1, 0], length: 0.85 * fanK, spread: 1.65, rays: 12, scallop: 0.1, cup: 0.12, slot: 'hard' })
 
     // Legs: feathered thighs, scaly shanks, dangling raptor feet.
     const LG = g('legs.length') * (allo.limbLength ?? 1), CL = g('claws.size'), lr = allo.limb ?? 1
