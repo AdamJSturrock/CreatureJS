@@ -37,7 +37,7 @@ const browser = await chromium.launch({
   args: args.soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox']
     : ['--use-angle=metal', '--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-features=WebGPU', '--disable-gpu-sandbox']
 })
-const W = args.soft ? 720 : 1440, H = args.soft ? 450 : 900
+const W = args.soft ? 1100 : 1440, H = args.soft ? 690 : 900
 const errors = [], log = []
 const report = {}
 async function page(viewport, opts = {}) {
@@ -144,6 +144,29 @@ async function run(step) {
       const frames = await p.evaluate(() => window.__frames)
       report.drag = { changed: before !== after, handle: h.id, long: frames.filter(f => f > 50).length, worst: Math.round(Math.max(...frames)), frames: frames.length }
       await shot(p, 'drag-after')
+      await p.close()
+    } else if (step === 'edit') {
+      const p = await page({ width: W, height: H })
+      await settle(p, args.soft ? 6000 : 2000)
+      await p.click('#tabs button[data-tab="edit"]'); await settle(p, 800)
+      const before = await p.evaluate(() => JSON.stringify(studio.genome.skin.design))
+      // Open a part with tools (a tail or a limb) and make it longer.
+      const heads = await p.locator('.part-head').count()
+      await p.locator('.part-head').nth(Math.min(heads - 1, 3)).click(); await settle(p, 400)
+      await shot(p, 'edit-open')
+      await p.locator('.part-tools button', { hasText: 'Longer' }).click()
+      await p.waitForFunction(b => JSON.stringify(studio.genome.skin.design) !== b, before, { timeout: 20000 })
+      await settle(p, args.soft ? 9000 : 2500)
+      await shot(p, 'edit-longer')
+      const after = await p.evaluate(() => ({ undo: !document.querySelector('#undo').disabled, hint: document.querySelector('#hint').textContent, tris: studio.stats.build.triangles }))
+      // Keep a part and roll a new animal round it.
+      await p.locator('.part-tools button', { hasText: 'Keep' }).click(); await settle(p, 800)
+      const kept = await p.evaluate(() => studio.genome.skin.design.keep)
+      await p.keyboard.press('Space'); await settle(p, args.soft ? 14000 : 4000)
+      const rolled = await p.evaluate(() => ({ name: document.querySelector('#name').textContent, keep: studio.genome.skin.design?.keep }))
+      await shot(p, 'edit-rolled')
+      await p.keyboard.press('Control+z'); await settle(p, args.soft ? 9000 : 2500)
+      report.edit = { ...after, kept, rolled, undone: await p.evaluate(b => JSON.stringify(studio.genome.skin.design) !== b, before) }
       await p.close()
     } else if (step === 'tabs') {
       const p = await page({ width: W, height: H })

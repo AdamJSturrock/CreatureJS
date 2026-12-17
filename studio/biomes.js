@@ -15,7 +15,7 @@ export const BIOMES = {
   slate: { ground: [0x25282a, 0x3a3e40, 0x4f5a45], props: 'rocks', sky: [0x06080a, 0x181d22], key: 0xffecd6, rim: 0xa8c8ff, haze: 0.5 },
   embers: { ground: [0x121010, 0x1f1b19, 0x3a2a22], props: 'vents', sky: [0x080505, 0x1d0f0b], key: 0xffc896, rim: 0xff8a50, haze: 0.6 },
   mire: { ground: [0x1a1c12, 0x2a2b1a, 0x3d3a22], props: 'reeds', sky: [0x05070a, 0x161a14], key: 0xffefd0, rim: 0xb0d0b0, haze: 0.75 },
-  dusk: { ground: [0x1f1a22, 0x2e2630, 0x433848], props: 'crystals', sky: [0x07060c, 0x231a2c], key: 0xffd6c2, rim: 0xb3a2ff, haze: 0.5 },
+  dusk: { ground: [0x15121a, 0x211b25, 0x312a37], props: 'crystals', sky: [0x07060c, 0x231a2c], key: 0xffd6c2, rim: 0xb3a2ff, haze: 0.5 },
   bone: { ground: [0x6b6457, 0x8a8170, 0xa39a86], props: 'bones', sky: [0x0b0a0a, 0x2b2824], key: 0xfff0dc, rim: 0xb4c6ff, haze: 0.4 },
   cave: { ground: [0x121114, 0x1d1b20, 0x2e2a33], props: 'fungus', sky: [0x030304, 0x0c0b10], key: 0xe8f0ff, rim: 0x8cffd2, haze: 0.7 },
   ochre: { ground: [0x4a2a1a, 0x6a3f26, 0x86573a], props: 'rocks', sky: [0x0b0807, 0x2e1d16], key: 0xffdcb4, rim: 0x9cc2ff, haze: 0.45 },

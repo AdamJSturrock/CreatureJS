@@ -110,7 +110,8 @@ export async function show(genome, { reason = 'edit', quality, lane } = {}) {
  * wish holds parts or traits to keep (see src/wild/invent.js), e.g. from locked parts.
  */
 export async function invent(seed = freshSeed(), wish = app.wish?.() ?? {}) {
-  const r = await app.builder.send({ type: 'invent', seed, wish, lane: 'invent' })
+  const from = app.genome?.skin?.design
+  const r = await app.builder.send({ type: 'invent', seed, wish, from: from?.keep?.length ? from : null, lane: 'invent' })
   return named(r.genome)
 }
 
@@ -358,6 +359,7 @@ function setPointer(e) {
 
 /** Open a tool panel by name, or close the panel with null. */
 export async function openTab(name) {
+  if (name === 'shape') name = 'edit'
   app.panel?.close?.()
   app.panel = null
   app.tab = name
@@ -409,12 +411,15 @@ function frame() {
   app.crowd.update(dt)
   app.emit('frame', dt)
   if (c) {
-    const b = c.plan.bounds, s = app.scale
-    centre.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2).multiplyScalar(s).applyQuaternion(c.quaternion).add(c.position)
-    const dx = b.max[0] - b.min[0], dy = b.max[1] - b.min[1], dz = b.max[2] - b.min[2]
+    // Frame the whole body as built, legs and horns included, in its bind pose.
+    const g = c.mesh.geometry, s = app.scale
+    if (!g.boundingBox) g.computeBoundingBox()
+    const b = g.boundingBox
+    centre.copy(b.min).add(b.max).multiplyScalar(0.5 * s).applyQuaternion(c.quaternion).add(c.position)
+    const dx = b.max.x - b.min.x, dy = b.max.y - b.min.y, dz = b.max.z - b.min.z
     const view = app.view ??= {}
     view.position = c.position; view.centre = centre; view.heading = c.motion.state.heading; view.grounded = c.plan.grounded
-    view.radius = Math.max(0.5 * Math.hypot(dx, dy * 1.2, dz) * 0.82 * s, app.extraRadius ?? 0)
+    view.radius = Math.max(0.5 * Math.hypot(dx, dy * 1.15, dz) * 0.9 * s, app.extraRadius ?? 0)
     view.footprint = [Math.max(dx, dz * 0.2) * s, dz * s]
     view.groundAt = (x, z) => stage.terrain.height(x, z)
     frameFigure(view)

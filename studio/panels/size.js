@@ -18,6 +18,8 @@ export function open(app, root) {
   app.figures.on = true
   app.still = true
   const big = el('div.big-number'), versus = el('div.versus')
+  const clamp = s => Math.min(range.max, Math.max(range.min, s))
+  const round = s => +s.toPrecision(3)
   const a = toFrac(range.min) * 100, b = toFrac(range.max) * 100
   const live = () => structuredClone(app.genome)
   const size = slider({
@@ -41,8 +43,6 @@ export function open(app, root) {
     try { if (app.plan && Math.abs(app.plan.size - g.size) / g.size < 0.01) mass = ' · ' + fmtMass(measurePlan(app.plan).mass) } catch { mass = '' }
     versus.textContent = compare(g.size) + mass
   }
-  const clamp = s => Math.min(range.max, Math.max(range.min, s))
-  const round = s => +s.toPrecision(3)
   text(app.genome)
   app.setSizeFraction = v => { const g = live(); g.size = round(clamp(toSize(v))); size.set(v); text(g); commit(g, 'Size'); return show(g, { reason: 'edit' }) }
   const off = app.on('creature', c => { text(c.genome); if (document.activeElement !== size.input) size.set(toFrac(c.genome.size)) })

@@ -171,7 +171,8 @@ const wildOf = () => wildModule ??= import('../src/wild/index.js')
 // A new wild animal: invented, judged and resolved, so the main thread never runs the generator.
 async function inventJob(job) {
   const W = await wildOf(), t0 = performance.now()
-  const design = W.wild(job.seed, job.wish ?? {})
+  // With kept parts, roll round them; otherwise a free invention.
+  const design = job.from?.keep?.length ? (await import('../src/editor/index.js')).rollKept(job.from, job.seed).design : W.wild(job.seed, job.wish ?? {})
   self.postMessage({ id: job.id, genome: resolveGenome(W.wildGenome(design, job.extra ?? {})), ms: performance.now() - t0 })
 }
 

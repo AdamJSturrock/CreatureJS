@@ -59,13 +59,13 @@ export class Stage {
     scene.environmentIntensity = 0.18
 
     // Soft key as a spot: a pool of light that follows the animal, so it stands in a lit clearing.
-    const key = this.key = new THREE.SpotLight(0xffe6c8, 9, 0, 0.55, 0.85, 0)
+    const key = this.key = new THREE.SpotLight(0xffe6c8, 7, 0, 0.34, 1, 0)
     key.castShadow = true
     key.shadow.mapSize.set(2048, 2048)
     key.shadow.bias = -0.0003
     key.shadow.radius = 6
     this.rim = new THREE.DirectionalLight(0x9cc0ff, 4.5)
-    this.fill = new THREE.HemisphereLight(0x6f8098, 0x1c1814, 0.55)
+    this.fill = new THREE.HemisphereLight(0x6f8098, 0x1c1814, 0.32)
     this.under = new THREE.DirectionalLight(0x6a7f99, 0.35)
     scene.add(key, key.target, this.rim, this.rim.target, this.fill, this.under, this.under.target)
 
@@ -149,7 +149,7 @@ export class Stage {
     this.scene.environmentIntensity = home.water ? 0.1 : home.air ? 0.35 : 0.18
     this.groundTint.caustic.value = home.water ? 1 : 0
     this.groundTint.light.value.setHex(home.key)
-    this.fill.intensity = home.air ? 1.1 : home.water ? 0.7 : 0.55
+    this.fill.intensity = home.air ? 1.1 : home.water ? 0.6 : 0.32
   }
 
   _makeGround(size, home) {
@@ -207,7 +207,7 @@ export class Stage {
       const viewDir = tmp.copy(cam.position).sub(c.centre).setY(0).normalize()
       const side = tmp2.set(-viewDir.z, 0, viewDir.x)
       k.position.copy(c.centre).addScaledVector(viewDir, s * 3.2).addScaledVector(side, -s * 3.6).setY(c.centre.y + s * 6.5)
-      k.angle = 0.42
+      k.angle = 0.34
       k.shadow.camera.near = s * 2; k.shadow.camera.far = s * 20
       k.shadow.normalBias = s * 0.004
       this.rim.target.position.copy(c.centre)
@@ -272,6 +272,7 @@ export class CameraRig {
     this.aspect = 1
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     this.offset = new THREE.Vector3()
+    this.aim = new THREE.Vector3()
     this.snap = true
   }
   /** Turn by pointer pixels. */
@@ -297,10 +298,11 @@ export class CameraRig {
     this.pitch += (this.want.pitch - this.pitch) * k
     this.zoom += (this.want.zoom - this.zoom) * k
     const fov = this.camera.fov * Math.PI / 180, fit = c.radius / Math.sin(Math.min(fov, fov * this.aspect) / 2)
-    const want = fit * 0.92 * this.zoom
+    const want = fit * 1.22 * this.zoom
     this.dist = this.snap ? want : this.dist + (want - this.dist) * (1 - Math.exp(-dt * 2.2))
-    if (this.snap) this.target.copy(c.centre)
-    else this.target.lerp(c.centre, 1 - Math.exp(-dt * 6))
+    const aim = this.aim.copy(c.centre).setY(c.centre.y + c.radius * 0.16)
+    if (this.snap) this.target.copy(aim)
+    else this.target.lerp(aim, 1 - Math.exp(-dt * 6))
     this.snap = false
     const a = this.ref + this.yaw, cp = Math.cos(this.pitch)
     this.offset.set(Math.sin(a) * cp, Math.sin(this.pitch), Math.cos(a) * cp).multiplyScalar(this.dist)
