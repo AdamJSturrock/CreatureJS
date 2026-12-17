@@ -213,8 +213,8 @@ export default defineClade({
     b.part('plate', { on: hd, t: 0.3, theta: 0, length: 0.36 * L * psz, width: 0.75 * L, thickness: 0.035 * L, dome: 0.4, keel: 1.2, tilt: 0.4, lift: 0.04, shed: 1, point: 0.3, scallop: 0.12, scallops: 2, cells: 4 })
     // the painted stripe down the middle of the visor
     const stripe = g('stripe.size')
-    if (stripe > 0.05) b.part('horn', { on: hd, t: 0.7, theta: 0, dir: norm(sub(P(0, 0.34, 0.25), P(0, 0.26, 0.7))), bend: norm(sub(P(0, -1, 0), P(0, 0, 0))), length: 0.45 * L, radius: 0.016 * L * stripe,
-      flat: 2.4, curve: 0.45, sink: -2.6, blunt: 0.6, ridge: 0, slot: 'membrane', collar: false, sides: 6, rings: 6 })
+    if (stripe > 0.05) b.part('horn', { on: hd, at: P(0, 0.41, 0.76), dir: norm(sub(P(0, 0.47, 0.42), P(0, 0.41, 0.76))), bend: norm(sub(P(0, -1, 0), P(0, 0, 0))), length: 0.3 * L, radius: 0.017 * L * stripe,
+      flat: 2.4, curve: 0.5, sink: 0, blunt: 0.6, ridge: 0, slot: 'membrane', collar: false, sides: 6, rings: 6 })
     const h = { head: hd }
 
     // ---- armour: shingles over the crown, the back and the outer arms -------------------
@@ -248,7 +248,7 @@ export default defineClade({
     for (const { c, s } of arms) lock(c, { from: 0.06, to: 0.6, theta: -s * 1.1, spread: 1.5, length: 0.13 * fur, width: 0.045, count: 24, droop: 1 })
     for (const { c } of legs) lock(c, { from: 0.05, to: 0.6, theta: Math.PI * 0.9, spread: 2.6, length: 0.12 * fur, width: 0.045, count: 22, droop: 1 })
     const ruff = g('ruff.size')
-    if (ruff > 0.05) b.pair(s => lock(hd, { from: 0.18, to: 0.55, theta: s * 1.9, spread: 0.9, length: 0.32 * L * ruff * fur ** 0.5, width: 0.05 * L, count: 20, flow: [s * 0.5, -0.6, -0.6], droop: 0.5, lift: 0.5 }))
+    if (ruff > 0.05) b.pair(s => lock(hd, { from: 0.35, to: 0.75, theta: s * 1.75, spread: 1.0, length: 0.42 * L * ruff * fur ** 0.5, width: 0.07 * L, count: 26, flow: [s * 0.6, -0.5, -0.5], droop: 0.7, lift: 0.45, clump: 0.8 }))
 
     // ---- sockets and motion hints ------------------------------------------------------
     for (const { c, s, pts } of arms) b.socket(s > 0 ? 'hand.L' : 'hand.R', { on: c, at: pts[3], dir: [0, 0, 1] })
@@ -269,9 +269,9 @@ export default defineClade({
 
 // One look per sub-species. The stripe takes the membrane colour.
 const SKINS = {
-  vaultback: { scheme: 'forest', palette: { dorsal: 0x3a2f28, flank: 0x463a31, ventral: 0x8c8477, limb: 0x3c322b, extremity: 0x2a221d, hard: 0x30271f, hardTip: 0x5a4c3e, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
-  cragmauler: { scheme: 'ash', palette: { dorsal: 0x26221f, flank: 0x302b27, ventral: 0x6a645c, limb: 0x2a2521, extremity: 0x1a1715, hard: 0x2a2420, hardTip: 0x5a5048, membrane: 0x9a3a22, iris: 0xd89a3a } },
-  frostvault: { scheme: 'tundra', palette: { dorsal: 0xb8b4ac, flank: 0xc8c4bc, ventral: 0xdedad2, limb: 0xa8a49c, extremity: 0x3a3632, hard: 0x3e3a36, hardTip: 0x8a847a, membrane: 0x2f5f8a, iris: 0xd8a040 } },
-  loftreacher: { scheme: 'dusk', palette: { dorsal: 0x3a3040, flank: 0x463c4a, ventral: 0x8a8290, limb: 0x3a3240, extremity: 0x241e28, hard: 0x3a3236, hardTip: 0x7a6e70, membrane: 0xd8a83a, iris: 0xe0b040 } },
-  emberbrow: { scheme: 'rust', palette: { dorsal: 0x3e2a22, flank: 0x4a3328, ventral: 0x8a7462, limb: 0x3e2b23, extremity: 0x24180f, hard: 0x382a22, hardTip: 0x7a6250, membrane: 0xe0501c, iris: 0xe08a2a } }
+  vaultback: { scheme: 'forest', palette: { dorsal: 0x3a2f28, flank: 0x463a31, ventral: 0x8c8477, limb: 0x3c322b, extremity: 0x4a4540, hard: 0x2e251e, hardTip: 0x4e4236, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
+  cragmauler: { scheme: 'ash', palette: { dorsal: 0x26221f, flank: 0x302b27, ventral: 0x6a645c, limb: 0x2a2521, extremity: 0x3a3632, hard: 0x221e1b, hardTip: 0x443c35, membrane: 0x9a3a22, iris: 0xd89a3a } },
+  frostvault: { scheme: 'tundra', palette: { dorsal: 0xa29e96, flank: 0xb2aea6, ventral: 0xc8c4bb, limb: 0x948f88, extremity: 0x3a3632, hard: 0x2e2a27, hardTip: 0x56504a, membrane: 0x2f5f8a, iris: 0xd8a040 } },
+  loftreacher: { scheme: 'slate', palette: { dorsal: 0x2e2a26, flank: 0x38332e, ventral: 0x6e665c, limb: 0x2e2925, extremity: 0x3a3632, hard: 0x2a2520, hardTip: 0x4a423a, membrane: 0xd8a83a, iris: 0xe0b040 } },
+  emberbrow: { scheme: 'rust', palette: { dorsal: 0x33241d, flank: 0x3e2c23, ventral: 0x7a6656, limb: 0x33251e, extremity: 0x3e342e, hard: 0x2a201a, hardTip: 0x4e4036, membrane: 0xe0501c, iris: 0xe08a2a } }
 }
