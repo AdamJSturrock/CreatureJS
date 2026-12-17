@@ -181,6 +181,11 @@ const FRAG_EMISSIVE = /* glsl */`
 }
 `
 
+// Occlusion is already in the albedo; creases also must not mirror the sky.
+const FRAG_AO = /* glsl */`
+reflectedLight.indirectSpecular *= mix(0.12, 1.0, smoothstep(0.15, 0.85, xField.x)) * mix(0.6, 1.0, xHeight);
+`
+
 function common(look, uniforms, kind) {
   const u = {
     uTime: uniforms.time, uGlow: uniforms.glow, uGlowDriven: uniforms.glowDriven ?? { value: 0 },
@@ -213,6 +218,7 @@ function extend(mat, look, uniforms, kind) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nbool xHasDetail = dot(xDetailN, xDetailN) > 0.5;\n' + FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)
   }
   mat.customProgramCacheKey = () => 'xeno-' + kind + '-' + detail + (map ? '-tex' : '')
   return mat

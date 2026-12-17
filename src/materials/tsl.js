@@ -83,6 +83,9 @@ function surfaceNodes(mat, look, u, kind) {
   mat.colorNode = mix(ground, mark, markK).mul(shade)
   mat.roughnessNode = surface.x.mul(n01(pb.mul(23)).mul(0.24).add(0.88)).add(float(1).sub(height).mul(amt).mul(0.18)).clamp(0.03, 1)
 
+  // Occlusion is already in the albedo; this keeps creases from mirroring the sky.
+  mat.aoNode = smoothstep(0.15, 0.85, field.x).mul(0.5).add(0.5)
+
   // Relief normal: the bind-space height gradient, carried to screen space by the chain rule, then Mikkelsen's surface gradient.
   mat.normalNode = Fn(() => {
     const N = normalView.toVar()
