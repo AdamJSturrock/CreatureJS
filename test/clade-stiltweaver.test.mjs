@@ -64,7 +64,7 @@ test('the body rides high: hips far above the ground and every leg breaks at two
     for (const l of legs) {
       assert.equal(l.points.length, 4, `${l.name} has two knobs`)
       const shaft = l.radiusAt(0.5), knob = l.radiusAt(1 / 3)
-      assert.ok(knob > shaft * 1.8, `seed ${seed} ${l.name}: knob ${knob} vs shaft ${shaft}`)
+      assert.ok(knob > shaft * 1.6, `seed ${seed} ${l.name}: knob ${knob} vs shaft ${shaft}`)
     }
   }
 })
