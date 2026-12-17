@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xenofauna gallery</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #15171a; color: #d8d4cc; font: 13px/1.4 system-ui, sans-serif; overflow: hidden }
+    canvas { display: block }
+    #ui { position: fixed; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100% - 24px) }
+    #ui select, #ui input, #ui button { background: #23262b; color: inherit; border: 1px solid #3a3e45; border-radius: 4px; padding: 4px 8px; font: inherit }
+    #ui input[type=number] { width: 70px }
+    #ui button:hover { background: #2e3238 }
+    #info { position: fixed; bottom: 12px; left: 12px; opacity: 0.8; white-space: pre }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "xenofauna": "../src/index.js"
+    }
+  }
+  </script>
+</head>
+<body>
+<div id="ui">
+  <select id="clade"></select>
+  <input id="seed" type="number" value="1" min="1" title="seed">
+  <button id="next">Next seed</button>
+  <select id="move"><option value="0">Stand</option><option value="walk" selected>Walk</option><option value="trot">Trot</option><option value="run">Run</option></select>
+  <select id="light"><option>studio</option><option>rim</option><option>dusk</option></select>
+  <select id="quality"><option>hero</option><option selected>game</option><option>herd</option><option>far</option></select>
+  <select id="actions"><option value="">Play an action</option></select>
+</div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { createCreature, CLADES } from 'xenofauna'
+
+const params = new URLSearchParams(location.search)
+const $ = id => document.getElementById(id)
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.toneMapping = THREE.AgXToneMapping
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFShadowMap
+document.body.append(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.02, 2000)
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+
+const LIGHTS = {
+  studio: { bg: 0x6c6f73, floor: 0x5d5e60, env: 0.55, key: [0xfff3e6, 2.6, [3, 5, 4]], rim: [0xcfe0ff, 2.2, [-3, 3.5, -4]], fill: [0xbcc8d6, 0x4a4540, 0.35] },
+  rim: { bg: 0x16181c, floor: 0x222326, env: 0.12, key: [0xffe2c4, 0.9, [2.5, 2, 4]], rim: [0xffd6a8, 7, [-0.5, 2.4, -5]], fill: [0x6070a0, 0x101010, 0.15] },
+  dusk: { bg: 0x2c3548, floor: 0x3a3630, env: 0.3, key: [0xff9a55, 3.2, [-6, 1.6, 3]], rim: [0x7f9cff, 1.6, [3, 3, -4]], fill: [0x5a6e9a, 0x2a1e18, 0.5] }
+}
+const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), rim = new THREE.DirectionalLight()
+key.castShadow = true
+key.shadow.mapSize.set(2048, 2048)
+key.shadow.radius = 5
+key.shadow.bias = -0.0004
+key.shadow.normalBias = 0.02
+scene.add(hemi, key, key.target, rim, rim.target)
+const floorMat = new THREE.MeshStandardMaterial({ roughness: 0.92 })
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorMat)
+floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
+scene.add(floor)
+
+function setLight(name) {
+  const L = LIGHTS[name]
+  scene.background = new THREE.Color(L.bg)
+  scene.environmentIntensity = L.env
+  floorMat.color.set(L.floor)
+  hemi.color.set(L.fill[0]); hemi.groundColor.set(L.fill[1]); hemi.intensity = L.fill[2]
+  key.color.set(L.key[0]); key.intensity = L.key[1]; key.userData.dir = new THREE.Vector3(...L.key[2]).normalize()
+  rim.color.set(L.rim[0]); rim.intensity = L.rim[1]; rim.userData.dir = new THREE.Vector3(...L.rim[2]).normalize()
+}
+
+for (const id of CLADES.keys()) $('clade').append(new Option(CLADES.get(id).name ?? id, id))
+if (params.get('clade')) $('clade').value = params.get('clade')
+if (params.get('seed')) $('seed').value = params.get('seed')
+if (params.get('light')) $('light').value = params.get('light')
+
+let beast = null, size = 1
+function grow() {
+  if (beast) beast.dispose()
+  const t0 = performance.now()
+  beast = createCreature({ clade: $('clade').value, seed: +$('seed').value }, { renderer, quality: $('quality').value })
+  const ms = performance.now() - t0
+  scene.add(beast)
+  size = beast.genome.size
+  const S = Math.max(size, 0.3)
+  camera.position.set(S * 1.4, S * 0.6, S * 1.8)
+  controls.target.set(0, S * 0.25, 0)
+  floor.scale.setScalar(S * 200)
+  const sc = key.shadow.camera
+  sc.left = sc.bottom = -S * 1.5; sc.right = sc.top = S * 1.5; sc.far = S * 12; sc.updateProjectionMatrix()
+  $('actions').length = 1
+  for (const a of beast.motion.actions ?? []) $('actions').append(new Option(a, a))
+  $('info').textContent = `${beast.genome.clade} / ${beast.genome.archetype}   ${size.toFixed(2)} m   ${beast.triangles} triangles   ${beast.bones.length} joints   grown in ${ms.toFixed(0)} ms`
+  history.replaceState(null, '', `?clade=${beast.genome.clade}&seed=${$('seed').value}&light=${$('light').value}`)
+}
+
+$('clade').onchange = $('seed').onchange = $('quality').onchange = grow
+$('next').onclick = () => { $('seed').value = +$('seed').value + 1; grow() }
+$('light').onchange = () => setLight($('light').value)
+$('actions').onchange = () => { if ($('actions').value) beast.play($('actions').value); $('actions').value = '' }
+setLight($('light').value)
+grow()
+
+// Walk round a circle so the camera can follow at an easy angle.
+const clock = new THREE.Clock()
+let angle = 0
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), move = $('move').value
+  const speed = move === '0' ? 0 : beast.motion.gears?.[move] ?? 0.4 * size
+  const radius = Math.max(size * 2.5, 1)
+  angle += dt * speed / radius
+  const v = speed ? [Math.cos(angle) * speed, 0, -Math.sin(angle) * speed] : [0, 0, 0]
+  const before = beast.position.clone()
+  beast.update(dt, { velocity: v, lookAt: camera.position })
+  const moved = beast.position.clone().sub(before)
+  camera.position.add(moved); controls.target.add(moved)
+  const c = beast.position
+  key.position.copy(c).addScaledVector(key.userData.dir, size * 4); key.target.position.copy(c)
+  rim.position.copy(c).addScaledVector(rim.userData.dir, size * 4); rim.target.position.copy(c)
+  floor.position.set(c.x, 0, c.z)
+  controls.update()
+  renderer.render(scene, camera)
+})
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+})
+</script>
+</body>
+</html>
