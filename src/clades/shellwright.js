@@ -196,24 +196,19 @@ export default defineClade({
         f < 0.06 ? 1.5 : f < 0.16 ? 0.92 : f < 0.3 ? 1.08 : lerp(1.0, 0.7, (f - 0.3) / 0.7),
         f < 0.06 ? 0.82 : f < 0.16 ? 0.6 : f < 0.3 ? 0.7 : lerp(0.64, 0.09, ((f - 0.3) / 0.7) ** 0.8)
       ][i])
+      // bones only: the leg is an exoskeleton of rigid shells, one per segment, cuffed at every hinge
       const leg = b.chain({
-        name: 'leg' + (p + 1) + n, role: 'leg', order: p, on: spine, at: clamp(0.5 + zRoot[p] * 0.6), points: pts,
-        joints: 4, radius, width: 0.8, height: 1.35, build: 'sweep', blend: 0.02, limits: hinges(joints), style: { sides: 7, kit: 'arched' }
+        name: 'leg' + (p + 1) + n, role: 'leg', order: p, on: spine, at: clamp(0.5 + zRoot[p] * 0.6), points: joints,
+        build: 'bones', limits: hinges(joints), style: { kit: 'arched' }
       })
       b.foot(leg, { radius: 0.012, kind: 'point' })
+      b.part('exo', { on: leg, radius: [1.3 * rf, 1.2 * rf, 0.95 * rf, 0.62 * rf], cuff: 0.38, keel: 0.25, flat: 0.8, theta: 0,
+        spines: [0, Math.ceil(nSp / 2), nSp, 2], spine: 0.9 * spL, splay: 0.3, sides: 8, rows: 7 })
       // coxa: a fleshy socket where the leg leaves the body
       b.mass({ on: spine, at: mix(root, joints[1], 0.5), r: [0.08 * thick, 0.065 * thick, 0.08 * thick], rot: qLook(norm(sub(joints[1], root))), blend: 0.04 })
-      // thorn on the crown of the knee, spines down the convex edge of the shin
-      b.part('spike', { on: leg, t: 0.51, theta: 0, length: 0.09 * spL, radius: 0.02 * thick, lean: 0.35, curve: 0.35, sides: 6 })
-      // a double row of spines down the convex edge of the shin, a sparser one under it and along the femur
-      for (let k = 0; k < nSp; k++) {
-        const t = 0.56 + (k + 0.5) / nSp * 0.22
-        b.part('spike', { on: leg, t, theta: k % 2 ? 0.42 : -0.42, length: 0.05 * spL * (1 - k / nSp * 0.45), radius: 0.009 * thick, lean: 1, curve: 0.35, sides: 4, rings: 3 })
-      }
-      for (let k = 0; k < Math.ceil(nSp / 2); k++) {
-        b.part('spike', { on: leg, t: 0.33 + k / Math.max(1, nSp / 2) * 0.14, theta: 0, length: 0.03 * spL, radius: 0.007 * thick, lean: 0.9, curve: 0.2, sides: 4, rings: 3 })
-        b.part('spike', { on: leg, t: 0.6 + k / Math.max(1, nSp / 2) * 0.16, theta: Math.PI, length: 0.025 * spL, radius: 0.006 * thick, lean: 1.1, curve: 0.2, sides: 4, rings: 3 })
-      }
+      // a horn on the crown of the knee
+      const kd = norm(sub(joints[2], joints[1])), ku = norm(add([0, 1, 0], scale(out, 0.35)))
+      b.part('spike', { on: leg, at: mad(joints[2], ku, rf * 1.1), dir: norm(add(ku, scale(kd, 0.3))), length: 0.09 * spL, radius: 0.02 * thick, curve: 0.3, sides: 6, joint: leg.joints[2] })
     })
 
     // ---- claws: one crusher, one slender picker
