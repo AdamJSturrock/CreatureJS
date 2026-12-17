@@ -189,7 +189,7 @@ function lid(ctx, spec, which) {
 /** A round rim of flesh behind the ball, for eyes on stalks. Same profile as a lid. */
 function cup(ctx, spec) {
   const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir)
-  const rows = profile(ctx.detail, 0.12, 0.8), sides = Math.max(12, Math.round(22 * ctx.detail)), m0 = 62 * D, start = sink.count, nr = rows.length
+  const rows = profile(ctx.detail, 0.14, 0.8), sides = Math.max(12, Math.round(22 * ctx.detail)), m0 = (spec.iris ?? 0.62) * 90 * D * 1.05, start = sink.count, nr = rows.length
   const region = Math.max(0, plan.regions.indexOf('lid'))
   for (let k = 0; k <= sides; k++) {
     const ps = k / sides * TAU

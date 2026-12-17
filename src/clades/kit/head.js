@@ -35,6 +35,7 @@
 // Sockets: mouth, eyes, muzzle, throat.
 
 import { add, scale, mad, norm, cross, perp, dot, mix, clamp, lerp, qAxis, qLook, TAU } from '../../core/math.js'
+import { Field } from '../../body/field.js'
 
 const D = Math.PI / 180
 
@@ -45,7 +46,7 @@ const D = Math.PI / 180
  * margin, 0.5 a flat one. brow: weight of the brow ridge.
  */
 export const TEMPERS = {
-  calm: { cover: 0.2, lower: 0.95, tilt: 0, arch: 1, brow: 0.8 },
+  calm: { cover: 0.2, lower: 0.95, tilt: 0.03, arch: 0.85, brow: 0.8 },
   wary: { cover: 0.27, lower: 0.9, tilt: 0.05, arch: 0.8, brow: 1 },
   menacing: { cover: 0.36, lower: 0.86, tilt: 0.13, arch: 0.5, brow: 1.3 }
 }
@@ -532,15 +533,29 @@ function eyePlan(c, opts, def) {
  * A camera eye for clades that sculpt their own skull. c = { b, P, V, L, head, temper }, as from
  * headFrame(): at is the centre of the eye in head lengths (x mirrored by side s), gaze in the same
  * frame, radius in head lengths. Adds a socket carve, an eye bone, two lid bones and the eye part.
+ * Set c.recess (in ball radii, about 0.5) to seat the ball that deep under the flesh built so far.
  */
 export function cameraEye(c, s, suffix, at, gaze, radius, pupil = 'round', lids = true) {
   const R = radius * c.L, dir = c.V(s * gaze[0], gaze[1], gaze[2]), C = mad(c.P(s * at[0], at[1], at[2]), dir, -0.18 * R)
   return placeEye({ ...c, temper: temperOf(c.temper) }, s, suffix, C, dir, R, pupil, lids)
 }
 
+/**
+ * Move an eye's centre so it sits `depth` radii under the flesh built so far, whatever the clade
+ * asked for: a ball that stands proud of the skin reads as a cartoon, one too deep as a hole.
+ */
+function seat(b, C, R, depth) {
+  const f = new Field(b), e = R * 0.05, d = f.eval(...C)
+  const n = norm([f.eval(C[0] + e, C[1], C[2]) - f.eval(C[0] - e, C[1], C[2]), f.eval(C[0], C[1] + e, C[2]) - f.eval(C[0], C[1] - e, C[2]), f.eval(C[0], C[1], C[2] + e) - f.eval(C[0], C[1], C[2] - e)])
+  // d is negative inside: -d is how deep the centre already is.
+  const move = -d - depth * R
+  return Math.abs(move) > 0.08 * R ? mad(C, n, move) : C
+}
+
 /** The eye itself: socket, bones and part. C and R in builder units. */
 function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   const { b, head, temper } = c
+  if (c.recess !== undefined) C = seat(b, C, R, c.recess)
   // The orbit: a mound of flesh whose face looks along the gaze, with a socket the size of the
   // ball cut into it. The lids grow out of the socket's rim, so the eye never floats in a crater.
   b.mass({ on: head, at: mad(C, gaze, -0.62 * R), r: [1.75 * R, 1.5 * R, 1.08 * R], rot: qLook(gaze), blend: 0.55 * R })
@@ -571,21 +586,23 @@ function compoundEye(c, s, E, size) {
 
 function ocelli(c, n, size) {
   const { b, L, head } = c
+  // A tight cluster on the forehead: a big central pair, smaller ones round them, like a spider's.
   for (let i = 0; i < n; i++) {
-    const a = n === 1 ? 0 : (i / (n - 1) - 0.5) * 1.1, z = 0.6 + Math.cos(a * 2) * 0.05
-    const p = c.surf(z, a, 1), d = c.normal(z, a), R = 0.014 * size * L
+    const ring = i < 2 ? 0 : 1, k = ring ? i - 2 : i, m = ring ? n - 2 : 2, ang = ring ? (k / Math.max(1, m - 1) - 0.5) * 2.4 : (k - 0.5) * 0.5
+    const a = ring ? Math.sin(ang) * 0.75 : ang, z = ring ? 0.62 - Math.cos(ang) * 0.09 : 0.66
+    const p = c.surf(z, a, 1), d = c.normal(z, a), R = (ring ? 0.011 : 0.017) * size * L
     b.carve({ on: head, at: p, r: R * 1.15, region: 'socket', blend: R * 0.4 })
     b.part('eye', { on: head, at: mad(p, d, -R * 0.35), dir: d, radius: R, form: 'ocellus', pupil: 'pinhole', iris: 0.3 })
   }
 }
 
 function stalkEye(c, s, n, E, size, pupil, length) {
-  const { b, L, head } = c, R = E.radius * size * L * 1.2
+  const { b, L, head } = c, R = E.radius * size * L * 0.95
   const base = c.surf(E.z - 0.05, s * E.theta * 0.6, 0.9), tip = add(base, scale(c.V(s * 0.45, 1, 0.3), length * L))
   const stalk = b.chain({ name: 'stalk' + n, role: 'stalk', build: 'sweep', on: head, at: c.tAt(E.z), joints: 3, points: [base, mix(base, tip, 0.5), tip], radius: [R * 0.6, R * 0.38, R * 0.5], style: { sides: 8 } })
   const dir = c.V(s * E.gaze[0] * 0.6, 0.15, 0.8)
   const eye = b.chain({ name: 'eye' + n, role: 'eye', build: 'bones', on: stalk, at: 1, points: [tip, mad(tip, dir, R)], limits: [{ max: 0.6 }] })
   region(b, 'lid')
-  const part = b.part('eye', { on: stalk, at: mad(tip, dir, R * 0.25), dir, radius: R, joint: eye.base, side: s, form: 'camera', iris: 0.72, pupil, collar: true })
+  const part = b.part('eye', { on: stalk, at: mad(tip, dir, R * 0.25), dir, radius: R, joint: eye.base, side: s, form: 'camera', iris: 0.8, pupil, collar: true })
   return { at: tip, dir, radius: R, eye, lids: null, side: s, part, stalk, pair: 0 }
 }
