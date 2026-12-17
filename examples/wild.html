@@ -14,7 +14,10 @@ button:hover{background:#2a2c2f}button.on{background:#e9e4d6;color:#1a1b1c}#new{
 <script type="module">
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createCreature, wild } from 'xenofauna'
+import { wild } from 'xenofauna'
+import { Builder } from '../studio/builder.js'
+import { Pace } from '../studio/pace.js'
+import { assemble, release, unpackGeometry } from '../studio/live.js'
 const SKY = 0x9fb0b8, renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight)
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.2
@@ -38,43 +41,75 @@ const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.22, 0), n
 const blade = new THREE.ConeGeometry(0.035, 0.42, 4).translate(0, 0.2, 0), grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ color: 0x7b7a45, roughness: 1 }), 5200); grass.frustumCulled = false; grass.receiveShadow = true; scene.add(grass)
 let cx = 1e9, cz = 1e9
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), dry = new THREE.Color(0x9a8a62), moss = new THREE.Color(0x6f7443), soil = new THREE.Color(0x6b5842), col = new THREE.Color()
-function lay(x, z) {
-  const step = SPAN / SEG, nx = Math.round(x / step) * step, nz = Math.round(z / step) * step
-  if (Math.hypot(nx - cx, nz - cz) < 7) return
-  cx = nx; cz = nz
-  const p = geo.attributes.position, c = geo.attributes.color
-  for (let i = 0; i < p.count; i++) { const X = flatX[i * 3] + cx, Z = flatX[i * 3 + 2] + cz; p.setXYZ(i, X, hill(X, Z), Z); col.copy(dry).lerp(moss, noise(X * 0.15 + 40, Z * 0.15)).lerp(soil, noise(X * 0.6, Z * 0.6 + 70) * 0.55); c.setXYZ(i, col.r, col.g, col.b) }
-  p.needsUpdate = c.needsUpdate = true; geo.computeVertexNormals()
-  let n = 0, g = 0
-  for (let i = -42; i <= 42; i++) for (let j = -42; j <= 42; j++) {
-    const X = Math.floor(cx) + i, Z = Math.floor(cz) + j, r = rnd(X, Z)
-    if (r > 0.95 && n < 900) { const s = 0.3 + (r - 0.95) * 30, a = X + r; M.compose(V.set(a, hill(a, Z) + 0.02, Z), Q.setFromEuler(E.set(r * 9, r * 40, r * 5)), Sc.set(s, s * 0.7, s * 1.1)); rocks.setMatrixAt(n++, M) }
-    if (Math.abs(i) < 26 && Math.abs(j) < 26) for (let q = 0; q < 2; q++) { const a = X + rnd(X + q * 7.3, Z), b = Z + rnd(X, Z + q * 3.1); if (noise(a * 0.3, b * 0.3) > 0.5 && g < 5200) { const s = 0.5 + rnd(a, b); M.compose(V.set(a, hill(a, b), b), Q.setFromEuler(E.set(0.3 * (rnd(b, a) - 0.5), a * 9, 0.4 * (rnd(a, b) - 0.5))), Sc.set(1, s, 1)); grass.setMatrixAt(g++, M) } }
+const land3 = new Float32Array(flatX.length), tint3 = new Float32Array(flatX.length), rockM = new Float32Array(900 * 16), grassM = new Float32Array(5200 * 16)
+// Laying new ground takes about 30 ms, so it is done in slices and shown when all of it is ready.
+function * laying(gx, gz) {
+  const count = flatX.length / 3
+  for (let i = 0; i < count; i++) {
+    const X = flatX[i * 3] + gx, Z = flatX[i * 3 + 2] + gz
+    land3[i * 3] = X; land3[i * 3 + 1] = hill(X, Z); land3[i * 3 + 2] = Z
+    col.copy(dry).lerp(moss, noise(X * 0.15 + 40, Z * 0.15)).lerp(soil, noise(X * 0.6, Z * 0.6 + 70) * 0.55); tint3[i * 3] = col.r; tint3[i * 3 + 1] = col.g; tint3[i * 3 + 2] = col.b
+    if (i % 1500 === 1499) yield
   }
-  rocks.count = n; grass.count = g; rocks.instanceMatrix.needsUpdate = grass.instanceMatrix.needsUpdate = true
+  let n = 0, g = 0
+  for (let i = -42; i <= 42; i++) {
+    for (let j = -42; j <= 42; j++) {
+      const X = Math.floor(gx) + i, Z = Math.floor(gz) + j, r = rnd(X, Z)
+      if (r > 0.95 && n < 900) { const s = 0.3 + (r - 0.95) * 30, a = X + r; M.compose(V.set(a, hill(a, Z) + 0.02, Z), Q.setFromEuler(E.set(r * 9, r * 40, r * 5)), Sc.set(s, s * 0.7, s * 1.1)); M.toArray(rockM, 16 * n++) }
+      if (Math.abs(i) < 26 && Math.abs(j) < 26) for (let q = 0; q < 2; q++) { const a = X + rnd(X + q * 7.3, Z), b = Z + rnd(X, Z + q * 3.1); if (noise(a * 0.3, b * 0.3) > 0.5 && g < 5200) { const s = 0.5 + rnd(a, b); M.compose(V.set(a, hill(a, b), b), Q.setFromEuler(E.set(0.3 * (rnd(b, a) - 0.5), a * 9, 0.4 * (rnd(a, b) - 0.5))), Sc.set(1, s, 1)); M.toArray(grassM, 16 * g++) } }
+    }
+    if (i % 9 === 0) yield
+  }
+  const p = geo.attributes.position, c = geo.attributes.color
+  p.array.set(land3); c.array.set(tint3); geo.computeVertexNormals(); p.needsUpdate = c.needsUpdate = true
+  rocks.instanceMatrix.array.set(rockM); grass.instanceMatrix.array.set(grassM); rocks.count = n; grass.count = g; rocks.instanceMatrix.needsUpdate = grass.instanceMatrix.needsUpdate = true
+}
+let job = null
+function lay(x, z, now = false) {
+  const unit = SPAN / SEG, nx = Math.round(x / unit) * unit, nz = Math.round(z / unit) * unit
+  if (!job && Math.hypot(nx - cx, nz - cz) >= 7) { cx = nx; cz = nz; job = laying(nx, nz) }
+  if (job) do { if (job.next().done) job = null } while (now && job)
 }
 
 const N = innerWidth < 700 ? 5 : 9, animals = []; let from = +(new URLSearchParams(location.search).get('from') ?? 700), act = 'live', lead = null, run = 0, wide = false
 const msg = document.getElementById('msg'); window.report = { errors: [], built: [], animals }
 const note = t => { if (report.errors.length < 40) report.errors.push(t) }
 addEventListener('error', e => note(e.message))
-const wait = () => new Promise(r => setTimeout(r, 0)), pos = a => { const p = a.beast.motion.state.pos; return V.set(p[0] * a.k, p[1] * a.k, p[2] * a.k) }
+const pos = a => { const p = a.beast.motion.state.pos; return V.set(p[0] * a.k, p[1] * a.k, p[2] * a.k) }
+// Bodies grow in background workers, nearest first, and join when their shaders are ready, so the picture never stops.
+const builder = new Builder(), frame = () => new Promise(r => setTimeout(r, 24)), clear = list => { for (const a of list) { a.gone = true; scene.remove(a.pen); release(a.beast); a.tag.remove() } }
 async function fill() {
-  const mine = ++run; lead = null; for (const a of animals.splice(0)) { scene.remove(a.pen); a.beast.dispose?.(); a.tag.remove() }
-  msg.hidden = false; lay(0, 0)
-  for (let i = 0; i < N; i++) {
-    const seed = from + i; msg.textContent = `Growing ${i + 1} of ${N}`; await wait(); if (mine !== run) return
+  const mine = ++run, before = animals.splice(0); lead = null; clear(before)
+  msg.hidden = false; msg.textContent = 'Growing creatures'; cx = 1e9; job = null; lay(0, 0, true)
+  let ready = 0, turn = Promise.resolve()
+  await Promise.all(Array.from({ length: N }, async (_, i) => {
+    const seed = from + i
     try {
-      const size = wild(seed)?.size ?? 2, W = Math.min(4.4, Math.max(1, 1.75 * size ** 0.3)), A = { W, k: W / size, pace: Math.min(1, (size / W) ** 0.5) }
-      const beast = createCreature({ seed, size }, { renderer, ground: (x, z) => hill(x * A.k, z * A.k) / A.k }), d = beast.plan.info.design ?? {}
-      const pen = new THREE.Group(), ring = i ? 4 + i * 0.9 : 0, th = i * 2.4; pen.scale.setScalar(A.k); pen.add(beast); scene.add(pen)
+      const size = wild(seed)?.size ?? 2, W = Math.min(4.4, Math.max(1, 1.75 * size ** 0.3)), A = { W, k: W / size, pace: Math.min(1, (size / W) ** 0.5) }, genome = { clade: 'wild', seed, size }
+      const built = await builder.send({ type: 'build', genome, quality: 'game', lane: 'body' + run + ':' + i }); if (mine !== run || !built) return
+      await (turn = turn.then(frame)); if (mine !== run) return // one at a time, with a frame drawn between
+      const beast = assemble(built, { material: 'glsl', ground: (x, z) => hill(x * A.k, z * A.k) / A.k }), d = beast.plan.info.design ?? {}
+      const pen = new THREE.Group(), ring = i ? 4 + i * 0.9 : 0, th = i * 2.4; pen.scale.setScalar(A.k); pen.add(beast)
+      await renderer.compileAsync(pen, camera, scene); if (mine !== run) return release(beast)
       const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = (size < 1 ? Math.round(size * 100) + ' cm' : size.toFixed(1) + ' m') + ' ' + ({ meat: 'hunter', plant: 'grazer', omni: 'forager', insect: 'insect eater', filter: 'filter feeder' }[d.diet] ?? '') + ' · ' + seed; document.body.append(tag)
       const wings = beast.plan.chains.some(c => c.role === 'wing'), x = Math.sin(th) * ring, z = Math.cos(th) * ring, air = d.domain === 'air' && !wings && beast.plan.grounded ? 0 : d.domain === 'air' ? 2.2 + W * 0.5 : beast.plan.grounded ? 0 : 1 + W * 0.45
-      Object.assign(A, { beast, pen, tag, d, air, h: th, mood: 'go', until: 0, next: 0, goal: null }); beast.position.set(x / A.k, (hill(x, z) + air) / A.k, z / A.k); beast.rotation.y = th; beast.updateMatrixWorld(true)
-      animals.push(A); report.built.push(seed); if (!lead) follow(A)
+      Object.assign(A, { beast, genome, pen, tag, d, air, h: th, mood: 'go', until: 0, next: 0, goal: null, asked: new Set(['game']) }); beast.position.set(x / A.k, (hill(x, z) + air) / A.k, z / A.k); beast.rotation.y = th; beast.updateMatrixWorld(true)
+      scene.add(pen); animals.push(A); report.built.push(seed); if (!lead) follow(A)
     } catch (e) { note(seed + ': ' + e.message); console.error(seed, e) }
-  }
-  msg.hidden = true
+    if (mine === run) msg.textContent = `Growing ${++ready} of ${N}`
+  }))
+  if (mine === run) msg.hidden = true
+}
+// Finer bodies for animals near enough to see well, plainer ones far off. Each level is built once, in a worker.
+function detail(a) {
+  const far = camera.position.distanceTo(pos(a)), share = a.W / (far * 0.77), now = a.beast.quality, edge = q => now === q ? 0.85 : 1
+  const want = share > 0.09 * edge('game') ? 'game' : share > 0.03 * (now === 'far' ? 1 : 0.85) ? 'herd' : 'far'
+  if (want === now) return
+  const B = a.beast, swap = () => { B.lod = true; B.setQuality(want); B.lod = null }
+  if (B._levels.has(want)) return swap()
+  if (a.asked.has(want)) return
+  a.asked.add(want)
+  builder.send({ type: 'build', genome: a.genome, quality: want, lane: want + ':' + a.genome.seed }).then(r => { if (r && !a.gone) B._levels.set(want, unpackGeometry(r.geometry)) }).catch(e => note('detail ' + e.message))
 }
 function follow(a) { lead = a; wide = false; const p = pos(a).clone(), r = 2.1 * a.W + 1.6; camera.position.set(p.x + r * 0.85, p.y + r * 0.42, p.z + r * 0.75); controls.target.copy(p).y += a.W * 0.22; document.querySelectorAll('.tag').forEach(t => t.style.fontWeight = t === a.tag ? 700 : 400) }
 const behave = (a, b) => { if (a.b !== b) { a.b = b; try { a.beast.motion.setBehaviour?.(b) } catch (e) { note('behaviour ' + e.message) } } }
@@ -108,9 +143,10 @@ add('Wide view', () => { wide = true; const p = pos(lead); camera.position.set(p
 const modes = {}; for (const [m, t] of Object.entries({ live: 'Live', walk: 'Walk', run: 'Run', graze: 'Graze', drink: 'Drink', strike: 'Attack', call: 'Call', die: 'Die' })) { modes[m] = add(t, () => { const was = act; act = m; for (const k in modes) modes[k].classList.toggle('on', k === m); if (was === 'die' && m !== 'die') return fill(); for (const a of animals) { a.next = a.until = 0; a.goal = null; behave(a, m === 'graze' || m === 'drink' ? m : null) } }); modes[m].classList.toggle('on', m === act) }
 renderer.domElement.addEventListener('dblclick', e => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); let best = null, d = 1e9; for (const a of animals) { const c = pos(a).clone(); c.y += a.W * 0.25; const q = r.ray.distanceToPoint(c); if (q < a.W * 0.7 && q < d) { d = q; best = a } } if (best) follow(best) })
 const aim = new THREE.Vector3(), old = new THREE.Vector3()
-let last = performance.now(), frames = 0, acc = 0
+let last = performance.now()
+const pace = new Pace(renderer, { ratio: Math.min(devicePixelRatio, 1.5) })
 renderer.setAnimationLoop(now => {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt; frames++; if (acc > 1) { report.fps = Math.round(frames / acc); acc = frames = 0 }
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; if (pace.tick(now, !msg.hidden)) { report.fps = Math.round(pace.fps); report.ratio = pace.ratio; animals.forEach(detail) }
   for (const a of animals) try { step(a, dt, now / 1000) } catch (e) { note('update ' + e.message) }
   if (lead) {
     const p = pos(lead); aim.copy(p).y += lead.W * 0.22; old.copy(controls.target); controls.target.lerp(aim, Math.min(1, dt * 6)); camera.position.add(controls.target).sub(old)

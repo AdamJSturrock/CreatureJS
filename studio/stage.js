@@ -4,11 +4,13 @@
 // sized from the creature each time its size changes.
 
 import * as THREE from 'three/webgpu'
-import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, mx_worley_noise_float, cameraPosition } from 'three/tsl'
+import { mix, positionWorld, mx_noise_float, uniform, float, screenUV, smoothstep, vec2, length, time, texture, min, cameraPosition } from 'three/tsl'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { makeTerrain } from './terrain.js'
 import { Props } from './props.js'
 import { homeFor } from './biomes.js'
+import { grainTexture, CELLS } from './grain.js'
+import { Pace } from './pace.js'
 
 /**
  * Make a renderer: WebGPU when the browser has it, else WebGPURenderer's WebGL 2 backend.
@@ -35,7 +37,8 @@ export class Stage {
     this.renderer = renderer
     this.host = host
     this.backend = renderer.backend?.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.pace = new Pace(renderer)
+    renderer.setPixelRatio(this.pace.ratio)
     renderer.toneMapping = THREE.AgXToneMapping
     renderer.toneMappingExposure = 1.05
     renderer.shadowMap.enabled = true
@@ -74,12 +77,15 @@ export class Stage {
     // Dull dry ground: little specular, so back light does not glare off it.
     const gm = this.groundMat = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.95, metalness: 0, specularIntensity: 0.12 })
     const gp = positionWorld.xz.div(this.groundTint.scale)
-    const big = mx_noise_float(gp.mul(0.35)).mul(0.5).add(0.5), mid = mx_noise_float(gp.mul(2.3)).mul(0.5).add(0.5), fine = mx_noise_float(gp.mul(19)).mul(0.5).add(0.5)
-    const cells = mx_worley_noise_float(gp.mul(5.5))
+    // The grain is read from one small tiling picture; noise worked out per pixel here cost most of the frame.
+    // Fine grain takes two turned and unequal copies, so the tile never shows.
+    const grain = grainTexture(), at = (p, f) => texture(grain, p.mul(f / CELLS)), turned = vec2(gp.x.mul(0.8).sub(gp.y.mul(0.6)), gp.x.mul(0.6).add(gp.y.mul(0.8)))
+    const big = at(gp, 0.35).r, mid = at(gp, 2.3).r, cells = at(gp, 5.5).g
+    const fine = at(gp, 19).r.add(at(turned, 13.1).r).sub(1).mul(0.75).add(0.5)
     gm.colorNode = mix(mix(this.groundTint.low, this.groundTint.high, big.mul(0.6).add(mid.mul(0.4))), this.groundTint.fleck, smoothstep(0.66, 0.86, fine).mul(0.32)).mul(smoothstep(0.0, 0.35, cells).mul(0.25).add(0.75))
     // Under water, light from the surface dances on the floor.
-    const cp = gp.mul(1.6), wob = mx_noise_float(cp.mul(0.4).add(time.mul(0.07))).mul(0.6)
-    const caustic = smoothstep(0.0, 0.12, mx_worley_noise_float(cp.add(wob).add(time.mul(0.05)))).oneMinus().pow(2)
+    const drift = time.mul(0.11), web = min(at(gp.add(vec2(drift, drift.mul(0.6)).div(3)), 3.1).g, at(turned.sub(vec2(drift.mul(0.7), drift).div(3)), 2.6).g)
+    const caustic = smoothstep(0.3, 0.85, web).pow(2)
     gm.emissiveNode = this.groundTint.light.mul(caustic.mul(this.groundTint.caustic).mul(0.12))
     gm.roughnessNode = float(0.75).add(fine.mul(0.2))
     this.ground = null
