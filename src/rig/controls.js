@@ -14,6 +14,7 @@ import { sub, add, dot, cross, len, norm, perp, scale, clamp, qAxis, qMul, qInv,
 import { clampJoints, clampRotation, qAngle, boneDir } from './limits.js'
 import { solveLimb, bendAxes } from './ik.js'
 import { shortName, boneNames } from './names.js'
+import { playRecipe } from './recipe.js'
 
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1]
 const ch = (key, unit, min, max, about) => ({ key, unit, min, max, about })
@@ -462,8 +463,9 @@ export function applyControls(target, values, opts = {}) {
 }
 
 /**
- * Make a Motion apply its control values and recipes after its own layers.
- * Idempotent. Recipes are added by src/rig/recipe.js through motion.rigLayers.
+ * Make a Motion apply its control values and recipes after its own layers, and let
+ * motion.play take a recipe object as well as an action name. Idempotent.
+ * Recipes are added by src/rig/recipe.js through motion.rigLayers.
  */
 export function hook(motion) {
   if (motion.rigHooked) return motion
@@ -471,6 +473,13 @@ export function hook(motion) {
   motion.rigHooked = true
   motion.controls ??= {}
   motion.rigLayers ??= []
+  // motion.play also takes a recipe object: { name, steps: [...] }
+  const play = motion.play?.bind(motion)
+  motion.play = (what, opts) => {
+    if (what && typeof what === 'object') return playRecipe(motion, what, opts).finished
+    if (play) return play(what, opts)
+    return Promise.reject(new RangeError(`This motion has no actions layer; pass a recipe object { steps: [...] }`))
+  }
   motion.update = (dt, input) => {
     update(dt, input)
     let values = motion.controls

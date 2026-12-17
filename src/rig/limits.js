@@ -1,11 +1,13 @@
-// Joint limits from the plan. A limit is measured from bind pose, where every
+// Joint limits for the control rig. A limit is measured from bind pose, where every
 // joint has an identity rotation, so a local rotation can be checked directly.
-//   { axis, min, max, twist }  a hinge: turn about `axis` between min and max,
-//                              plus up to `twist` radians of play any other way (default 0.1)
+//   { axis, min, max, swing }  a hinge: turn about `axis` between min and max, plus up to
+//                              `swing` radians off the axis (default 0.15)
 //   { max, twist }             a cone: the bone may swing `max` radians off its bind
-//                              direction and roll up to `twist` about itself (default max)
+//                              direction and twist up to `twist` about itself (default 0.6)
+// The clamp itself is the motion limits layer's, so both agree.
 
-import { norm, sub, clamp, qMul, qInv, qNorm, qAxis } from '../core/math.js'
+import { norm, sub, clamp } from '../core/math.js'
+import { clampRotation as clampLimit } from '../motion/limits.js'
 
 /** Signed angle of the part of q that turns about unit `axis`, in (-PI, PI]. */
 export function twistAngle(q, axis) {
@@ -14,40 +16,22 @@ export function twistAngle(q, axis) {
   return 2 * Math.atan2(d, q[3] * s)
 }
 
-const angleOf = q => 2 * Math.acos(clamp(Math.abs(q[3]), 0, 1))
-
-function limitSwing(swing, max) {
-  const a = angleOf(swing)
-  if (a <= max || a < 1e-9) return swing
-  const s = swing[3] < 0 ? -1 : 1, l = Math.hypot(swing[0], swing[1], swing[2])
-  return qAxis([swing[0] * s / l, swing[1] * s / l, swing[2] * s / l], max)
-}
-
-/** Bind direction of the bone that starts at joint j, or null for a tip. */
+/** Bind direction of the bone that starts at joint j. A tip joint uses the bone before it, as the limits layer does. */
 export function boneDir(plan, j) {
-  const c = plan.chains[plan.joints[j].chain], k = c.joints.indexOf(j)
-  if (k < 0 || k >= c.joints.length - 1) return null
-  return norm(sub(plan.joints[c.joints[k + 1]].pos, plan.joints[j].pos))
+  const joint = plan.joints[j], c = plan.chains[joint.chain], k = c.joints.indexOf(j)
+  if (k >= 0 && k < c.joints.length - 1) return norm(sub(plan.joints[c.joints[k + 1]].pos, joint.pos))
+  return joint.parent >= 0 ? norm(sub(joint.pos, plan.joints[joint.parent].pos)) : [0, 0, 1]
 }
 
 /**
- * Clamp a local rotation to a joint limit. Returns a new quaternion.
+ * Clamp a local rotation to a joint limit, exactly as the motion limits layer does, so a
+ * pose made with controls and a pose made by locomotion obey the same rules.
  * @param {number[]} q  local rotation, xyzw
  * @param {object|null} limit  plan joint limit
- * @param {number[]|null} dir  bind direction of the bone (needed for cones)
+ * @param {number[]} [dir]  bind direction of the bone (cones turn about it)
  */
 export function clampRotation(q, limit, dir) {
-  if (!limit) return q
-  if (limit.axis) {
-    const axis = norm(limit.axis), a = twistAngle(q, axis)
-    const twist = qAxis(axis, a), swing = qMul(q, qInv(twist))
-    const lo = limit.min ?? -Math.PI, hi = limit.max ?? Math.PI
-    return qNorm(qMul(limitSwing(swing, limit.twist ?? 0.1), qAxis(axis, clamp(a, lo, hi))))
-  }
-  if (!dir) return limitSwing(q, limit.max ?? Math.PI)
-  const a = twistAngle(q, dir), twist = qAxis(dir, a), swing = qMul(q, qInv(twist))
-  const t = limit.twist ?? limit.max ?? Math.PI
-  return qNorm(qMul(limitSwing(swing, limit.max ?? Math.PI), qAxis(dir, clamp(a, -t, t))))
+  return limit ? clampLimit(q, limit, dir ?? [0, 0, 1]) : q
 }
 
 /** Angle between two rotations, radians. */

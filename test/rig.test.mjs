@@ -13,7 +13,7 @@ import { describeControls, applyControls, rigFor } from '../src/rig/controls.js'
 import { clampRotation, twistAngle } from '../src/rig/limits.js'
 import { boneNames } from '../src/rig/names.js'
 import { compileRecipe, sampleRecipe, springStep, playRecipe } from '../src/rig/recipe.js'
-import { exportGLB, exportRig, readGLB } from '../src/runtime/export.js'
+import { exportGLB, exportRig, readGLB, bakeClip } from '../src/runtime/export.js'
 import { qAxis } from '../src/core/math.js'
 
 const plan = grow(resolveGenome({ clade: 'stalker', seed: 2 }))
@@ -119,12 +119,12 @@ test('bone names are readable and unique', () => {
 })
 
 test('export: GLB with skin, aligned bones, sockets, clips and the genome, reloads exactly in three.js', async () => {
-  const { glb, json, plan: p, mesh } = exportGLB({ clade: 'stalker', seed: 2 }, { clips: ['idle', 'strike'], quality: 'far' })
+  const { glb, json, plan: p, mesh } = exportGLB({ clade: 'stalker', seed: 2 }, { clips: ['idle', 'crouch', 'call'], quality: 'far' })
   const back = readGLB(glb)
   assert.equal(back.json.scenes[0].extras.xenofauna.genome.seed, 2)
   assert.equal(json.skins[0].joints.length, p.joints.length + 1)
   assert.ok(back.json.nodes.some(n => n.name === 'socket_mouth'))
-  assert.deepEqual(back.json.animations.map(a => a.name), ['idle', 'strike'])
+  assert.deepEqual(back.json.animations.map(a => a.name), ['idle', 'crouch', 'call'])
   // inverse bind times bind world is identity for a bone, and +Y runs along it
   const rig = exportRig(p), bone = rig.bones.find(b => b.name === 'leg_fore_L_1')
   const [x, y, z, w] = bone.rotation, Y = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], along = [0, 1, 2].map(i => bone.tail[i] - bone.head[i]), l = Math.hypot(...along)
@@ -132,15 +132,13 @@ test('export: GLB with skin, aligned bones, sockets, clips and the genome, reloa
   const THREE = await import('three'), { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
   const gltf = await new Promise((ok, no) => new GLTFLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '', ok, no))
   const skinned = []; gltf.scene.traverse(o => { if (o.isSkinnedMesh) skinned.push(o) })
-  const mixer = new THREE.AnimationMixer(gltf.scene)
-  mixer.clipAction(gltf.animations.find(a => a.name === 'strike')).play(); mixer.setTime(0.6)
+  const mixer = new THREE.AnimationMixer(gltf.scene), clip = gltf.animations.find(a => a.name === 'crouch')
+  const frames = back.read(back.json.animations.find(a => a.name === 'crouch').samplers[0].input), F = 18
+  mixer.clipAction(clip).play(); mixer.setTime(frames[F])
   gltf.scene.updateMatrixWorld(true)
-  // the same moment from Motion
-  const m = new Motion(p), dt = 1 / 30
-  for (let t = 0; t < 2; t += dt) for (let s = 0; s < 4; s++) m.update(dt / 4)
-  const { RECIPES } = await import('../src/rig/recipe.js'); playRecipe(m, RECIPES.strike)
-  for (let f = 0; f < 18; f++) for (let s = 0; s < 4; s++) m.update(dt / 4)
-  m.pose.root.pos = [0, 0, 0]; m.pose.root.q = [0, 0, 0, 1]; m.pose.fk()
+  // the same frame straight from the baker, skinned on the CPU
+  const baked = bakeClip(p, 'crouch').frames[F], m = { pose: new Pose(p) }
+  m.pose.q.set(baked.q); m.pose.p.set(baked.p); m.pose.s.set(baked.s); m.pose.fk()
   const want = skinMesh(p, m.pose, mesh).position, bind = mesh.position, v = new THREE.Vector3()
   let worst = 0, moved = 0
   for (const s of skinned) {
@@ -152,7 +150,7 @@ test('export: GLB with skin, aligned bones, sockets, clips and the genome, reloa
       moved = Math.max(moved, Math.hypot(v.x - bind[i * 3], v.y - bind[i * 3 + 1], v.z - bind[i * 3 + 2]))
     }
   }
-  assert.ok(moved > 0.05, 'positive control: the strike frame must differ from bind')
+  assert.ok(moved > 0.05, 'positive control: the crouch frame must differ from bind')
   assert.ok(worst < 1e-4, `skinned positions differ by ${worst} m`)
 })
 

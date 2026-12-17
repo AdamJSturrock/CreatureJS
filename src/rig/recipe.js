@@ -87,17 +87,20 @@ export function sampleRecipe(compiled, t) {
 
 /**
  * Play a recipe on a Motion, on top of whatever it is doing. Returns a handle
- * { time, done, stop() }. Goals still set at the end ease back to rest over `fade` seconds.
- * Emits 'recipe' and 'recipe-end' events on the motion.
+ * { time, done, finished (a Promise), stop() }. Goals still set at the end ease back to
+ * rest over `fade` seconds. Emits 'recipe' and 'recipe-end' events on the motion.
+ * After this (or applyControls) motion.play(recipe) works too.
  * @param {object} motion  Motion from src/motion
  * @param {object} recipe
  * @param {{ fade?: number, speed?: number }} [opts]
  */
 export function playRecipe(motion, recipe, { fade = 0.35, speed = 1 } = {}) {
   hook(motion)
+  motion.playRecipe ??= (r, o) => playRecipe(motion, r, o)
   const compiled = recipe.tracks ? recipe : compileRecipe(recipe, motion.plan)
+  let finish
   const handle = {
-    compiled, time: 0, done: false, weight: 1,
+    compiled, time: 0, done: false, weight: 1, finished: new Promise(r => { finish = r }),
     sample(dt) {
       handle.time += dt * speed
       const t = handle.time, D = compiled.duration
@@ -107,11 +110,26 @@ export function playRecipe(motion, recipe, { fade = 0.35, speed = 1 } = {}) {
       if (handle.weight < 1) for (const k in v) v[k] *= smooth(handle.weight)
       return v
     },
-    stop() { handle.done = true; const i = motion.rigLayers.indexOf(handle); if (i >= 0) motion.rigLayers.splice(i, 1) }
+    stop() {
+      if (handle.done) return
+      handle.done = true
+      const i = motion.rigLayers.indexOf(handle); if (i >= 0) motion.rigLayers.splice(i, 1)
+      finish({ name: compiled.name, interrupted: handle.weight > 0 })
+    }
   }
   motion.rigLayers.push(handle)
   motion.emit?.('recipe', { name: compiled.name })
   return handle
+}
+
+/**
+ * Let motion.play take recipe objects as well as action names, before any recipe has played.
+ * @returns the motion
+ */
+export function withRecipes(motion) {
+  hook(motion)
+  motion.playRecipe ??= (recipe, opts) => playRecipe(motion, recipe, opts)
+  return motion
 }
 const smooth = x => x * x * (3 - 2 * x)
 

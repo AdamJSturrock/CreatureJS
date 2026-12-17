@@ -72,50 +72,77 @@ function source(input, quality) {
   return { plan, mesh, genome }
 }
 
-/** A sampled clip: per frame the pose arrays and the root. */
-function bake(plan, name, { fps = 30, controls = {}, rootMotion = false } = {}) {
-  const motion = new Motion(plan), g = motion.gears ?? {}, dt = 1 / fps
+/** Speed in m/s for a locomotion clip name, or 0. */
+const gearOf = (gears, name) => ({ walk: gears.walk, trot: gears.trot, run: gears.run })[name] ?? 0
+const snap = P => ({ q: P.q.slice(), p: P.p.slice(), s: P.s.slice(), root: { pos: [...P.root.pos], q: [...P.root.q] } })
+
+/**
+ * Record a clip from Motion: per frame the pose arrays and the root.
+ * Strides start where the gait clock wraps and last one cycle, with the seam spread over the cycle.
+ * Actions the body knows (motion.actions) play through motion.play; other names and objects are recipes.
+ */
+export function bakeClip(plan, name, { fps = 30, controls = {}, rootMotion = false } = {}) {
+  const probe = new Motion(plan), speed = gearOf(probe.gears ?? {}, name), stride = speed > 0
+  const motion = stride ? new Motion(plan, { skip: ['life', 'actions'] }) : probe
   if (Object.keys(controls).length) applyControls(motion, controls)
-  const speed = name === 'walk' ? g.walk ?? 0 : name === 'run' ? g.run ?? 0 : name === 'trot' ? g.trot ?? 0 : 0
-  const input = { velocity: [0, 0, speed] }
-  const step = t => { for (let s = 0; s < 4; s++) motion.update(t / 4, input) }
-  for (let t = 0; t < 2; t += dt) step(dt)
+  const input = { velocity: [0, 0, speed], heading: 0 }, dt = 1 / 120
+  const run = secs => { for (let t = 0; t < secs - 1e-9; t += Math.min(dt, secs - t)) motion.update(Math.min(dt, secs - t), input) }
+  run(stride ? Math.max(3, 6 * (motion.state.period ?? 1)) : 2)
   let duration, loop = true, warnings = []
-  if (speed > 0) duration = Math.min(4, Math.max(0.4, motion.state.period ?? 1.2))
-  else if (name === 'idle') duration = 4
+  if (stride) {
+    let last = motion.state.phase
+    for (let i = 0; i < 2000; i++) { motion.update(dt, input); if (motion.state.phase < last) break; last = motion.state.phase }
+    duration = motion.state.period ?? 1
+  } else if (name === 'idle') duration = 4
   else {
     loop = false
-    if (typeof motion.play === 'function' && motion.play.length !== undefined && hasAction(motion, name)) { motion.play(name); duration = 2.5 }
-    else {
+    if (typeof name === 'string' && Array.isArray(motion.actions) && motion.actions.includes(name) && typeof motion.play === 'function') {
+      // measure the action on a twin first, so the clip ends when the animal has recovered
+      const twin = new Motion(plan)
+      for (let t = 0; t < 2; t += dt) twin.update(dt, input)
+      twin.play(name).catch(() => { })
+      let t = 0
+      while (t < 12 && (twin.state.action === name || t < 0.2)) { twin.update(dt, input); t += dt }
+      duration = t + 0.3
+      motion.play(name).catch(() => { })
+    } else {
       const recipe = typeof name === 'object' ? name : RECIPES[name]
-      if (!recipe) throw new RangeError(`Unknown clip "${name}". Clips: ${CLIPS.join(', ')}, a recipe name (${Object.keys(RECIPES).join(', ')}) or a recipe object`)
+      if (!recipe) throw new RangeError(`Unknown clip "${name}". Clips: ${CLIPS.join(', ')}, ${motion.actions ? 'actions: ' + motion.actions.join(', ') + ', ' : ''}recipes: ${Object.keys(RECIPES).join(', ')}, or a recipe object`)
       const h = playRecipe(motion, recipe)
       duration = h.compiled.duration + 0.4; warnings = h.compiled.warnings
     }
   }
-  const blend = loop ? Math.min(0.4, duration * 0.25) : 0, count = Math.round((duration + blend) * fps) + 1, n = plan.joints.length
-  const frames = []
-  for (let f = 0; f < count; f++) {
-    if (f) step(dt)
-    const P = motion.pose
-    frames.push({ q: P.q.slice(), p: P.p.slice(), s: P.s.slice(), root: { pos: [...P.root.pos], q: [...P.root.q] } })
-  }
-  const start = frames[0].root, keep = Math.round(duration * fps) + 1
+  const blend = loop && !stride ? Math.min(0.5, duration * 0.25) : 0
+  const keep = Math.max(2, Math.round(duration * fps) + 1), extra = Math.round(blend * fps), step = duration / (keep - 1), n = plan.joints.length
+  const frames = [snap(motion.pose)]
+  for (let f = 1; f < keep + extra; f++) { run(step); frames.push(snap(motion.pose)) }
+  const start = frames[0].root
   const out = frames.slice(0, keep).map((fr, i) => {
     const root = rootMotion ? { pos: sub(fr.root.pos, [start.pos[0], 0, start.pos[2]]), q: qMul(qInv(start.q), fr.root.q) } : { pos: [0, fr.root.pos[1] - start.pos[1], 0], q: [0, 0, 0, 1] }
-    // seamless loops: the first `blend` seconds fade in from the frames just past the end
-    const t = i / fps
-    if (loop && t < blend) {
-      const late = frames[i + keep - 1], w = t / blend, q = new Float32Array(n * 4)
-      for (let j = 0; j < n; j++) q.set(qSlerp(Array.from(late.q.subarray(j * 4, j * 4 + 4)), Array.from(fr.q.subarray(j * 4, j * 4 + 4)), w), j * 4)
-      const p = fr.p.map((v, k) => late.p[k] + (v - late.p[k]) * w), s = fr.s.map((v, k) => late.s[k] + (v - late.s[k]) * w)
-      return { q, p, s, root }
-    }
     return { q: fr.q, p: fr.p, s: fr.s, root }
   })
-  return { name: typeof name === 'string' ? name : name.name ?? 'recipe', fps, loop, frames: out, warnings }
+  if (blend) {
+    // the first `blend` seconds fade in from the frames just past the end, so the last frame meets the first
+    for (let i = 0; i < extra; i++) {
+      const late = frames[keep - 1 + i], fr = out[i], w = i / extra, q = new Float32Array(n * 4)
+      for (let j = 0; j < n; j++) q.set(qSlerp(Array.from(late.q.subarray(j * 4, j * 4 + 4)), Array.from(fr.q.subarray(j * 4, j * 4 + 4)), w), j * 4)
+      out[i] = { ...fr, q, p: fr.p.map((v, k) => late.p[k] + (v - late.p[k]) * w), s: fr.s.map((v, k) => late.s[k] + (v - late.s[k]) * w) }
+    }
+    out[keep - 1] = { ...out[keep - 1], q: out[0].q, p: out[0].p, s: out[0].s }
+  } else if (stride) {
+    // springs never repeat exactly: spread what is left of the seam over the cycle
+    const F = keep - 1, a = out[0], z = out[F]
+    for (let j = 0; j < n; j++) {
+      const fix = qMul(Array.from(a.q.subarray(j * 4, j * 4 + 4)), qInv(Array.from(z.q.subarray(j * 4, j * 4 + 4))))
+      for (let f = 1; f <= F; f++) {
+        const q = f === F ? Array.from(a.q.subarray(j * 4, j * 4 + 4)) : qMul(qSlerp([0, 0, 0, 1], fix, f / F), Array.from(out[f].q.subarray(j * 4, j * 4 + 4)))
+        out[f].q.set(q, j * 4)
+      }
+    }
+    for (let k = 0; k < n * 3; k++) { const d = a.p[k] - z.p[k]; if (d) for (let f = 1; f <= F; f++) out[f].p[k] += d * f / F }
+  }
+  return { name: typeof name === 'string' ? name : name.name ?? 'recipe', fps: (keep - 1) / duration, loop, frames: out, warnings }
 }
-const hasAction = (motion, name) => (motion.actions?.has?.(name) ?? motion.actionNames?.includes?.(name)) === true
 
 class Bin {
   constructor() { this.parts = []; this.length = 0; this.views = []; this.accessors = [] }
@@ -260,9 +287,9 @@ export function exportGLB(input, opts = {}) {
     if (Object.keys(controls).length && !list.includes('pose')) list.push('pose')
     gltf.animations = []
     for (const c of list) {
-      const clip = c === 'pose' ? poseClip(plan, controls) : bake(plan, c, { fps, controls, rootMotion })
+      const clip = c === 'pose' ? poseClip(plan, controls) : bakeClip(plan, c, { fps, controls, rootMotion })
       gltf.animations.push(animation(bin, plan, clip, R, jointNode, rootNode))
-      stats.clips.push({ name: clip.name, seconds: Math.round((clip.frames.length - 1) / fps * 100) / 100, loop: clip.loop, warnings: clip.warnings })
+      stats.clips.push({ name: clip.name, seconds: Math.round((clip.frames.length - 1) / clip.fps * 100) / 100, loop: clip.loop, warnings: clip.warnings })
     }
     if (!gltf.animations.length) delete gltf.animations
   }

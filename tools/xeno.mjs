@@ -204,18 +204,31 @@ export function look(ws, ref, opts = {}) {
 export function strip(ws, ref, opts = {}) {
   const c = loadCreature(ws, ref), { plan, mesh } = body(c.genome, opts.quality ?? 'game')
   const motion = new Motion(plan), action = opts.action ?? 'walk', gears = motion.gears ?? {}
-  let recipe = typeof action === 'object' ? action : RECIPES[action]
-  const speed = typeof opts.speed === 'number' ? opts.speed : ['walk', 'trot', 'run'].includes(action) ? gears[action] ?? 0 : 0
+  const moves = ['idle', 'walk', 'trot', 'run'], known = motion.actions ?? []
+  if (typeof action === 'string' && !moves.includes(action) && !known.includes(action) && !RECIPES[action])
+    throw new RangeError(`Unknown action "${action}". Use ${[...moves, ...known, ...Object.keys(RECIPES).filter(r => !known.includes(r))].join(', ')} or a recipe object`)
+  const recipe = typeof action === 'object' ? action : known.includes(action) ? null : RECIPES[action]
+  const speed = typeof opts.speed === 'number' ? opts.speed : moves.includes(action) ? gears[action] ?? 0 : 0
   if (Object.keys(c.controls ?? {}).length) applyControls(motion, c.controls)
   const dt = 1 / 60
   for (let t = 0; t < (opts.warm ?? 1.5); t += dt) motion.update(dt, { velocity: [0, 0, speed] })
-  let compiled = null, warnings = []
+  let compiled = null, warnings = [], acting = 0
   if (recipe) { const h = playRecipe(motion, recipe); compiled = h.compiled; warnings = compiled.warnings }
+  else if (known.includes(action)) {
+    // time the action on a twin, so the strip covers all of it
+    const twin = new Motion(plan)
+    for (let t = 0; t < 1.5; t += dt) twin.update(dt)
+    twin.play(action).catch(() => { })
+    while (acting < 10 && (twin.state.action === action || acting < 0.2)) { twin.update(dt); acting += dt }
+    motion.play(action).catch(() => { })
+  }
   const frames = opts.frames ?? 8, period = motion.state.period
-  const seconds = opts.seconds ?? (compiled ? compiled.duration + 0.3 : speed > 0 && period ? period : 2)
+  const seconds = opts.seconds ?? (compiled ? compiled.duration + 0.3 : acting ? acting + 0.2 : speed > 0 && period ? period : 2)
   const every = seconds / frames, [tw, th] = opts.tile ?? [320, 260], cols = opts.columns ?? Math.min(4, frames), rows = Math.ceil(frames / cols)
   const dir = VIEWS[opts.view ?? 'side'] ?? VIEWS.side, out = new Uint8Array(tw * cols * th * rows * 3).fill(30)
-  const ext = sub(plan.bounds.max, plan.bounds.min), height = Math.max(ext[1] * 1.35, Math.max(ext[0], ext[2]) * 0.62 * th / tw * 1.2)
+  const ext = sub(plan.bounds.max, plan.bounds.min), f = norm(dir), right = norm(cross([0, 1, 0], f)), up = cross(f, right)
+  const across = Math.abs(right[0]) * ext[0] + Math.abs(right[2]) * ext[2], tall = Math.abs(up[0]) * ext[0] + Math.abs(up[1]) * ext[1] + Math.abs(up[2]) * ext[2]
+  const height = Math.max(tall, across * th / tw) * 1.25
   for (let f = 0; f < frames; f++) {
     if (f) for (let t = 0; t < every - 1e-9; t += dt) motion.update(Math.min(dt, every - t), { velocity: [0, 0, speed] })
     const posed = skinMesh(plan, motion.pose, mesh), r = motion.pose.root.pos
@@ -282,7 +295,7 @@ const HELP = `xeno <command> [creature] [options]
   look <c> [--views side,quarter,front,head] [--mode color|clay|silhouette] [--out f.png]
   controls <c>                        the control rig: addresses, units, safe ranges
   pose <c> '{"jaw.open":"80%"}' [--replace]   store control values (shown by look, strip, export)
-  strip <c> [--action walk|trot|run|idle|call|strike|alert|crouch|recipe.json] [--frames 8] [--view side]
+  strip <c> [--action walk|trot|run|idle|call|bite|strike|threat|sniff|... |recipe.json] [--frames 8] [--view side]
   breed <a> <b> [--name n --seed s]
   planet [--seed s --world '{"gravity":0.4}' --count 6]
   export <c> [--out f.glb --clips idle,walk,run,call,strike --quality game --mesh-only --rig-json]
