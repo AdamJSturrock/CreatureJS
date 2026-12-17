@@ -137,7 +137,7 @@ function plume(ctx, spec, a, index) {
   // the stalk
   const P = []
   for (let i = 0; i <= rows; i++) {
-    const c = line.p[i], d = line.d[i], b = line.b[i], lat = cross(d, b), r = R * (1 - i / rows * 0.8)
+    const c = line.p[i], d = line.d[i], b = line.b[i], lat = cross(d, b), r = R * Math.max(0.03, 1 - i / rows) ** 0.8
     for (let k = 0; k < sides; k++) { const ph = k / sides * TAU; P.push(add(c, add(scale(b, r * Math.cos(ph)), scale(lat, r * Math.sin(ph))))) }
   }
   const N = gridNormals(P, rows + 1, sides, true), flip = dot(N[sides], sub(P[sides], line.p[1])) < 0
@@ -151,7 +151,8 @@ function plume(ctx, spec, a, index) {
       const s = 0.08 + 0.92 * i / steps, x = s * rows, j = Math.min(rows - 1, Math.floor(x)), f = x - j
       const c = lerp3(line.p[j], line.p[j + 1], f), d = norm(lerp3(line.d[j], line.d[j + 1], f)), b = perp(lerp3(line.b[j], line.b[j + 1], f), d), lat = cross(d, b)
       const reach = B * Math.sin(Math.PI * Math.min(1, s * 1.15)) ** 0.6 * (i % 2 ? 0.45 : 1)
-      const out = norm(mad(mad(scale(lat, side), d, 0.55), b, 0.35))
+      // barbs lean towards the tip and hang under their own weight
+      const out = norm(mad(mad(mad(scale(lat, side), d, 0.5), b, 0.2), [0, -1, 0], (spec.droop ?? 0.6) * (0.4 + s)))
       Q.push(c, mad(c, out, reach))
       F.push(s, s)
     }
@@ -162,4 +163,51 @@ function plume(ctx, spec, a, index) {
   }
 }
 
-export const STRANDS = { tuft, feather, gill }
+/**
+ * Tendrils: beards, whiskers, chin filaments, trailing threads. Thin tubes that leave the skin, hang
+ * under gravity (droop), wave a little (curl) and taper to nothing, optionally with a glowing bead at
+ * the tip (glow). Packed over a patch (from, to, theta, spread) or, with t, in a fringe round the chain.
+ * length and radius may be profiles over the patch.
+ */
+export function tendril(ctx, spec) {
+  const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain], r = ctx.rng('tendril')
+  const n = ctx.lod(spec.count ?? 24, 2, 400), rows = ctx.lod(spec.rows ?? 8, 4, 16), sides = ctx.lod(spec.sides ?? 4, 3, 6)
+  let roots
+  if (spec.t !== undefined) {
+    roots = Array.from({ length: n }, (_, i) => {
+      const f = n > 1 ? i / (n - 1) : 0.5, theta = (spec.theta ?? Math.PI) + (f - 0.5) * (spec.spread ?? 1.5) + (r.next() - 0.5) * 0.1
+      const g = ctx.surf(chain, spec.t + (r.next() - 0.5) * (spec.jitter ?? 0.04), theta)
+      return { pos: g.pos, normal: g.normal, t: spec.t, theta, skin: ctx.skinAt(chain, spec.t), f, edge: Math.abs(f - 0.5) * 2 }
+    })
+  } else {
+    const L0 = prof(spec.length, 0.5, 0.2) * u
+    roots = scatter(ctx, { chain: chain.id, from: spec.from ?? 0.6, to: spec.to ?? 1, theta: spec.theta ?? Math.PI, spread: spec.spread ?? 1.5, spacing: (spec.spacing ?? 0.04) * L0 / 0.2 * 0.2, max: n, rng: r })
+  }
+  const slot = SLOT[spec.slot ?? 'flesh'], droop = spec.droop ?? 1, lift = spec.lift ?? 0.5
+  for (const q of roots) {
+    const L = prof(spec.length, q.f, 0.2) * u * (1 + (r.next() - 0.5) * (spec.vary ?? 0.5)) * (1 - 0.35 * q.edge ** 2), R = prof(spec.radius, q.f, 0.006) * u
+    if (L <= 0) continue
+    const flow = flowOf(chain, q.t, spec), side = norm(cross(q.normal, flow)), wave = (r.next() - 0.5) * 2 * (spec.curl ?? 0.4), ph = r.next() * TAU
+    let p = mad(q.pos, q.normal, -R * 1.5), d = norm(mad(perp(flow, q.normal), q.normal, Math.tan(lift)))
+    const P = [], M = []
+    for (let i = 0; i <= rows; i++) {
+      const s = i / rows, b = perp(side, d), lat = cross(d, b), rr = R * Math.max(0, 1 - s) ** 1.3 * (i === rows ? 0 : 1)
+      for (let k = 0; k < sides; k++) { const a = k / sides * TAU; P.push(add(p, add(scale(b, rr * Math.cos(a)), scale(lat, rr * Math.sin(a))))) }
+      M.push(s)
+      // gravity takes over along the length; a slow lateral wave keeps them from hanging like wires
+      d = norm(add(mad(d, [0, -1, 0], droop * (0.25 + s) * 2 / rows), scale(side, wave * Math.sin(ph + s * 5) * 1.5 / rows)))
+      p = mad(p, d, L / rows)
+    }
+    const N = gridNormals(P, rows + 1, sides, true), mid = P.slice(sides, 2 * sides).reduce((m, x) => add(m, scale(x, 1 / sides)), [0, 0, 0]), flip = dot(N[sides], sub(P[sides], mid)) < 0
+    emitGrid(ctx.sink, P, rows + 1, sides, { wrap: true, normals: N, flip, slot, skin: q.skin, meta: (i, k, j) => ({ uv: [j / sides, M[i]], info: [chain.id, 0, 0, 0], chainT: [q.t, q.theta, 0, 0], field: [lerp(0.5, 1, M[i]), 0, clamp(0.4 - M[i] * 0.35), M[i]] }) })
+    if (spec.glow) {
+      // a bead at the tip in the glow slot
+      const B = R * (spec.bead ?? 1.6), c = mad(p, d, B * 0.3), Q = [], rowsB = 3
+      for (let i = 0; i <= rowsB; i++) { const a = i / rowsB * Math.PI, rr = Math.sin(a) * B, h = -Math.cos(a) * B; for (let k = 0; k < sides + 1; k++) { const ph2 = k / (sides + 1) * TAU, bb = perp(side, d), ll = cross(d, bb); Q.push(add(mad(c, d, h), add(scale(bb, rr * Math.cos(ph2)), scale(ll, rr * Math.sin(ph2))))) } }
+      const NB = gridNormals(Q, rowsB + 1, sides + 1, true), fl = dot(NB[sides + 1], sub(Q[sides + 1], c)) < 0
+      emitGrid(ctx.sink, Q, rowsB + 1, sides + 1, { wrap: true, normals: NB, flip: fl, slot: SLOT.gel, skin: q.skin, meta: () => ({ info: [chain.id, 0, 0, 0], chainT: [q.t, q.theta, 0, 0], field: [1, 0, 0.3, 1] }) })
+    }
+  }
+}
+
+export const STRANDS = { tuft, feather, gill, tendril }

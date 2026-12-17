@@ -58,6 +58,8 @@ const ALL = ({ b, spine, neck, head, jaw, tail, legs, arm, wing, fingers }) => {
   b.part('ear', { on: head, t: 0.1, theta: 1.1, length: 0.15, width: 0.08 })
   b.part('gill', { on: neck, t: 0.8, theta: -1.5, count: 3, length: 0.1 })
   b.part('tuft', { on: neck, from: 0, to: 1, theta: 0, spread: 1.4, length: 0.12, count: 30 })
+  b.part('tendril', { on: jaw, t: 0.7, theta: Math.PI, spread: 1.4, count: 12, length: 0.2, radius: 0.004, glow: true })
+  b.part('tendril', { on: neck, from: 0.2, to: 0.8, theta: Math.PI, spread: 1, count: 8, length: 0.1 })
   b.part('feather', { on: spine, from: 0.2, to: 0.5, theta: -1.4, spread: 1, length: 0.06, count: 20 })
   b.part('feather', { on: wing, flight: true, theta: -1.6, length: [0.25, 0.15], count: 6 })
   for (const type of ['bead', 'trumpet', 'pod', 'barnacle', 'papilla', 'lichen', 'lure']) b.part('growths', { on: spine, type, from: 0.1, to: 0.9, theta: -1.2, spread: 0.8, size: 0.015, count: 8 })

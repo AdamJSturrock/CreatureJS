@@ -32,6 +32,8 @@
 // | frill     | t, span, length* (profile round it), tilt, rays, scallop, pleat, cup, from/to (hood along a neck)   |
 // | ear       | length*, width*, thickness, cup, tip, lean, splay, dir, fold                                        |
 // | gill      | length*, radius, barbs, barb, curve, dir, lean                                                      |
+// | tendril   | from, to, theta, spread (patch) or t (fringe), count, length* (profile), radius, droop, curl,  |
+// |           | lift, vary, glow, bead, slot                                                                        |
 // | tuft      | from, to, theta, spread, count, length* (profile), width, lift, droop, curl, clump, spray, jitter  |
 // | feather   | from, to, theta, spread, count, length* (profile), width, lift, flight, rows                        |
 // | growths   | type* (bead, trumpet, pod, barnacle, papilla, lichen, lure), from, to, theta, spread, spacing,      |
