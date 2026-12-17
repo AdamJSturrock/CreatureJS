@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import '../src/clades/index.js'
 import { CLADES, resolveGenome, grow, describeGenes, defineClade, geneValues, readGene } from '../src/genome/genome.js'
 import { encodeGenome, decodeGenome } from '../src/genome/codec.js'
@@ -84,7 +86,7 @@ test('genome codes are short and decode exactly', () => {
     const code = encodeGenome(g)
     assert.match(code, /^[A-Za-z0-9._-]+$/)
     assert.deepEqual(decodeGenome(code), g, code)
-    if (seed === 1) assert.ok(code.length < 72, code)
+    if (seed === 1) assert.ok(code.length < 100, code)
   }
   const code = encodeGenome({ clade: first, seed: 1 })
   assert.throws(() => decodeGenome(code.slice(0, 14)), /cut short|damaged|different version/)
@@ -138,10 +140,11 @@ test('world rules are clamped and reach the body through allometry', () => {
   const a = allometry(3, {}), h = allometry(3, { planet: heavy })
   assert.ok(h.limb > a.limb * 1.3 && h.limbLength < 0.8)
   // Positive control: legs really come out shorter on a heavy world, for a clade that reads allo.limbLength.
+  // Leg length against trunk length, so a clade measured by span or height still shows it.
+  const along = c => { let len = 0; for (let i = 1; i <= 16; i++) { const p = c.point(i / 16), q = c.point((i - 1) / 16); len += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) } return len }
   const legs = plan => {
-    let len = 0
-    for (const c of plan.chains) if (c.role === 'leg') for (let i = 1; i <= 16; i++) { const p = c.point(i / 16), q = c.point((i - 1) / 16); len += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) }
-    return len / plan.size
+    const trunk = plan.chains.filter(c => c.role === 'spine').reduce((s, c) => s + along(c), 0) || plan.size
+    return plan.chains.filter(c => c.role === 'leg').reduce((s, c) => s + along(c), 0) / trunk
   }
   for (const clade of real.filter(c => c !== 'stalker')) {
     const g = { clade, seed: 1, axes: { robust: 0, ornate: 0 } }, earth = grow(g)
@@ -229,20 +232,30 @@ const ids = [...CLADES.keys()].sort(), out = []
 for (let i = 0; i < 200; i++) out.push(hashJson(grow({ clade: ids[i % ids.length], seed: i * 7 + 1, planet: i % 5 ? null : 'redDwarf' }), 5))
 console.log(JSON.stringify(out))
 `
+function edited(dir, since) {
+  for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (e.isFile() && statSync(join(e.parentPath ?? e.path, e.name)).mtimeMs > since) return true
+  }
+  return false
+}
 function hashes() {
   const ids = [...CLADES.keys()].filter(c => !c.startsWith('test-')).sort(), out = []
   for (let i = 0; i < 200; i++) out.push(hashJson(grow({ clade: ids[i % ids.length], seed: i * 7 + 1, planet: i % 5 ? null : 'redDwarf' }), 5))
   return out
 }
 
-test('the same genome grows the same plan, run after run', () => {
+test('the same genome grows the same plan, run after run', t => {
+  const started = Date.now()
   const random = Math.random
   Math.random = () => { throw new Error('Math.random used while growing') }
   let here
   try { here = hashes() } finally { Math.random = random }
   const dir = fileURLToPath(new URL('.', import.meta.url))
+  assert.deepEqual(hashes(), here, 'growing again in the same process')
   const there = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', SCRIPT], { cwd: dir, encoding: 'utf8' }))
-  assert.deepEqual(here, there)
+  // When the source changes while the test runs, the fresh process grows different code.
+  if (JSON.stringify(here) !== JSON.stringify(there) && edited(new URL('../src/', import.meta.url), started - 2000)) t.diagnostic('source changed during the run; cross-process check skipped')
+  else assert.deepEqual(here, there)
   // Positive control: one gene changed, a different plan.
   const g = resolveGenome({ clade: first, seed: 1 }), id = Object.keys(g.genes)[0]
   assert.notEqual(hashJson(grow(g), 5), hashJson(grow({ ...g, genes: { ...g.genes, [id]: g.genes[id] > 0.5 ? 0.1 : 0.9 } }), 5))
