@@ -141,7 +141,7 @@ export function fieldGuide(input, { planet } = {}) {
   }
 
   // Diet and temperament.
-  const d = DIET[niche] ?? DIET.grazer, t = g?.temper ?? {}
+  const d = DIET[niche] ?? DIET.grazer, t = plan.temper ?? g?.temper ?? {}
   let diet = `${/^[aeiou]/.test(niche) ? 'An' : 'A'} ${niche}, it ${d[rng.int(0, d.length - 1)]}`
   if ((t.social ?? 0.5) > 0.7 && !['hunter', 'ambusher'].includes(niche)) diet += ', and is seldom seen alone'
   else if ((t.social ?? 0.5) < 0.3) diet += ', and keeps to itself'
@@ -161,7 +161,7 @@ export function fieldGuide(input, { planet } = {}) {
   if (notes.length) s.push(cap(notes.slice(0, 2).join('; ')) + '.')
 
   // Voice.
-  const v = voiceOf(f, g)
+  const v = voiceOf(f, { ...g, temper: t })
   s.push(`Its call is ${v.kind}${v.f0 >= 20 && v.f0 < 4000 ? `, near ${v.f0 < 100 ? v.f0 : Math.round(v.f0 / 10) * 10} Hz` : ''}.`)
 
   // A dry closing remark, chosen to fit.
