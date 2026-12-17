@@ -205,6 +205,8 @@ export class PlanBuilder {
   /**
    * Scale the finished plan to real metres and put it on the ground.
    * measure: 'length' (z), 'height' (y), 'span' (x) or 'largest', taken over field and sweep flesh.
+   * The plan also gets bodyLength, the largest extent of the trunk in metres (spine chains, or the
+   * root chain when there is no spine). Skin charts and relief scale from it.
    */
   finish({ size = 1, measure = 'length', ground = this.contacts.length > 0 } = {}) {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]
@@ -232,11 +234,19 @@ export class PlanBuilder {
     for (const c of this.contacts) c.radius *= s
     for (const k in this.sockets) this.sockets[k].pos = move(this.sockets[k].pos)
     for (const f of this.focuses) { f.at = move(f.at); f.radius *= s }
+    // The trunk's largest extent: spine chains, or the root chain when there is no spine.
+    const spine = this.chains.filter(c => c.role === 'spine' && c.build !== 'bones'), trunk = spine.length ? spine : this.chains.slice(0, 1)
+    const tlo = [1e9, 1e9, 1e9], thi = [-1e9, -1e9, -1e9]
+    for (const c of trunk) for (let i = 0; i <= 16; i++) {
+      const t = i / 16, p = c.point(t), r = c.radiusAt(t) * Math.max(c.widthAt(t), c.heightAt(t))
+      for (let k = 0; k < 3; k++) { tlo[k] = Math.min(tlo[k], p[k] - r); thi[k] = Math.max(thi[k], p[k] + r) }
+    }
+    const bodyLength = Math.max(1e-6, thi[0] - tlo[0], thi[1] - tlo[1], thi[2] - tlo[2])
     return {
       version: 1, ...this.meta, size, unit: s, joints: this.joints, chains: this.chains, masses: this.masses, carves: this.carves,
       parts: this.parts, contacts: this.contacts, sockets: this.sockets, focuses: this.focuses, rest: this.restPose,
       drives: this.drives, regions: this.regions, info: this.info,
-      bounds: { min: move(lo), max: move(hi) }, grounded: ground
+      bounds: { min: move(lo), max: move(hi) }, grounded: ground, bodyLength
     }
   }
 }
