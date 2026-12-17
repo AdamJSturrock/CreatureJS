@@ -218,14 +218,16 @@ export function limb(b, body, o = {}, ctx = {}) {
   const chain = b.chain({
     name, role, order: o.order ?? 0, on: body.spine, at: root.t, points, radius,
     width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : type === 'sprawled' ? [1, 1, 1.2, 1.45] : flat ?? 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : type === 'sprawled' ? [1, 1, 0.8, 0.6] : deep ?? 1),
-    limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.03 * L, segs[0].r * R * 0.9) : 0.02 * L),
+    limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.02 * L, segs[0].r * R * 0.55) : 0.02 * L),
     soft: 0.6, build, style: { kit: type, ...o.style }
   })
 
   const out = { chain, points, dirs, s, L, R, type, where, grounded, root, build, marks: {} }
   const dress = DRESS[spec.dress]
-  if (dress && build === 'field' && muscle > 0) dress(b, body, out, muscle, ctx)
-  if (build === 'field' && ['mammal', 'reptile', 'stilt'].includes(spec.dress)) joints(b, out, ctx)
+  // middle legs carry their shape in the profile: dressing them piles masses on the flank they swing from
+  if (dress && build === 'field' && muscle > 0 && where !== 'mid') dress(b, body, out, muscle, ctx)
+  // middle legs are many and alike: they carry their shape in the profile and skip the joint
+  if (build === 'field' && where !== 'mid' && ['mammal', 'reptile', 'stilt'].includes(spec.dress)) joints(b, out, ctx)
   const ft = o.foot === undefined ? (where === 'hind' && spec.hindFoot) || spec.foot : o.foot
   const own = (where === 'hind' && spec.hindFoot) || spec.foot
   if (ft) out.foot = makeFoot(b, out, typeof ft === 'string' ? { type: ft } : { type: own || 'clawed', ...ft }, ctx)

@@ -8,7 +8,7 @@ import { slab, skinHit, fold, hollow, ruck, add, scale, mad, mix, norm, sub, sid
 /** Preset proportions. Every value can be overridden in the options. */
 export const TORSOS = {
   cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.1, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0, sag: 0, pleats: 0 },
-  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.5, sag: 0.5, pleats: 0.4 },
+  heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.5, sag: 0.5, pleats: 0 },
   hunched: { depth: 0.54, breadth: 1.1, tuck: 0.45, belly: 0.3, hump: 0.8, arch: 0.05, slope: 0.24, ribs: 0.15, ridge: 0.25, chest: 1.3, hips: 0.7, keel: 0.3, folds: 0.3, sag: 0.25, pleats: 0 },
   sprawled: { depth: 0.26, breadth: 1.6, tuck: 0.15, belly: 0.45, hump: 0, arch: 0.015, slope: 0.0, ribs: 0.35, ridge: 0.6, chest: 1, hips: 1, keel: 0, folds: 0.3, sag: 0.4, pleats: 0.6 },
   segmented: { depth: 0.3, breadth: 1, segments: 3, waist: 0.55, belly: 0.4, arch: 0.04, slope: 0.02, ridge: 0.5 },
@@ -116,12 +116,12 @@ function quadruped(b, p, L, H, name, ctx, type) {
   b.pair(s => {
     // flank hollow between the last rib and the hip crest, under the loin
     hollow(b, spine, [spine], [0, yl - D * 0.12, -0.18 * L], [s, 0.25, 0], { r: [0.075 * L, 0.12 * L, 0.1 * L], depth: (0.008 + 0.022 * gaunt) * L })
-    // the hollow behind the shoulder blade, where the triceps meets the ribs
-    hollow(b, spine, [spine], [0, chestY + D * 0.18, 0.16 * L], [s, 0.1, -0.15], { r: [0.1 * L, 0.1 * L, 0.05 * L], along: [0, -0.3, -1], depth: (0.006 + 0.012 * gaunt) * L })
-    // the costal arch: the line where the last ribs give way to the belly
-    fold(b, spine, [spine], [flank(s, -0.01 * L, 0.6), flank(s, 0.04 * L, -0.3)], [[s, 0.1, 0], [s, -0.4, 0]], { width: 0.045 * L, depth: (0.004 + 0.014 * gaunt) * L })
+    // the hollow behind the shoulder blade, where the triceps meets the ribs, on lean bodies
+    if (gaunt > 0.35) hollow(b, spine, [spine], [0, chestY + D * 0.18, 0.16 * L], [s, 0.1, -0.15], { r: [0.1 * L, 0.1 * L, 0.05 * L], along: [0, -0.3, -1], depth: (0.006 + 0.012 * gaunt) * L })
+    // the costal arch: the line where the last ribs give way to the belly, on lean bodies
+    if (gaunt > 0.35) fold(b, spine, [spine], [flank(s, -0.01 * L, 0.6), flank(s, 0.04 * L, -0.3)], [[s, 0.1, 0], [s, -0.4, 0]], { width: 0.045 * L, depth: (0.004 + 0.014 * gaunt) * L })
   })
-  if (p.ribs > 0.05) b.pair(s => {
+  if (p.ribs > 0.3 && gaunt > 0.3) b.pair(s => {
     // two troughs between the ribs, deepest on gaunt runners
     for (let i = 0; i < 2; i++) {
       const z = (0.16 - i * 0.1) * L
@@ -142,7 +142,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
     // A long drape hangs along the lower flank from behind the elbow to the stifle.
     const r = (0.028 + 0.016 * p.folds + 0.01 * terrain) * L, low = yl - D * (drop + ry * 0.55)
     const path = [0.08, -0.2].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.08 - z) / 0.28), z * L]))
-    ruck(b, spine, [spine], path, [s, -0.45, 0], { r, hang: [0, -1, 0] })
+    if (terrain > 0.3) ruck(b, spine, [spine], path, [s, -0.45, 0], { r, hang: [0, -1, 0] })
     ruck(b, spine, [spine], [side(s, [0, yw - D * 0.15, 0.16 * L]), side(s, [0, chestBottom + D * 0.2, 0.15 * L])], [[s, 0.3, 0], [s, -0.5, 0.2]], { r: r * 1.2, hang: [0, 0, -1] })
   })
 
@@ -249,7 +249,7 @@ export function neck(b, body, o = {}, ctx = {}) {
   const ring = (t, th) => { const f = chain.frame(t); return norm(add(scale(f.up, Math.cos(th) * chain.heightAt(t)), scale(f.side, Math.sin(th) * chain.widthAt(t)))) }
   b.pair(s => hollow(b, chain, [chain], chain.point(0.45), ring(0.45, s * 2.3), { r: [r0 * 0.22, r0 * 0.4, r0 * 0.9], along: chain.dir(0.45), depth: r0 * 0.07 }))
   // pleats running along the throat
-  const pleats = clamp(o.pleats ?? { heavy: 0.3, sprawled: 0.5 }[body.type] ?? 0)
+  const pleats = clamp(o.pleats ?? { sprawled: 0.5 }[body.type] ?? 0)
   if (pleats > 0.05) {
     const n = 2 + Math.round(pleats * 2)
     for (let i = 0; i < n; i++) {
@@ -260,9 +260,9 @@ export function neck(b, body, o = {}, ctx = {}) {
   // heavy throats hang in layered folds, each tucked over the next
   const folds = clamp(o.folds ?? { heavy: 0.7 }[body.type] ?? 0)
   if (folds > 0.05) {
-    const n = 1 + Math.round(folds), r = Math.max(0.028 * L, r0 * 0.16)
+    const n = folds > 0.5 ? 1 : 0, r = Math.max(0.028 * L, r0 * 0.16)
     for (let i = 0; i < n; i++) {
-      const t = lerp(0.3, 0.75, i / Math.max(1, n - 1)), c = chain.point(t), ths = [-1, 0, 1].map(k => Math.PI + k)
+      const t = 0.5, c = chain.point(t), ths = [-1, 0, 1].map(k => Math.PI + k)
       ruck(b, chain, [chain], ths.map(() => c), ths.map(th => ring(t, th)), { r: r * (1 - i * 0.12), hang: scale(chain.dir(t), -1) })
     }
   }
