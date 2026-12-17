@@ -5,6 +5,7 @@ import { buildBody } from '../src/body/build.js'
 import { allometry } from '../src/genome/allometry.js'
 import * as kit from '../src/clades/kit/index.js'
 import { qRotate } from '../src/core/math.js'
+import { Field } from '../src/body/field.js'
 
 const ctx = { allo: allometry(2) }
 const legsFor = { cursorial: 'digitigrade', heavy: 'pillar', hunched: 'knuckle', sprawled: 'sprawled', segmented: 'arched', dome: 'arched' }
@@ -112,4 +113,24 @@ test('dress keeps one accent and one rhythm', () => {
   ], ctx)
   assert.deepEqual(out.map(o => o.tier), ['accent', 'rhythm', 'calm', 'calm'])
   assert.ok(b.parts.filter(p => p.kind === 'horn').length === 3)
+})
+
+// Surface height under a point, found by walking up from below the ground until we leave the flesh.
+const floorAt = (field, x, z, top) => { let y = -0.05; while (y < top && field.eval(x, y, z) > 0) y += 0.0005; return y }
+
+test('the ground presses pads flat', () => {
+  const b = new PlanBuilder(), out = kit.build(b, { torso: { type: 'heavy' }, fore: { type: 'pillar' } }, ctx)
+  const plan = b.finish({ size: 2 }), field = new Field(plan), leg = plan.chains[out.fore[0].chain.id], tip = plan.joints[leg.tip].pos, r = leg.radiusAt(1)
+  const centre = floorAt(field, tip[0], tip[2], r), aside = floorAt(field, tip[0] + r * 0.5, tip[2], r)
+  assert.ok(centre < r * 0.15, 'the sole touches the ground')
+  assert.ok(Math.abs(aside - centre) < r * 0.05, `flat sole: ${centre.toFixed(4)} vs ${aside.toFixed(4)}`)
+})
+
+test('the flank hollow sinks the skin', () => {
+  const b = new PlanBuilder(), body = kit.torso(b, { type: 'cursorial', hip: 0.8 }, ctx)
+  const plan = b.finish({ size: 2 }), spine = plan.chains[body.spine.id]
+  const flat = { ...plan, carves: plan.carves.filter(c => c.shape === 'crease') }
+  const out = f => { const p = spine.point(0.4); let x = 0; while (x < 1 && f.eval(x, p[1] - 0.02, p[2]) < 0) x += 0.0005; return x }
+  const carved = out(new Field(plan)), smooth = out(new Field(flat))
+  assert.ok(smooth - carved > 0.004, `hollow depth ${(smooth - carved).toFixed(4)} m`)
 })
