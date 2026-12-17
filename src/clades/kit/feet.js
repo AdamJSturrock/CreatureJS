@@ -158,14 +158,16 @@ const BUILD = {
     b.part('claw', { on: f.chain, at: f.tip, dir: d, bend: norm(add(f.fwd, [0, -0.3, 0])), length: Math.max(r * 6, 0.045 * L), radius: Math.max(r * 1.1, 0.008 * L), curve: 0.9, joint: f.chain.tip })
   },
   knuckles(b, f) {
-    const { p, r } = f, n = Math.round(p.toes)
-    // fingers curled under the palm; the weight rests on the backs of the middle bones
+    const { p, r, L, chain } = f, n = Math.round(p.toes), tr = Math.max(r * 0.36, 0.004 * L), w = tr * 2.05 * (n - 1)
+    // fingers run forward from the palm, roll over on to the ground at the middle knuckle and curl
+    // back under the palm, so the weight rests on the backs of the middle bones
     for (let i = 0; i < n; i++) {
-      const a = lerp(-0.5, 0.5, i / (n - 1)), at = mad(mad([f.tip[0], f.g + r * 0.6, f.tip[2]], f.lat, a * r * 2), f.fwd, -Math.abs(a) * r * 0.5)
-      b.mass({ on: f.chain, at, r: [r * 0.4, r * 0.6, r * 0.42], blend: r * 0.15 })
-      b.mass({ on: f.chain, at: mad(mad(at, f.fwd, -r * 0.4), [0, 1, 0], -r * 0.15), r: [r * 0.34, r * 0.4, r * 0.34], blend: r * 0.12 })
-      if (p.claw > 0) b.part('claw', { on: f.chain, at: mad(mad(at, f.fwd, -r * 0.65), [0, 1, 0], -r * 0.1), dir: norm(add(scale(f.fwd, -1), [0, 0.5, 0])), bend: [0, 1, 0], length: r * 0.5 * p.claw, radius: r * 0.17, curve: p.curve, joint: f.chain.tip, rings: 5, sides: 6 })
-      f.toes.push({ base: at, tip: at, dir: f.fwd })
+      const x = n > 1 ? i / (n - 1) - 0.5 : 0, l = r * (1.1 - Math.abs(x) * 0.5)
+      const a = mad(mad([f.tip[0], f.g + r * 0.95, f.tip[2]], f.lat, x * w), f.fwd, -r * 0.35 - Math.abs(x) * r * 0.3)
+      const k = mad([a[0], f.g + tr * 1.05, a[2]], f.fwd, l * 0.45), e = mad([k[0], f.g + tr * 1.3, k[2]], f.fwd, -l * 0.42)
+      const toe = b.chain({ name: `${chain.name.slice(0, -2)}.finger${i}${chain.name.slice(-2)}`, role: 'digit', on: chain, at: 1, points: [a, k, e], radius: [tr * 1.05, tr * 1.1, tr * 0.8], width: 1.08, height: 0.95, blend: tr * 0.5, build: tr < 0.012 * L ? 'sweep' : 'field', limits: [{ max: 0.3 }, { axis: norm(cross(f.fwd, [0, 1, 0])), min: -0.4, max: 0.8 }] })
+      if (p.claw > 0) b.part('nail', { on: toe, at: mad(e, f.fwd, -tr * 0.4), dir: norm(add(scale(f.fwd, -1), [0, 0.35, 0])), bend: [0, 1, 0], length: tr * 0.55 * p.claw, radius: tr * 0.7, blunt: 0.8, joint: toe.tip })
+      f.toes.push({ base: a, tip: k, dir: f.fwd, chain: toe })
     }
     // thumb, set back and inside
     fleshToe(b, f, mad(mad(f.ball, f.lat, -r * 0.85), [0, 1, 0], -r * 0.2), norm(add(f.fwd, scale(f.lat, -0.6))), { len: r * 0.9, rad: r * 0.3, claw: p.claw, curve: p.curve })
