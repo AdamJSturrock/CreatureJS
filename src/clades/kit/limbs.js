@@ -1,0 +1,278 @@
+// Limbs: a hinged chain laid from a girdle to the ground, then dressed with the
+// masses that make it read as anatomy: a thigh that starts high on the croup, a
+// triceps filling the angle behind the shoulder, hard knobbed joints, tendons
+// standing off thin lower legs and folds of skin on the inside of each bend.
+
+import { clamp, lerp, qLook } from '../../core/math.js'
+import { slab, belly, fold, skinHit, add, sub, scale, mad, dot, cross, norm, len, perp, mix } from './shape.js'
+import { foot as makeFoot } from './feet.js'
+
+// d: direction as [out, down, forward]. l: share of the limb's length. r: radius at the start, in body lengths.
+const S = (d, l, r) => ({ d, l, r })
+export const LIMBS = {
+  digitigrade: {
+    hind: [S([0.1, 1, 0.62], 0.36, 0.07), S([0.02, 1, -0.72], 0.42, 0.045), S([-0.02, 1, 0.2], 0.27, 0.03), S([0, 0.14, 1], 0.1, 0.028)], end: 0.026,
+    fore: [S([0.04, 1, -0.42], 0.33, 0.065), S([0, 1, 0.05], 0.38, 0.042), S([0, 1, 0.28], 0.14, 0.03), S([0, 0.14, 1], 0.09, 0.028)], dress: 'mammal', foot: 'padded'
+  },
+  plantigrade: {
+    hind: [S([0.05, 1, 0.28], 0.45, 0.08), S([0.02, 1, -0.2], 0.42, 0.05), S([0, 0.1, 1], 0.22, 0.036)], end: 0.03,
+    fore: [S([0.04, 1, -0.16], 0.45, 0.072), S([0, 1, 0.12], 0.42, 0.046), S([0, 0.14, 1], 0.15, 0.032)], dress: 'mammal', foot: 'clawed'
+  },
+  unguligrade: {
+    hind: [S([0.06, 1, 0.55], 0.3, 0.075), S([0.02, 1, -0.62], 0.36, 0.045), S([0, 1, 0.04], 0.34, 0.024), S([0, 1, 0.75], 0.09, 0.024)], end: 0.03,
+    fore: [S([0.04, 1, -0.55], 0.26, 0.07), S([0, 1, 0.03], 0.38, 0.045), S([0, 1, 0], 0.3, 0.023), S([0, 1, 0.7], 0.09, 0.024)], dress: 'mammal', foot: 'hoof'
+  },
+  pillar: {
+    hind: [S([0.03, 1, 0.1], 0.5, 0.105), S([0, 1, -0.05], 0.45, 0.075), S([0, 1, 0.14], 0.07, 0.08)], end: 0.09,
+    fore: [S([0.03, 1, -0.08], 0.5, 0.1), S([0, 1, 0.04], 0.45, 0.072), S([0, 1, 0.12], 0.07, 0.078)], dress: 'mammal', foot: 'pillar'
+  },
+  sprawled: {
+    hind: [S([1, 0.3, 0.2], 0.32, 0.062), S([0.25, 1, 0.12], 0.34, 0.04), S([0.4, 0.08, 1], 0.18, 0.026)], end: 0.02,
+    fore: [S([1, 0.3, -0.15], 0.3, 0.056), S([0.15, 1, 0.15], 0.32, 0.037), S([0.5, 0.08, 1], 0.15, 0.024)], dress: 'reptile', foot: 'clawed'
+  },
+  arched: {
+    hind: [S([1, -0.15, 0], 0.1, 0.04), S([1, -1.2, 0], 0.38, 0.03), S([0.42, 1, 0], 0.55, 0.022), S([0.3, 1, 0], 0.17, 0.013)], end: 0.006,
+    dress: 'shell', foot: 'hook', yaw: { fore: 0.55, mid: 0.05, hind: -0.55 }
+  },
+  stilt: {
+    hind: [S([0.4, 1, 0.12], 0.36, 0.036), S([0.18, 1, -0.14], 0.36, 0.022), S([0.08, 1, 0.06], 0.38, 0.017), S([0.05, 0.12, 1], 0.05, 0.016)], end: 0.012,
+    fore: [S([0.4, 1, -0.1], 0.36, 0.036), S([0.18, 1, 0.14], 0.36, 0.022), S([0.08, 1, 0.02], 0.38, 0.017), S([0.05, 0.12, 1], 0.05, 0.016)],
+    dress: 'stilt', foot: 'bird3', knobs: 1.9
+  },
+  hopper: {
+    hind: [S([0.08, 1, 1.0], 0.3, 0.085), S([0.02, 1, -1.05], 0.4, 0.04), S([0, 0.24, 1], 0.32, 0.026), S([0, 0.04, 1], 0.08, 0.022)], end: 0.02,
+    fore: [S([0.08, 1, 0.1], 0.4, 0.035), S([0, 0.6, 1], 0.32, 0.025), S([0, 0.5, 1], 0.12, 0.018)], dress: 'mammal', foot: 'clawed', free: { fore: 0.32 }
+  },
+  knuckle: {
+    fore: [S([0.2, 1, 0.04], 0.44, 0.085), S([0.06, 1, 0.16], 0.46, 0.062), S([0, 1, 0.12], 0.12, 0.05), S([0, 0.15, 1], 0.06, 0.046)], end: 0.044,
+    hind: [S([0.08, 1, 0.3], 0.42, 0.07), S([0.02, 1, -0.22], 0.4, 0.045), S([0, 0.1, 1], 0.2, 0.035)], dress: 'mammal', foot: 'knuckles', hindFoot: 'clawed', role: 'arm'
+  },
+  raptorial: {
+    fore: [S([0.12, 1, 0.4], 0.36, 0.045), S([0.02, -0.5, -1], 0.36, 0.032), S([0.04, 1, 0.55], 0.28, 0.022)], end: 0.008,
+    dress: 'raptor', foot: false, role: 'arm', free: { fore: 0.55, hind: 0.55, mid: 0.55 }
+  },
+  wing: {
+    fore: [S([1, -0.1, -0.3], 0.3, 0.045), S([1, 0.08, 0.3], 0.42, 0.03), S([1, 0, 0.05], 0.28, 0.018)], end: 0.01,
+    dress: 'wing', foot: false, role: 'wing', free: { fore: 1.3, hind: 1.3, mid: 1.3 }
+  },
+  flipper: {
+    fore: [S([1, 0.45, -0.1], 0.2, 0.065), S([1, 0.35, -0.35], 0.25, 0.048), S([1, 0.3, -0.65], 0.55, 0.042)], end: 0.012,
+    dress: 'flipper', foot: false, role: 'fin', free: { fore: 0.6, hind: 0.45, mid: 0.5 }
+  },
+  tentacle: { dress: 'tentacle', foot: false, role: 'tentacle', free: { fore: 1.2, hind: 1.2, mid: 1.2 } }
+}
+
+/** Safe ranges for the options, for genes and sliders. */
+export const LIMB_RANGES = { thick: [0.55, 1.7], crouch: [0, 1], splay: [0, 1], reach: [0.2, 2.5], yaw: [-1.2, 1.2], knobs: [0, 2.5], muscle: [0, 1.5] }
+
+const fit = (k, v) => v === undefined ? v : clamp(v, ...LIMB_RANGES[k])
+
+/**
+ * Grow one limb on a torso.
+ * @param {import('../../core/plan.js').PlanBuilder} b
+ * @param {object} body  the result of torso()
+ * @param {object} o  type (see LIMBS), side (+1 left, -1 right), at ('fore', 'hind', 'mid' or a girdle t),
+ *   thick, crouch, splay, yaw, reach (free limbs, in body lengths), muscle, knobs, foot (a foot type,
+ *   { type, ... } or false), name, order, root ({ pos, t } to override the girdle)
+ * @returns {object} { chain, points, joints, foot, marks }
+ */
+export function limb(b, body, o = {}, ctx = {}) {
+  const type = o.type ?? 'digitigrade', spec = LIMBS[type]
+  if (!spec) throw new RangeError(`Unknown limb "${type}". Known: ${Object.keys(LIMBS).join(', ')}`)
+  const s = o.side ?? 1, where = typeof o.at === 'number' ? 'mid' : o.at ?? 'hind', L = body.L
+  const root = o.root ?? (where === 'hind' ? body.hip(s) : where === 'fore' ? body.shoulder(s) : body.girdle(o.at, s))
+  const name = (o.name ?? where) + (s > 0 ? '.L' : '.R')
+  const thick = fit('thick', o.thick) ?? 1, allo = ctx.allo ?? {}, upright = allo.upright ?? 0.5
+  const crouch = fit('crouch', o.crouch) ?? (1 - upright) * 0.5, splay = fit('splay', o.splay) ?? 0.2
+  const muscle = fit('muscle', o.muscle) ?? 1
+  if (type === 'tentacle') return tentacle(b, body, { ...o, s, root, name, L, thick, where }, ctx)
+  const segs = (spec[where] ?? spec.hind ?? spec.fore).map(g => ({ ...g, d: g.d.slice() }))
+  const free = spec.free?.[where], grounded = o.grounded ?? !free, role = o.role ?? (grounded ? 'leg' : spec.role ?? 'arm')
+  const yaw = fit('yaw', o.yaw) ?? spec.yaw?.[where] ?? 0
+  const load = grounded ? allo.limb ?? 1 : 1, R = L * thick * load
+
+  // posture: crouch deepens the zigzag, splay pushes the feet out
+  segs.forEach((g, i) => {
+    if (i < segs.length - 1 && Math.abs(g.d[1]) > 0.3) g.d[2] *= 1 + crouch * 0.7
+    g.d[0] += splay * 0.25 * (i === 0 ? 1 : 0.5)
+    const c = Math.cos(yaw), si = Math.sin(yaw), ox = g.d[0], fz = g.d[2]
+    g.d = [ox * c - fz * si, g.d[1], ox * si + fz * c]
+  })
+  const dirs = segs.map(g => norm([g.d[0] * s, -g.d[1], g.d[2]]))
+  const endR = (spec.end ?? 0.02) * R
+  let k
+  if (grounded) {
+    const drop = segs.reduce((a, g, i) => a - dirs[i][1] * g.l, 0)
+    k = Math.max(0.05 * L, root.pos[1] - endR) / Math.max(0.05, drop)
+  } else k = (fit('reach', o.reach) ?? free) * L
+  const points = [root.pos.slice()]
+  segs.forEach((g, i) => points.push(mad(points[i], dirs[i], g.l * k)))
+  if (grounded) points[points.length - 1][1] = endR
+
+  // radius: one value per joint, with knobs swelling at the hinges of thin legs
+  const knobs = fit('knobs', o.knobs) ?? spec.knobs ?? 0, rj = [...segs.map(g => g.r * R), endR]
+  let radius = rj
+  if (knobs > 0) {
+    radius = []
+    for (let i = 0; i < rj.length - 1; i++) {
+      const a = rj[i], c = rj[i + 1]
+      radius.push(i ? a * (1 + knobs * 0.5) : a, lerp(a, c, 0.25) * 0.82, lerp(a, c, 0.5) * 0.9, lerp(a, c, 0.75) * 0.82)
+    }
+    radius.push(endR)
+  }
+  const thin = Math.min(...rj.slice(0, -1)) < 0.017 * L
+  const build = o.build ?? (thin ? 'sweep' : 'field')
+  const chain = b.chain({
+    name, role, order: o.order ?? 0, on: body.spine, at: root.t, points, radius,
+    width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : 1),
+    limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.03 * L, segs[0].r * R * 0.9) : 0.02 * L),
+    soft: 0.35, build, style: { kit: type, ...o.style }
+  })
+
+  const out = { chain, points, dirs, s, L, R, type, where, grounded, root, build, marks: {} }
+  const dress = DRESS[spec.dress]
+  if (dress && build === 'field' && muscle > 0) dress(b, body, out, muscle, ctx)
+  const ft = o.foot === undefined ? (where === 'hind' && spec.hindFoot) || spec.foot : o.foot
+  if (ft) out.foot = makeFoot(b, out, typeof ft === 'string' ? { type: ft } : ft, ctx)
+  else if (grounded) b.foot(chain, { radius: endR, kind: 'point' })
+  return out
+}
+
+// Hinge axes come from the bind pose: each joint folds the way it is already bent.
+function limits(points, s, where, role) {
+  const out = [{ max: role === 'wing' ? 1.4 : 0.9, twist: 0.35 }]
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = norm(sub(points[i], points[i - 1])), c = norm(sub(points[i + 1], points[i]))
+    let axis = cross(a, c), bent = len(axis)
+    if (bent < 0.05) { axis = [1, 0, 0]; bent = 0 } else axis = scale(axis, 1 / bent)
+    const angle = Math.atan2(bent, dot(a, c))
+    out.push({ axis, min: -Math.min(angle + 0.15, 1.2), max: Math.max(0.6, Math.PI - 0.35 - angle) })
+  }
+  return out
+}
+
+// frame for a bone: z along it, y towards the front, x to the outside
+function bone(o, i) {
+  const a = o.points[i], c = o.points[i + 1], d = norm(sub(c, a))
+  const front = perp([0, 0.2, 1], d), outside = norm(cross(front, d))
+  return { a, c, d, front, out: dot(outside, [o.s, 0, 0]) >= 0 ? outside : scale(outside, -1), l: len(sub(c, a)) }
+}
+
+const DRESS = {
+  mammal(b, body, o, m, ctx) {
+    const { chain, L, R, s } = o, n = o.points.length - 1, B = [...Array(n).keys()].map(i => bone(o, i)), up = [0, 1, 0]
+    const cs = [chain, body.spine]
+    if (o.where === 'hind') {
+      const [th, sh] = B, hip = th.a, knee = th.c, hock = sh.c
+      // thigh: from the hip crest and croup down to the stifle, deep front to back, flat across
+      const crest = [hip[0], body.hip(s).top - 0.02 * L, hip[2] + 0.02 * L]
+      slab(b, chain, mix(crest, hip, 0.35), mad(knee, th.d, -0.06 * th.l), { wide: 0.11 * R * m, thick: 0.075 * R * m, face: [s, 0.1, 0], blend: 0.05 * L, extra: 1.08 })
+      // hamstrings: the rear curve from the seat bone to behind the stifle
+      const seat = [hip[0] * 0.6, crest[1] - 0.06 * L, hip[2] - 0.17 * L]
+      slab(b, chain, seat, mad(mad(knee, sh.d, 0.12 * sh.l), sh.front, -0.03 * L), { wide: 0.06 * R * m, thick: 0.065 * R * m, face: [s, 0, -0.4], blend: 0.045 * L })
+      // quadriceps over the front of the femur to the kneecap
+      belly(b, chain, mad(mix(hip, knee, 0.55), th.front, 0.045 * R), th.d, th.front, [0.05 * R * m, 0.05 * R * m, th.l * 0.34], 0.035 * L)
+      b.mass({ on: chain, at: mad(knee, th.front, 0.03 * R), r: [0.024 * R, 0.022 * R, 0.03 * R], blend: 0.015 * L })
+      // calf and the tendon that stands off the shin to the point of the hock
+      if (n >= 3) {
+        const heel = mad(mad(hock, sh.front, -0.035 * R), sh.d, -0.01 * L)
+        belly(b, chain, mad(mix(knee, hock, 0.28), sh.front, -0.03 * R), sh.d, sh.front, [0.034 * R * m, 0.04 * R * m, sh.l * 0.25], 0.03 * L)
+        b.mass({ on: chain, shape: 'capsule', at: mad(mix(knee, hock, 0.45), sh.front, -0.035 * R), to: heel, r: [0.016 * R, 0.011 * R], blend: 0.015 * L })
+        b.mass({ on: chain, at: heel, r: 0.018 * R, blend: 0.012 * L })
+        b.mass({ on: chain, at: hock, r: [0.026 * R, 0.022 * R, 0.022 * R], blend: 0.015 * L })
+        const [, , mt] = B
+        b.mass({ on: chain, shape: 'capsule', at: mad(mad(hock, mt.d, 0.12 * mt.l), mt.front, -0.022 * R), to: mad(mad(mt.c, mt.d, -0.1 * mt.l), mt.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })
+        fold(b, chain, [chain], [mad(hock, th.d, -0.02 * L), hock, mad(hock, mt.d, 0.02 * L)], scale(norm(add(sh.front, mt.front)), 1), { width: 0.012 * R, depth: 0.004 * R })
+      } else {
+        belly(b, chain, mad(mix(knee, hock, 0.3), sh.front, -0.025 * R), sh.d, sh.front, [0.045 * R * m, 0.045 * R * m, sh.l * 0.3], 0.03 * L)
+        b.mass({ on: chain, at: hock, r: 0.03 * R, blend: 0.02 * L })
+      }
+      // the fold of skin from stifle to belly
+      if (o.type !== 'sprawled') fold(b, body.spine, cs, [mad(knee, th.front, 0.02 * L), mix(knee, [knee[0] * 0.75, body.belly + 0.05 * L, knee[2] + 0.06 * L], 0.5)], [norm(add(th.front, [s * 0.5, 0, 0])), norm([s, -0.3, 0.4])], { width: 0.03 * L, depth: 0.008 * L })
+      o.marks = { hip, knee, hock, crest }
+    } else {
+      const [hu, fa] = B, sh = hu.a, elbow = hu.c, wrist = fa.c
+      // deltoid caps the point of the shoulder and laps onto the blade
+      belly(b, chain, mad(mad(sh, hu.out, 0.02 * R), up, 0.02 * L), norm(add(hu.d, [0, 0.6, 0])), hu.front, [0.05 * R * m, 0.06 * R * m, 0.11 * R * m], 0.04 * L)
+      // triceps fills the angle between the blade and the elbow
+      const back = mad(mad(sh, up, 0.07 * L), hu.front, -0.09 * L)
+      slab(b, chain, back, mad(elbow, hu.front, -0.035 * R), { wide: 0.075 * R * m, thick: 0.06 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
+      // biceps, then the point of the elbow
+      belly(b, chain, mad(mix(sh, elbow, 0.55), hu.front, 0.035 * R), hu.d, hu.front, [0.035 * R * m, 0.035 * R * m, hu.l * 0.3], 0.025 * L)
+      b.mass({ on: chain, at: mad(mad(elbow, hu.front, -0.045 * R), up, 0.01 * L), r: [0.026 * R, 0.03 * R, 0.026 * R], blend: 0.015 * L })
+      // forearm: muscle in the upper half, tendon and knobbed wrist below
+      belly(b, chain, mad(mad(mix(elbow, wrist, 0.3), fa.front, 0.012 * R), fa.out, 0.008 * R), fa.d, fa.front, [0.04 * R * m, 0.042 * R * m, fa.l * 0.3], 0.03 * L)
+      b.mass({ on: chain, at: wrist, r: [0.03 * R, 0.024 * R, 0.028 * R], blend: 0.015 * L })
+      if (n >= 3) {
+        const mc = B[2]
+        b.mass({ on: chain, shape: 'capsule', at: mad(mad(wrist, mc.d, 0.15 * mc.l), mc.front, -0.02 * R), to: mad(mad(mc.c, mc.d, -0.1 * mc.l), mc.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })
+      }
+      // armpit: the skin folds where the arm leaves the chest
+      fold(b, body.spine, cs, [mad(mad(elbow, hu.front, -0.06 * R), up, 0.05 * L), mad(mad(elbow, hu.front, -0.02 * R), [-s, 0, 0], 0.02 * L)], [norm([s * 0.4, -0.2, -1]), norm([s * 0.2, -0.6, -0.8])], { width: 0.03 * L, depth: 0.01 * L })
+      o.marks = { shoulder: sh, elbow, wrist }
+    }
+  },
+  reptile(b, body, o, m) {
+    const { chain, L, R } = o, [up, lo] = [bone(o, 0), bone(o, 1)]
+    belly(b, chain, mad(mix(up.a, up.c, 0.4), [0, 1, 0], 0.012 * L), up.d, [0, 1, 0], [0.06 * R * m, 0.05 * R * m, up.l * 0.42], 0.035 * L)
+    if (o.where === 'hind') belly(b, chain, mad(up.a, [0, 0, -1], 0.08 * L), [0, 0, -1], [0, 1, 0], [0.05 * R * m, 0.045 * R * m, 0.12 * L], 0.04 * L)
+    belly(b, chain, mad(mix(lo.a, lo.c, 0.3), lo.front, o.where === 'hind' ? -0.02 * R : 0.015 * R), lo.d, lo.front, [0.04 * R * m, 0.04 * R * m, lo.l * 0.3], 0.025 * L)
+    b.mass({ on: chain, at: up.c, r: 0.03 * R, blend: 0.015 * L })
+    b.mass({ on: chain, at: lo.c, r: 0.025 * R, blend: 0.012 * L })
+    fold(b, chain, [chain], [mad(up.c, up.d, -0.03 * L), up.c, mad(up.c, lo.d, 0.03 * L)], norm(sub(scale(lo.d, -1), up.d)), { width: 0.02 * L, depth: 0.006 * L })
+  },
+  stilt(b, body, o, m) {
+    const { chain, L, R } = o, up = bone(o, 0)
+    belly(b, chain, mix(up.a, up.c, 0.25), up.d, up.front, [0.045 * R * m, 0.05 * R * m, up.l * 0.3], 0.03 * L)
+  },
+  raptor(b, body, o, m) {
+    const { chain, L, R } = o, up = bone(o, 0)
+    belly(b, chain, mix(up.a, up.c, 0.35), up.d, up.front, [0.045 * R * m, 0.04 * R * m, up.l * 0.32], 0.025 * L)
+    for (let i = 0; i < 4; i++) {
+      const fa = bone(o, 1), p = mix(fa.a, fa.c, 0.25 + i * 0.18)
+      b.part('spike', { on: chain, at: mad(p, fa.front, -0.015 * R), dir: norm(add(scale(fa.front, -1), [0, -0.6, 0])), length: (0.035 - i * 0.004) * L, radius: 0.007 * L, curve: 0.5, joint: chain.joints[2] })
+    }
+  },
+  wing(b, body, o, m) {
+    const { chain, L, R } = o, up = bone(o, 0), fa = bone(o, 1)
+    belly(b, chain, mad(mix(up.a, up.c, 0.3), [0, 1, 0], 0.01 * L), up.d, [0, 1, 0], [0.04 * R * m, 0.05 * R * m, up.l * 0.35], 0.03 * L)
+    belly(b, chain, mix(fa.a, fa.c, 0.25), fa.d, [0, 1, 0], [0.025 * R * m, 0.03 * R * m, fa.l * 0.3], 0.02 * L)
+  },
+  flipper(b, body, o, m) {
+    const { chain, L, R } = o, up = bone(o, 0)
+    belly(b, chain, mad(up.a, [0, 1, 0], 0.01 * L), up.d, [0, 1, 0], [0.06 * R * m, 0.05 * R * m, 0.08 * L], 0.04 * L)
+  },
+  shell(b, body, o, m) {
+    const { chain, L } = o, p = o.points
+    // a hard collar where each segment meets the next
+    for (let i = 1; i < p.length - 1; i++) b.mass({ on: chain, at: p[i], r: 0.02 * L * (1 - i * 0.18), blend: 0.008 * L })
+  }
+}
+
+// A tentacle arm: a smooth chain from the girdle that reaches out, droops and curls at the tip.
+function tentacle(b, body, o, ctx) {
+  const { s, root, L, thick } = o, reach = (fit('reach', o.reach) ?? 1.2) * L, curl = o.curl ?? 0.7
+  const dir = norm(o.dir ?? [s * 1, -0.35, o.where === 'fore' ? 0.6 : o.where === 'hind' ? -0.6 : 0])
+  const pts = [], n = 7
+  let p = root.pos.slice(), d = dir
+  const side = norm(cross(d, [0, 1, 0]))
+  for (let i = 0; i <= n; i++) {
+    pts.push(p.slice())
+    const f = i / n, step = reach / n * (1 - f * 0.3)
+    d = norm(add(d, add(scale([0, -1, 0], 0.18 * (1 - f)), scale(side, curl * f * f * 0.9 * s))))
+    p = mad(p, d, step)
+  }
+  if (o.grounded) { pts[pts.length - 1][1] = 0.01 * L; pts[pts.length - 2][1] = Math.min(pts[pts.length - 2][1], 0.05 * L) }
+  const r0 = 0.06 * L * thick, rad = [r0, r0 * 0.75, r0 * 0.55, r0 * 0.4, r0 * 0.28, r0 * 0.18, r0 * 0.11, r0 * 0.05]
+  const build = o.build ?? (r0 * 0.4 < 0.017 * L ? 'sweep' : 'field')
+  const chain = b.chain({ name: o.name, role: 'tentacle', on: body.spine, at: root.t, joints: 10, points: pts, radius: rad, width: 1, height: 0.85, blend: 0.04 * L, build, limits: [{ max: 0.7 }], style: { kit: 'tentacle' } })
+  if (build === 'field') for (let i = 0; i < 9; i++) {
+    const t = 0.3 + i * 0.07, c = chain.frame(t), r = chain.radiusAt(t)
+    b.carve({ on: chain, at: mad(c.pos, c.up, -r * 0.92), r: r * 0.28, region: 'sucker' })
+  }
+  if (o.grounded) b.foot(chain, { radius: 0.01 * L, kind: 'point' })
+  return { chain, points: pts, s, L, R: L * thick, type: 'tentacle', where: o.where, grounded: !!o.grounded, root, build, marks: {} }
+}
+
+/** Every limb type, for menus and tests. */
+export const LIMB_TYPES = Object.keys(LIMBS)
