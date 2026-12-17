@@ -251,3 +251,19 @@ export function scatter(ctx, { chain, from = 0, to = 1, theta = 0, spread = TAU,
   return out
 }
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/**
+ * Seeded multi-scale waves for ruffled hems: about `waves` long waves over x in 0..1, with finer,
+ * irregular waves on top. Octaves finer than `limit` waves are left out so they never alias.
+ * Returns f(x) in about -1..1.
+ */
+export function ruffle(r, waves, limit = Infinity) {
+  const oct = [[1, 1], [2.3 + r.next() * 0.6, 0.45], [5.1 + r.next() * 1.4, 0.22]].filter(([f]) => f * waves <= limit)
+  const ph = oct.map(() => r.next() * TAU), fr = oct.map(([f]) => f * waves * (0.85 + r.next() * 0.3))
+  const norm1 = oct.reduce((s, [, a]) => s + a, 0) || 1
+  return x => { let s = 0; for (let i = 0; i < oct.length; i++) s += oct[i][1] * Math.sin(fr[i] * TAU * x + ph[i]); return s / norm1 }
+}
+
+/** Thickness share across a sheet: full near the root, thinning to a blade at the free edge (v = 1). */
+export const edgeThin = v => 0.04 + 0.96 * (1 - smoothstepK(0.45, 1, v))
+const smoothstepK = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }

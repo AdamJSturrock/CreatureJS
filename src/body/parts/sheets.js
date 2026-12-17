@@ -4,7 +4,7 @@
 
 import { add, sub, scale, mad, dot, cross, norm, perp, len, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
 import { SLOT } from '../sink.js'
-import { emitSheet, prof, rot, bump, wobble } from './kit.js'
+import { emitSheet, prof, rot, bump, wobble, ruffle, edgeThin } from './kit.js'
 
 const idOf = c => typeof c === 'number' ? c : c.id
 const chainLen = c => { let s = 0, p = c.point(0); for (let i = 1; i <= 12; i++) { const q = c.point(i / 12); s += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } return s }
@@ -52,7 +52,7 @@ export function membrane(ctx, spec) {
     const W = cols + 1
     emitSheet(ctx.sink, P, rows + 1, W, {
       slot: SLOT.membrane, skinAt: (i, k) => S[i * W + k],
-      thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt) * (i === rows ? 0.3 : 1) * lerp(0.4, 1, f.win) },
+      thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt) * edgeThin(i / rows) * lerp(0.4, 1, f.win) },
       meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp((0.25 + 0.75 * f.vt) * lerp(0.15, 1, f.win)), f.s] } }
     })
   }
@@ -70,23 +70,25 @@ export function fin(ctx, spec) {
   const pleats = spec.pleats ?? 0, rays = spec.rays ?? Math.max(pleats * 2, Math.round(L / ((spec.height ? prof(spec.height, 0.5) : 0.1) * u) * 3)), scallop = spec.scallop ?? 0.12
   const rows = ctx.lod(Math.max(spec.rows ?? 14, rays * 2.2, pleats * 5), 4, 160), cols = ctx.lod(spec.cols ?? 4, 2, 12)
   const th = (spec.thickness ?? 0.005) * u, lean = spec.lean ?? 0.6, cup = spec.cup ?? 0, pleat = spec.pleat ?? 0.12
+  // the hem ruffles at several scales, from nothing at the root to its full swing at the edge
+  const r = ctx.rng('fin'), hm = prof(spec.height, 0.5, 0.1) * u, waves = L / (hm * 1.4), swing = ruffle(r, waves, rows / 3), rag = ruffle(r, waves * 1.7, rows / 3), amp = spec.ruffle ?? 0.14
   const P = [], F = [], S = []
   for (let i = 0; i <= rows; i++) {
     const s = i / rows, t = lerp(from, to, s), g = ctx.surf(chain, t, theta), d = chain.dir(t), side = norm(cross(g.normal, d))
     const h = prof(spec.height, s, 0.1) * u * Math.min(1, s * 12, (1 - s) * 12 + (spec.blunt ?? 0)), ray = Math.abs(Math.cos(Math.PI * rays * s))
-    const edgeDip = 1 - scallop * (1 - ray ** 0.5)
+    const edgeDip = (1 - scallop * (1 - ray ** 0.5)) * (1 + amp * 0.6 * rag(s))
     S.push(ctx.skinAt(chain, t))
     for (let k = 0; k <= cols; k++) {
       const v = k / cols, hv = h * v * (k === cols ? edgeDip : lerp(1, edgeDip, v * v))
       let q = mad(mad(g.pos, g.normal, hv - th * 2), d, -lean * hv * (spec.flip ? -1 : 1))
-      q = mad(q, side, (pleat * h * v ** 0.8 * Math.sin(TAU * pleats * s) + cup * h * v * v))
+      q = mad(q, side, (pleat * h * v ** 0.8 * Math.sin(TAU * pleats * s) + cup * h * v * v + amp * h * v * v * swing(s)))
       P.push(q); F.push({ s, v, ray: ray ** 6 })
     }
   }
   const W = cols + 1
   emitSheet(ctx.sink, P, rows + 1, W, {
     slot: SLOT.membrane, skinAt: i => S[i],
-    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 5 * (1 - f.v) ** 4 + 1.5 * f.ray) * (k === cols ? 0.3 : 1) },
+    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 5 * (1 - f.v) ** 4 + 1.5 * f.ray) * edgeThin(f.v) },
     meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.s, f.v], info: [chain.id, 0, 0, 0], chainT: [lerp(from, to, f.s), theta, 0, 0], field: [lerp(0.5, 1, f.v), f.ray, clamp(0.2 + 0.6 * f.ray + 0.4 * (1 - f.v) ** 3), f.v] } }
   })
 }
@@ -101,18 +103,19 @@ export function fan(ctx, spec) {
   const d = spec.dir ? norm(spec.dir) : norm(mad(mad(a.normal, a.along, spec.lean ?? -0.8), a.side, (spec.splay ?? 0) * sign))
   const w = perp(spec.width ?? a.along, d), nf = cross(d, w)
   const rows = ctx.lod(spec.rows ?? 6, 3, 20), cols = ctx.lod(Math.max(spec.cols ?? 10, rays * 2), 4, 64), th = (spec.thickness ?? 0.004) * u
+  const rg = ctx.rng('fan'), swing = ruffle(rg, rays * 0.6, cols / 3), amp = spec.ruffle ?? 0.1
   const P = [], F = []
   for (let i = 0; i <= rows; i++) for (let k = 0; k <= cols; k++) {
     const v = k / cols, al = (v - 0.5) * spread, ray = Math.abs(Math.cos(Math.PI * rays * v)) ** 0.5
     const reach = prof(spec.profile, v, 1 - 0.3 * (2 * v - 1) ** 2) * (1 - scallop * (1 - ray))
     const r = lerp(0.12, 1, i / rows) * L * (i === rows ? reach : lerp(1, reach, (i / rows) ** 2)), dir = rot(d, nf, al)
-    P.push(mad(mad(a.pos, dir, r - th * 3), nf, r * (pleat * Math.sin(Math.PI * rays * v) + cup * r / L)))
+    P.push(mad(mad(a.pos, dir, r - th * 3), nf, r * (pleat * Math.sin(Math.PI * rays * v) + cup * r / L + amp * (r / L) * swing(v))))
     F.push({ v, s: i / rows, ray: ray ** 12 })
   }
   const W = cols + 1
   emitSheet(ctx.sink, P, rows + 1, W, {
     slot: SLOT.membrane, skin: a.skin,
-    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 4 * (1 - f.s) ** 3 + 1.5 * f.ray) * (i === rows ? 0.3 : 1) },
+    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 4 * (1 - f.s) ** 3 + 1.5 * f.ray) * edgeThin(f.s) },
     meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [a.chain, 0, 0, 0], chainT: [a.t, a.theta, 0, 0], field: [lerp(0.6, 1, f.s), f.ray, clamp(0.2 + 0.6 * f.ray + 0.3 * (1 - f.s) ** 3), f.s] } }
   })
 }
@@ -131,17 +134,18 @@ export function frill(ctx, spec) {
   const t = spec.t ?? 0.8, span = spec.span ?? 4.4, th0 = spec.theta ?? 0, rays = spec.rays ?? 9, scallop = spec.scallop ?? 0.18, pleat = spec.pleat ?? 0.08
   const tilt = spec.tilt ?? 0.4, rows = ctx.lod(spec.rows ?? 5, 3, 16), cols = ctx.lod(Math.max(spec.cols ?? 18, rays * 3), 6, 96), th = (spec.thickness ?? 0.004) * u
   const d = chain.dir(t), skin = ctx.skinAt(chain, t), P = [], F = []
+  const rg = ctx.rng('frill'), swing = ruffle(rg, rays * 0.7, cols / 3), rag = ruffle(rg, rays * 1.3, cols / 3), amp = spec.ruffle ?? 0.12
   for (let i = 0; i <= rows; i++) for (let k = 0; k <= cols; k++) {
     const v = k / cols, theta = th0 + (v - 0.5) * span, g = ctx.surf(chain, t, theta), ray = Math.abs(Math.cos(Math.PI * rays * v)) ** 0.5
-    const L = prof(spec.length, v, 0.15) * u * (1 - scallop * (1 - ray)) * Math.min(1, Math.sin(Math.PI * v) * 4 + (span >= TAU - 0.01 ? 1 : 0)), s = i / rows
+    const L = prof(spec.length, v, 0.15) * u * (1 - scallop * (1 - ray)) * (1 + amp * 0.5 * rag(v)) * Math.min(1, Math.sin(Math.PI * v) * 4 + (span >= TAU - 0.01 ? 1 : 0)), s = i / rows
     const out = norm(mad(g.normal, d, tilt)), r = s * L
-    P.push(mad(mad(mad(g.pos, g.normal, -th * 2), out, r), d, pleat * r * Math.sin(Math.PI * rays * v)))
+    P.push(mad(mad(mad(g.pos, g.normal, -th * 2), out, r), d, r * (pleat * Math.sin(Math.PI * rays * v) + amp * s * swing(v))))
     F.push({ v, s, ray: ray ** 12, theta })
   }
   const W = cols + 1
   emitSheet(ctx.sink, P, rows + 1, W, {
     slot: SLOT.membrane, skin,
-    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 5 * (1 - f.s) ** 3 + 1.5 * f.ray) * (i === rows ? 0.3 : 1) },
+    thick: (i, k) => { const f = F[i * W + k]; return th * (1 + 5 * (1 - f.s) ** 3 + 1.5 * f.ray) * edgeThin(f.s) },
     meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [chain.id, 0, 0, 0], chainT: [t, f.theta, 0, 0], field: [lerp(0.55, 1, f.s), f.ray, clamp(0.2 + 0.6 * f.ray + 0.3 * (1 - f.s) ** 3), f.s] } }
   })
 }
