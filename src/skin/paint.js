@@ -168,9 +168,10 @@ export function paint(plan, mesh, opts = {}) {
         mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.08
       }
       // Regions cut by carves and written by parts (see src/clades/kit/head.js).
-      const rk = regionKind[I[v4 + 3] | 0]
+      const rk = plan.chains[I[v4] | 0]?.role === 'tongue' ? 'tongue' : regionKind[I[v4 + 3] | 0]
       if (rk !== 'skin') {
         if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.3, 1, ao)); set(base, tmp); rough = 0.26; detail = 0.1 }
+        else if (rk === 'tongue') { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.18); mul(tmp, lerp(0.4, 1.05, ao)); set(base, tmp); rough = 0.22; detail = 0.2 }
         else if (rk === 'gum') { set(base, G.inner); mixTo(base, G.ventral, 0.3); rough = 0.3; detail = 0.1 }
         else if (rk === 'lip') { mixTo(base, G.extremity, 0.55); mixTo(base, G.socket, 0.25); rough = 0.4 }
         else if (rk === 'socket') { mixTo(base, G.socket, 0.8); rough = 0.42; detail *= 0.4 }
