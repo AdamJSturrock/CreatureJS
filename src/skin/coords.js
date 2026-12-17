@@ -13,7 +13,7 @@ const AXIAL = new Set(['spine', 'neck', 'head', 'jaw', 'tail', 'trunk', 'bell', 
 /** How far along the chain extremity grows, by role. Spine stays 0, the rest run towards 1. */
 const REACH = { spine: 0, shell: 0, bell: 0, neck: 0.3, trunk: 1, head: 1, jaw: 1, tail: 1 }
 /** How strongly feature size follows radius: 0 constant, 1 proportional. */
-export const SHRINK = 0.55
+export const SHRINK = 0.4
 
 const isAxial = c => AXIAL.has(c.role)
 
@@ -54,8 +54,17 @@ export function chainTables(plan) {
   return out
 }
 
-/** Typical trunk radius, the unit patterns are sized in. */
+/**
+ * The unit patterns are sized in: 9% of body length when the plan knows it, so marks land at 2 to 6%
+ * of body length on the trunk whatever the build; otherwise the trunk radius.
+ */
 export function refRadius(plan) {
+  if (plan.bodyLength > 0) return 0.09 * plan.bodyLength
+  return trunkRadius(plan)
+}
+
+/** Typical trunk radius. */
+export function trunkRadius(plan) {
   let best = 0, any = 0
   for (const c of plan.chains) {
     if (c.build === 'bones') continue

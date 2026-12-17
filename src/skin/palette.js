@@ -181,9 +181,10 @@ export function palette(opts = {}) {
   lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]
   lch.callus = [clamp(f[0] * 0.7 + 0.18), 0.015, f[2]]
   discipline(lch, S)
+  for (const r in opts.roles ?? {}) if (ROLES.includes(r)) lch[r] = toOklch(linear(opts.roles[r]))
+  govern(lch, S)
   const lin = {}, roles = {}
   for (const r of ROLES) { lin[r] = oklch(...lch[r]); roles[r] = toHex(lin[r]) }
-  for (const r in opts.roles ?? {}) if (ROLES.includes(r)) { lin[r] = linear(opts.roles[r]); roles[r] = toHex(lin[r]); lch[r] = toOklch(lin[r]) }
   const prefer = NICHE[opts.niche] ?? []
   const patterns = [...S.patterns.filter(p => prefer.includes(p)), ...S.patterns.filter(p => !prefer.includes(p))]
   return { scheme, about: S.about, patterns, lch, roles, linear: lin, flags: { flat: !!S.flat, bold: !!S.bold, markGlow: S.markGlow ?? 0, sheen: S.sheen ?? null } }
@@ -223,5 +224,27 @@ export function discipline(lch, S = {}) {
   a[0] = clamp(a[0], 0.48, 0.84); a[1] = clamp(a[1], 0.11, 0.19)
   const i = lch.iris
   i[1] = Math.min(i[1], 0.17)
+  return lch
+}
+
+/**
+ * Chroma caps per role. Biological pigments are earthy: most of the body sits low, high chroma is kept
+ * for one small accent and for light organs. Applied after clade overrides too.
+ */
+export const GOVERNOR = { dorsal: 0.07, flank: 0.07, ventral: 0.05, limb: 0.065, extremity: 0.06, mark: 0.08, mark2: 0.08, membrane: 0.06,
+  inner: 0.13, socket: 0.04, hard: 0.05, hardTip: 0.04, tooth: 0.03, sclera: 0.03, iris: 0.1, accent: 0.16, glow: 0.18, dust: 0.05, callus: 0.03 }
+
+/** The pigment governor. Mutates OKLCH triplets: caps chroma by role, keeps pale skin near neutral, keeps eyes earthy. */
+export function govern(lch, S = {}) {
+  for (const r in GOVERNOR) {
+    const c = lch[r]
+    if (!c) continue
+    const bold = S.bold && (r === 'mark' || r === 'mark2' || r === 'accent')
+    let cap = GOVERNOR[r] * (bold ? 2.2 : 1)
+    if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
+    c[1] = Math.min(c[1], cap)
+  }
+  lch.iris[0] = clamp(lch.iris[0], 0.3, 0.68)
+  lch.inner[0] = clamp(lch.inner[0], 0.26, 0.52)
   return lch
 }

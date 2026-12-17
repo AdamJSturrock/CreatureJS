@@ -8,7 +8,10 @@
 //   patternColor  linear rgb of the mark at that vertex, shaded like color
 //   patternGlow   0..1, how strongly a mark emits (ember cracks, photophores), times palette glow
 //   surface       [roughness, glow, detail strength, pattern mask]
-// plus palette, covering, layers and material hints for the materials.
+//   relief        [mask0, mask1, mask2, wet]: fades each relief layer, and wetness (docs/SURFACE.md)
+// plus reliefs (up to three { map, repeat, depth, mask }), hardRelief, patternMap ({ map, repeat, amount,
+// softness }: add (breakup - 0.5) * amount to pattern before finding the edge, widen it by softness),
+// palette, covering, layers and material hints.
 
 import { clamp, lerp, smoothstep } from '../core/math.js'
 import { hash } from '../core/rng.js'
@@ -18,7 +21,8 @@ import { toLinear, toGamma, hex } from './color.js'
 import { palette, SCHEMES } from './palette.js'
 import { bodyCoords, refRadius } from './coords.js'
 import { evalPatterns, layerSpec, PRIMARY, SECONDARY, PATTERNS, REGIONS } from './patterns.js'
-import { covering } from './coverings.js'
+import { covering, HARD } from './coverings.js'
+import { FEATURES } from './textures.js'
 import { fbm3, noise3 } from './noise.js'
 import { Rng } from '../core/rng.js'
 import { pupilShape, eyeShade, PUPILS } from '../body/parts/eyes.js'
@@ -101,130 +105,217 @@ export function paint(plan, mesh, opts = {}) {
   hip = legs ? hip / legs : (plan.bounds?.max?.[1] ?? 1) * 0.5
   const dustH = plan.grounded ? Math.max(0.02, hip * 0.22) : 0
 
+  // Home and age leave marks: dust or mud by where it lives, scars and stains with years.
+  const home = skin.home ?? genome.domain ?? medium, age = genome.age ?? 0.6
+  const scars = scarList(plan, coords, seed, age, skin.niche ?? genome.niche)
+  const mouth = plan.sockets?.mouth?.pos
+  const WARM = mixed(G.inner, G.ventral, 0.55), MUD = mixed(G.dust, [0.16, 0.13, 0.1], 0.6)
+
   const color = new Float32Array(n * 3), patternColor = new Float32Array(n * 3), surface = new Float32Array(n * 4)
-  const pattern = new Float32Array(n).fill(1), patternGlow = new Float32Array(n)
+  const pattern = new Float32Array(n).fill(1), patternGlow = new Float32Array(n), relief = new Float32Array(n * 4)
   const P = mesh.position, N = mesh.normal, F = mesh.field, I = mesh.info, UV = mesh.uv
   const base = [0, 0, 0], mark = [0, 0, 0], tmp = [0, 0, 0]
   const mixTo = (a, b, t) => { a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t }
   const mul = (a, s) => { a[0] *= s; a[1] *= s; a[2] *= s }
   const set = (a, b) => { a[0] = b[0]; a[1] = b[1]; a[2] = b[2] }
   const nf = 1 / (ref * 2.2)
-  const flat = pal.flags.flat
+  const flat = pal.flags.flat, quiet = layers.map(l => l.strength ?? (pal.flags.bold || l.color === 'glow' || l.glow ? 1 : 0.55))
+  const maskKinds = cover.reliefs.map(r => r.mask), s1 = (seed >>> 8) & 0xffff, s2 = (seed >>> 3) & 0xffff
 
   for (let v = 0; v < n; v++) {
     const v3 = v * 3, v4 = v * 4, slot = slotOf[v], ao = F[v4], curv = F[v4 + 1], thick = F[v4 + 2], along = F[v4 + 3]
     const px = P[v3], py = P[v3 + 1], pz = P[v3 + 2], partIx = mesh.part[v], spec = partIx >= 0 ? plan.parts[partIx] : null
-    let rough = cover.roughness, glow = 0, detail = cover.depth, pmask = 0, dust = dustH ? 1 - smoothstep(0, dustH, py) : 0
+    let rough = cover.roughness, glow = 0, detail = cover.depth, pmask = 0, wet = cover.wet
+    let dust = dustH && home !== 'sea' ? 1 - smoothstep(0, dustH * (1 + noise3(px * nf * 5, 0, pz * nf * 5, s2) * 0.45), py) : 0
     if (slot === SLOT.flesh || slot === SLOT.strand) {
-      const up = coords.up[v], ext = coords.ext[v], limb = coords.limb[v]
-      // Countershading on the trunk; limbs go from body colour to limb colour to the extremity.
-      const wave = noise3(px * nf * 3, py * nf * 3, pz * nf * 3, (seed >>> 8) & 0xffff) * 0.12
-      const dorsalW = smoothstep(flat ? 0.3 : 0.05, 0.9, up + wave), ventralW = smoothstep(flat ? -0.5 : -0.2, flat ? -0.95 : -0.85, up + wave)
+      const up = coords.up[v], ext = coords.ext[v], limb = coords.limb[v], role = plan.chains[coords.chA[v]]?.role
+      // Countershading with a ragged edge: three scales of noise move the line between back and belly.
+      const rag = noise3(px * nf * 2, py * nf * 2, pz * nf * 2, s1) * 0.16 + noise3(px * nf * 7, py * nf * 7, pz * nf * 7, s1 + 1) * 0.08 + noise3(px * nf * 19, py * nf * 19, pz * nf * 19, s1 + 2) * 0.04
+      const u2 = up + rag
+      const dorsalW = smoothstep(flat ? 0.3 : 0.1, 0.85, u2), ventralW = smoothstep(flat ? -0.5 : -0.3, flat ? -0.95 : -0.62, u2)
       set(base, G.flank); mixTo(base, G.dorsal, dorsalW); mixTo(base, G.ventral, ventralW)
       if (limb > 0) {
-        set(tmp, G.limb); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, up) * 0.35)
+        set(tmp, G.limb); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, u2) * 0.35)
         mixTo(tmp, G.extremity, smoothstep(0.8, 1, ext))
         mixTo(base, tmp, limb * smoothstep(0.15, 0.6, ext))
       }
       if (elder > 0 && ext > 0.45) { mixTo(base, G.callus, elder * smoothstep(0.45, 0.9, ext) * 0.45) }
       if (limb < 1 && ext > 0.6) mixTo(base, G.extremity, (1 - limb) * smoothstep(0.82, 1.02, ext) * (flat ? 0.3 : 0.55) * (1 - ventralW * 0.6))
-      // Slow colour drift so large areas never look flat.
+      // Slow colour drift and a body-following mottle, so large areas never look flat.
       const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 2)
-      // Mottle at about the size of the marks, following the body, so hide never reads as plastic.
       const W = coords.A, o5 = v * 5, mot = noise3(W[o5] * 2.6, W[o5 + 1] * 2.6, W[o5 + 2] * 2.6, (seed >>> 4) & 0xffff) * 0.5 + noise3(W[o5] * 7, W[o5 + 1] * 7, W[o5 + 2] * 7, (seed >>> 6) & 0xffff) * 0.25
-      mul(base, 1 + drift * 0.1 + mot * 0.12 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.1)
+      mul(base, 1 + drift * 0.1 + mot * 0.1 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.08)
+      // Cool back, warm thin skin: blood shows where skin is thin, the back takes the sky.
+      const thin = Math.max(1 - smoothstep(0.03, 0.22, thick), limb * smoothstep(0.85, 1, ext) * 0.5, role === 'ear' ? 0.8 : 0)
+      if (thin > 0) mixTo(base, WARM, thin * 0.16)
+      if (dorsalW > 0) { const l = base[0] * 0.3 + base[1] * 0.59 + base[2] * 0.11; tmp[0] = l * 0.93; tmp[1] = l * 0.99; tmp[2] = l * 1.09; mixTo(base, tmp, dorsalW * 0.1) }
       // A soft region layer goes into the ground first.
       if (under && under.field[v] < 0.06) {
-        set(tmp, underMark); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mul(tmp, 1 + drift * 0.06)
+        set(tmp, underMark); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mixTo(tmp, base, 1 - (quiet[layers.indexOf(soft)] ?? 0.55)); mul(tmp, 1 + drift * 0.06)
         mixTo(base, tmp, smoothstep(0.05, -0.05, under.field[v]) * under.mask[v])
       }
-      // Marks.
+      // Marks: quiet by default (a share of the way from the ground to the mark colour), with a finer mottle inside.
       const f = pat.field[v], li = pat.layer[v]
       if (sharp.length) {
-        set(mark, markOf[li] ?? G.mark)
-        if (sharp[li]?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.25); mul(mark, 1 + drift * 0.06 + mot * 0.08) }
+        const L = sharp[li], k = quiet[layers.indexOf(L)] ?? 0.55
+        set(mark, base); mixTo(mark, markOf[li] ?? G.mark, k)
+        if (L?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mul(mark, 1 + mot * 0.12 + noise3(W[o5] * 16, W[o5 + 1] * 16, W[o5 + 2] * 16, s2 + 5) * 0.08) }
         const inner = pat.inner[v]
         if (inner > 0) {
-          if (sharp.some(l => l.kind === 'ocelli')) { set(tmp, G.accent); mixTo(tmp, G.mark2, 0.35); mixTo(base, tmp, inner * 0.85) }
-          else { set(tmp, base); mixTo(tmp, mark, 0.4); mixTo(tmp, G.accent, 0.12); mixTo(base, tmp, inner) }
+          if (sharp.some(l => l.kind === 'ocelli')) { set(tmp, G.accent); mixTo(tmp, G.mark2, 0.35); mixTo(tmp, base, 1 - k); mixTo(base, tmp, inner * 0.85) }
+          else { set(tmp, base); mixTo(tmp, mark, 0.4); mixTo(base, tmp, inner) }
         }
         pmask = pat.mask[v] * (1 - elder * 0.35)
-        patternGlow[v] = f < 0.4 ? sharp[li]?.glow ?? 0 : 0
+        patternGlow[v] = f < 0.4 ? L?.glow ?? 0 : 0
       } else set(mark, base)
       pattern[v] = f
-      // Thin skin shows the blood.
-      const thin = 1 - smoothstep(0.03, 0.2, thick)
-      if (thin > 0) { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.4); mixTo(base, tmp, thin * 0.14); mixTo(mark, tmp, thin * 0.08) }
       // Knees and knuckles: darker in the fold, worn pale on the point.
       const jc = jointWear(joints, I[v4] | 0, px, py, pz, N[v3], N[v3 + 1], N[v3 + 2])
-      if (jc.callus > 0) { mixTo(base, G.callus, jc.callus * 0.55); mixTo(mark, G.callus, jc.callus * 0.45); rough += jc.callus * 0.12; detail += jc.callus * 0.3 }
+      if (jc.callus > 0) { mixTo(base, G.callus, jc.callus * 0.5); mixTo(mark, G.callus, jc.callus * 0.4); rough += jc.callus * 0.08; detail += jc.callus * 0.3 }
       if (jc.fold > 0) { mul(base, 1 - jc.fold * 0.22); mul(mark, 1 - jc.fold * 0.22) }
+      // Healed rake scars: pale, smooth, a little raised.
+      const sc = scars.length ? scarAt(scars, coords.chA[v], W[o5], W[o5 + 3]) : 0
+      if (sc > 0) { set(tmp, G.callus); mixTo(tmp, G.ventral, 0.35); mixTo(base, tmp, sc * 0.55); mixTo(mark, tmp, sc * 0.45); rough -= sc * 0.12 }
+      // Stains: tear tracks under the eyes, a darker damp chin.
+      let stain = 0
+      for (const e of eyes) { const dx = px - e.p[0], dy = py - e.p[1], dz = pz - e.p[2]; if (dy < 0 && dy > -e.r * 4) stain = Math.max(stain, (1 - smoothstep(e.r * 0.4, e.r * 1.1, Math.hypot(dx, dz + dy * 0.3))) * (1 + dy / (e.r * 4))) }
+      if (mouth) { const d = Math.hypot(px - mouth[0], (py - mouth[1]) * 1.6, pz - mouth[2]); stain = Math.max(stain, (1 - smoothstep(ref * 0.15, ref * 0.6, d)) * 0.6 * (py < mouth[1] + ref * 0.05 ? 1 : 0.3)) }
+      if (stain > 0) { mul(base, 1 - stain * 0.14); mul(mark, 1 - stain * 0.1); wet = Math.max(wet, stain * 0.5) }
       // Collars where hard parts meet skin.
       // Eyelids belong to the eye part but are skin: only their 'lid' region goes dark.
       const col = spec?.kind === 'eye' ? NOCOL : collar(roots, px, py, pz)
       if (col.w > 0) {
         const to = col.kind === 'tooth' ? G.inner : col.kind === 'eye' ? G.socket : G.hard
         const w = col.kind === 'eye' ? col.w * 0.45 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
-        mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.08
+        mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.05
       }
       // Regions cut by carves and written by parts (see src/clades/kit/head.js).
-      const rk = plan.chains[I[v4] | 0]?.role === 'tongue' ? 'tongue' : regionKind[I[v4 + 3] | 0]
+      const rk = role === 'tongue' ? 'tongue' : regionKind[I[v4 + 3] | 0]
       if (rk !== 'skin') {
-        if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.3, 1, ao)); set(base, tmp); rough = 0.26; detail = 0.1 }
-        else if (rk === 'tongue') { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.18); mul(tmp, lerp(0.4, 1.05, ao)); set(base, tmp); rough = 0.22; detail = 0.2 }
-        else if (rk === 'gum') { set(base, G.inner); mixTo(base, G.ventral, 0.3); rough = 0.3; detail = 0.1 }
-        else if (rk === 'lip') { mixTo(base, G.extremity, 0.55); mixTo(base, G.socket, 0.25); rough = 0.4 }
-        else if (rk === 'socket') { mixTo(base, G.socket, 0.8); rough = 0.42; detail *= 0.4 }
-        else if (rk === 'lid') { set(base, G.socket); mixTo(base, G.inner, 0.15); rough = 0.24; detail = 0.1 }
-        else if (rk === 'nostril' || rk === 'ear' || rk === 'pit') { mixTo(base, G.socket, rk === 'pit' ? 0.7 : 0.88); rough = 0.5 }
-        else if (rk === 'beak') { set(base, G.hard); mixTo(base, G.hardTip, 0.3); rough = 0.32; detail = 0.3 }
-        else if (rk === 'glow') { set(base, G.glow); glow = 1; rough = 0.2; detail = 0 }
-        else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); rough = 0.3 }
-        else if (rk === 'sucker') { mixTo(base, G.ventral, 0.4); mixTo(base, G.inner, 0.2); rough = 0.35 }
+        if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.3, 1, ao)); set(base, tmp); rough = 0.3; detail = 0.1; wet = 1 }
+        else if (rk === 'tongue') { set(tmp, G.inner); mixTo(tmp, G.ventral, 0.18); mul(tmp, lerp(0.4, 1.05, ao)); set(base, tmp); rough = 0.28; detail = 0.2; wet = 1 }
+        else if (rk === 'gum') { set(base, G.inner); mixTo(base, G.ventral, 0.3); rough = 0.32; detail = 0.1; wet = 1 }
+        else if (rk === 'lip') { mixTo(base, G.extremity, 0.55); mixTo(base, G.socket, 0.25); rough = 0.45; wet = 0.5 }
+        else if (rk === 'socket') { mixTo(base, G.socket, 0.8); rough = 0.5; detail *= 0.4; wet = Math.max(wet, 0.3) }
+        else if (rk === 'lid') { set(base, G.socket); mixTo(base, G.inner, 0.15); rough = 0.3; detail = 0.1; wet = 1 }
+        else if (rk === 'nostril' || rk === 'ear' || rk === 'pit') { mixTo(base, G.socket, rk === 'pit' ? 0.7 : 0.88); rough = 0.55; wet = rk === 'nostril' ? 0.7 : wet }
+        else if (rk === 'beak') { set(base, G.hard); mixTo(base, G.hardTip, 0.3); rough = HARD.beak; detail = 0.3 }
+        else if (rk === 'glow') { set(base, G.glow); glow = 1; rough = 0.25; detail = 0; wet = 0.8 }
+        else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); rough = 0.35; wet = 1 }
+        else if (rk === 'sucker') { mixTo(base, G.ventral, 0.4); mixTo(base, G.inner, 0.2); rough = 0.4; wet = Math.max(wet, 0.6) }
         set(mark, base); pmask = 0
       }
       if (slot === SLOT.strand) { mixTo(base, G.extremity, UV[v * 2 + 1] * 0.5); mixTo(mark, G.extremity, UV[v * 2 + 1] * 0.5) }
       // Wear: ridges a little paler, creases darker and rougher.
       if (curv > 0) { mixTo(base, G.callus, curv * 0.18); mixTo(mark, G.callus, curv * 0.12) }
-      else { mul(base, 1 + curv * 0.35); mul(mark, 1 + curv * 0.35); rough += -curv * 0.08 }
+      else { mul(base, 1 + curv * 0.35); mul(mark, 1 + curv * 0.35); rough += -curv * 0.06 }
+      // Mud on the lower body of animals that live in wet ground.
+      if (home === 'amphibious' || home === 'burrower' || pal.scheme === 'marsh') {
+        const m = (1 - smoothstep(0, hip * (0.7 + noise3(px * nf * 4, 1, pz * nf * 4, s2 + 9) * 0.35), py)) * 0.7
+        if (m > 0) { set(tmp, MUD); mixTo(base, tmp, m * 0.5); mixTo(mark, tmp, m * 0.45); wet = Math.max(wet, m * 0.6) }
+      }
       detail *= lerp(1, 0.55, ventralW) * (1 - smoothstep(0.85, 1, ext) * 0.3)
+      // Where each relief layer shows (docs/SURFACE.md): folds, belly scutes, plated shins, finer face.
+      const fz = N[v3 + 2] * (plan.chains[coords.chA[v]]?.side ? 1 : 1), shin = limb * smoothstep(0.45, 0.62, ext) * (1 - smoothstep(0.93, 1, ext)) * smoothstep(-0.1, 0.5, fz)
+      const belly = (1 - limb) * smoothstep(-0.3, -0.62, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
+      const neckRing = role === 'neck' ? 0.55 + 0.45 * smoothstep(0.2, -0.6, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
+      const root = limb > 0 ? smoothstep(0.3, 0.05, plan.chains[coords.chB[v]]?.role ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
+      const folds = clamp(Math.max(jc.ring, neckRing, root, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
+      const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
+      for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face)
+      wet = Math.max(wet, home === 'sea' ? 0.6 : 0)
     } else if (slot === SLOT.hard) {
       hardColor(spec?.kind, along, G, base, seed, px, py, pz)
       set(mark, base)
-      rough = spec?.kind === 'tooth' ? 0.28 : lerp(0.55, 0.3, along)
-      detail = 0.4
+      const kr = HARD[spec?.kind] ?? HARD.horn
+      rough = spec?.kind === 'tooth' ? kr : lerp(kr, kr - 0.1, smoothstep(0.5, 1, along))
+      detail = 0.4; wet = spec?.kind === 'tooth' ? 0.6 : 0
     } else if (slot === SLOT.eye) {
       const pf = eyeColor(UV[v * 2], UV[v * 2 + 1], [mesh.chainT[v4], mesh.chainT[v4 + 1], mesh.chainT[v4 + 2], mesh.chainT[v4 + 3]], G, base, seed + partIx)
       mark[0] = 0.012; mark[1] = 0.012; mark[2] = 0.018
       pattern[v] = clamp(pf, -1, 1); pmask = 1
-      rough = 0.04; detail = 0; dust = 0
+      rough = 0.03; detail = 0; dust = 0; wet = 1
     } else if (slot === SLOT.membrane) {
       set(base, G.membrane)
       const thin = 1 - smoothstep(0.1, 0.5, thick)
-      set(tmp, G.inner); mixTo(base, tmp, thin * 0.08)
+      mixTo(base, WARM, thin * 0.12)
       set(mark, G.membrane); mul(mark, 0.62); mixTo(mark, G.inner, 0.18)
       pattern[v] = veins.field[v]; pmask = 0.55
-      rough = 0.38; detail = 0.2
+      rough = Math.min(cover.roughness, 0.5); detail = 0.2
+      relief[v4 + 2] = maskKinds[2] === 'face' || maskKinds[2] === 'all' ? 0.4 : 0
     } else if (slot === SLOT.gel) {
       set(base, G.glow); set(mark, base)
-      glow = 1; rough = 0.12; detail = 0.05
+      glow = 1; rough = 0.15; detail = 0.05; wet = 1
     }
     // Shared shading: occlusion, then dust on everything near the ground.
     const occ = lerp(0.38, 1, clamp(ao) ** 1.2)
     if (slot !== SLOT.eye) { mul(base, occ); mul(mark, occ) }
     if (dust > 0 && slot !== SLOT.eye) {
-      const d = dust * dust * (slot === SLOT.hard ? 0.4 : 0.45) * (0.75 + 0.25 * noise3(px * 40 * nf, py * 40 * nf, pz * 40 * nf, 3))
+      const d = dust * dust * (slot === SLOT.hard ? 0.4 : 0.45) * (home === 'air' ? 0.5 : 1) * (0.75 + 0.25 * noise3(px * 40 * nf, py * 40 * nf, pz * 40 * nf, 3))
       set(tmp, G.dust); mul(tmp, occ)
-      mixTo(base, tmp, d); mixTo(mark, tmp, d * 0.9); rough += d * 0.2
+      mixTo(base, tmp, d); mixTo(mark, tmp, d * 0.9); rough += d * 0.15; wet *= 1 - d
     }
     for (let i = 0; i < 3; i++) { color[v3 + i] = toLinear(clamp(base[i])); patternColor[v3 + i] = toLinear(clamp(mark[i])) }
     surface[v4] = clamp(rough, 0.03, 1); surface[v4 + 1] = glow; surface[v4 + 2] = clamp(detail); surface[v4 + 3] = clamp(pmask)
+    relief[v4 + 3] = clamp(wet)
   }
+  // Relief layers with whole-number repeats per chart unit (0.14 of body length), so detail keeps its size in metres.
+  const unit = 0.14 * (plan.bodyLength ?? plan.size ?? 1)
+  const reliefs = cover.reliefs.slice(0, 3).map((r, mask) => ({ map: r.map, repeat: Math.max(1, Math.round(unit / ((FEATURES[r.map] ?? 8) * r.size))), depth: r.depth, mask }))
+  const [hm, hs, hd] = HARD.relief, hardRelief = { map: hm, size: hs * (plan.allo?.detail ?? 1), depth: hd }
+  // Pattern edges break up at about 1.5% of body length.
+  const patternMap = { map: 'breakup', repeat: Math.max(1, Math.round(unit / (FEATURES.breakup * 0.015 * (plan.bodyLength ?? 1)))), amount: 0.06, softness: 0.015 }
   return {
-    color, surface, pattern, patternColor, patternGlow,
+    color, surface, pattern, patternColor, patternGlow, relief, reliefs, hardRelief, patternMap,
     palette: pal, covering: cover, layers,
-    material: { glowMode: skin.glow ?? null, covering: cover.name, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank }
+    material: { glowMode: skin.glow ?? null, covering: cover.name, roughness: cover.roughness, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank, reliefs, hardRelief, patternMap }
   }
+}
+
+/** Mask weight for a relief layer by its mask name (see coverings.js). */
+export function maskOf(kind, folds, belly, shin, face) {
+  switch (kind) {
+    case 'body': return 1 - folds * 0.6
+    case 'back': return clamp(1 - Math.max(belly, shin) * 1.2) * (1 - folds * 0.6)
+    case 'belly': return clamp(Math.max(belly, shin) * 1.2) * (1 - folds * 0.5)
+    case 'shins': return clamp(shin * 1.2)
+    case 'folds': return folds
+    case 'face': return face
+    case 'all': return 1
+    default: return 0
+  }
+}
+
+const mixed = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
+
+/** A few healed rake scars on the trunk, more with age and on hunters: [chain, u, a, angle, length, lines]. */
+function scarList(plan, coords, seed, age, niche) {
+  const r = new Rng(seed).fork('scars'), out = []
+  const count = Math.round(clamp((age - 0.5) * 6) + (niche === 'hunter' || niche === 'scavenger' ? 1 : 0) + (r.chance(0.3) ? 1 : 0))
+  const spine = plan.chains.findIndex(c => c.role === 'spine'), T = coords.tables[spine]
+  if (!T || !count) return out
+  const U0 = T.offset, U1 = T.offset + T.sign * T.U[T.U.length - 1]
+  for (let i = 0; i < count; i++) {
+    const side = r.chance() ? 1 : -1, u = lerp(Math.min(U0, U1), Math.max(U0, U1), r.range(0.2, 0.85)), a = side * r.range(0.9, 2) * (T.r[24] / T.L[24])
+    out.push({ chain: spine, u, a, ang: r.range(0.6, 1.2) * side, len: r.range(0.4, 0.9), lines: r.int(2, 3), w: r.range(0.025, 0.04) })
+  }
+  return out
+}
+function scarAt(scars, chain, u, a) {
+  let best = 0
+  for (const S of scars) {
+    if (S.chain !== chain) continue
+    const du = u - S.u, da = a - S.a
+    if (Math.abs(du) > S.len + 0.3 || Math.abs(da) > S.len + 0.3) continue
+    const c = Math.cos(S.ang), s = Math.sin(S.ang), along = du * c + da * s, across = -du * s + da * c
+    if (Math.abs(along) > S.len) continue
+    const taper = 1 - (along / S.len) ** 2
+    for (let k = 0; k < S.lines; k++) {
+      const d = Math.abs(across - (k - (S.lines - 1) / 2) * 0.12)
+      best = Math.max(best, (1 - smoothstep(S.w * 0.4, S.w * taper, d)) * taper)
+    }
+  }
+  return best
 }
 
 /**
@@ -361,9 +452,9 @@ function limbJoints(plan) {
   return byChain
 }
 
-const JW = { callus: 0, fold: 0 }
+const JW = { callus: 0, fold: 0, ring: 0 }
 function jointWear(joints, chain, x, y, z, nx, ny, nz) {
-  JW.callus = 0; JW.fold = 0
+  JW.callus = 0; JW.fold = 0; JW.ring = 0
   const list = joints.get(chain)
   if (!list) return JW
   for (const j of list) {
@@ -372,6 +463,7 @@ function jointWear(joints, chain, x, y, z, nx, ny, nz) {
     const near = 1 - smoothstep(j.r * 0.8, j.r * 2, d), facing = nx * j.out[0] + ny * j.out[1] + nz * j.out[2]
     JW.callus = Math.max(JW.callus, near * smoothstep(0.25, 0.8, facing) * (j.end ? 0.7 : 1))
     JW.fold = Math.max(JW.fold, near * smoothstep(-0.1, -0.7, facing))
+    if (!j.end) JW.ring = Math.max(JW.ring, (1 - smoothstep(j.r * 0.6, j.r * 1.8, d)) * lerp(0.6, 1, smoothstep(0.2, -0.6, facing)))
   }
   return JW
 }
