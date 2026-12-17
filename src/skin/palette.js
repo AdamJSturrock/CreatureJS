@@ -307,7 +307,7 @@ const PREY = new Set(['plant', 'filter', 'grazer', 'browser'])
  * opts: { planet, seed, hueShift }. Returns the same shape as palette(): { scheme: 'living', roles, lch, linear, patterns, flags }.
  */
 export function livingPalette(life = {}, opts = {}) {
-  const r = new Rng(opts.seed ?? life.seed ?? 1).fork('living'), T = HOME_TONES[life.home] ?? HOME_TONES.forest
+  const home = life.home ?? life.life?.home, r = new Rng(opts.seed ?? life.seed ?? 1).fork('living'), T = HOME_TONES[home] ?? HOME_TONES.forest
   const cover = typeof life.covering === 'object' ? life.covering?.base : life.covering ?? life.skin?.covering ?? 'hide'
   const size = life.size ?? 1, big = smoothstep(3, 20, size), warning = life.defend === 'warning'
   const blood = bloodHue(opts.planet), shift = (opts.hueShift ?? 0) + r.bell() * 4
@@ -332,7 +332,7 @@ export function livingPalette(life = {}, opts = {}) {
   lch.tooth = [0.84, 0.025, 85]
   lch.iris = T.dark ? [0.58, 0.03, 60] : PREY.has(life.diet) ? [0.33, 0.04, 50] : [0.55, 0.085, r.pick([80, 95, 60])]
   lch.sclera = [0.2, 0.015, H]
-  lch.glow = [0.82, 0.13, opts.planet?.glow ?? (life.home === 'abyss' ? 195 : life.home === 'cave' ? 140 : life.home === 'reef' ? 180 : 60)]
+  lch.glow = [0.82, 0.13, opts.planet?.glow ?? (home === 'abyss' ? 195 : home === 'cave' ? 140 : home === 'reef' ? 180 : 60)]
   // Dust is the home's soil, but close to the animal's own value, so feet look dusty rather than stockinged.
   lch.dust = [(lch.flank[0] + 0.5) / 2, 0.025, opts.planet?.soil ?? T.soil]
   lch.callus = [clamp(lch.flank[0] + 0.15), 0.012, lch.flank[2]]
@@ -345,7 +345,7 @@ export function livingPalette(life = {}, opts = {}) {
   for (const k of ROLES) { lin[k] = oklch(...lch[k]); roles[k] = toHex(lin[k]) }
   for (const k in opts.roles ?? {}) if (ROLES.includes(k)) { lin[k] = linear(opts.roles[k]); roles[k] = toHex(lin[k]); lch[k] = toOklch(lin[k]) }
   const patterns = life.defend === 'camouflage' ? ['marbling', 'speckle', 'reticulated'] : warning ? ['bands', 'spots', 'tailRings'] : ['speckle', 'stripes', 'spots', 'saddle']
-  return { scheme: 'living', about: `made from ${life.home ?? 'its home'}, ${cover} and its blood`, patterns, lch, roles, linear: lin, flags: { flat: S.flat, bold: warning, markGlow: T.ember && !warning ? 0.5 : 0, sheen: null } }
+  return { scheme: 'living', about: `made from ${home ?? 'its home'}, ${cover} and its blood`, patterns, lch, roles, linear: lin, flags: { flat: S.flat, bold: warning, markGlow: T.ember && !warning ? 0.5 : 0, sheen: null } }
 }
 
 /** Just the roles of livingPalette, as hex numbers, for a genome's skin.palette. */
