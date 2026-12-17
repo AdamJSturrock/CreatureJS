@@ -209,6 +209,9 @@ export function paint(plan, mesh, opts = {}) {
         patternGlow[v] = f < 0.4 ? L?.glow ?? 0 : 0
       } else set(mark, base)
       pattern[v] = f
+      // Pads: soles and the undersides of toes are thick, dark, dry and rough where the animal stands on them.
+      const pad = limb * smoothstep(0.88, 0.96, ext) * smoothstep(0.1, -0.5, N[v3 + 1])
+      if (pad > 0 && cover.family !== 'shell') { set(tmp, G.extremity); mixTo(tmp, G.socket, 0.35); mixTo(base, tmp, pad * 0.7); mixTo(mark, tmp, pad * 0.7); pmask *= 1 - pad; rough = lerp(rough, 0.92, pad); detail += pad * 0.3 }
       // Arthropod legs: pale soft membrane at each joint, each hard segment darkening towards its far end.
       if (cover.name === 'chitin' && limb > 0.5) {
         const c = plan.chains[coords.chA[v]], t = coords.tA[v], jt = c.jt

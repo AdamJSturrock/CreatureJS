@@ -92,7 +92,8 @@ export function covering(name = 'hide', plan = {}) {
   // A leather or a strange material sits on one of the families: start from the family, then the kind.
   const kind = ALL_COVERINGS[spec.base] ?? COVERINGS.hide, fam = kind.base ? COVERINGS[kind.base] : null
   const base = { ...(fam ?? {}), ...kind }
-  const out = { name: ALL_COVERINGS[spec.base] ? spec.base : 'hide', ...base, ...spec }
+  const DEFAULT = { roughness: 0.6, sheen: 0, clearcoat: 0, iridescence: 0, translucency: 0.1, wet: 0, detail: 'pores', size: 0.01, depth: 0.4 }
+  const out = { name: ALL_COVERINGS[spec.base] ? spec.base : 'hide', ...DEFAULT, ...base, ...spec }
   out.family = out.family ?? fam?.family ?? 'skin'
   delete out.base
   const grow = plan.allo?.detail ?? 1

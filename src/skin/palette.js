@@ -272,7 +272,8 @@ export function govern(lch, S = {}) {
     if (!c) continue
     const bold = S.bold && (r === 'mark' || r === 'mark2' || r === 'accent')
     let cap = GOVERNOR[r] * (bold ? 2.2 : 1)
-    if (S.show && (BODY.includes(r) || r === 'mark' || r === 'mark2' || r === 'accent')) cap = Math.max(cap, r === 'ventral' || r === 'extremity' ? 0.12 : 0.17)
+    if (S.material && BODY.includes(r)) cap = 0.2
+    else if (S.show && (BODY.includes(r) || r === 'mark' || r === 'mark2' || r === 'accent')) cap = Math.max(cap, r === 'ventral' || r === 'extremity' ? 0.12 : 0.17)
     else if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
     // Violet and magenta skins read as toys unless they stay close to grey, or are worn on purpose to be seen.
     if (!S.show && (BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
@@ -290,7 +291,7 @@ export function govern(lch, S = {}) {
     if (c[1] > 0.02 && Math.abs(hueDelta(f[2], c[2])) > 35) c[2] = wrap(f[2] + Math.sign(hueDelta(f[2], c[2])) * 35)
   }
   // Pale bodies keep room for shading: the back stays below 0.66, flanks and limbs below 0.72.
-  if (!S.show) { lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68) }
+  if (!S.show && !S.material) { lch.dorsal[0] = Math.min(lch.dorsal[0], 0.66); lch.flank[0] = Math.min(lch.flank[0], 0.72); lch.limb[0] = Math.min(lch.limb[0], 0.68) }
   if (lch.ventral[0] < lch.dorsal[0] + 0.1 && !S.flat) lch.ventral[0] = Math.min(0.92, lch.dorsal[0] + 0.14)
   lch.iris[0] = clamp(lch.iris[0], 0.3, 0.6)
   lch.inner[0] = clamp(lch.inner[0], 0.26, 0.52)
@@ -359,7 +360,7 @@ export function livingPalette(life = {}, opts = {}) {
   if (purpose !== 'hide') dressFor(purpose, lch, r.fork('dress'), strange, { H, blood, T, cover, size })
   // A strange material brings its own body colours; purpose still decides the marks and the accent.
   for (const k in material?.palette ?? {}) lch[k] = material.palette[k].slice()
-  const show = purpose === 'show' || purpose === 'warn' || purpose === 'mimic', S = { flat: !!T.flat || warning || show, bold: show || purpose === 'glow', show }
+  const show = purpose === 'show' || purpose === 'warn' || purpose === 'mimic', S = { flat: !!T.flat || warning || show || !!material?.palette, bold: show || purpose === 'glow', show, material: !!material?.palette }
   // Roles a module or a person chose win, but pass the same governor as the rest.
   for (const k in opts.roles ?? {}) if (ROLES.includes(k)) lch[k] = toOklch(linear(opts.roles[k]))
   govern(lch, S)
