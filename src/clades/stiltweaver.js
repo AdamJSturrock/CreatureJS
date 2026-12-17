@@ -133,14 +133,14 @@ export default defineClade({
       for (const [where, zr, zf, f1, f2, xr] of [['fore', 0.72, 1.16, 0.22, 0.78, 0.2], ['hind', 0.02, -0.74, 0.43, 0.82, 0.17]]) {
         const reach = (zf - zr) * LL * lerp(0.85, 1.25, (SP - 0.7) / 0.75)
         const root = [s * xr * BS * BK, Y(-0.03), Z(zr)], fz = root[2] + reach
-        const foot = [s * (0.44 + 0.2 * (SP - 1)) * LL, 0.035 * LT, fz]
+        const foot = [s * (0.58 + 0.25 * (SP - 1)) * LL, 0.035 * LT, fz]
         // no two legs quite alike: the knobs sit a little higher or lower, the foot a little out
         const a1 = 1 + (rng.next() - 0.5) * 0.05, a2 = 1 + (rng.next() - 0.5) * 0.06
         foot[0] *= 1 + (rng.next() - 0.5) * 0.08
         const k1 = [lerp(root[0], foot[0], 0.42) + s * 0.03, 0.73 * H * a1, lerp(root[2], fz, f1)]
         const k2 = [lerp(root[0], foot[0], 0.86), 0.35 * H * a2, lerp(root[2], fz, f2)]
         const pts = [root, k1, k2, foot]
-        const knobR = 0.082 * KN * LT ** 0.5, shaft = [0.03, 0.026, 0.023].map(r => r * LT)
+        const knobR = 0.082 * KN * LT ** 0.5, shaft = [0.034, 0.03, 0.027].map(r => r * LT)
         const leg = b.chain({
           name: where + n, role: 'leg', on: spine, at: where === 'fore' ? 0.78 : 0.12, points: pts, build: 'sweep',
           ...stiltSection(pts, { root: 0.05 * LT, shaft, knob: knobR, foot: 0.026 * LT }), blend: 0.04,
@@ -167,11 +167,11 @@ export default defineClade({
     const n0 = [0, Y(0.08), Z(0.86)], n2 = [0, Y(0.16 + 0.1 * ARC * NL), Z(0.86) + 0.36 * NL]
     const neck = b.chain({
       name: 'neck', role: 'neck', on: spine, at: 1, joints: 3, points: [n0, [0, lerp(n0[1], n2[1], 0.5) + 0.05 * (ARC + 0.3), lerp(n0[2], n2[2], 0.5)], n2],
-      radius: [0.075 * BS, 0.042, 0.034], height: [1.2, 1.15, 1.1], blend: 0.06 * BS, limits: [{ max: 0.5, twist: 0.2 }]
+      radius: [0.08 * BS, 0.054, 0.046], height: [1.2, 1.15, 1.1], blend: 0.06 * BS, limits: [{ max: 0.5, twist: 0.2 }]
     })
 
     // ---- head: a small skull with a hard brow, the spear beak turned down
-    const HL = 0.26 * g('head.size') * Math.sqrt(allo.head / REF.head), BL = g('snout.length'), DR = g('beak.droop')
+    const HL = 0.31 * g('head.size') * Math.sqrt(allo.head / REF.head), BL = g('snout.length'), DR = g('beak.droop')
     const fr = headFrame(neck, { at: 1, length: HL, pitch: 0.25 })
     const P = fr.P, V = fr.V
     const head = b.chain({
@@ -193,7 +193,7 @@ export default defineClade({
     const eyes = b.pair((s, n) => cameraEye({ b, P, V, L: HL, head, temper: { cover: 0.32, lower: 0.85, tilt: 0.06, arch: 0.6, brow: 1.4 } }, s, n, [0.27, 0.14, 0.56], [0.8, -0.12, 0.58], eyeR, 'round', true))
     // the beak grows out of the front of the skull as one line with the forehead, then turns down
     const drop = 1.32 * DR, bd = norm(V(0, -Math.sin(drop), Math.cos(drop))), d0 = norm(V(0, -Math.sin(drop - 0.55), Math.cos(drop - 0.55)))
-    const broot = P(0, 0.07, 0.86), BLen = 1.7 * HL * BL
+    const broot = P(0, 0.07, 0.86), BLen = 1.85 * HL * BL
     b.part('horn', { on: head, at: broot, dir: d0, bend: V(0, -1, 0), length: BLen, radius: 0.12 * HL, flat: 0.6, keel: 0.35, curve: 0.55, curl: -0.4, thin: 0.1, base: 0, ridge: 0.025, ridges: 9,
       sink: 0.9, sides: 10, rings: 14, collar: false })
     const bend = add(mad(broot, d0, 0.3 * HL), scale(bd, 0.05 * HL))
