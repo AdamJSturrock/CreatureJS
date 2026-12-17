@@ -220,7 +220,7 @@ export default defineClade({
     'wings.dihedral': gene(-0.1, 0.16, 0.04),
     'wings.camber': gene(0, 0.07, 0.035),
     'membrane.extent': gene(0.25, 0.7, 0.45, { axes: { robust: -0.4 } }),
-    'windows.count': count(0, 11, 9, { axes: { ornate: 0.8, mature: 0.4 } }),
+    'windows.count': count(0, 11, 7, { axes: { ornate: 0.8, mature: 0.4 } }),
     'windows.size': gene(0.6, 1.5, 1, { axes: { ornate: 0.5 } }),
     'tail.length': gene(0.6, 1.9, 1.15),
     'tail.width': gene(0.6, 1.6, 1),
@@ -241,7 +241,7 @@ export default defineClade({
   archetypes: [
     { name: 'sunveil', size: 6, genes: {},
       skin: { scheme: 'slate', pattern: [{ kind: 'marbling', coverage: 0.22, size: 1.1, color: 'mark' }, { kind: 'bellyLine', coverage: 0.14, color: 'mark2' }],
-        palette: { dorsal: '#1e2430', flank: '#3f4856', ventral: '#a9a196', limb: '#232a36', extremity: '#2a303a', membrane: '#9ea6ae', accent: '#B54B3A', inner: '#8e2f28', hard: '#6a2f2a', hardTip: '#c06552', mark: '#343e4c', mark2: '#aaa296', iris: '#a8782c', sclera: '#2c2a28' } } },
+        palette: { dorsal: '#1f2531', flank: '#262d3a', ventral: '#a9a196', limb: '#222936', extremity: '#2a303a', membrane: '#88909a', accent: '#B54B3A', inner: '#8e2f28', hard: '#6a2f2a', hardTip: '#c06552', mark: '#343e4c', mark2: '#aaa296', iris: '#a8782c', sclera: '#2c2a28' } } },
     { name: 'stormkite', size: 9, genes: { 'wings.span': 1.28, 'wings.sweep': 0.95, 'wings.chord': 0.84, 'windows.count': 9, 'windows.size': 1.3, 'tail.length': 1.8, 'tail.width': 0.75, 'tail.twist': 3.2, 'lobes.length': 0.7, 'body.bulk': 0.82, 'membrane.extent': 0.55, 'fin.size': 0.3 },
       skin: { scheme: 'oilslick', pattern: [{ kind: 'marbling', coverage: 0.4 }, { kind: 'bellyLine', coverage: 0.2, color: 'mark2' }], palette: { membrane: '#8f969e', sclera: '#24262a', extremity: '#7d848c' } } },
     { name: 'abyssbarge', size: 30, genes: { 'body.bulk': 1.3, 'body.width': 1.2, 'wings.span': 0.86, 'wings.sweep': 0.2, 'wings.chord': 1.22, 'windows.count': 2, 'windows.size': 0.75, 'tail.length': 0.75, 'tail.width': 1.45, 'tail.twist': 1, 'lobes.length': 1.45, 'gills.count': 11, 'belly.size': 1.45, 'keel.size': 1.45, 'membrane.extent': 0.3, 'eyes.size': 0.85 },
@@ -263,7 +263,7 @@ export default defineClade({
     // Spine: a flattened diamond from the rear notch to the shoulders, arched a little.
     const spine = b.chain({ name: 'spine', role: 'spine', joints: 5,
       points: [[0, -0.005, 0], [0, 0.035, 0.24], [0, 0.05, 0.48], [0, 0.035, 0.72]],
-      radius: [0.034, 0.072, 0.092, 0.088].map(r => r * bulk), width: [3.4, 2.7, 2.4, 2.3].map(w => w * wide / Math.sqrt(bulk)),
+      radius: [0.028, 0.052, 0.064, 0.064].map(r => r * bulk), width: [4.2, 4.0, 3.6, 3.2].map(w => w * wide / Math.sqrt(bulk)),
       height: [1, 1, 1, 1], square: 0.12 })
     // Two tapered roots behind the disc, one per streamer, with an arched bay between them.
     const roots = b.pair((sd, n) => b.chain({ name: 'tailroot' + n, role: 'tail', on: spine, at: 0, points: [[sd * 0.045, -0.004, 0.05], [sd * 0.065, -0.004, -0.03], [sd * 0.08, -0.003, -0.09]],
@@ -277,7 +277,7 @@ export default defineClade({
     const hz0 = 0.68, prow = hz0 + (0.4 + 0.08 * (SN - 1)) * HS
     const head = b.chain({ name: 'head', role: 'head', on: spine, at: 1, joints: 2,
       points: [[0, 0.035, hz0], [0, 0.018, hz0 + 0.15 * HS], [0, -0.008, hz0 + 0.28 * HS], [0, -0.045, prow]],
-      radius: [0.088 * bulk, 0.064 * HS, 0.046 * HS, 0.016 * HS], width: [2.8, 2.45, 2.2, 2.6].map(w => w * wide), height: [1, 1, 1, 0.75], square: 0.25, blend: 0.08 })
+      radius: [0.088 * bulk, 0.064 * HS, 0.046 * HS, 0.016 * HS], width: [2.8, 2.45, 2.2, 2.6].map(w => w * wide), height: [1, 1, 1, 0.75], square: 0.25, blend: 0.08, limits: [{ max: 0.3, twist: 0.25 }] })
     const hp = t => head.point(t)
     const tipZ = prow
 
@@ -307,16 +307,20 @@ export default defineClade({
       b.mass({ on: wing, shape: 'capsule', at: [sd * 0.13, 0.03, 0.82], to: LEp(sd, 2).map((v, k) => k === 2 ? v - 0.014 : v), r: [0.02 * bulk, 0.012], blend: 0.06 })
       const win = []
       const nWin = Math.round(g('windows.count') * (1 - young * 0.6)), wsz = g('windows.size') * (1 + elder * 0.15)
+      // Windows in a chain along the trailing margin, largest at two thirds of the span, never touching.
+      let arc = 0
+      for (let i = 1; i <= 24; i++) arc += len(sub(LEp(sd, 0).map((_, k) => sampleCurve(ST.map((_, j) => LEp(sd, j)), i / 24)[k]), sampleCurve(ST.map((_, j) => LEp(sd, j)), (i - 1) / 24)))
+      const gap = arc * 0.41 / Math.max(1, nWin)
       for (let j = 0; j < nWin; j++) {
-        const f = nWin > 1 ? j / (nWin - 1) : 0.5, s = lerp(0.52, 0.93, f) + rng.range(-0.01, 0.01)
+        const f = nWin > 1 ? j / (nWin - 1) : 0.5, s = lerp(0.52, 0.93, f) + rng.range(-0.006, 0.006)
         const cl = Math.max(0.03, chordAt(ST, chord, s))
-        const a = (0.045 + 0.055 * Math.sin(Math.PI * lerp(0.2, 0.95, f))) * wsz, bb = Math.min(cl * 0.25, a * 0.6)
-        win.push([s, lerp(0.64, 0.7, f) + rng.range(-0.025, 0.025), a, bb])
-        if (wsz > 1.15 && j % 3 === 1 && s < 0.8) win.push([s + 0.015, 0.42, a * 0.55, bb * 0.6])
+        const a = Math.min((0.03 + 0.036 * Math.sin(Math.PI * lerp(0.2, 0.95, f))) * wsz, gap * 0.45), bb = Math.min(cl * 0.24, a * 0.62)
+        win.push([s, lerp(0.64, 0.7, f) + rng.range(-0.02, 0.02), a, bb])
+        if (wsz > 1.15 && j % 2 === 1 && s < 0.85) win.push([s + rng.range(-0.004, 0.004), 0.42, a * 0.5, bb * 0.55])
       }
       const o = LEp(sd, 0)
       b.part('veilwing', { on: wing, at: o, o, le: ST.map((_, i) => LEp(sd, i)), te: ST.map((_, i) => TEp(sd, i)), t: ST,
-        spar, skin: 0.004, camber: g('wings.camber'), windows: win, rim: 0.005, wedge: ST.map(s => lerp(0.048, 0.003, s ** 0.75) * bulk), wedgeTo: ST.map(s => lerp(1 - extent * 0.3, 0.28, s ** 0.8)), ribs: 0, crossEvery: 4, ribH: 0.0015, veinShade: 0.14, taper: 3.2,
+        spar, skin: 0.004, camber: g('wings.camber'), windows: win, rim: 0.005, wedge: ST.map(s => lerp(0.06, 0.003, s ** 0.7) * bulk), wedgeTo: ST.map(s => lerp(1 - extent * 0.3, 0.28, s ** 0.8)), ribs: 0, crossEvery: 4, ribH: 0.0015, veinShade: 0.14, taper: 3.2,
         body: spine.id, bodyT: [0.9, 0.05], bodyMix: [0.85, 0.25, 0, 0, 0, 0], sparSlot: 'flesh', rows: 56, cols: 22 })
       return wing
     })
