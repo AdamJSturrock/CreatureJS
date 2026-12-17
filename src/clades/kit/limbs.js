@@ -197,8 +197,9 @@ function joints(b, o, ctx) {
     const v = norm(inner), r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
     b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.12), r: [r * 1.12, r * 0.9, r * 1.05], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
     for (let k = 0; k < folds; k++) {
-      const at = mad(mad(P[i], v, r * 0.4), mid, (k - (folds - 1) / 2) * r * 0.7)
-      const path = [mad(at, across, -r * 0.95), at, mad(at, across, r * 0.95)], outs = [norm(add(v, scale(across, -0.8))), v, norm(add(v, scale(across, 0.8)))]
+      // a fan of rays round the inside of the bend, so the fold follows the curve of the limb
+      const at = mad(P[i], mid, (k - (folds - 1) / 2) * r * 0.7), angles = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]
+      const outs = angles.map(a => norm(add(scale(v, Math.cos(a)), scale(across, Math.sin(a))))), path = angles.map(() => at)
       if (terrain > 0.15 && r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: scale(mid, 1) })
       else fold(b, chain, [chain], path, outs, { width: r * 0.22, depth: r * 0.08 })
     }

@@ -77,8 +77,9 @@ function limbForms(b, c, { k, cell, terrain, o, out }) {
     // a joint tucked against the trunk would fold into a slit
     if (parent && depthAt(b, [parent], P[i]) < r * 1.6) continue
     for (let j = 0; j < count; j++) {
-      const at = mad(P[i], mid, (j - (count - 1) / 2) * r * 0.6), path = [mad(at, across, -r * 0.85), at, mad(at, across, r * 0.85)]
-      const outs = [norm(add(v, scale(across, -0.85))), v, norm(add(v, scale(across, 0.85)))]
+      // the fold follows the curve of the limb: a fan of rays from the bone round the inside of the bend
+      const at = mad(P[i], mid, (j - (count - 1) / 2) * r * 0.6), angles = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]
+      const outs = angles.map(a => norm(add(scale(v, Math.cos(a)), scale(across, Math.sin(a))))), path = angles.map(() => at)
       if (r * 0.26 > cell * 1.8) ruck(b, c, [c], path, outs, { r: r * 0.26 * k, hang: mid })
       else if (r * 0.2 > cell * 0.6) fold(b, c, [c], path, outs, { width: r * 0.2, depth: r * 0.08 * k })
       else continue

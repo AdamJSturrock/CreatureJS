@@ -121,8 +121,10 @@ export function ruck(b, on, chains, path, out, { r, hang = [0, -1, 0], depth = 1
     const a = pts[i], c = pts[i + 1], d = sub(c, a), oa = outs[i], oc = outs[i + 1]
     const h = norm(perp(hang, norm(d))), e = (k, s) => mad(k, d, s)
     // the roll stands proud by 0.6 r; a smooth groove under it sinks the skin by about 0.45 r
-    const lift = r * (0.6 * depth - 1)
-    b.mass({ on, shape: 'capsule', at: mad(e(a, -0.1), oa, lift), to: mad(e(c, 0.1), oc, lift), r: [r, r * 0.8], blend: r * 0.7 })
+    // the roll fades into the skin at both ends of the fold instead of stopping in a ball
+    const lift = r * (0.6 * depth - 1), first = i === 0, last = i === pts.length - 2
+    const ra = first ? r * 0.3 : r, rc = last ? r * 0.3 : r * 0.9, sink = k => k < r ? -(r - k) * 0.9 : 0
+    b.mass({ on, shape: 'capsule', at: mad(e(a, first ? 0.05 : -0.1), oa, lift + sink(ra)), to: mad(e(c, last ? -0.05 : 0.1), oc, lift + sink(rc)), r: [ra, rc], blend: r * 0.7 })
     if (cut > 0) b.mass({ on, shape: 'crease', at: mad(mad(e(a, -0.04), h, r * 1.0), oa, -r * 0.1), to: mad(mad(e(c, 0.04), h, r * 1.0), oc, -r * 0.1), r: r * 0.75, depth: r * 0.45 * cut })
   }
   return pts
