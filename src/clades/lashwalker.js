@@ -30,7 +30,7 @@ function curl(p, dir, axis, L, n, k0, k1, bias = 2.2) {
 const LOOKS = {
   turretlash: { scheme: 'dusk', patterns: [{ kind: 'marbling', size: 0.7, coverage: 0.55 }, { kind: 'bellyLine', coverage: 0.5 }],
     reliefs: [{ map: 'wart', repeat: 4, depth: 0.5, mask: 0 }, { map: 'pore', repeat: 10, depth: 0.3, mask: 1 }, { map: 'fold', repeat: 3, depth: 0.4, mask: 2 }],
-    palette: { dorsal: 0x4e3832, flank: 0x6a4a3a, ventral: 0xb89a80, limb: 0x7e5634, extremity: 0x4e3226, mark: 0x3a2c44, mark2: 0xb08a6a,
+    palette: { dorsal: 0x4e3832, flank: 0x624838, ventral: 0xae9680, limb: 0x72563e, extremity: 0x4a3428, mark: 0x3a2c44, mark2: 0xb08a6a,
       accent: 0x9a2a3e, inner: 0x7a1430, membrane: 0x9a6a5a, iris: 0xa08a4a, sclera: 0x2a2018, hard: 0xb08a72, hardTip: 0xc89e86 } },
   palecreep: { scheme: 'fungal', patterns: [{ kind: 'veins', coverage: 0.45 }],
     palette: { iris: 0x2a2030, hard: 0xb8a0a8, hardTip: 0xf0dcd8 } },
@@ -85,15 +85,15 @@ export default defineClade({
     const armL = g('arms.length') * (allo.limbLength ?? 1) * (1 - (allo.young ?? 0) * 0.2), thick = g('arms.thick') * Math.sqrt(bulk) * (allo.limb ?? 1) ** 0.6
     const spread = g('arms.spread'), taper = g('arms.taper'), feet = g('feet.size'), suck = g('suckers.size')
     // Everything is measured in mantle diameters D: the cap's rim sits 1.56 D up, the hub 1.4 D.
-    const D = 0.54 * hs * bulk, bh = g('body.height') * (0.85 + 0.15 * armL)
-    const hubY = 1.4 * D * bh, rimY = hubY + 0.16 * D, dome = g('head.dome')
-    const capR = [0.5 * D, 0.46 * D * dome, 0.49 * D]
+    const D = 0.54 * hs * bulk, bh = 0.86 * g('body.height') * (0.85 + 0.15 * armL)
+    const hubY = 1.4 * D * bh, rimY = hubY + 0.3 * D, dome = g('head.dome')
+    const capR = [0.52 * D, 0.5 * D * dome, 0.52 * D]
 
     // ---- hub: where the arms meet, under the cap
     const body = b.chain({
       name: 'body', role: 'spine', joints: 2,
-      points: [[0, hubY, -0.16 * D], [0, hubY + 0.02 * D, 0], [0, hubY + 0.01 * D, 0.15 * D]],
-      radius: [0.26 * D, 0.3 * D, 0.26 * D], width: 1.05, height: 1, blend: 0.06
+      points: [[0, hubY + 0.02 * D, -0.16 * D], [0, hubY + 0.06 * D, 0], [0, hubY + 0.05 * D, 0.15 * D]],
+      radius: [0.28 * D, 0.32 * D, 0.28 * D], width: 1.05, height: 1.15, blend: 0.06
     })
     // ---- the cap: a vaulted dome over a narrower face, ringed by an overhanging scalloped collar
     const head = b.chain({
@@ -104,12 +104,13 @@ export default defineClade({
     })
     b.mass({ on: head, at: [0, rimY, -0.02 * D], r: capR, blend: 0.05 })
     // face under the rim: narrower, carrying the eyes, sinking into the arm crown
-    b.mass({ on: head, at: [0, rimY - 0.15 * D, 0.06 * D], r: [0.38 * D, 0.24 * D, 0.43 * D], blend: 0.07 })
+    b.mass({ on: head, at: [0, rimY - 0.2 * D, 0.06 * D], r: [0.4 * D, 0.3 * D, 0.44 * D], blend: 0.07 })
     // collar: a thin lip round the cap that overhangs the face and sides, undulating along its edge
-    b.mass({ on: head, at: [0, rimY - 0.02 * D, -0.04 * D], r: [0.56 * D, 0.045 * D, 0.52 * D], blend: 0.025 })
+    b.mass({ on: head, at: [0, rimY - 0.02 * D, -0.1 * D], r: [0.56 * D, 0.045 * D, 0.5 * D], blend: 0.025 })
     const lobes = 14
     for (let i = 0; i < lobes; i++) {
       const a = (i + 0.5) / lobes * TAU + asym.range(-0.08, 0.08), lift = (i % 2 ? 0.025 : -0.02) * D
+      if (Math.cos(a) > 0.75) continue
       b.mass({ on: head, at: [Math.sin(a) * 0.53 * D, rimY - 0.03 * D + lift, Math.cos(a) * 0.52 * D], r: [0.1 * D, 0.045 * D, 0.1 * D], rot: qLook([Math.sin(a), 0, Math.cos(a)]), blend: 0.03 })
     }
     // the cap is pinched in under the collar, so the rim casts a hard shadow
@@ -177,8 +178,8 @@ export default defineClade({
     region(b, 'sucker')
 
     // walking arms: thick at the crown, out nearly level, then a long steep drop to a webbed foot skirt
-    const legs = { 1: { yaw: 1.08, path: [[0.08, 1.33], [0.38, 1.3], [0.68, 1.18], [0.92, 0.86], [1.05, 0.46], [1.11, 0.17], [1.16, 0.06]] },
-      2: { yaw: 2.4, path: [[0.08, 1.3], [0.3, 1.2], [0.5, 1.01], [0.6, 0.64], [0.61, 0.32], [0.58, 0.13], [0.6, 0.06]] } }
+    const legs = { 1: { yaw: 1.2, path: [[0.08, 1.33], [0.46, 1.3], [0.86, 1.16], [1.16, 0.84], [1.32, 0.46], [1.39, 0.17], [1.45, 0.06]] },
+      2: { yaw: 2.3, path: [[0.08, 1.3], [0.36, 1.2], [0.62, 1.0], [0.75, 0.64], [0.79, 0.32], [0.78, 0.13], [0.8, 0.06]] } }
     const arms = []
     for (const k of [1, 2]) b.pair((s, n) => {
       const yaw = legs[k].yaw + asym.range(-0.05, 0.05), out = [s * Math.sin(yaw), 0, Math.cos(yaw)], R = D * armL * spread * asym.range(0.97, 1.03)
@@ -228,13 +229,13 @@ export default defineClade({
     const jit = () => rng.range(-0.12, 0.12), L0 = D * armL * 1.75
     if (nLash >= 1) {
       // from the back left, out and up over the cap, curled like a scorpion's tail
-      const d = norm([0.55, 0.45 + 0.25 * lashK, -0.7]), ax = norm(cross(d, up))
-      lash('lash.L', [0.1 * D, hubY + 0.04 * D, -0.12 * D], d, ax, L0 * 1.05 * lashK ** 0.3, 2.2 * lashK + jit(), -12 * cu / D * 0.54, 1.8)
+      const d = norm([0.8, 0.5 + 0.25 * lashK, -0.3]), ax = norm(cross(d, up))
+      lash('lash.L', [0.15 * D, hubY + 0.05 * D, -0.08 * D], d, ax, L0 * 1.05 * lashK ** 0.3, 2.2 * lashK + jit(), -12 * cu / D * 0.54, 1.8)
     }
     if (nLash >= 2) {
       // front right: out wide and low, rising again, the tip hooked down
-      const d = norm([-0.8, -0.35, 0.5]), ax = norm(cross(d, up))
-      lash('lash.R', [-0.12 * D, hubY, 0.1 * D], d, ax, L0, 2.6 + jit(), -13 * cu / D * 0.54, 1.6)
+      const d = norm([-0.85, -0.12, 0.42]), ax = norm(cross(d, up))
+      lash('lash.R', [-0.14 * D, hubY + 0.06 * D, 0.08 * D], d, ax, L0, -0.9 + jit(), 13 * cu / D * 0.54, 1.8)
     }
     if (nLash >= 3) {
       // front left: forward and down, coiling back in towards the chest
