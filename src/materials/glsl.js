@@ -110,8 +110,8 @@ void xFrame(vec3 dp1, vec3 dp2, vec2 c, vec3 N, out vec3 T, out vec3 B) {
 }
 // One relief layer, sampled in chart A and chart B and blended by B's share.
 void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, float size, vec3 TA, vec3 BA, vec3 TB, vec3 BB) {
+  // No early exit: derivatives and mip selection need every pixel of a quad to run the same code.
   float amt = depth * mask;
-  if (amt < 0.002) return;
   float m = xXtra.z;
   vec2 ca = xChart.xy * rep, cb = xChart.zw * rep;
   vec4 na = texture2D(nm, ca), nb = texture2D(nm, cb), ea = texture2D(em, ca), eb = texture2D(em, cb);

@@ -133,7 +133,6 @@ function surfaceNodes(mat, look, u, kind) {
   lvl = mix(lvl, u.glow.mul(0.75).add(0.25), u.glowDriven)
   const pw = max(fwidth(xtra.x).mul(0.9), 0.004), pk = float(1).sub(smoothstep(pw.negate(), pw, xtra.x))
   const glow = vec3(...look.glow.color).mul(look.glow.strength).mul(lvl)
-  // Light from nearby organs falling on the skin.
   const strength = kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency
   // Glow, light from nearby organs falling on the skin, and light from the room carried through thin flesh.
   mat.emissiveNode = glow.mul(surface.y.add(xtra.y.mul(pk))).add(glow.mul(xtra.w).mul(0.12).mul(color.add(0.04))).add(vec3(...look.scatter).mul(thin.mul(strength * 0.06)))
