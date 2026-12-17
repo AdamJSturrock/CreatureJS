@@ -97,6 +97,8 @@ export function paint(plan, mesh, opts = {}) {
   const pat = evalPatterns(plan, mesh, coords, sharp, { eyes, trunk }, flesh)
   const under = soft ? evalPatterns(plan, mesh, coords, [soft], { eyes, trunk }, flesh) : null
   const veins = evalPatterns(plan, mesh, coords, [layerSpec({ kind: 'veins', coverage: 0.4, size: 0.8 }, seed, 5)], {}, membrane)
+  let partVeins = false
+  for (let v = 0; v < n && !partVeins; v++) if (membrane[v] && mesh.part[v] >= 0 && mesh.field[v * 4 + 1] > 0.05) partVeins = true
 
   // Work in display (gamma) space for mixing: steps look even, like a painter's.
   const G = {}
@@ -232,7 +234,8 @@ export function paint(plan, mesh, opts = {}) {
       const belly = (1 - limb) * smoothstep(-0.3, -0.62, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
       const neckRing = role === 'neck' ? 0.12 + 0.88 * smoothstep(0.35, -0.5, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
       const root = limb > 0 ? smoothstep(0.3, 0.05, coords.chB[v] >= 0 ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
-      const folds = clamp(Math.max(jc.ring, neckRing, root, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
+      const ankle = limb * smoothstep(0.68, 0.84, ext) * (1 - smoothstep(0.94, 1, ext)) * 0.8
+      const folds = clamp(Math.max(jc.ring, neckRing, root, ankle, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
       const head = role === 'head' || role === 'jaw' ? 1 : role === 'neck' ? smoothstep(0.5, 1, coords.tA[v]) : 0
       for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face, head)
@@ -257,11 +260,13 @@ export function paint(plan, mesh, opts = {}) {
       pattern[v] = veins.field[v]; pmask = 0.4
       rough = 0.35; detail = 0.2; wet = 1
     } else if (slot === SLOT.membrane) {
+      // Membranes are skin stretched thin: darker than paper, warmer where blood runs, veins that wander and fork.
+      // Parts that grow their own veins write them in field[1] (0..1) and thickness in field[2]; else a procedural net.
       set(base, G.membrane)
-      const thin = 1 - smoothstep(0.1, 0.5, thick)
-      mixTo(base, WARM, thin * 0.12)
-      set(mark, G.membrane); mul(mark, 0.62); mixTo(mark, G.inner, 0.18)
-      pattern[v] = veins.field[v]; pmask = 0.55
+      const thin = 1 - smoothstep(0.06, 0.4, thick), edge = along
+      mixTo(base, WARM, thin * 0.14); mul(base, lerp(0.85, 1, thin)); mixTo(base, G.extremity, smoothstep(0.85, 1, edge) * 0.3)
+      set(mark, G.membrane); mul(mark, 0.6); mixTo(mark, G.inner, 0.25)
+      pattern[v] = partVeins ? clamp((0.78 - curv) * 0.6, -1, 1) : veins.field[v]; pmask = partVeins ? 0.7 : 0.6
       rough = Math.min(cover.roughness, 0.5); detail = 0.2
       relief[v4 + 2] = maskKinds[2] === 'face' || maskKinds[2] === 'all' ? 0.4 : 0
     } else if (slot === SLOT.gel) {

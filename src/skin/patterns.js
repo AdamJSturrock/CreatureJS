@@ -101,11 +101,12 @@ export const PATTERNS = {
       const level = -0.08 + noise3(x * 0.3, 0, 0, k.seed + 53) * 0.08
       return (Math.abs(k.up - level) - lerp(0.07, 0.15, k.coverage)) * 1.4 + smoothstep(0.25, 0.5, k.ext) * 0.6
     } },
-  veins: { size: 0.7, color: 'mark', body: 'all', about: 'Branching thin veins',
+  veins: { size: 0.7, color: 'mark', body: 'all', about: 'Veins that wander and fork: a warped cell network, thick trunks and thin branches',
     field(x, y, z, a, k) {
-      const s = 1 / this.size, w = noise3(x * s * 0.4, y * s * 0.4, z * s * 0.4, k.seed + 59) * 0.8
-      const v = Math.abs(fbm3(x * s * 0.5 + w, y * s + w, z * s, k.seed + 61, 2))
-      return (v - lerp(0.025, 0.06, k.coverage)) * 0.8
+      const s = 1 / this.size, wx = fbm3(x * s * 0.35, y * s * 0.35, z * s * 0.35, k.seed + 59, 2) * 0.7, wa = noise3(x * s * 0.5 + 3, y * s * 0.5, z * s * 0.5, k.seed + 60) * 0.6
+      const big = cells2(x * s * 0.6 + wx, a * s * 0.6 + wa, k.seed + 61, 1, C), small = cells2(x * s * 1.7 + wx * 2, a * s * 1.7 + wa * 2, k.seed + 62, 1, C2)
+      const trunk = (big.f2 - big.f1) - lerp(0.05, 0.09, k.coverage), branch = (small.f2 - small.f1) - lerp(0.03, 0.05, k.coverage) + (small.id > 0.55 ? 0.2 : 0)
+      return Math.min(trunk * 0.9, branch * 0.5)
     } },
   bellyLine: { size: 1, color: 'mark2', body: 'all', about: 'A sharp, wavy line between dark back and pale belly',
     field(x, y, z, a, k) {
