@@ -133,6 +133,9 @@ function tone(x) {
   y += (y * y * (3 - 2 * y) - y) * 0.18
   return srgb(y)
 }
+const TONE = new Float32Array(4097)
+for (let i = 0; i <= 4096; i++) TONE[i] = tone(i / 256)
+const toneFast = x => { if (!(x > 0)) return 0; const t = x * 256; if (t >= 4096) return TONE[4096]; const i = t | 0; return TONE[i] + (TONE[i + 1] - TONE[i]) * (t - i) }
 function untone(v) { let lo = 0, hi = 8; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (tone(m) < v) lo = m; else hi = m } return (lo + hi) / 2 }
 const BG = BACKDROP.map(untone)
 
@@ -166,7 +169,7 @@ function lit(m, px, py, pz, rad, bias, taps = 16) {
 // Shadows on the floor as soft maps on the ground plane: the body projected along the key light,
 // and a contact shadow from what sits close above the ground. Blurred once, read with one lookup.
 function floorMaps(pos, index, key, target, ground, extent, size) {
-  const res = 384, half = extent / 2, sk = res / extent, n = pos.length / 3, L = new Float32Array(n * 3), C = new Float32Array(n * 3)
+  const res = 256, half = extent / 2, sk = res / extent, n = pos.length / 3, L = new Float32Array(n * 3), C = new Float32Array(n * 3)
   const ky = Math.max(0.2, key[1]), reach = size * 0.12
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1] - ground, z = pos[i * 3 + 2], t = y / ky
@@ -179,12 +182,13 @@ function floorMaps(pos, index, key, target, ground, extent, size) {
   const blur1 = (m, sigma) => blur(m, res, res, sigma, 1)
   return { key: blur1(ks, res * 0.006), contact: blur1(cs, res * 0.03), res, sk, half, target }
 }
+// Floor shadow at a ground point: 1 - (1 - 0.36 key) (1 - 0.5 contact).
 function floorAt(F, gx, gz) {
   const x = (gx - F.target[0] + F.half) * F.sk, y = (gz - F.target[2] + F.half) * F.sk
-  if (x < 0 || y < 0 || x >= F.res - 1 || y >= F.res - 1) return [0, 0]
+  if (x < 0 || y < 0 || x >= F.res - 1 || y >= F.res - 1) return 0
   const i = (y | 0) * F.res + (x | 0), fx = x - (x | 0), fy = y - (y | 0)
   const bl = m => (m[i] * (1 - fx) + m[i + 1] * fx) * (1 - fy) + (m[i + F.res] * (1 - fx) + m[i + F.res + 1] * fx) * fy
-  return [bl(F.key), bl(F.contact)]
+  return 1 - (1 - 0.36 * bl(F.key)) * (1 - 0.5 * bl(F.contact))
 }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -347,8 +351,7 @@ export function render(mesh, view, W, H, mode = 'color') {
         if (s > 0) {
           const gx = eye[0] + dx * s, gz = eye[2] + dz * s, fade = smooth(0, 1, 1.8 - s * 0.6)
           if (fade > 0) {
-            const [ks, cs] = floorAt(FM, gx, gz)
-            shade = 1 - fade * (1 - (1 - 0.36 * ks) * (1 - 0.5 * cs))
+            shade = 1 - fade * floorAt(FM, gx, gz)
           }
         }
       }
@@ -365,7 +368,7 @@ export function render(mesh, view, W, H, mode = 'color') {
   let a = 0, b = 0, c = 0, j0 = 0, j1 = 0, j2 = 0, q0 = 0, q1 = 0, q2 = 0
   const g3 = (A, j) => a * A[j0 + j] + b * A[j1 + j] + c * A[j2 + j], g4 = (A, j) => a * A[q0 + j] + b * A[q1 + j] + c * A[q2 + j]
   const col = new Float32Array(3)
-  const shadePixel = (o, t, ba, bb, gel) => {
+  const shadePixel = (o, t, ba, bb, gel, wscale = 1) => {
     a = ba; b = bb; c = 1 - a - b
     const i0 = index[t], i1 = index[t + 1], i2 = index[t + 2], slot = slotOf[t / 3], td = triData(t / 3)
     j0 = i0 * 3; j1 = i1 * 3; j2 = i2 * 3; q0 = i0 * 4; q1 = i1 * 4; q2 = i2 * 4
@@ -387,8 +390,9 @@ export function render(mesh, view, W, H, mode = 'color') {
         const amt = L.depth * g4(RL, L.mask)
         if (amt < 0.002) continue
         const sz = L.lv.size, fpa = TD[td + 12] * L.rep * sz, fpb = TD[td + 13] * L.rep * sz, fp = Math.max(fpa, fpb), keep = 1 - smooth(1, 4, fp)
-        sample(L.lv.normal, Math.log2(Math.max(1, fpa / S)), ua * L.rep, va * L.rep, sN); sample(L.lv.extra, Math.log2(Math.max(1, fpa / S)), ua * L.rep, va * L.rep, sE)
-        sample(L.lv.normal, Math.log2(Math.max(1, fpb / S)), ub * L.rep, vb * L.rep, sN2); sample(L.lv.extra, Math.log2(Math.max(1, fpb / S)), ub * L.rep, vb * L.rep, sE2)
+        if (share < 0.995) { const lod = Math.log2(Math.max(1, fpa / S)); sample(L.lv.normal, lod, ua * L.rep, va * L.rep, sN); sample(L.lv.extra, lod, ua * L.rep, va * L.rep, sE) }
+        if (share > 0.005) { const lod = Math.log2(Math.max(1, fpb / S)); sample(L.lv.normal, lod, ub * L.rep, vb * L.rep, sN2); sample(L.lv.extra, lod, ub * L.rep, vb * L.rep, sE2) }
+        if (share <= 0.005) { sN2.set(sN); sE2.set(sE) } else if (share >= 0.995) { sN.set(sN2); sE.set(sE2) }
         const ka = (1 - share) * amt * keep, kb = share * amt * keep, tax = sN[0] * 2 - 1, tay = sN[1] * 2 - 1, tbx = sN2[0] * 2 - 1, tby = sN2[1] * 2 - 1
         dnx += (tax * TD[td] + tay * TD[td + 3]) * ka + (tbx * TD[td + 6] + tby * TD[td + 9]) * kb
         dny += (tax * TD[td + 1] + tay * TD[td + 4]) * ka + (tbx * TD[td + 7] + tby * TD[td + 10]) * kb
@@ -427,10 +431,12 @@ export function render(mesh, view, W, H, mode = 'color') {
     else {
       cr = g3(C, 0); cg = g3(C, 1); cb = g3(C, 2)
       if (PF && PC) {
-        let pf = a * PF[i0] + b * PF[i1] + c * PF[i2], wd = TD[td + 14]
+        let pf = a * PF[i0] + b * PF[i1] + c * PF[i2], wd = TD[td + 14] * wscale
         if (brk && TD[td + 15] === 0 && slot !== SLOT.hard && slot !== SLOT.eye) {
           const rep = pm.repeat ?? 1
-          sample(brk.normal, 0, g4(CH, 0) * rep, g4(CH, 1) * rep, sN); sample(brk.normal, 0, g4(CH, 2) * rep, g4(CH, 3) * rep, sN2)
+          if (share < 0.995) sample(brk.normal, 0, g4(CH, 0) * rep, g4(CH, 1) * rep, sN)
+          if (share > 0.005) sample(brk.normal, 0, g4(CH, 2) * rep, g4(CH, 3) * rep, sN2)
+          if (share <= 0.005) sN2.set(sN); else if (share >= 0.995) sN.set(sN2)
           const br = sN[0] + (sN2[0] - sN[0]) * share, bb = sN[2] + (sN2[2] - sN[2]) * share
           pf += ((br - 0.5) + (bb - 0.5) * 0.4) * (pm.amount ?? 0.06) * pmask
           wd = Math.max(wd, pm.softness ?? 0.004)
@@ -497,7 +503,23 @@ export function render(mesh, view, W, H, mode = 'color') {
     }
     return nv
   }
-  for (let o = 0; o < N; o++) { const t = tri[o]; if (t >= 0) shadePixel(o, t, BA[o], BB[o], false) }
+  // Inside a smooth patch the four samples of a pixel are shaded once; silhouettes, creases and
+  // depth breaks keep all four.
+  const zTol = view.height * 0.004
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const o0 = Y * S * w + X * S, o1 = o0 + 1, o2 = o0 + w, o3 = o2 + 1, t0 = tri[o0]
+    let once = t0 >= 0 && tri[o1] >= 0 && tri[o2] >= 0 && tri[o3] >= 0
+    if (once) {
+      const z = zb[o0]
+      once = Math.abs(zb[o1] - z) < zTol && Math.abs(zb[o2] - z) < zTol && Math.abs(zb[o3] - z) < zTol &&
+        NB[o0 * 3] * NB[o3 * 3] + NB[o0 * 3 + 1] * NB[o3 * 3 + 1] + NB[o0 * 3 + 2] * NB[o3 * 3 + 2] > 0.97 &&
+        NB[o1 * 3] * NB[o2 * 3] + NB[o1 * 3 + 1] * NB[o2 * 3 + 1] + NB[o1 * 3 + 2] * NB[o2 * 3 + 2] > 0.97
+    }
+    if (once) {
+      shadePixel(o3, tri[o3], BA[o3], BB[o3], false, S)
+      for (const q of [o0, o1, o2]) { HDR[q * 3] = HDR[o3 * 3]; HDR[q * 3 + 1] = HDR[o3 * 3 + 1]; HDR[q * 3 + 2] = HDR[o3 * 3 + 2]; EM[q * 3] = EM[o3 * 3]; EM[q * 3 + 1] = EM[o3 * 3 + 1]; EM[q * 3 + 2] = EM[o3 * 3 + 2] }
+    } else for (const q of [o0, o1, o2, o3]) { const t = tri[q]; if (t >= 0) shadePixel(q, t, BA[q], BB[q], false) }
+  }
   // ---- gel, back to front over what is behind it ----
   if (gelTris.length) {
     gelTris.sort((p, q) => (P[index[p * 3] * 3 + 2] + P[index[p * 3 + 1] * 3 + 2] + P[index[p * 3 + 2] * 3 + 2]) - (P[index[q * 3] * 3 + 2] + P[index[q * 3 + 1] * 3 + 2] + P[index[q * 3 + 2] * 3 + 2]))
@@ -530,27 +552,26 @@ export function render(mesh, view, W, H, mode = 'color') {
     const b1 = blur(em, W, H, W * 0.012), b2 = blur(em, W, H, W * 0.045)
     for (let i = 0; i < hdr.length; i++) hdr[i] += b1[i] * 0.7 + b2[i] * 0.45
   }
-  for (let i = 0; i < hdr.length; i++) out[i] = Math.round(tone(hdr[i]) * 255)
+  for (let i = 0; i < hdr.length; i++) out[i] = Math.round(toneFast(hdr[i]) * 255)
   return out
 }
 
-// Separable gaussian on a float image of ch channels.
+// Gaussian-like blur of a float image of ch channels: three running-sum box passes each way.
 function blur(src, W, H, sigma, ch = 3) {
-  const R = Math.max(1, Math.ceil(sigma * 2.5)), wt = Array.from({ length: R * 2 + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sigma * sigma)))
-  const sum = wt.reduce((s, x) => s + x, 0), tmp = new Float32Array(src.length), out = new Float32Array(src.length)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < ch; j++) {
-    let s = 0
-    for (let i = -R; i <= R; i++) { const X = Math.min(W - 1, Math.max(0, x + i)); s += src[(y * W + X) * ch + j] * wt[i + R] }
-    tmp[(y * W + x) * ch + j] = s / sum
+  const r = Math.max(1, Math.round(Math.sqrt(sigma * sigma * 4 + 1) / 2)), n = 2 * r + 1
+  let a = Float32Array.from(src), b = new Float32Array(src.length)
+  for (let pass = 0; pass < 6; pass++) {
+    const horiz = pass % 2 === 0, len = horiz ? W : H, lines = horiz ? H : W, step = horiz ? ch : W * ch
+    for (let l = 0; l < lines; l++) for (let j = 0; j < ch; j++) {
+      const base = (horiz ? l * W * ch : l * ch) + j, at = i => a[base + Math.min(len - 1, Math.max(0, i)) * step]
+      let s = 0
+      for (let i = -r; i <= r; i++) s += at(i)
+      for (let i = 0; i < len; i++) { b[base + i * step] = s / n; s += at(i + r + 1) - at(i - r) }
+    }
+    const t = a; a = b; b = t
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < ch; j++) {
-    let s = 0
-    for (let i = -R; i <= R; i++) { const Y = Math.min(H - 1, Math.max(0, y + i)); s += tmp[(Y * W + x) * ch + j] * wt[i + R] }
-    out[(y * W + x) * ch + j] = s / sum
-  }
-  return out
+  return a
 }
-
 export const VIEWS = {
   side: [1, 0.08, 0], front: [0, 0.1, 1], back: [0, 0.25, -1], top: [0.001, 1, 0], quarter: [0.75, 0.32, 0.85], rear: [0.8, 0.4, -0.8], low: [0.6, -0.12, 0.9]
 }
