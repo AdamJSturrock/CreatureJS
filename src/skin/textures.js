@@ -375,12 +375,12 @@ const GRID = {
   // Elephant hide: rounded islands (the bumps) split by deep cracks in their valleys, with a few longer creases.
   cracked(n, s) {
     const px = n / 256, A = bumps(n, s, { cells: 32, radius: 0.5, stretch: 0.6 }), q = n >> 2, Big = bumps(q, s + 3, { cells: 4, radius: 0.55, stretch: 0.8, undulate: 0.1 })
-    const Va = valleys(A.B, n, 1.1 * px), Vb = upsample(valleys(Big.B, q, 0.7 * px), q, n), M = octaves(64, s + 9, 2)
+    const Va = boxBlur(valleys(A.B, n, 1.1 * px), n, 1), Vb = upsample(valleys(Big.B, q, 0.7 * px), q, n), M = octaves(64, s + 9, 2)
     const h = new Float32Array(n * n), r = new Float32Array(n * n), c = new Float32Array(n * n)
     let mx = 0
     for (let k = 0; k < n * n; k++) mx = Math.max(mx, A.B[k])
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, top = A.B[k] / mx, crack = Math.min(1, Va[k] * 1.4), crease = Math.min(1, Vb[k] * 1.3)
+      const k = j * n + i, top = A.B[k] / mx, crack = Math.min(1, Va[k] * 1.8), crease = Math.min(1, Vb[k] * 1.3)
       const wr = fbm(M, (i + 0.5) / n, (j + 0.5) / n)
       h[k] = 0.3 + top * 0.55 - crack * 0.42 - crease * 0.55 + wr * 0.05
       c[k] = -crack * 0.38 - crease * 0.4 + top * 0.08
@@ -391,7 +391,7 @@ const GRID = {
   // Folded head plates: few, large, irregular, flat-topped; grooves where folds meet, some dying out; sensory pits.
   plate(n, s) {
     const px = n / 256, A = bumps(n, s, { cells: 8, radius: 0.6, flat: 2, stretch: 0.9, undulate: 0.4 }), Pq = pts(64, s + 5, 1), Wf = octaves(32, s + 6, 2)
-    const V = valleys(A.B, n, 1.4 * px), h = new Float32Array(n * n), r = new Float32Array(n * n), c = new Float32Array(n * n)
+    const V = boxBlur(valleys(A.B, n, 1.4 * px), n, 1), h = new Float32Array(n * n), r = new Float32Array(n * n), c = new Float32Array(n * n)
     let mx = 0
     for (let k = 0; k < n * n; k++) mx = Math.max(mx, A.B[k])
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
