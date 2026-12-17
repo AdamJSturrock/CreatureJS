@@ -67,7 +67,6 @@ function quadruped(b, p, L, H, name, ctx, type) {
   // ribcage: deep and keeled at the front, its rear edge flaring at the last ribs
   const chestY = yw - D * 0.47, chestBottom = chestY - D * 0.5
   b.mass({ on: spine, at: [0, chestY, 0.25 * L], r: [0.155 * W * C * L, D * 0.5, 0.34 * L * Math.sqrt(C)], rot: qEuler(0.12, 0, 0), blend: 0.09 * L })
-  b.mass({ on: spine, at: [0, chestY + D * 0.12, 0.0], r: [0.15 * W * L, D * 0.32, 0.12 * L], blend: 0.08 * L })
   // the point of the chest between the shoulders
   b.mass({ on: spine, at: [0, chestY + D * 0.05, 0.54 * L], r: [0.075 * W * C * L, D * 0.26, 0.07 * L], blend: 0.05 * L })
 
@@ -80,7 +79,6 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const crest = 0.6 + p.tuck * 0.4
   b.pair(s => {
     b.mass({ on: spine, at: side(s, [0.088 * W * P * L, yh + 0.05 * L, -0.29 * L]), r: [0.034 * L * crest, 0.03 * L, 0.044 * L], blend: 0.028 * L })
-    b.mass({ on: spine, at: side(s, [0.052 * W * P * L, yh + 0.005 * L, -0.58 * L]), r: 0.03 * L * P, blend: 0.025 * L })
   })
 
   // withers and hump over the shoulder blades
@@ -89,7 +87,6 @@ function quadruped(b, p, L, H, name, ctx, type) {
   if (p.hump > 0.02) {
     const hz = (0.3 - p.slope * 0.15) * L, hh = (0.035 + 0.075 * p.hump) * L
     b.mass({ on: spine, at: [0, yw + hh * 0.35, hz], r: [0.1 * W * (0.7 + p.hump * 0.4) * L, hh + 0.05 * L, (0.2 + 0.1 * p.hump) * L], rot: qEuler(0.18, 0, 0), blend: 0.12 * L })
-    b.mass({ on: spine, at: [0, yw - 0.01 * L, hz - 0.22 * L], r: [0.1 * W * L, 0.06 * L + hh * 0.4, 0.2 * L], rot: qEuler(0.1, 0, 0), blend: 0.12 * L })
   }
 
   // shoulder blades: flat, sloping back from the point of the shoulder to the withers
@@ -98,27 +95,19 @@ function quadruped(b, p, L, H, name, ctx, type) {
   b.pair(s => {
     const top = side(s, [0.06 * W * L, yw + 0.06 * L, 0.24 * L]), foot = mad(shoulderAt(s), [0, 1, 0], 0.04 * L)
     slab(b, spine, top, foot, { wide: 0.075 * L * C, thick: 0.03 * L, face: [s, 0.25, -0.1], blend: 0.04 * L, extra: 1.05 })
-    // the spine of the blade: a sharp ridge standing out of the flat plate
-    const out = norm([s, 0.25, -0.1]), onBlade = k => mad(skinHit(b, [spine], mad(mix(top, foot, k), out, -0.06 * L), out, L), out, -0.004 * L)
-    b.mass({ on: spine, shape: 'wedge', at: onBlade(0.1), to: onBlade(0.8), r: [0.01 * L, 0.012 * L, 0.012 * L, 0.006 * L], up: out, round: 0.004 * L, blend: 0.012 * L })
   })
 
   // keel along the brisket
   if (p.keel > 0.02) {
     // a crisp keel: a ridge with flat flanks standing down from the brisket
     const kr = 0.022 * L * (0.4 + p.keel), under = z => mad(skinHit(b, [spine], [0, chestY, z], [0, -1, 0], L), [0, 1, 0], kr * 0.3)
-    const k0 = under(0.44 * L), k1 = under(0.28 * L), k2 = under(0.1 * L)
-    b.mass({ on: spine, shape: 'wedge', at: k0, to: k1, r: [kr * 0.75, kr * 0.8, kr * 0.85, kr], up: [0, -1, 0.15], round: kr * 0.3, blend: 0.025 * L })
-    b.mass({ on: spine, shape: 'wedge', at: k1, to: k2, r: [kr * 0.85, kr, kr * 0.4, kr * 0.2], up: [0, -1, 0], round: kr * 0.3, blend: 0.025 * L })
+    b.mass({ on: spine, shape: 'wedge', at: under(0.44 * L), to: under(0.12 * L), r: [kr * 0.75, kr * 0.8, kr * 0.5, kr * 0.4], up: [0, -1, 0.1], round: kr * 0.3, blend: 0.025 * L })
   }
 
-  // vertebral ridge, faint in runners, a row of knuckles in reptiles
-  if (p.ridge > 0.02) {
-    const n = 11
-    for (let i = 0; i < n; i++) {
-      const z = lerp(0.34, -0.5, i / (n - 1)) * L, top = skinHit(b, [spine], [0, yAt(z), z], [0, 1, 0], L)
-      b.mass({ on: spine, at: mad(top, [0, 1, 0], -0.01 * L), r: [0.014 * L, 0.018 * L * p.ridge + 0.006 * L, 0.022 * L], blend: 0.014 * L })
-    }
+  // vertebral ridge: one long keel down the back, faint in runners and bold in reptiles
+  if (p.ridge > 0.25) {
+    const top = z => mad(skinHit(b, [spine], [0, yAt(z), z], [0, 1, 0], L), [0, 1, 0], -0.004 * L)
+    b.mass({ on: spine, shape: 'wedge', at: top(0.32 * L), to: top(-0.5 * L), r: [0.012 * L, 0.012 * L * p.ridge + 0.004 * L], up: [0, 1, 0], round: 0.005 * L, blend: 0.012 * L })
   }
 
   // hollows and grooves, carved into the finished flesh of the trunk
@@ -130,21 +119,21 @@ function quadruped(b, p, L, H, name, ctx, type) {
     // the hollow behind the shoulder blade, where the triceps meets the ribs
     hollow(b, spine, [spine], [0, chestY + D * 0.18, 0.16 * L], [s, 0.1, -0.15], { r: [0.1 * L, 0.1 * L, 0.05 * L], along: [0, -0.3, -1], depth: (0.006 + 0.012 * gaunt) * L })
     // the costal arch: the line where the last ribs give way to the belly
-    fold(b, spine, [spine], [flank(s, 0.02 * L, 0.75), flank(s, -0.02 * L, 0.25), flank(s, 0.02 * L, -0.35), side(s, [0.02 * L, chestBottom + D * 0.12, 0.08 * L])], [[s, 0.2, 0], [s, 0, 0], [s, -0.4, 0], [s * 0.4, -1, 0]], { width: 0.04 * L, depth: (0.004 + 0.014 * gaunt) * L })
+    fold(b, spine, [spine], [flank(s, -0.01 * L, 0.6), flank(s, 0.04 * L, -0.3)], [[s, 0.1, 0], [s, -0.4, 0]], { width: 0.045 * L, depth: (0.004 + 0.014 * gaunt) * L })
   })
   if (p.ribs > 0.05) b.pair(s => {
-    // troughs between the ribs, deepest on gaunt runners
-    for (let i = 0; i < 5; i++) {
-      const z = (0.2 - i * 0.075) * L
-      fold(b, spine, [spine], [flank(s, z, 0.6), flank(s, z - 0.03 * L, 0.2), flank(s, z - 0.05 * L, -0.3)], [s, 0.15, 0], { width: 0.03 * L, depth: (0.004 + 0.012 * gaunt) * L * p.ribs })
+    // two troughs between the ribs, deepest on gaunt runners
+    for (let i = 0; i < 2; i++) {
+      const z = (0.16 - i * 0.1) * L
+      fold(b, spine, [spine], [flank(s, z, 0.55), flank(s, z - 0.05 * L, -0.25)], [s, 0.15, 0], { width: 0.035 * L, depth: (0.004 + 0.012 * gaunt) * L * p.ribs })
     }
   })
   // belly pleats: grooves running along the underside of heavy and sprawling bodies
   if (p.pleats > 0.05) {
-    const n = 3 + Math.round(p.pleats * 4), low = yl - D * (drop + ry)
+    const n = 2 + Math.round(p.pleats * 2), low = yl - D * (drop + ry)
     for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1) - 0.5) * 0.18 * W * L, dirs = [[x * 2, -1, 0], [x * 2, -1, 0], [x * 2, -1, 0]]
-      fold(b, spine, [spine], [[x, chestY, 0.3 * L], [x, low + D * 0.3, -0.05 * L], [x, low + D * 0.3, -0.3 * L]], dirs, { width: 0.018 * L, depth: 0.007 * L * p.pleats })
+      const x = (i / (n - 1) - 0.5) * 0.16 * W * L
+      fold(b, spine, [spine], [[x, chestY, 0.25 * L], [x, low + D * 0.3, -0.25 * L]], [x * 2, -1, 0], { width: 0.022 * L, depth: 0.008 * L * p.pleats })
     }
   }
   // hanging folds with an undercut, on the lower flank and behind the shoulder of heavy animals
@@ -152,9 +141,9 @@ function quadruped(b, p, L, H, name, ctx, type) {
     // geometry carries only the big folds; fine wrinkles are the skin's relief maps.
     // A long drape hangs along the lower flank from behind the elbow to the stifle.
     const r = (0.028 + 0.016 * p.folds + 0.01 * terrain) * L, low = yl - D * (drop + ry * 0.55)
-    const path = [0.12, 0.0, -0.12, -0.24].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.12 - z) / 0.36), z * L]))
+    const path = [0.1, -0.06, -0.22].map(z => side(s, [0, lerp(chestBottom + D * 0.3, low, (0.1 - z) / 0.32), z * L]))
     ruck(b, spine, [spine], path, [s, -0.45, 0], { r, hang: [0, -1, 0] })
-    ruck(b, spine, [spine], [side(s, [0, yw - D * 0.12, 0.17 * L]), side(s, [0, chestY, 0.13 * L]), side(s, [0, chestBottom + D * 0.18, 0.16 * L])], [[s, 0.3, 0], [s, 0, 0], [s, -0.5, 0.2]], { r: r * 1.2, hang: [0, 0, -1] })
+    ruck(b, spine, [spine], [side(s, [0, yw - D * 0.15, 0.16 * L]), side(s, [0, chestBottom + D * 0.2, 0.15 * L])], [[s, 0.3, 0], [s, -0.5, 0.2]], { r: r * 1.2, hang: [0, 0, -1] })
   })
 
   const hipAt = s => side(s, [0.092 * W * P * L, H, -0.4 * L])
@@ -249,39 +238,31 @@ export function neck(b, body, o = {}, ctx = {}) {
   const chain = b.chain({
     name: o.name ?? 'neck', role: 'neck', on: body.spine, at: body.neck.t ?? 1, joints: 4, points: pts,
     radius: [r0, r0 * 0.8, r0 * 0.64, r0 * 0.52, r0 * 0.45], height: [1.15, 1.2, 1.15, 1.1, 1.05], width: [1.05, 0.9, 0.85, 0.85, 0.9],
-    blend: o.blend ?? r0 * 1.2, limits: [{ max: 0.6, twist: 0.3 }]
+    blend: o.blend ?? r0 * 1.2, limits: [{ max: 0.6, twist: 0.3 }], style: { kit: 'neck' }
   })
   const mid = chain.frame(0.35), up = mid.up
   // crest of muscle from the withers up the top of the neck
   if (crest > 0.02) slab(b, chain, mad(chain.point(0.05), [0, 1, 0], r0 * 0.75), mad(chain.point(0.7), up, chain.radiusAt(0.7) * 0.85), { wide: r0 * 0.45, thick: r0 * (0.25 + crest * 0.3), face: up, blend: r0 * 0.3 })
-  // the bands that run down each side from behind the jaw towards the point of the shoulder, lying on the skin
-  b.pair(s => {
-    const on = t => { const f = chain.frame(t), d = norm(add(scale(f.side, s), scale(f.up, -0.35))); return mad(skinHit(b, [chain], f.pos, d, r0 * 4), d, -chain.radiusAt(t) * 0.12) }
-    b.mass({ on: chain, shape: 'capsule', at: on(0.8), to: on(0.12), r: [chain.radiusAt(0.8) * 0.22, r0 * 0.3], blend: r0 * 0.25 })
-  })
   // the base widens into the chest instead of plugging into it
   b.mass({ on: chain, at: mad(chain.point(0.04), [0, -1, 0.3], r0 * 0.15), r: [r0 * 1.25, r0 * 1.1, r0 * 0.9], blend: r0 * 0.6 })
-  // windpipe under the throat
-  const low = t => mad(chain.point(t), chain.frame(t).up, -chain.radiusAt(t) * chain.heightAt(t) * 0.85)
-  b.mass({ on: chain, shape: 'capsule', at: low(0.25), to: low(0.92), r: [r0 * 0.14, r0 * 0.1], blend: r0 * 0.2 })
-  // the jugular groove either side of the windpipe
+  // the jugular groove either side of the throat
   const ring = (t, th) => { const f = chain.frame(t); return norm(add(scale(f.up, Math.cos(th) * chain.heightAt(t)), scale(f.side, Math.sin(th) * chain.widthAt(t)))) }
   b.pair(s => hollow(b, chain, [chain], chain.point(0.45), ring(0.45, s * 2.3), { r: [r0 * 0.22, r0 * 0.4, r0 * 0.9], along: chain.dir(0.45), depth: r0 * 0.07 }))
   // pleats running along the throat
   const pleats = clamp(o.pleats ?? { heavy: 0.3, sprawled: 0.5 }[body.type] ?? 0)
   if (pleats > 0.05) {
-    const n = 3 + Math.round(pleats * 5)
+    const n = 2 + Math.round(pleats * 2)
     for (let i = 0; i < n; i++) {
-      const th = Math.PI + (i / (n - 1) - 0.5) * 1.6, ts = [0.12, 0.45, 0.88]
+      const th = Math.PI + (i / (n - 1) - 0.5) * 1.4, ts = [0.15, 0.85]
       fold(b, chain, [chain], ts.map(t => chain.point(t)), ts.map(t => ring(t, th)), { width: r0 * 0.09, depth: r0 * 0.045 * pleats })
     }
   }
   // heavy throats hang in layered folds, each tucked over the next
   const folds = clamp(o.folds ?? { heavy: 0.7 }[body.type] ?? 0)
   if (folds > 0.05) {
-    const n = 2 + Math.round(folds * 2), r = Math.max(0.028 * L, r0 * 0.16)
+    const n = 1 + Math.round(folds), r = Math.max(0.028 * L, r0 * 0.16)
     for (let i = 0; i < n; i++) {
-      const t = lerp(0.25, 0.8, i / Math.max(1, n - 1)), c = chain.point(t), ths = [-1.15, -0.55, 0, 0.55, 1.15].map(k => Math.PI + k)
+      const t = lerp(0.3, 0.75, i / Math.max(1, n - 1)), c = chain.point(t), ths = [-1, 0, 1].map(k => Math.PI + k)
       ruck(b, chain, [chain], ths.map(() => c), ths.map(th => ring(t, th)), { r: r * (1 - i * 0.12), hang: scale(chain.dir(t), -1) })
     }
   }

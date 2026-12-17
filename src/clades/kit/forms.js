@@ -54,9 +54,10 @@ function limbForms(b, c, { k, cell, terrain, o, out }) {
     const S = seg(i), t0 = tOf(i), t1 = tOf(i + 1), r = thick(c, lerp(t0, t1, 0.4)), foot = i === n - 1 && Math.abs(S.d[1]) < 0.5
     if (foot) continue
     // muscle edges: the groove between the front and back muscle groups of a fleshy upper bone
-    if (o.edges !== false && !stout && i < n - 1 && r * 0.2 > cell * 0.7) for (const s of [1, -1]) {
-      const line = [0.2, 0.45, 0.7].map(f => mix(S.a, S.e, f)), outw = norm(add(scale(S.side, s), scale(S.front, -0.35)))
-      fold(b, c, [c], line, outw, { width: r * 0.2, depth: r * 0.06 * k })
+    if (o.edges !== false && !stout && i < n - 1 && r * 0.2 > cell * 0.7) {
+      // one groove on the outside, where the front and back muscle groups meet
+      const outw = norm(add(scale(S.side, c.side || 1), scale(S.front, -0.35)))
+      fold(b, c, [c], [mix(S.a, S.e, 0.2), mix(S.a, S.e, 0.7)], outw, { width: r * 0.2, depth: r * 0.06 * k })
       out.edges++
     }
     // tendons: on a lower bone, a cord stands off the back down to the joint, with a pinch either side
@@ -64,7 +65,6 @@ function limbForms(b, c, { k, cell, terrain, o, out }) {
       const back = scale(S.front, -1), at = f => mad(skinHit(b, [c], mix(S.a, S.e, f), back, r * 6), back, -r * 0.08)
       const tr = r * 0.18
       b.mass({ on: c, shape: 'capsule', at: at(0.3), to: at(0.92), r: [tr * 1.15, tr * 0.85], blend: tr * 0.8 })
-      for (const s of [1, -1]) hollow(b, c, [c], mix(S.a, S.e, 0.7), norm(add(back, scale(S.side, s * 1.2))), { r: [r * 0.22, r * 0.45, S.l * 0.25], along: S.d, depth: r * 0.07 * k })
       out.tendons++
     }
   }
@@ -73,12 +73,12 @@ function limbForms(b, c, { k, cell, terrain, o, out }) {
   for (let i = 1; i < n; i++) {
     const a = norm(sub(P[i], P[i - 1])), e = norm(sub(P[i + 1], P[i])), inner = sub(e, a)
     if (len(inner) < 0.15) continue
-    const v = norm(inner), across = norm(cross(a, e)), mid = norm(add(a, e)), r = thick(c, tOf(i)), count = 1 + Math.round(terrain * 3 + (stout ? 1 : 0))
+    const v = norm(inner), across = norm(cross(a, e)), mid = norm(add(a, e)), r = thick(c, tOf(i)), count = 1 + Math.round(terrain * 1.5)
     // a joint tucked against the trunk would fold into a slit
     if (parent && depthAt(b, [parent], P[i]) < r * 1.6) continue
     for (let j = 0; j < count; j++) {
       // the fold follows the curve of the limb: a fan of rays from the bone round the inside of the bend
-      const at = mad(P[i], mid, (j - (count - 1) / 2) * r * 0.6), angles = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]
+      const at = mad(P[i], mid, (j - (count - 1) / 2) * r * 0.6), angles = [-0.9, 0, 0.9]
       const outs = angles.map(a => norm(add(scale(v, Math.cos(a)), scale(across, Math.sin(a))))), path = angles.map(() => at)
       if (r * 0.26 > cell * 1.8) ruck(b, c, [c], path, outs, { r: r * 0.26 * k, hang: mid })
       else if (r * 0.2 > cell * 0.6) fold(b, c, [c], path, outs, { width: r * 0.2, depth: r * 0.08 * k })
@@ -95,9 +95,9 @@ function neckForms(b, c, { k, cell, terrain, out }) {
   // the jugular groove either side of the windpipe
   for (const s of [1, -1]) hollow(b, c, [c], c.point(0.45), ring(0.45, s * 2.3), { r: [r * 0.24, r * 0.45, r * 1.1], along: c.dir(0.45), depth: r * 0.07 * k })
   // folds across the throat where the neck bends under the head
-  const count = 2 + Math.round(terrain * 2)
+  const count = 1 + Math.round(terrain)
   for (let j = 0; j < count; j++) {
-    const t = lerp(0.62, 0.88, count > 1 ? j / (count - 1) : 0.5), cc = c.point(t), ths = [-1, -0.5, 0, 0.5, 1].map(x => Math.PI + x)
+    const t = lerp(0.65, 0.85, count > 1 ? j / (count - 1) : 0.5), cc = c.point(t), ths = [-1, 0, 1].map(x => Math.PI + x)
     if (thick(c, t) * 0.22 > cell * 2.5) ruck(b, c, [c], ths.map(() => cc), ths.map(th => ring(t, th)), { r: thick(c, t) * 0.22 * k, hang: scale(c.dir(t), -1) })
     else fold(b, c, [c], ths.map(() => cc), ths.map(th => ring(t, th)), { width: thick(c, t) * 0.14, depth: thick(c, t) * 0.05 * k })
   }

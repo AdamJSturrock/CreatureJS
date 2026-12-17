@@ -219,7 +219,7 @@ export function limb(b, body, o = {}, ctx = {}) {
     name, role, order: o.order ?? 0, on: body.spine, at: root.t, points, radius,
     width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : type === 'sprawled' ? [1, 1, 1.2, 1.45] : flat ?? 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : type === 'sprawled' ? [1, 1, 0.8, 0.6] : deep ?? 1),
     limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.03 * L, segs[0].r * R * 0.9) : 0.02 * L),
-    soft: 0.35, build, style: { kit: type, ...o.style }
+    soft: 0.6, build, style: { kit: type, ...o.style }
   })
 
   const out = { chain, points, dirs, s, L, R, type, where, grounded, root, build, marks: {} }
@@ -250,20 +250,18 @@ function limits(points, s, where, role) {
 // Folds big enough for the flesh grid are real rolls with a groove under them; finer ones are
 // shallow creases, and the skin's relief maps carry the rest. Big animals carry more (allo.terrain).
 function joints(b, o, ctx) {
-  const { chain, points: P, L } = o, terrain = ctx.allo?.terrain ?? 0, folds = 1 + Math.round(terrain * 3)
-  for (let i = 1; i < P.length - 2; i++) {
-    const a = norm(sub(P[i], P[i - 1])), c = norm(sub(P[i + 1], P[i])), inner = sub(c, a)
-    if (len(inner) < 0.12) continue
-    const v = norm(inner), r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
-    b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.1), r: [r * 1.05, r * 0.86, r * 0.92], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
-    for (let k = 0; k < folds; k++) {
-      // a fan of rays round the inside of the bend, so the fold follows the curve of the limb
-      const at = mad(P[i], mid, (k - (folds - 1) / 2) * r * 0.7), angles = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]
-      const outs = angles.map(a => norm(add(scale(v, Math.cos(a)), scale(across, Math.sin(a))))), path = angles.map(() => at)
-      if (terrain > 0.15 && r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: scale(mid, 1) })
-      else fold(b, chain, [chain], path, outs, { width: r * 0.22, depth: r * 0.08 })
-    }
-  }
+  const { chain, points: P, L } = o, terrain = ctx.allo?.terrain ?? 0
+  // the joint that bends most gets the bony end and the fold; the others carry their shape in the profile
+  let i = -1, most = 0.12
+  for (let j = 1; j < P.length - 2; j++) { const k = len(sub(norm(sub(P[j + 1], P[j])), norm(sub(P[j], P[j - 1])))); if (k > most) { most = k; i = j } }
+  if (i < 0) return
+  const a = norm(sub(P[i], P[i - 1])), c = norm(sub(P[i + 1], P[i])), v = norm(sub(c, a))
+  const r = chain.radiusAt(i / (P.length - 1)), across = norm(cross(a, c)), mid = norm(add(a, c))
+  b.mass({ on: chain, shape: 'box', at: mad(P[i], v, -r * 0.1), r: [r * 1.05, r * 0.86, r * 0.92], rot: qLook(mid, v), round: r * 0.55, blend: r * 0.45 })
+  // one fold across the inside of the bend: a roll with a groove on big animals, a crease on others
+  const angles = [-0.9, 0, 0.9], outs = angles.map(t => norm(add(scale(v, Math.cos(t)), scale(across, Math.sin(t))))), path = angles.map(() => P[i])
+  if (terrain > 0.5 && r * 0.3 > 0.022 * L) ruck(b, chain, [chain], path, outs, { r: r * 0.3, hang: mid })
+  else fold(b, chain, [chain], path, outs, { width: r * 0.24, depth: r * 0.08 })
 }
 
 // frame for a bone: z along it, y towards the front, x to the outside
@@ -274,68 +272,32 @@ function bone(o, i) {
 }
 
 const DRESS = {
+  // A few large, clear muscles per limb, each kept within the limb's own space: a mass that reached
+  // up into the croup or the shoulder blade would be skinned to the leg and tear away from the trunk
+  // when the leg swings. The trunk carries its own croup and blades.
   mammal(b, body, o, m, ctx) {
     const { chain, L, R, s } = o, n = o.points.length - 1, B = [...Array(n).keys()].map(i => bone(o, i)), up = [0, 1, 0]
-    const cs = [chain, body.spine]
     if (o.where === 'hind') {
       const [th, sh] = B, hip = th.a, knee = th.c, hock = sh.c
-      // thigh: from the hip crest and croup down to the stifle, deep front to back, flat across
-      const crest = [hip[0], body.hip(s).top - 0.02 * L, hip[2] + 0.02 * L]
-      slab(b, chain, mix(crest, hip, 0.35), mad(knee, th.d, -0.06 * th.l), { wide: 0.11 * R * m, thick: 0.075 * R * m, face: [s, 0.1, 0], blend: 0.05 * L, extra: 1.08 })
-      // hamstrings: the rear curve from the seat bone to behind the stifle
-      const seat = [hip[0] * 0.6, crest[1] - 0.06 * L, hip[2] - 0.17 * L]
-      slab(b, chain, seat, mad(mad(knee, sh.d, 0.12 * sh.l), sh.front, -0.03 * L), { wide: 0.06 * R * m, thick: 0.065 * R * m, face: [s, 0, -0.4], blend: 0.045 * L })
-      // the knee sits near the front of the leg: the heads of the calf fill in behind it
-      belly(b, chain, mad(mad(knee, sh.front, -0.04 * R), sh.d, 0.02 * L), norm(add(th.d, sh.d)), sh.front, [0.034 * R * m, 0.034 * R * m, 0.07 * R], 0.03 * L)
-      // quadriceps over the front of the femur to the kneecap
-      belly(b, chain, mad(mix(hip, knee, 0.55), th.front, 0.045 * R), th.d, th.front, [0.05 * R * m, 0.05 * R * m, th.l * 0.34], 0.035 * L)
-      // calf and the tendon that stands off the shin to the point of the hock
-      if (n >= 3) {
-        const heel = mad(mad(hock, sh.front, -0.035 * R), sh.d, -0.01 * L)
-        belly(b, chain, mad(mix(knee, hock, 0.26), sh.front, -0.032 * R), sh.d, sh.front, [0.04 * R * m, 0.05 * R * m, sh.l * 0.27], 0.03 * L)
-        b.mass({ on: chain, shape: 'capsule', at: mad(mix(knee, hock, 0.45), sh.front, -0.035 * R), to: heel, r: [0.016 * R, 0.011 * R], blend: 0.015 * L })
-        b.mass({ on: chain, at: heel, r: 0.018 * R, blend: 0.012 * L })
-        // the crest of the shin: a hard ridge down the front of the bone under thin skin
-        const shin = k => mad(skinHit(b, [chain], mix(knee, hock, k), sh.front, L), sh.front, -0.003 * L)
-        b.mass({ on: chain, shape: 'wedge', at: shin(0.12), to: shin(0.62), r: [0.012 * R, 0.01 * R, 0.006 * R, 0.003 * R], up: sh.front, round: 0.003 * R, blend: 0.006 * L })
-        b.mass({ on: chain, at: hock, r: [0.026 * R, 0.022 * R, 0.022 * R], blend: 0.015 * L })
-        const [, , mt] = B
-        b.mass({ on: chain, shape: 'capsule', at: mad(mad(hock, mt.d, 0.12 * mt.l), mt.front, -0.022 * R), to: mad(mad(mt.c, mt.d, -0.1 * mt.l), mt.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })
-        fold(b, chain, [chain], [mad(hock, th.d, -0.02 * L), hock, mad(hock, mt.d, 0.02 * L)], scale(norm(add(sh.front, mt.front)), 1), { width: 0.012 * R, depth: 0.004 * R })
-      } else {
-        belly(b, chain, mad(mix(knee, hock, 0.3), sh.front, -0.025 * R), sh.d, sh.front, [0.045 * R * m, 0.045 * R * m, sh.l * 0.3], 0.03 * L)
-        b.mass({ on: chain, at: hock, r: 0.03 * R, blend: 0.02 * L })
-      }
-      // the web of skin from the stifle forward to the flank, and the hollow of the groin behind it
-      const flankAt = [knee[0] * 0.72, Math.max(body.belly + 0.04 * L, knee[1] + 0.05 * L), knee[2] + 0.13 * L]
-      slab(b, chain, mad(knee, th.front, 0.025 * R), flankAt, { wide: 0.045 * L, thick: 0.016 * L, face: [s, 0, 0.25], blend: 0.03 * L, extra: 1.1 })
+      // thigh: from just above the hip joint down to the stifle, deep front to back, flat across
+      // with the hamstrings behind it, sloping back so they fill in behind the knee and the knee sits
+      // near the front of the leg
+      slab(b, chain, mad(mad(hip, up, 0.02 * L), th.front, -0.03 * L), mad(mad(knee, th.d, -0.04 * th.l), sh.front, -0.03 * L), { wide: 0.13 * R * m, thick: 0.075 * R * m, face: [s, 0.1, 0], blend: 0.05 * L, extra: 1.1 })
+      // calf, high on the back of the shin
+      belly(b, chain, mad(mix(knee, hock, 0.26), sh.front, -0.032 * R), sh.d, sh.front, [0.042 * R * m, 0.05 * R * m, sh.l * 0.28], 0.03 * L)
+      // the groin, carved into the trunk in front of the thigh
       hollow(b, body.spine, [body.spine], [0, body.belly + 0.1 * L, knee[2] + 0.04 * L], [s, -0.35, 0], { r: [0.07 * L, 0.09 * L, 0.06 * L], depth: 0.02 * L })
-      // the pinch either side of the hock tendon
-      if (n >= 3) for (const k of [-1, 1]) hollow(b, chain, [chain], mad(mix(knee, hock, 0.72), sh.front, -0.012 * R), scale(sh.out, k), { r: [0.02 * R, 0.03 * R, 0.07 * R], along: sh.d, depth: 0.008 * R })
-      o.marks = { hip, knee, hock, crest }
+      o.marks = { hip, knee, hock }
     } else {
       const [hu, fa] = B, sh = hu.a, elbow = hu.c, wrist = fa.c
-      // deltoid caps the point of the shoulder and laps onto the blade
-      slab(b, chain, mad(mad(sh, up, 0.11 * L), hu.front, -0.05 * L), mad(mix(sh, elbow, 0.4), hu.out, 0.01 * R), { wide: 0.05 * R * m, thick: 0.03 * R * m, face: hu.out, blend: 0.035 * L })
-      // triceps fills the angle between the blade and the elbow
-      const back = mad(mad(sh, up, 0.07 * L), hu.front, -0.09 * L)
-      slab(b, chain, back, mad(elbow, hu.front, -0.035 * R), { wide: 0.075 * R * m, thick: 0.06 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
-      // biceps, then the point of the elbow
-      belly(b, chain, mad(mix(sh, elbow, 0.55), hu.front, 0.035 * R), hu.d, hu.front, [0.035 * R * m, 0.035 * R * m, hu.l * 0.3], 0.025 * L)
-      b.mass({ on: chain, at: mad(mad(elbow, hu.front, -0.05 * R), up, 0.012 * L), r: [0.03 * R, 0.042 * R, 0.034 * R], rot: qLook(hu.d, hu.front), blend: 0.014 * L })
-      // forearm: muscle in the upper half, tendon and knobbed wrist below
+      // the upper arm: deltoid over the point of the shoulder and triceps filling the angle behind,
+      // one mass sloping back to the point of the elbow
+      slab(b, chain, mad(mad(sh, up, 0.025 * L), hu.front, -0.02 * L), mad(mad(elbow, hu.front, -0.04 * R), up, 0.01 * L), { wide: 0.08 * R * m, thick: 0.062 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
+      // forearm: muscle in the upper half, tapering to the wrist
       const fm = m * (LIMBS[o.type].forearm ?? 1)
       belly(b, chain, mad(mad(mix(elbow, wrist, 0.28), fa.front, 0.01 * R), fa.out, 0.008 * R * fm), fa.d, fa.front, [0.047 * R * fm, 0.05 * R * fm, fa.l * 0.32], 0.03 * L)
-      b.mass({ on: chain, at: wrist, r: [0.03 * R, 0.024 * R, 0.028 * R], blend: 0.015 * L })
-      if (n >= 3) {
-        const mc = B[2]
-        b.mass({ on: chain, shape: 'capsule', at: mad(mad(wrist, mc.d, 0.15 * mc.l), mc.front, -0.02 * R), to: mad(mad(mc.c, mc.d, -0.1 * mc.l), mc.front, -0.018 * R), r: [0.011 * R, 0.01 * R], blend: 0.01 * L })
-      }
-      // the web of skin from the elbow to the chest, and the armpit hollow behind the arm
-      slab(b, chain, mad(mad(elbow, hu.front, 0.02 * R), [-s, 0, 0], 0.01 * L), [elbow[0] * 0.55, elbow[1] + 0.09 * L, elbow[2] + 0.1 * L], { wide: 0.04 * L, thick: 0.016 * L, face: [s, 0, -0.2], blend: 0.03 * L, extra: 1.1 })
+      // the armpit, carved into the trunk behind the arm
       hollow(b, body.spine, [body.spine], [0, elbow[1] + 0.1 * L, elbow[2] - 0.07 * L], [s, -0.2, -0.3], { r: [0.07 * L, 0.09 * L, 0.06 * L], along: [0, 1, 0], depth: 0.02 * L })
-      // the pinch either side of the flexor tendons above the wrist
-      if (n >= 3) for (const k of [-1, 1]) hollow(b, chain, [chain], mad(mix(elbow, wrist, 0.75), fa.front, -0.01 * R), scale(fa.out, k), { r: [0.018 * R, 0.026 * R, 0.06 * R], along: fa.d, depth: 0.006 * R })
       o.marks = { shoulder: sh, elbow, wrist }
     }
   },

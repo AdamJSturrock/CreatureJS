@@ -119,6 +119,9 @@ export function ruck(b, on, chains, path, out, { r, hang = [0, -1, 0], depth = 1
   const outs = path.map((p, i) => norm(Array.isArray(out[0]) ? out[i] : out))
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], c = pts[i + 1], d = sub(c, a), oa = outs[i], oc = outs[i + 1]
+    // a fold lies on the body: if either end missed the skin, or the chord between them leaves the
+    // flesh (across a hollow, under a jaw), the roll would float off as a bead, so leave it out
+    if (Math.abs(depthAt(b, chains, a)) > r || Math.abs(depthAt(b, chains, c)) > r || depthAt(b, chains, mix(a, c, 0.5)) > r * 0.25) continue
     const h = norm(perp(hang, norm(d))), e = (k, s) => mad(k, d, s)
     // the roll stands proud by 0.6 r; a smooth groove under it sinks the skin by about 0.45 r
     // the roll fades into the skin at both ends of the fold instead of stopping in a ball

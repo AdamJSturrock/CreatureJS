@@ -49,9 +49,9 @@ export function foot(b, leg, o = {}, ctx = {}) {
   const f = { type, chain, tip, ball, fwd, lat, s, L, r, size, p, toes: [], g: tip[1] - chain.radiusAt(1), splay }
   BUILD[type](b, f, ctx)
   // weight: the ground presses every pad flat where it touches
-  if (leg.grounded !== false) for (const c of [chain, ...f.toes.map(t => t.chain).filter(Boolean)]) {
+  if (leg.grounded !== false) {
     const reach = r * 6
-    b.carve({ on: c, shape: 'box', at: [tip[0], f.g - reach + r * 0.06, tip[2]], r: [reach, reach, reach], blend: r * 0.28 })
+    b.carve({ on: chain, shape: 'box', at: [tip[0], f.g - reach + r * 0.06, tip[2]], r: [reach, reach, reach], blend: r * 0.28 })
   }
   if (leg.grounded !== false) b.foot(chain, { radius: tip[1], kind: p.kind, toes: f.toes.length || undefined })
   return { radius: tip[1], kind: p.kind, toes: f.toes }
@@ -93,8 +93,6 @@ function toeChains(b, f, { n, tl, tr, spread, claw, curve, arch = 0.6, width, na
     const k = mad([a[0], f.g + tr * (1.25 + arch * 0.6), a[2]], d, l * 0.42), e = mad([k[0], f.g + tr * 0.62, k[2]], d, l * 0.58)
     const thin = tr < 0.012 * L
     const toe = b.chain({ name: `${chain.name.slice(0, -2)}.toe${i}${chain.name.slice(-2)}`, role: 'digit', on: chain, at: 1, points: [a, k, e], radius: [tr, tr * 0.95, tr * 0.62], width: [1.05, 1.1, 1.15], height: [1, 0.95, 0.8], blend: tr * 0.6, build: thin ? 'sweep' : 'field', limits: [{ max: 0.35 }, { axis: norm(cross(d, [0, 1, 0])), min: -0.3, max: 1 }] })
-    // the digital pad under the last bone, flattened by the ground
-    if (!thin) b.mass({ on: toe, at: mad([e[0], f.g + tr * 0.5, e[2]], d, -l * 0.22), r: [tr * 0.85, tr * 0.55, tr * 0.95], rot: qLook(d), blend: tr * 0.35 })
     if (claw > 0) b.part(nail ? 'nail' : 'claw', { on: toe, at: mad(e, [0, 1, 0], tr * (nail ? 0.05 : 0.15)), dir: norm(add(d, [0, nail ? -0.3 : -0.25, 0])), bend: [0, -1, 0], length: tr * claw * (nail ? 0.9 : 1.4), radius: tr * (nail ? 0.75 : 0.55), curve, joint: toe.tip })
     f.toes.push({ base: a, tip: e, dir: d, chain: toe })
     out.push(toe)
@@ -107,8 +105,6 @@ const BUILD = {
     const { p, r, L } = f, n = Math.round(p.toes), tr = Math.max(r * 0.5 * Math.min(1, 4 / n) ** 0.5, 0.004 * L)
     b.mass({ on: f.chain, at: mad([f.tip[0], f.g + r * 0.55, f.tip[2]], f.fwd, -r * 0.35), r: [r * 1.15, r * 0.6, r * 0.95], rot: qLook(f.fwd), blend: r * 0.35 })
     toeChains(b, f, { n, tl: r * 1.45 * p.toe, tr, spread: p.spread * f.splay * 0.8, claw: p.claw * 0.9, curve: p.curve })
-    // the dewclaw, high on the inside
-    b.mass({ on: f.chain, at: mad(mad(f.ball, f.lat, -r * 0.85), [0, 1, 0], r * 0.5), r: r * 0.28, blend: r * 0.15 })
   },
   padded(b, f) {
     const { p, r, L } = f, n = Math.round(p.toes), tr = Math.max(r * 0.56 * Math.min(1, 4 / n) ** 0.5, 0.004 * L)
@@ -134,9 +130,8 @@ const BUILD = {
     // one round cushion as wide as the ankle, pressed flat by the ground into a broad sole
     b.mass({ on: f.chain, at: mad([f.tip[0], f.g + r * 0.6, f.tip[2]], f.fwd, r * 0.08), r: [r * 1.0, r * 0.78, r * 1.06], rot: qLook(f.fwd), blend: r * 0.5 })
     for (let i = 0; i < n; i++) {
-      // short worn nails set into the front of the pad, each under a roll of skin
+      // short worn nails set into the front of the pad
       const d = fan(f, i, n, p.spread * 0.62), rim = skinHit(b, [f.chain], [f.tip[0], f.g + r * 0.28, f.tip[2]], d, r * 4)
-      b.mass({ on: f.chain, shape: 'capsule', at: mad(mad(rim, [0, 1, 0], r * 0.3), cross(d, [0, 1, 0]), -r * 0.2), to: mad(mad(rim, [0, 1, 0], r * 0.3), cross(d, [0, 1, 0]), r * 0.2), r: [r * 0.1, r * 0.1], blend: r * 0.12 })
       b.part('nail', { on: f.chain, at: mad(rim, d, -r * 0.04), dir: norm(add(scale(d, 0.3), [0, -1, 0])), bend: [0, -1, 0], length: r * 0.24 * p.claw * 1.6, radius: r * 0.19, blunt: 0.9, sink: 0.45, joint: f.chain.tip })
       f.toes.push({ base: rim, tip: mad(rim, d, r * 0.2), dir: d })
     }
