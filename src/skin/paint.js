@@ -220,7 +220,7 @@ export function paint(plan, mesh, opts = {}) {
       // Where each relief layer shows (docs/SURFACE.md): folds, belly scutes, plated shins, finer face.
       const fz = N[v3 + 2] * (plan.chains[coords.chA[v]]?.side ? 1 : 1), shin = limb * smoothstep(0.45, 0.62, ext) * (1 - smoothstep(0.93, 1, ext)) * smoothstep(-0.1, 0.5, fz)
       const belly = (1 - limb) * smoothstep(-0.3, -0.62, u2) * (role === 'head' ? 0 : 1) * (role === 'jaw' ? 1.2 : 1)
-      const neckRing = role === 'neck' ? 0.55 + 0.45 * smoothstep(0.2, -0.6, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
+      const neckRing = role === 'neck' ? 0.12 + 0.88 * smoothstep(0.35, -0.5, up) : role === 'trunk' ? 1 : role === 'jaw' ? smoothstep(0, -0.6, up) * 0.7 : 0
       const root = limb > 0 ? smoothstep(0.3, 0.05, plan.chains[coords.chB[v]]?.role ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
       const folds = clamp(Math.max(jc.ring, neckRing, root, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
@@ -253,7 +253,8 @@ export function paint(plan, mesh, opts = {}) {
       relief[v4 + 2] = maskKinds[2] === 'face' || maskKinds[2] === 'all' ? 0.4 : 0
     } else if (slot === SLOT.gel) {
       // Glassy tissue lit from inside: pale and nearly neutral, a little of the glow in it; the light is emission.
-      set(base, G.membrane); mixTo(base, G.ventral, 0.5); mixTo(base, G.glow, 0.1); set(mark, base)
+      // skin.gelTint (0..1) moves it to the glow colour and skin.gelGlow sets the emission, for light organs.
+      set(base, G.membrane); mixTo(base, G.ventral, 0.5); mixTo(base, G.glow, skin.gelTint ?? 0.1); set(mark, base)
       glow = skin.gelGlow ?? 0.12; rough = 0.15; detail = 0.05; wet = 1
     }
     // Shared shading: occlusion, then dust on everything near the ground.

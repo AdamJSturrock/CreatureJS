@@ -166,3 +166,37 @@ test('every pattern kind evaluates', () => {
   }
   assert.throws(() => layerSpec('tartan'), /Unknown pattern/)
 })
+
+test('relief masks: scutes under the belly, folds at joints, not on the back', () => {
+  const p = paint(plan, game, { covering: 'scale', pattern: 'none' }), n = game.count
+  assert.equal(p.relief.length, n * 4)
+  assert.equal(p.reliefs.length, 3)
+  for (const r of p.reliefs) assert.ok(Number.isInteger(r.repeat) && r.repeat >= 1, r.map)
+  // Positive control: belly vertices (normal facing down, on the trunk) carry far more scute mask than back vertices.
+  let under = 0, nu = 0, over = 0, no = 0
+  for (let v = 0; v < n; v++) {
+    if (game.part[v] >= 0 || plan.chains[game.info[v * 4] | 0].role !== 'spine') continue
+    const ny = game.normal[v * 3 + 1]
+    if (ny < -0.85) { under += p.relief[v * 4 + 1]; nu++ } else if (ny > 0.85) { over += p.relief[v * 4 + 1]; no++ }
+  }
+  assert.ok(nu > 20 && no > 20)
+  assert.ok(under / nu > 0.5 && over / no < 0.1, `belly ${(under / nu).toFixed(2)} back ${(over / no).toFixed(2)}`)
+  // Fold rings sit next to knees.
+  const leg = plan.chains.find(c => c.role === 'leg'), knee = plan.joints[leg.joints[1]].pos
+  let near = 0, nn = 0, far = 0, nf = 0
+  for (let v = 0; v < n; v++) {
+    if (game.part[v] >= 0) continue
+    const d = Math.hypot(game.position[v * 3] - knee[0], game.position[v * 3 + 1] - knee[1], game.position[v * 3 + 2] - knee[2])
+    if (d < leg.radiusAt(leg.jt[1]) * 0.9) { near += p.relief[v * 4 + 2]; nn++ } else if (d > 0.4 * plan.bodyLength) { far += p.relief[v * 4 + 2]; nf++ }
+  }
+  assert.ok(nn > 3 && near / nn > far / nf + 0.2, `knee folds ${(near / nn).toFixed(2)} vs elsewhere ${(far / nf).toFixed(2)}`)
+})
+
+test('the pigment governor tames clade overrides', () => {
+  const neon = { dorsal: '#00ff40', flank: '#ff00ff', ventral: '#ffff00', membrane: '#ff1020', glow: '#00ffff', iris: '#ffee00', accent: '#ff3000' }
+  const p = palette({ scheme: 'forest', seed: 1, roles: neon })
+  for (const r of BODY) assert.ok(p.lch[r][1] <= 0.0701, `${r} ${p.lch[r][1]}`)
+  assert.ok(p.lch.membrane[1] <= 0.0601 && p.lch.iris[1] <= 0.1001 && p.lch.glow[1] <= 0.1301 && p.lch.accent[1] <= 0.1601)
+  // Control: the raw override really was neon.
+  assert.ok(toOklch(hex(0x00ff40))[1] > 0.2)
+})
