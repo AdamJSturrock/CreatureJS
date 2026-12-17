@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drive the Studio in real Chrome: load, click, drag, type, and take screenshots.
-//   node studio/check.mjs --out ~/xeno/out/studio --steps load,evolve,phone
+//   node studio/check.mjs --out out/studio --steps load,evolve,phone
 // Run it under the GPU slot on shared machines. three is served from node_modules
 // in place of the CDN, so it runs offline and fast.
 import http from 'node:http'

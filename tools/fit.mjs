@@ -127,7 +127,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       put(col, m && b ? [g + 40, g + 40, g + 40] : m ? [235, 60, 150] : b ? [40, 200, 235] : [g * 0.6, g * 0.6, g * 0.6])
     }
   }
-  const file = args.out ?? `${homedir()}/xeno/out/lookdev/fit-${clade}.png`
+  const file = args.out ?? `out/lookdev/fit-${clade}.png`
   mkdirSync(dirname(file), { recursive: true })
   png(file, FW * 3, FH, out)
   console.log(`painting | before | after (magenta: missing, cyan: extra)\nwrote ${file} in ${((performance.now() - t0) / 1000).toFixed(0)} s`)

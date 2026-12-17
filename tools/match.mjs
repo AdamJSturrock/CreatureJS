@@ -632,7 +632,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const genome = resolveGenome({ clade, archetype: args.archetype, seed: +(args.seed ?? 1) })
   const paintPath = args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`
   const r = match({ genome, paintPath, quality: args.quality ?? OUTLINE, finalQuality: args.final ?? 'game', free: !!args.free, behind: !!args.behind, pin: Object.fromEntries(['yaw', 'pitch', 'fov'].filter(k => args[k] !== undefined).map(k => [k, +args[k]])) })
-  const out = args.out ?? `${homedir()}/xeno/out/lookdev/match-${clade}.png`
+  const out = args.out ?? `out/lookdev/match-${clade}.png`
   mkdirSync(dirname(out), { recursive: true })
   png(out, r.sheet.width, r.sheet.height, r.sheet.rgb)
   if (args.json) { const { sheet, labels, mask, model, ...rest } = r; console.log(JSON.stringify(rest, null, 1)) }

@@ -65,4 +65,4 @@ Horns, antlers, tusks, claws, spurs, stingers, clubs, quills, spit and spray, in
 Crests, sails, fans, throat pouches, dewlaps, colour flushes, dances, calls, light signals; males and females that differ, young that look like young, elders with scars, carrying eggs or young: part.
 
 ## Upright, human-like animals
-Wanted by the owner. Not humans with alien heads: upright animals from several starting points (ape, bird, lizard, insect, bear, something with six limbs where four are arms). Pelvis under the spine, S-curved back, head balanced on top, shoulders wide of the hips, long legs with a heel, hands with opposing fingers. They stand, walk, run, carry, point, sit, crouch and climb.
+Not humans with alien heads: upright animals from several starting points (ape, bird, lizard, insect, bear, something with six limbs where four are arms). Pelvis under the spine, S-curved back, head balanced on top, shoulders wide of the hips, long legs with a heel, hands with opposing fingers. They stand, walk, run, carry, point, sit, crouch and climb.

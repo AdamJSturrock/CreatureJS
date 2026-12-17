@@ -3,7 +3,7 @@
 // per gait). Prints pass or fail per animal with the reason and the owning area, and draws each failure
 // in the pose where it fails.
 //   node tools/gate.mjs [--from 900] [--count 24] [--families] [--only 1,2,5] [--out file.png] [--history file.md]
-// Reference runs (every gate, the families or 50+ seeds) go to ~/xeno/out/gate/history.md, others to runs.log.
+// Reference runs (every gate, the families or 50+ seeds) go to out/gate/history.md, others to runs.log.
 // Gates:
 //   1 flesh is one piece with no tunnel                         mesher, wild
 //   2 walk and run: under 0.1% of edges past double, none past triple   mesher (weights), legs
@@ -47,7 +47,7 @@ function welded(mesh) {
   return { id, n: key.size }
 }
 /**
- * Pieces and tunnels in the flesh, after ~/xeno/briefs/holes.mjs and tear.mjs. Tunnels are counted on the
+ * Pieces and tunnels in the flesh. Tunnels are counted on the
  * main closed body; floating flesh is any other piece of field-built flesh (swept limb tubes are
  * separate surfaces by design and do not count). Also returns the main body's volume in cubic metres.
  */
@@ -331,7 +331,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const summary = `${label}${only ? ` (gates ${only.join(',')} only)` : ''}: ${passed} of ${results.length} pass | fails by gate: ${Object.keys(NAME).filter(g => !only || only.includes(+g)).map(g => `${g} ${NAME[g]} ${per[g] ?? 0}`).join(', ')}`
   console.log('\n' + summary + ` (${((performance.now() - t0) / 1000).toFixed(0)} s)`)
   // the failures, drawn
-  const dir = `${homedir()}/xeno/out/gate`, out = args.out ?? `${dir}/gate-${args.families ? 'families' : from}${only ? '-gates' + only.join('') : ''}.png`
+  const dir = `out/gate`, out = args.out ?? `${dir}/gate-${args.families ? 'families' : from}${only ? '-gates' + only.join('') : ''}.png`
   mkdirSync(dirname(out), { recursive: true })
   if (tiles.length) {
     const cols = Math.min(6, tiles.length), rows = Math.ceil(tiles.length / cols), SW = TW * cols, SH = TH * rows, rgb = new Uint8Array(SW * SH * 3).fill(28)

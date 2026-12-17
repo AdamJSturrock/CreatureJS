@@ -45,9 +45,9 @@ Our coats already have what a hair mesh provides: the body charts give direction
 
 | Tool | Bodies | Surface | Motion | Lesson |
 | --- | --- | --- | --- | --- |
-| Pudgy Pals | Random metaballs and capsules | Two blended textures | None | Random parts read as a joke. Grammar first |
-| Spore | Any body a player builds | Painted, soft | Excellent | Motion that reads roles, not species |
-| No Man's Sky | Artist parts, picked by seed | Good | Shared per skeleton | Parts repeat. Grow them instead |
+| [Pudgy Pals](https://github.com/nmagarino/Pudgy-Pals-Procedural-Creature-Generator) | Spline of metaballs, random limbs, raymarched | Two blended textures | Still | A charming early browser generator. A grammar on top of chance makes results more consistent |
+| Spore | Any body a player builds | Painted | Retargeted to any body | Motion that reads roles, not species |
+| No Man's Sky | Artist parts, picked by seed | Artist made | Shared per skeleton | Strong parts make strong animals. Growing the parts adds variety |
 | threejs-procedural-animals | 24 real species, hand-written | Shell fur, feathers, scales | IK gaits and actions | Closest relative in three.js. Each species is hundreds of lines of hand-tuned code |
 | FLOOF | One wolf-like animal | Best fur in a browser | Simple | Strands are affordable |
 | creature-machine | Sessile forms | Beautiful | Sway only | Packed growths and light through flesh |

@@ -134,7 +134,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const t0 = performance.now()
   const opts = { genome, paintPath: args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`, behind: !!args.behind, free: !!args.free, pin, finalQuality: args.quality ?? 'hero' }
   const s = args.face ? faceSheet(opts) : pairSheet(opts)
-  const out = args.out ?? `${homedir()}/xeno/out/lookdev/${args.face ? 'face' : 'pair'}-${clade}.png`
+  const out = args.out ?? `out/lookdev/${args.face ? 'face' : 'pair'}-${clade}.png`
   mkdirSync(dirname(out), { recursive: true })
   png(out, s.width, s.height, s.rgb)
   console.log(`${clade}/${genome.archetype} seed ${genome.seed}\n${describe(s.result)}\npair sheet in ${((performance.now() - t0) / 1000).toFixed(1)} s\nwrote ${out}`)

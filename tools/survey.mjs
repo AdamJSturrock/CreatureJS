@@ -254,7 +254,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (let i = 2; i < process.argv.length; i++) { const k = process.argv[i].replace(/^--/, ''); const v = process.argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++ } }
   const from = +(args.from ?? 1), count = +(args.count ?? 60), t0 = performance.now()
   const s = await survey({ from, count, cols: +(args.cols ?? 10), tile: (args.tile ?? '256x192').split('x').map(Number), view: args.view ?? 'quarter', mode: args.mode ?? 'color', quality: args.quality ?? 'game', closeups: !!args.closeups && !args.quick, quick: !!args.quick, log: console.log })
-  const out = args.out ?? `${homedir()}/xeno/out/lookdev/survey-${from}.png`, md = args.report ?? out.replace(/\.png$/, '.md')
+  const out = args.out ?? `out/lookdev/survey-${from}.png`, md = args.report ?? out.replace(/\.png$/, '.md')
   mkdirSync(dirname(out), { recursive: true })
   png(out, s.width, s.height, s.rgb)
   if (s.close) png(out.replace(/\.png$/, '-close.png'), s.close.width, s.close.height, s.close.rgb)
