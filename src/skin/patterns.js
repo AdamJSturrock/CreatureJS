@@ -50,25 +50,27 @@ export const PATTERNS = {
       const r = lerp(0.17, 0.34, c.id) * lerp(0.8, 1.2, k.coverage)
       return (c.f1 + noise3(x * 5, y * 5, z * 5, k.seed + 5) * 0.05 - r) * this.size
     } },
-  rosettes: { size: 0.95, color: 'mark', body: 'dorsal', about: 'Broken rings round a darker centre, small dots between',
+  rosettes: { size: 1.5, color: 'mark', body: 'dorsal', about: 'Broken rings of dark blotches round a darker centre, small dots between',
     field(x, y, z, a, k) {
-      const s = 1 / this.size, wx = noise3(x * 0.6, y * 0.6, z * 0.6, k.seed) * 0.25
-      const c = cells2(x * s + wx, a * s - wx, k.seed + 13, 0.8, C)
-      const f1 = c.f1, R0 = lerp(0.25, 0.33, c.id), n = 3 + Math.floor(c.id * 3)
-      const ang = Math.atan2(c.dy, c.dx), blob = Math.cos(ang * n + c.id * TAU) * 0.5 + 0.5
-      const wob = noise3(x * 4, y * 4, z * 4, k.seed + 17) * 0.03
-      let ring = Math.abs(f1 + wob - R0) - lerp(0.035, 0.09, blob) * lerp(0.8, 1.2, k.coverage)
-      if (blob < 0.15) ring += 0.06
-      k.inner = smoothstep(R0 + 0.01, R0 - 0.08, f1)
-      const d = cells2(x * s * 2.7 + 5, a * s * 2.7, k.seed + 19, 0.9, C2)
-      const dot = d.id < 0.45 || f1 < R0 + 0.12 ? 1 : (d.f1 - 0.16 - wob * 3) / 2.7
+      const s = 1 / this.size, wx = noise3(x * 0.6, y * 0.6, z * 0.6, k.seed) * 0.22
+      const c = cells2(x * s * 1.05 + wx, a * s - wx, k.seed + 13, 0.75, C)
+      const R0 = lerp(0.25, 0.32, c.id), n = 3 + Math.floor(c.id * 1.99)
+      const wob = noise3(x * 3, y * 3, z * 3, k.seed + 17) * 0.025, d = c.f1 + wob
+      // Crescents round the ring with narrow breaks between them.
+      const ang = Math.atan2(c.dy, c.dx) + noise3(x * 1.5, y * 1.5, z * 1.5, k.seed + 18) * 0.5
+      const blob = Math.cos(ang * n + c.id * 40) * 0.5 + 0.5
+      const ring = Math.abs(d - R0) - (0.04 + 0.055 * blob) * lerp(0.85, 1.15, k.coverage) + smoothstep(0.16, 0.06, blob) * 0.09
+      k.inner = smoothstep(R0 - 0.02, R0 - 0.12, d)
+      const dt = cells2(x * s * 2.8 + 5, a * s * 2.8, k.seed + 19, 0.9, C2)
+      const dot = d < R0 + 0.14 || dt.id < 0.5 ? 1 : (dt.f1 - 0.13) / 2.8
       return Math.min(ring, dot) * this.size
     } },
-  marbling: { size: 0.9, color: 'mark', body: 'dorsal', about: 'Flowing marbled blotches',
+  marbling: { size: 1, color: 'mark', body: 'dorsal', about: 'Marbled: flowing dark bands of uneven width, swelling into blotches and thinning to threads',
     field(x, y, z, a, k) {
-      const s = 1 / this.size, wx = fbm3(x * s * 0.35, y * s * 0.5, z * s * 0.5, k.seed + 23, 2) * 1.5
-      const n = fbm3(x * s * 0.45 + wx, y * s + wx * 0.7, z * s - wx * 0.5, k.seed + 29, 3)
-      return (lerp(0.22, -0.12, k.coverage) - n) * 0.5 * this.size
+      const s = 1 / this.size, wx = fbm3(x * s * 0.3, y * s * 0.45, z * s * 0.45, k.seed + 23, 3) * 1.1, wa = fbm3(x * s * 0.3 + 7, y * s * 0.45, z * s * 0.45, k.seed + 27, 3) * 0.9
+      const c = cells2(x * s * 0.55 + wx, a * s * 1.1 + wa, k.seed + 29, 1, C)
+      const width = lerp(0.025, 0.14, smoothstep(-0.35, 0.45, noise3(x * s * 0.5, y * s * 0.5, z * s * 0.5, k.seed + 31))) * lerp(0.7, 1.4, k.coverage)
+      return ((c.f2 - c.f1) - width) * this.size * 0.9
     } },
   reticulated: { size: 0.85, color: 'mark', body: 'dorsal', about: 'Polygon patches split by pale lines; glowing cracks when inverted',
     field(x, y, z, a, k) {
@@ -137,6 +139,8 @@ export const PATTERNS = {
 
 /** Kinds that read as markings on the trunk, for seeded picks. */
 export const PRIMARY = ['stripes', 'spots', 'rosettes', 'marbling', 'reticulated', 'bands', 'saddle', 'speckle', 'flankStripe', 'ocelli', 'veins', 'bellyLine']
+/** Large shapes with long smooth edges. With a second layer, paint bakes these softly into the ground colour. */
+export const REGIONS = ['bellyLine', 'saddle', 'socks', 'mask', 'flankStripe']
 /** Kinds that sit well on top of another pattern. */
 export const SECONDARY = ['mask', 'socks', 'tailRings', 'bellyLine', 'speckle', 'flankStripe']
 

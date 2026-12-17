@@ -4,7 +4,7 @@
 
 import { Rng } from '../core/rng.js'
 import { clamp, lerp } from '../core/math.js'
-import { oklch, toHex, toOklch, linear, hueDelta } from './color.js'
+import { oklch, toHex, toOklch, linear, hueDelta, mixLab } from './color.js'
 
 /** Every colour role a palette fills. */
 export const ROLES = ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'accent', 'inner', 'socket', 'hard', 'hardTip',
@@ -166,8 +166,10 @@ export function palette(opts = {}) {
   const d = lch.dorsal, f = lch.flank
   lch.sclera ??= j.chance(0.2) ? [0.74, 0.02, wrap(70 + shift)] : [0.2, 0.02, d[2]]
   lch.inner = [0.42, 0.12, blood]
-  lch.socket = [Math.min(0.24, d[0] * 0.5), 0.03, wrap(d[2] + hueDelta(d[2], blood) * 0.3)]
-  lch.membrane = [clamp(f[0] * 0.8 + 0.12, 0.35, 0.62), 0.07, wrap(f[2] + hueDelta(f[2], blood) * 0.55)]
+  // Blood shows through thin tissue. Mixed in OKLab, so a blue body and red blood never pass through magenta.
+  const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
+  lch.socket = viaLab([Math.min(0.24, d[0] * 0.5), 0.02, d[2]], [0.2, 0.06, blood], 0.3)
+  lch.membrane = viaLab([clamp(f[0] * 0.8 + 0.1, 0.35, 0.6), f[1] * 0.8, f[2]], [0.48, 0.13, blood], 0.45)
   lch.glow = [0.86, 0.17, wrap((opts.planet?.glow ?? S.glow) + shift)]
   lch.tooth = [0.86, 0.025, wrap(80 + hueDelta(80, lch.hardTip[2]) * 0.3)]
   lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]

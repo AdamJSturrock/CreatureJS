@@ -17,7 +17,7 @@ import { CLADES } from '../genome/genome.js'
 import { toLinear, toGamma, hex } from './color.js'
 import { palette, SCHEMES } from './palette.js'
 import { bodyCoords, refRadius } from './coords.js'
-import { evalPatterns, layerSpec, PRIMARY, SECONDARY, PATTERNS } from './patterns.js'
+import { evalPatterns, layerSpec, PRIMARY, SECONDARY, PATTERNS, REGIONS } from './patterns.js'
 import { covering } from './coverings.js'
 import { fbm3, noise3 } from './noise.js'
 import { Rng } from '../core/rng.js'
@@ -72,14 +72,19 @@ export function paint(plan, mesh, opts = {}) {
   const eyes = plan.parts.filter(p => p.kind === 'eye' && p.at).map(p => ({ p: p.at, r: (p.radius ?? 0.02) * plan.unit }))
   const spineK = plan.chains.findIndex(c => c.role === 'spine'), T = coords.tables[spineK]
   const trunk = T ? [T.offset + T.sign * T.U[T.U.length >> 1], T.U[T.U.length - 1] * 0.5] : null
-  const pat = evalPatterns(plan, mesh, coords, layers, { eyes, trunk }, flesh)
+  // With two layers, a large region shape (belly line, saddle, socks, mask) is baked softly into the ground
+  // colour and the other layer keeps the sharp channel, so overlapping marks never swap colour per vertex.
+  const ri = layers.length === 2 ? layers.findIndex(l => REGIONS.includes(l.kind)) : -1
+  const sharp = ri < 0 ? layers : layers.filter((_, i) => i !== ri), soft = ri < 0 ? null : layers[ri]
+  const pat = evalPatterns(plan, mesh, coords, sharp, { eyes, trunk }, flesh)
+  const under = soft ? evalPatterns(plan, mesh, coords, [soft], { eyes, trunk }, flesh) : null
   const veins = evalPatterns(plan, mesh, coords, [layerSpec({ kind: 'veins', coverage: 0.4, size: 0.8 }, seed, 5)], {}, membrane)
 
   // Work in display (gamma) space for mixing: steps look even, like a painter's.
   const G = {}
   for (const k in pal.linear) G[k] = pal.linear[k].map(toGamma)
-  const markOf = layers.map(l => G[l.color] ?? G.mark)
-  const regionKind = plan.regions.map(r => /mouth|throat|maw/.test(r) ? 'mouth' : /socket|eye/.test(r) ? 'socket' : /nostril|spiracle|vent|pore/.test(r) ? 'nostril' : /gill/.test(r) ? 'gill' : 'skin')
+  const markOf = sharp.map(l => G[l.color] ?? G.mark), underMark = soft ? G[soft.color] ?? G.mark : null
+  const regionKind = plan.regions.map(regionOf)
 
   // Hard part roots, for collars, gums and cuticles; eyes for the dark rim round them.
   const roots = rootGrid(partRoots(plan, mesh, slotOf))
@@ -118,19 +123,26 @@ export function paint(plan, mesh, opts = {}) {
       if (limb < 1 && ext > 0.6) mixTo(base, G.extremity, (1 - limb) * smoothstep(0.82, 1.02, ext) * (flat ? 0.3 : 0.55) * (1 - ventralW * 0.6))
       // Slow colour drift so large areas never look flat.
       const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 3)
-      mul(base, 1 + drift * 0.1 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.1)
+      // Mottle at about the size of the marks, following the body, so hide never reads as plastic.
+      const W = coords.A, o5 = v * 5, mot = noise3(W[o5] * 2.6, W[o5 + 1] * 2.6, W[o5 + 2] * 2.6, (seed >>> 4) & 0xffff) * 0.5 + noise3(W[o5] * 7, W[o5 + 1] * 7, W[o5 + 2] * 7, (seed >>> 6) & 0xffff) * 0.25
+      mul(base, 1 + drift * 0.1 + mot * 0.12 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.1)
+      // A soft region layer goes into the ground first.
+      if (under && under.field[v] < 0.06) {
+        set(tmp, underMark); mixTo(tmp, G.ventral, smoothstep(-0.2, -0.9, up) * 0.2); mul(tmp, 1 + drift * 0.06)
+        mixTo(base, tmp, smoothstep(0.05, -0.05, under.field[v]) * under.mask[v])
+      }
       // Marks.
       const f = pat.field[v], li = pat.layer[v]
-      if (layers.length) {
+      if (sharp.length) {
         set(mark, markOf[li] ?? G.mark)
-        if (layers[li]?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.25); mul(mark, 1 + drift * 0.06) }
+        if (sharp[li]?.color !== 'glow') { mixTo(mark, G.ventral, smoothstep(-0.2, -0.9, up) * 0.25); mul(mark, 1 + drift * 0.06 + mot * 0.08) }
         const inner = pat.inner[v]
         if (inner > 0) {
-          if (layers.some(l => l.kind === 'ocelli')) mixTo(base, G.accent, inner * 0.9)
-          else { set(tmp, base); mixTo(tmp, mark, 0.32); mixTo(tmp, G.accent, 0.08); mixTo(base, tmp, inner) }
+          if (sharp.some(l => l.kind === 'ocelli')) { set(tmp, G.accent); mixTo(tmp, G.mark2, 0.35); mixTo(base, tmp, inner * 0.85) }
+          else { set(tmp, base); mixTo(tmp, mark, 0.4); mixTo(tmp, G.accent, 0.12); mixTo(base, tmp, inner) }
         }
         pmask = pat.mask[v]
-        patternGlow[v] = f < 0.4 ? layers[li]?.glow ?? 0 : 0
+        patternGlow[v] = f < 0.4 ? sharp[li]?.glow ?? 0 : 0
       } else set(mark, base)
       pattern[v] = f
       // Thin skin shows the blood.
@@ -141,18 +153,28 @@ export function paint(plan, mesh, opts = {}) {
       if (jc.callus > 0) { mixTo(base, G.callus, jc.callus * 0.55); mixTo(mark, G.callus, jc.callus * 0.45); rough += jc.callus * 0.12; detail += jc.callus * 0.3 }
       if (jc.fold > 0) { mul(base, 1 - jc.fold * 0.22); mul(mark, 1 - jc.fold * 0.22) }
       // Collars where hard parts meet skin.
-      const col = collar(roots, px, py, pz)
+      // Eyelids belong to the eye part but are skin: only their 'lid' region goes dark.
+      const col = spec?.kind === 'eye' ? NOCOL : collar(roots, px, py, pz)
       if (col.w > 0) {
         const to = col.kind === 'tooth' ? G.inner : col.kind === 'eye' ? G.socket : G.hard
-        const w = col.kind === 'eye' ? col.w * 0.7 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
+        const w = col.kind === 'eye' ? col.w * 0.45 : col.kind === 'tooth' ? col.w * 0.8 : col.w * 0.45
         mixTo(base, to, w); mixTo(mark, to, w); pmask *= 1 - col.w * 0.5; rough += col.w * 0.08
       }
-      // Regions cut by carves.
+      // Regions cut by carves and written by parts (see src/clades/kit/head.js).
       const rk = regionKind[I[v4 + 3] | 0]
-      if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.35, 1, ao)); set(base, tmp); set(mark, tmp); pmask = 0; rough = 0.3; detail = 0.15 }
-      else if (rk === 'socket') { mixTo(base, G.socket, 0.85); set(mark, base); pmask = 0; rough = 0.45; detail *= 0.4 }
-      else if (rk === 'nostril') { mixTo(base, G.socket, 0.8); set(mark, base); pmask *= 0.3 }
-      else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); set(mark, base); pmask = 0; rough = 0.35 }
+      if (rk !== 'skin') {
+        if (rk === 'mouth') { set(tmp, G.inner); mul(tmp, lerp(0.3, 1, ao)); set(base, tmp); rough = 0.26; detail = 0.1 }
+        else if (rk === 'gum') { set(base, G.inner); mixTo(base, G.ventral, 0.3); rough = 0.3; detail = 0.1 }
+        else if (rk === 'lip') { mixTo(base, G.extremity, 0.55); mixTo(base, G.socket, 0.25); rough = 0.4 }
+        else if (rk === 'socket') { mixTo(base, G.socket, 0.8); rough = 0.42; detail *= 0.4 }
+        else if (rk === 'lid') { set(base, G.socket); mixTo(base, G.inner, 0.15); rough = 0.24; detail = 0.1 }
+        else if (rk === 'nostril' || rk === 'ear' || rk === 'pit') { mixTo(base, G.socket, rk === 'pit' ? 0.7 : 0.88); rough = 0.5 }
+        else if (rk === 'beak') { set(base, G.hard); mixTo(base, G.hardTip, 0.3); rough = 0.32; detail = 0.3 }
+        else if (rk === 'glow') { set(base, G.glow); glow = 1; rough = 0.2; detail = 0 }
+        else if (rk === 'gill') { set(base, G.inner); mixTo(base, G.membrane, 0.3); rough = 0.3 }
+        else if (rk === 'sucker') { mixTo(base, G.ventral, 0.4); mixTo(base, G.inner, 0.2); rough = 0.35 }
+        set(mark, base); pmask = 0
+      }
       if (slot === SLOT.strand) { mixTo(base, G.extremity, UV[v * 2 + 1] * 0.5); mixTo(mark, G.extremity, UV[v * 2 + 1] * 0.5) }
       // Wear: ridges a little paler, creases darker and rougher.
       if (curv > 0) { mixTo(base, G.callus, curv * 0.18); mixTo(mark, G.callus, curv * 0.12) }
@@ -193,7 +215,7 @@ export function paint(plan, mesh, opts = {}) {
   return {
     color, surface, pattern, patternColor, patternGlow,
     palette: pal, covering: cover, layers,
-    material: { covering: cover.name, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank }
+    material: { glowMode: skin.glow ?? null, covering: cover.name, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank }
   }
 }
 
@@ -230,6 +252,14 @@ function hardColor(kind, along, G, out, seed, x, y, z) {
   const root = smoothstep(0.08, 0, a)
   for (let i = 0; i < 3; i++) out[i] *= 1 - root * 0.35
   return out
+}
+
+/** What a region name asks of the skin. Unknown names paint as plain skin. */
+export function regionOf(name) {
+  if (/mouth|throat|maw|palate|tongue/.test(name)) return 'mouth'
+  for (const k of ['gum', 'lip', 'socket', 'lid', 'nostril', 'ear', 'pit', 'beak', 'glow', 'gill', 'sucker']) if (name.includes(k)) return k
+  if (/spiracle|vent|pore/.test(name)) return 'nostril'
+  return 'skin'
 }
 
 /** Iris, limbus and sclera per vertex. The pupil goes in the pattern field so it stays sharp. */
@@ -276,7 +306,7 @@ function partRoots(plan, mesh, slotOf) {
   return out
 }
 
-const COL = { w: 0, kind: '' }
+const COL = { w: 0, kind: '' }, NOCOL = { w: 0, kind: '' }
 /** Bucket roots in a coarse grid so each vertex checks only its own cell. */
 function rootGrid(roots) {
   const h = Math.max(1e-4, ...roots.map(r => r.reach)), cells = new Map(), key = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791)
