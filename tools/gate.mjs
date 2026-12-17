@@ -52,8 +52,11 @@ function welded(mesh) {
 export function topology(mesh, plan) {
   const { id, n } = welded(mesh), g = mesh.groups.find(g => g.slot === SLOT.flesh), P = mesh.position
   if (!g) return { pieces: 0, loose: 0, tunnels: 0, volume: 0 }
-  const swept = new Set(mesh.stats?.swept ?? [])
-  const field = v => mesh.part[v] < 0 && (!plan || (plan.chains[mesh.info[v * 4]]?.build === 'field' && !swept.has(mesh.info[v * 4])))
+  // swept tubes are their own surfaces: leave out exactly their vertices (stats.tubes), keep all other flesh
+  const tube = new Uint8Array(mesh.count), swept = new Set(mesh.stats?.swept ?? [])
+  for (const [a, b] of mesh.stats?.tubes ?? []) tube.fill(1, a, b)
+  const field = mesh.stats?.tubes ? v => mesh.part[v] < 0 && !tube[v]
+    : v => mesh.part[v] < 0 && (!plan || (plan.chains[mesh.info[v * 4]]?.build === 'field' && !swept.has(mesh.info[v * 4])))
   const par = new Int32Array(n).map((_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x }
   const E = new Map(), used = new Set(), faces = []
   for (let i = g.start; i < g.start + g.count; i += 3) {
