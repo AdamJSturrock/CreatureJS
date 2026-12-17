@@ -179,7 +179,7 @@ test('an eye asked to sit outside the skull is seated under the skin; recess fal
   const seated = sculpted(), f0 = new Field(seated.b)
   const outside = f0.eval(...seated.fr.P(at[0], at[1], at[2]))
   assert.ok(outside > 0, 'the asked centre is outside the flesh')
-  const e = cameraEye(seated.c, 1, '.L', at, gaze, 0.05, 'round')
+  const e = cameraEye({ ...seated.c, across: false }, 1, '.L', at, gaze, 0.05, 'round')
   assert.ok(f0.eval(...e.at) < -0.5 * e.radius, 'seated at least half a radius deep')
   // Positive control: without seating the ball stays where it was asked, bulging out.
   const loose = sculpted(), f1 = new Field(loose.b)
@@ -248,4 +248,23 @@ test('plant eaters get a face for their size, not one snout', () => {
   // Without a size or an allometry to read it from, the default is a 2 m animal.
   const plain = rig({ family: 'grazer', allo: { eye: 1 } }, false)
   assert.equal(plain.b.parts.find(p => p.kind === 'eye').radius / plain.h.frame.L, at(2).eye)
+})
+
+test('an eye hidden from the far three-quarter view moves up the face until it can be seen', () => {
+  // a broad skull with the eye low on its side, looking out sideways
+  const far = n => n.map((v, i) => v + [-0.75, 0.32, 0.85][i] * 0)
+  const seenFrom = (b, e, s) => {
+    const f = new Field(b), v = [-s * 0.75, 0.32, 0.85].map(x => x / Math.hypot(0.75, 0.32, 0.85)), p = e.at.map((x, i) => x + e.dir[i] * e.radius * 1.05)
+    for (let t = 0.15; t < 8; t += 0.2) if (f.eval(...p.map((x, i) => x + v[i] * e.radius * t)) < 0) return false
+    return true
+  }
+  const make = across => {
+    const { b, c } = sculpted()
+    const e = cameraEye({ ...c, across }, 1, '.L', [0.17, -0.02, 0.45], [1, 0, 0.15], 0.05, 'round')
+    return { b, e }
+  }
+  const moved = make(undefined), kept = make(false)
+  assert.ok(!seenFrom(kept.b, kept.e, 1), 'positive control: low on the side of the skull it is hidden from across the face')
+  assert.ok(seenFrom(moved.b, moved.e, 1), 'moved up and forward it can be seen')
+  void far
 })

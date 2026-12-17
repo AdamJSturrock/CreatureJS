@@ -24,6 +24,7 @@
 //                     middle of the eye (radians above and below the gaze), slant of the upper lid
 //                     towards the outer corner and how domed the upper margin is (1 round, 0.5 flat)
 //   collar            a rim of flesh round the back of the ball (stalk eyes)
+//   unbury            false keeps the ball where it is even when flesh covers it from every view
 //   flat              compound eyes and ocelli: height of the dome along the gaze, 1 a half ball (default 0.5 compound, 0.55 ocellus)
 
 import { mad, scale, norm, cross, perp, add, sub, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
@@ -87,11 +88,46 @@ function frameOf(dir) {
 
 export function eye(ctx, spec) {
   const form = spec.form ?? 'camera'
+  if (spec.at && ctx.field && spec.unbury !== false) spec = unbury(ctx, spec)
   if (form === 'compound') return dome(ctx, spec, 1)
   if (form === 'ocellus') return dome(ctx, spec, 2)
   ball(ctx, spec)
   if (spec.lids) { lid(ctx, spec, 1); lid(ctx, spec, -1) }
   if (spec.collar) cup(ctx, spec)
+}
+
+// Views an eye must be found from: the near three-quarter, the far three-quarter (across the face)
+// and straight down its own gaze. Model space, +Z forward, +X the creature's left.
+const QUARTER = [0.75, 0.32, 0.85]
+
+/**
+ * An eye that modules have since covered with flesh (a crown slab, a brow shelf, a visor) slides
+ * out along its gaze, a tenth of its radius at a time, until the middle of the iris can be seen
+ * from at least one of the views: at most 0.8 radii for a camera eye (lids follow, since they fit
+ * to the socket), 2.5 for a lens whose centre must stay in the skin.
+ */
+function unbury(ctx, spec) {
+  const { field, plan } = ctx, R = spec.radius * plan.unit, g = norm(spec.dir), side = spec.side ?? 1
+  const work = field.near(spec.at[0], spec.at[1], spec.at[2], R * 6 + field.kmax)
+  const views = [norm([side * QUARTER[0], QUARTER[1], QUARTER[2]]), norm([-side * QUARTER[0], QUARTER[1], QUARTER[2]]), g]
+  const clear = C => {
+    const p = mad(C, g, R * 1.04)
+    if (field.eval(p[0], p[1], p[2], work) < 0) return false
+    return views.some(v => {
+      if (v[0] * g[0] + v[1] * g[1] + v[2] * g[2] < 0.15) return false
+      for (let t = 0.1; t < 5; t += 0.15) { const q = mad(p, v, R * t); if (field.eval(q[0], q[1], q[2], work) < 0) return false }
+      return true
+    })
+  }
+  // A camera eye may slide 0.8 of its radius; a lens (ocellus or compound dome) up to 2.5, as long
+  // as its centre stays in the skin, so it never floats in front of the face.
+  const lens = spec.form === 'ocellus' || spec.form === 'compound', steps = lens ? 25 : 8
+  for (let k = 0; k <= steps; k++) {
+    const C = mad(spec.at, g, R * 0.1 * k)
+    if (lens && k && field.eval(C[0], C[1], C[2], work) > R * 0.15) break
+    if (clear(C)) return k ? { ...spec, at: C } : spec
+  }
+  return spec
 }
 
 function codes(spec, form) {
@@ -249,7 +285,9 @@ function cup(ctx, spec) {
 
 /** Compound eyes and ocelli: domes that stand proud of the head, with no lids. */
 function dome(ctx, spec, form) {
-  const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir), ch = codes(spec, form)
+  const { sink, plan } = ctx, a = ctx.anchor(spec), ch0 = plan.chains[spec.chain]
+  // a lens smaller than about an eighth of its head's radius cannot be read at any distance
+  const R = Math.max(spec.radius * plan.unit, form === 2 && ch0 ? ch0.radiusAt(clamp(a.t ?? 0.5)) * 0.12 : 0), { x, y, z } = frameOf(spec.dir), ch = codes(spec, form)
   const rings = Math.max(6, Math.round((form === 1 ? 16 : 6) * ctx.detail)), sides = Math.max(8, Math.round((form === 1 ? 28 : 12) * ctx.detail)), start = sink.count
   const reach = form === 1 ? 0.6 * Math.PI : 0.55 * Math.PI, flat = spec.flat ?? (form === 1 ? 0.5 : 0.55)
   for (let i = 0; i <= rings; i++) {

@@ -903,7 +903,9 @@ export function eyeLook({ diet = 'omni', niche, size = 2, shoulder } = {}) {
  * headFrame(): at is the centre of the eye in head lengths (x mirrored by side s), gaze in the same
  * frame, radius in head lengths (governed by eyeSize; pass c.size in metres for the size bounds).
  * Adds a socket carve, an eye bone, two lid bones and the eye part.
- * The ball is seated c.recess radii (default 0.75) under the flesh built so far, so the clade's
+ * The gaze is turned to at most c.gazeMax (default 32 degrees) off the nose and a little up, so both eyes can be
+ * found from a three-quarter view; c.gaze = false keeps it exactly.
+ * The ball is seated c.recess radii (default 0.6) under the flesh built so far, so the clade's
  * centre is a hint; set c.recess = false to keep it exactly. c.brow and c.cheek scale or (0) drop
  * the brow ridge and the infraorbital rim.
  */
@@ -916,19 +918,60 @@ export function cameraEye(c, s, suffix, at, gaze, radius, pupil = 'round', lids 
  * Move an eye's centre so it sits `depth` radii under the flesh built so far, whatever the clade
  * asked for: a ball that stands proud of the skin reads as a cartoon, one too deep as a hole.
  */
-function seat(b, C, R, depth) {
-  const f = new Field(b), e = R * 0.05, d = f.eval(...C)
+function seat(b, C, R, depth, field) {
+  const f = field ?? new Field(b), e = R * 0.05, d = f.eval(...C)
   const n = norm([f.eval(C[0] + e, C[1], C[2]) - f.eval(C[0] - e, C[1], C[2]), f.eval(C[0], C[1] + e, C[2]) - f.eval(C[0], C[1] - e, C[2]), f.eval(C[0], C[1], C[2] + e) - f.eval(C[0], C[1], C[2] - e)])
   // d is negative inside: -d is how deep the centre already is.
   const move = -d - depth * R
   return Math.abs(move) > 0.08 * R ? mad(C, n, move) : C
 }
 
+/**
+ * Step an eye up and forward over the side of the head, seated in the skin at each step, until its
+ * front can be seen from the three-quarter view on the far side (the view that looks across the
+ * face at it): eyes move towards the upper corners of the skull, as a horse's sit, and are seen
+ * across the forehead. At most about 6 radii up and 1.7 forward along the skin; if no place is
+ * clear the eye stays where it was. Flesh built later is handled when the eye is meshed.
+ */
+function across(b, c, C, gaze, R, s, depth = 0.6) {
+  const f = new Field(b), F = c.V(0, 0, 1), U = c.V(0, 1, 0), far = norm([-s * 0.75, 0.32, 0.85])
+  const seen = P => {
+    const p = mad(P, gaze, R * 1.05)
+    for (let t = 0.15; t < 8; t += 0.2) { const q = mad(p, far, R * t); if (f.eval(q[0], q[1], q[2]) < 0) return false }
+    return true
+  }
+  if (seen(C)) return C
+  // climb the side of the head towards the brow and the front, keeping the ball seated in the skin
+  let P = C
+  for (let k = 1; k <= 14; k++) {
+    P = seat(b, mad(mad(P, U, R * 0.45), F, R * 0.12), R, depth, f)
+    if (seen(P)) return P
+  }
+  return C
+}
+
 /** The eye itself: socket, bones and part. C and R in builder units. */
+/**
+ * Turn a gaze towards the nose until it is no more than `max` radians off it (measured in the
+ * head's side-to-front plane). An eye set further back shows its iris to nobody looking at the
+ * face from the front or three-quarter, so the far eye of a quarter view would be lost.
+ */
+export function faceGaze(c, gaze, max = 32 * D, lift = 0.1) {
+  if (!c.V) return gaze
+  const F = c.V(0, 0, 1), S = c.V(1, 0, 0), U = c.V(0, 1, 0), f = dot(gaze, F), x = dot(gaze, S), h = Math.hypot(f, x), a = Math.min(max, Math.atan2(Math.abs(x), f))
+  // a little up as well, towards a viewer's eye line and the light, so the wet ball catches it
+  const y = Math.max(dot(gaze, U), lift * h)
+  return norm(add(add(scale(F, Math.cos(a) * h), scale(S, Math.sign(x) * Math.sin(a) * h)), scale(U, y)))
+}
+
 function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   const { b, head, temper } = c
-  // Seat the ball about its own radius under the skin, so it can never bulge out of the face.
-  if (c.recess !== false) C = seat(b, C, R, c.recess ?? 0.75)
+  if (c.gaze !== false) gaze = faceGaze(c, gaze, c.gazeMax ?? 32 * D)
+  // Seat the ball under the skin, so it can never bulge out of the face.
+  if (c.recess !== false) C = seat(b, C, R, c.recess ?? 0.6)
+  // Both eyes must be found from a three-quarter view of the face, the far one across the bridge of
+  // the nose. If the head hides this eye from the far side, move it up and forward on the face.
+  if (c.across !== false) C = across(b, c, C, gaze, R, s, c.recess === false ? 0.6 : c.recess ?? 0.6)
   const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), out = scale(x, s), front = mad(C, gaze, 0.7 * R)
   // The orbital fossa: a hollow cut in front of the ball along the gaze. Its walls are the socket
   // the lids grow into, its upper rim carries the brow.
