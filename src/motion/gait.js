@@ -6,13 +6,13 @@
 // hip height, picks the gait, the relative stride length (Alexander: stride / h
 // = 2.3 Fr^0.3) and the duty factor, so a mite scurries and a colossus plods.
 
-import { clamp, lerp, sub, len } from '../core/math.js'
+import { clamp, lerp, smooth, sub, len } from '../core/math.js'
 import { limbRig } from './ik.js'
 import { Footing } from './feet.js'
 import { Body } from './body.js'
 
 // highest stride frequency, in multiples of the leg's pendulum frequency
-const FMAX = 4
+const FMAX = 5
 const base = name => name.replace(/\.(L|R)$/, '')
 
 /**
@@ -69,7 +69,7 @@ export function analyse(plan) {
     l.ik = limbRig(plan, l.legJoints, { bend })
     // standing hip height: the bind height, lowered when the bind leg is so straight it leaves no room to step
     const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
-    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.88)
+    l.stand = Math.min(l.hip[1], ankle + l.ik.reach * 0.9)
     // how far the hip may swing from its bind line
     const lim = plan.joints[l.joints[0]].limit
     // a leg under the body swings like a real hip, whatever the rig allows; a sprawled leg sweeps wider
@@ -90,7 +90,7 @@ export function analyse(plan) {
 }
 
 /** The fastest Froude number a body of this size can use on land. Big animals cannot gallop. */
-export const maxFroude = size => clamp(size <= 2.5 ? 5 : 5 * (2.5 / size) ** 1.15, 0.12, 5)
+export const maxFroude = size => size <= 6 ? Infinity : Math.max(0.12, 5 * (6 / size) ** 1.15)
 
 /**
  * Speeds for this body in m/s: walk, trot, run; accel in m/s^2; turn in rad/s.
@@ -99,14 +99,16 @@ export const maxFroude = size => clamp(size <= 2.5 ? 5 : 5 * (2.5 / size) ** 1.1
 export function gears(plan, gravity = 9.81) {
   const a = analyse(plan)
   const h = a ? Math.max(a.hip, a.reach * 0.5) : Math.max(0.01, plan.size * 0.35)
-  const f0 = Math.sqrt(gravity / h) / (2 * Math.PI)
-  // top speed: the hump in body mass, the Froude limit for its size, and what stance room and stride frequency allow
-  const legsTop = a ? a.room * f0 * FMAX / 0.32 : Infinity
-  const hump = topSpeed(massOf(plan), gravity) * (a?.style === 'sprawl' ? 0.75 : 1)
-  const top = Math.min(maxFroude(plan.size) * (a?.style === 'many' ? 1.4 : a?.style === 'sprawl' ? 0.6 : 1), legsTop ** 2 / (gravity * h), hump ** 2 / (gravity * h))
-  const v = fr => Math.sqrt(fr * gravity * h)
+  const f0 = Math.sqrt(gravity / h) / (2 * Math.PI), kg = massOf(plan)
+  // top speed: the hump in body mass (sprawlers a little slower), held to what the legs can do at their
+  // fastest cadence and lowest duty factor, and for giants to a Froude number their bones can take
+  // sprawling lizards and crocodiles run at well under half the speed of a mammal of their mass
+  const hump = topSpeed(kg, gravity) * (a?.style === 'sprawl' ? 0.42 : 1)
+  const legs = a ? a.room * 1.25 * f0 * FMAX / 0.18 : Infinity
+  const run = Math.min(hump, legs, Math.sqrt(maxFroude(plan.size) * gravity * h))
+  const walk = Math.min(Math.sqrt(0.22 * gravity * h), run * 0.45), trot = clamp(Math.sqrt(gravity * h), walk * 1.4, run * 0.7)
   return {
-    walk: v(Math.min(0.22, top * 0.3)), trot: v(Math.min(1, top * 0.6)), run: v(top), mass: massOf(plan),
+    walk, trot, run, mass: kg,
     accel: gravity * clamp(0.6 * (plan.size / 1.5) ** -0.3, 0.05, 1.2), turn: clamp(f0 * 5, 0.15, 9)
   }
 }
@@ -215,9 +217,15 @@ export function timing(a, v, gravity, current, forced) {
   return finish(name, duty)
   function finish(name, duty) {
     // stride length from Alexander, frequency bounded by the pendulum frequency of the leg
-    const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, a.room / duty)
+    // in bounding gaits the spine adds to the legs' reach
+    const room = a.room * (/canter|gallop|bound/.test(name) ? 1.25 : 1)
+    const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, room / duty)
     // the least-effort search moves the cadence off the Froude rule, but never so far the feet run out of room
-    const freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / a.room), f0 * 0.9, f0 * FMAX)
+    // a giant still steps no slower than half of what Heglund and Taylor's 5.19 M^-0.14 Hz gives its mass
+    const slow = Math.max(f0 * 0.9, a.mass ? 0.5 * 5.19 * a.mass ** -0.14 : 0)
+    const freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / room), Math.min(slow, f0 * FMAX), f0 * FMAX)
+    // at the top of the range a foot spends less of the stride down, as fast runners do
+    duty = Math.max(0.16, Math.min(duty, room * freq / Math.max(v, 1e-6)))
     return { gait: name, duty, freq, froude: fr, f0, run: clamp((0.5 - duty) / 0.2) }
   }
 }
@@ -236,16 +244,48 @@ export function createGait(m) {
   const a = analyse(m.plan)
   if (!a) return null
   a.tune = tuneGaits(a, m.plan, m.gravity)
+  a.mass = massOf(m.plan)
   m.legs = a
   const footing = new Footing(m, a), body = new Body(m, a, footing)
   const st = m.state, inp = m.input, n = a.legs.length
   const first = timing(a, m.gears.walk, m.gravity, null, inp.gait)
   const clock = { phase: 0, freq: first.freq, duty: first.duty, gait: 'stand', off: offsets(a, first.gait), target: offsets(a, first.gait),
     moving: false, running: false, run: 0, froude: 0, name: first.gait }
+  // a jump: crouch, launch, a ballistic flight with the legs tucked, and a landing the legs absorb
+  const leap = { phase: null, t: 0, vy: 0, height: 0, crouch: 0.6 * Math.sqrt(a.hip / m.gravity) + 0.05 }
+  function jump(dt) {
+    const T = leap.crouch, low = -0.28 * a.hip
+    leap.t += dt
+    if (leap.phase === 'crouch') {
+      body.jumpY = low * smooth(leap.t / T)
+      if (leap.t >= T) { leap.phase = 'launch'; leap.t = 0 }
+    } else if (leap.phase === 'launch') {
+      const L = T * 0.35, u = Math.min(1, leap.t / L)
+      body.jumpY = low + (0.06 * a.hip - low) * u * u
+      if (u >= 1) { leap.phase = 'air'; leap.t = 0; leap.vy = Math.sqrt(2 * m.gravity * leap.height); body.flying = true; m.emit('jump', { height: leap.height }) }
+    } else if (leap.phase === 'air') {
+      body.jumpY += leap.vy * dt; leap.vy -= m.gravity * dt
+      if (body.jumpY <= 0 && leap.vy < 0) {
+        // touch down: plant every foot under its hip and let the body take the fall in its legs
+        footing.plant()
+        body.vy = leap.vy * 0.6; body.y += body.jumpY; body.jumpY = 0; body.flying = false
+        m.emit('land', { speed: -leap.vy }); leap.phase = null
+      }
+    }
+  }
   return {
     name: 'gait', analysis: a, footing, body, clock,
     get feet() { return footing.feet },
+    /** Jump `height` metres (default 0.6 hip heights). Returns false while already jumping or off the ground. */
+    jump(height) {
+      if (leap.phase || st.airborne > 0.5 || st.submerged > 0.5) return false
+      leap.phase = 'crouch'; leap.t = 0; leap.height = height ?? a.hip * 0.6
+      return true
+    },
+    get jumping() { return leap.phase },
     update(dt) {
+      if (leap.phase === 'air') { jump(dt); footing.float(dt, 0.5); body.update(dt); return }
+      if (leap.phase) jump(dt)
       if (st.airborne > 0.5 || st.submerged > 0.5) { footing.float(dt); body.update(dt); return }
       const g = m.gears, want = Math.hypot(inp.velocity?.[0] ?? 0, inp.velocity?.[2] ?? 0)
       const moving = st.speed > g.walk * 0.12 || (want > g.walk * 0.12 && st.speed > g.walk * 0.03)

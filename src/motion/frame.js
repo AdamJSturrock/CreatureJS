@@ -61,3 +61,26 @@ export function frameAhead(m, ahead) {
 
 /** Tilt the foot's flat frame from the body's up to the surface normal. */
 export const settleOn = (q, up, normal) => qNorm(qMul(qFromTo(up, normal), q))
+
+const UNDER = new WeakMap()
+/**
+ * How far flesh reaches below each joint of a chain in bind pose: its own radius, or a mass hung on it
+ * (a belly, a dewlap, a heavy jaw) if that reaches lower. One number per joint of the chain.
+ */
+export function underside(plan, c) {
+  let all = UNDER.get(plan)
+  if (!all) UNDER.set(plan, all = new Map())
+  if (all.has(c.id)) return all.get(c.id)
+  const J = plan.joints, out = c.joints.map((j, i) => c.radiusAt(c.jt[i]) * Math.max(Math.min(1, c.heightAt(c.jt[i])), 0.6 * c.widthAt(c.jt[i])))
+  const seg = c.joints.length > 1 ? Math.hypot(...[0, 1, 2].map(k => J[c.joints[1]].pos[k] - J[c.joints[0]].pos[k])) : c.radiusAt(0)
+  for (const m of plan.masses) {
+    if (m.chain !== c.id) continue
+    const low = m.c[1] - Math.max(m.r[1], Math.min(m.r[0], m.r[2]) * 0.5)
+    c.joints.forEach((j, i) => {
+      const p = J[j].pos, d = Math.hypot(m.c[0] - p[0], m.c[2] - p[2])
+      if (d < seg * 0.75 + Math.max(m.r[0], m.r[2])) out[i] = Math.max(out[i], p[1] - low)
+    })
+  }
+  all.set(c.id, out)
+  return out
+}

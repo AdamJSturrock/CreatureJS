@@ -8,6 +8,7 @@ import { surfaceAt, frameQ } from './frame.js'
 import * as gait from './gait.js'
 import * as feet from './feet.js'
 import * as limits from './limits.js'
+import { createGround } from './ground.js'
 
 // Layers from other modules load on their own, so one that fails to load leaves the rest of the body moving.
 const optional = (name, load) => load.catch(e => { console.error(`xenofauna: motion layer ${name} did not load:`, e.message); return {} })
@@ -30,6 +31,7 @@ const pick = (mod, name) => mod['create' + name] ?? mod.default ?? (() => null)
  *   springs  tails, ears, tendrils
  *   feet     leg IK to the footholds, last so nothing above can lift a planted foot
  *   limits   joint limits
+ *   ground   nothing that hangs from the body passes through the ground
  */
 export const LAYERS = [
   { name: 'travel', create: m => createTravel(m) },
@@ -43,7 +45,8 @@ export const LAYERS = [
   { name: 'life', create: pick(life, 'Life') },
   { name: 'springs', create: pick(springs, 'Springs') },
   { name: 'feet', create: pick(feet, 'Feet') },
-  { name: 'limits', create: pick(limits, 'Limits') }
+  { name: 'limits', create: pick(limits, 'Limits') },
+  { name: 'ground', create: m => createGround(m) }
 ]
 
 const angle = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI
@@ -206,6 +209,8 @@ export class Motion {
     }
     this.update(0)
   }
+  /** Jump `height` metres (default 0.6 hip heights): crouch, launch, tuck, land. Emits 'jump' and 'land'. */
+  jump(height) { return this.layer('gait')?.jump(height) ?? false }
   /** The running layer with this name, or undefined. */
   layer(name) { return this.layers.find(l => l.name === name) }
   sample(x, z) { const g = this.ground(x, z); return typeof g === 'number' ? { height: g, normal: [0, 1, 0] } : g }

@@ -48,7 +48,7 @@ export class Footing {
       const rest = [rng.range(-0.03, 0.03) * l.length, 0, rng.range(-0.07, 0.07) * l.length]
       const f = { stance: true, station: [0, 0, 0], normal: [0, 1, 0], base: [0, 0, 0, 1], next: [0, 0, 0, 1], pos: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0],
         t: 0, lift: 0, pitch: 0, heel: 0, since: 1, free: 0, rest, roll: ROLL[l.kind] ?? ROLL.paw, load: 0, swingTime: 0.3, left: 0,
-        reactive: false, end: 0, swivel: 0, aim: 0, urge: 0, reach: 0 }
+        reactive: false, end: 0, swivel: 0, aim: 0, urge: 0, reach: 0, tol: 0 }
       this.ground(l, this.home(l, f, 0, 0), f.station, f.normal)
       f.base = settleOn(m.pose.root.q, upOf(m), f.normal)
       f.pos = f.station.slice(); f.to = f.station.slice(); f.next = f.base.slice()
@@ -128,7 +128,9 @@ export class Footing {
         const critical = reach > 0.985 || swing > l.hipMax * 1.12 || (cramped && now < l.ik.min / l.ik.reach)
         f.urge = (critical ? 10 : 0) + (stretched || cramped ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
         const due = clock.running && window && clock.moving && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5
-        const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : 0.1) || crowd)
+        // standing still, a foot that just stepped as close as it could does not try again for nothing
+        if (clock.moving) f.tol = 0
+        const settle = f.since > this.minSwing * 0.5 && (err > (clock.moving ? 0.32 : Math.max(0.1, f.tol)) || crowd)
         if (due) { this.lift(i, remain, clock, false); flying++; continue }
         if (stretched || cramped || critical || settle) queue.push(i)
         f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
@@ -209,17 +211,29 @@ export class Footing {
     f.heel = R.heel ? smooth((f.t - 0.4) / 0.5) : 0
     if (f.t > 0.995) {
       f.stance = true; f.since = 0; f.reactive = false; f.pos = f.to.slice(); f.station = f.to.slice(); f.base = f.next.slice()
+      if (!clock.moving) f.tol = this.error(i) + 0.05
       const speed = Math.hypot(st.vel[0], st.vel[1], st.vel[2]), g = m.gravity
       const strength = clamp(0.25 + 0.75 * Math.sqrt(speed * speed / (g * a.hip) / 2.5)) * clamp(1 / (a.legs.length / 4) ** 0.5, 0.4, 1)
       m.emit('step', { leg: i, name: l.chain.name, position: f.station.slice(), normal: f.normal.slice(), strength, size: m.plan.size })
       this.onLand?.(i, strength)
     }
   }
-  /** Dangle the feet under the hips while the body is not supported. */
-  float(dt) {
+  /** Every foot down at once, under its hip: the end of a jump. */
+  plant() {
+    const m = this.m, up = upOf(m)
+    this.a.legs.forEach((l, i) => {
+      const f = this.feet[i]
+      this.ground(l, this.home(l, f, 0, 0), f.station, f.normal)
+      f.base = settleOn(m.pose.root.q, up, f.normal); f.next = f.base.slice()
+      f.pos = f.station.slice(); f.to = f.station.slice(); f.stance = true; f.since = 0; f.reactive = false; f.pitch = 0; f.heel = 0
+      m.emit('step', { leg: i, name: l.chain.name, position: f.station.slice(), normal: f.normal.slice(), strength: 1, size: m.plan.size })
+    })
+  }
+  /** Dangle the feet under the hips while the body is not supported; `fold` 0.5 tucks them up for a jump. */
+  float(dt, fold = 0.8) {
     const k = Math.min(1, dt * 6), up = upOf(this.m)
     this.a.legs.forEach((l, i) => {
-      const f = this.feet[i], h = this.hip(l), want = [h[0] - up[0] * l.length * 0.8, h[1] - up[1] * l.length * 0.8, h[2] - up[2] * l.length * 0.8]
+      const f = this.feet[i], h = this.hip(l), want = [h[0] - up[0] * l.length * fold, h[1] - up[1] * l.length * fold, h[2] - up[2] * l.length * fold]
       f.stance = false; f.t = 0; f.reactive = false
       for (let j = 0; j < 3; j++) f.pos[j] += (want[j] - f.pos[j]) * k
       f.from = f.pos.slice(); f.pitch += (f.roll.swing - f.pitch) * k
@@ -253,7 +267,7 @@ export function ankleFor(l, f, W) {
 }
 
 // knee plane turns tried when a shin would cut the ground
-const SWIVELS = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2]
+const SWIVELS = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.8, -1.8, Math.PI]
 
 /**
  * The leg IK layer. Two ways for other layers to take a leg back:

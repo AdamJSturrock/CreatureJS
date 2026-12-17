@@ -412,6 +412,60 @@ test('a least-effort search tunes each gait to the body', () => {
   assert.ok(Math.abs(timing(a, 1, 9.81, null).freq / plain - 1.3) < 0.05)
 })
 
+// a quadruped with a heavy tail that hangs almost to the ground
+function draggy(size = 1.5) {
+  const b = new PlanBuilder({}), spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, 0.9, -0.4], [0, 0.93, 0], [0, 0.95, 0.4]], radius: 0.14 })
+  const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, 0.95, 0.4], [0, 1.2, 0.6]], radius: 0.06 })
+  b.chain({ name: 'head', role: 'head', on: neck, at: 1, points: [[0, 1.2, 0.6], [0, 1.2, 0.8]], radius: 0.07 })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: [[0, 0.9, -0.4], [0, 0.55, -0.75], [0, 0.12, -1.0]], radius: [0.08, 0.04] })
+  b.pair((s, n) => { hindLeg(b, spine, s, n, 0.05, 0.12, -0.35, 0.88); foreLeg(b, spine, s, n, 0.95, 0.12, 0.38, 0.88) })
+  return b.finish({ size })
+}
+
+test('nothing that hangs from the body goes through a 20 degree slope', () => {
+  const plan = draggy(), legs = new Set(analyse(plan).legs.map(l => l.chain.id))
+  const hang = plan.joints.filter(j => !legs.has(j.chain) && j.chain !== plan.joints[0].chain)
+  const deepest = (dir, skip = []) => {
+    const ground = slope(20 * Math.PI / 180, dir), m = new Motion(plan, { ground, skip })
+    let low = Infinity
+    for (let t = 0; t < 3; t += 1 / 60) {
+      m.update(1 / 60, { velocity: [0, 0, m.gears.trot] })
+      // the underside of the flesh, not the joint at its centre
+      if (t > 1) for (const j of hang) { const p = m.pose.worldP(j.id), r = plan.chains[j.chain].radiusAt(j.t); low = Math.min(low, p[1] - r - ground(p[0], p[2]).height) }
+    }
+    return low
+  }
+  for (const dir of [0, Math.PI, Math.PI / 2]) { const d = deepest(dir); console.log(`  slope towards ${dir.toFixed(2)}: lowest hanging flesh ${d.toFixed(4)} m off the ground`); assert.ok(d > -0.003, `slope ${dir}: ${d}`) }
+  // positive control: without the guard the tail runs into the hill behind it
+  const bare = deepest(Math.PI, ['ground'])
+  console.log('  without the guard the lowest hanging joint is', bare.toFixed(3), 'm off the slope')
+  assert.ok(bare < -0.008, `control ${bare}`)
+})
+
+test('a jump crouches, flies with the legs tucked and lands on every foot', () => {
+  const m = new Motion(quadruped()), body = m.plan.joints[0].id, events = []
+  for (const e of ['jump', 'land', 'step']) m.on(e, x => events.push(x.type))
+  for (let t = 0; t < 1; t += 1 / 60) m.update(1 / 60)
+  const stand = m.pose.worldP(body)[1]
+  assert.ok(m.jump(0.3))
+  assert.equal(m.jump(0.3), false)
+  let low = Infinity, high = -Infinity
+  for (let t = 0; t < 2; t += 1 / 60) { m.update(1 / 60); const y = m.pose.worldP(body)[1]; low = Math.min(low, y); high = Math.max(high, y) }
+  assert.ok(low < stand - 0.05, `crouch ${stand - low}`)
+  assert.ok(high > stand + 0.25, `height ${high - stand}`)
+  assert.deepEqual([events.indexOf('jump') >= 0, events.includes('land')], [true, true])
+  assert.ok(events.indexOf('land') > events.indexOf('jump'))
+  assert.ok(m.layer('gait').feet.every(f => f.stance))
+})
+
+test('run speed follows the mass hump of real animals', () => {
+  for (const size of [0.4, 1.5, 6]) {
+    const g = gears(quadruped(size)), hump = topSpeed(g.mass)
+    assert.ok(g.run > hump * 0.5 && g.run <= hump * 1.001, `${size} m: ${g.run} against ${hump}`)
+    assert.ok(g.walk < g.trot && g.trot < g.run)
+  }
+})
+
 test('no faster than the body can go', () => {
   const m = run(biped(), { speed: 40, seconds: 4 })
   assert.ok(m.state.speed <= m.gears.run * 1.13, `${m.state.speed} against ${m.gears.run}`)
