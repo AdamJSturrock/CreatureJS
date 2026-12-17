@@ -365,7 +365,7 @@ function muzzle(c) {
     const p = F.pad, tip = c.fr.local(c.surf(0.97, 0.55, 1)), corner = c.fr.local(c.surf(0.78, 2.2, 1))
     nosePad({ ...c, P: c.fr.P }, { at: [0, tip[1], tip[2]], width: p.width, height: p.height, stand: p.stand, nostril: p.nostril, flare: 0.55, lip: p.split ? tip[1] - p.height * 2.2 : undefined, corner, depth: 0.012 })
     b.mass({ on: head, at: c.surf(0.9, Math.PI * 0.82, 0.9), r: [p.width * 1.1 * L, p.height * 0.9 * L, p.width * 1.2 * L], blend: p.height * 0.6 * L })
-    if (F.shelf) browShelf({ ...c, P: c.fr.P }, { at: c.fr.local(c.surf(F.eye.z + 0.06, F.eye.theta - 0.15, 1)).map((v, i) => i === 0 ? Math.abs(v) : v), thick: 0.05, overhang: 0.05 })
+    if (F.shelf) browShelf({ ...c, P: c.fr.P }, { at: c.fr.local(c.surf(F.eye.z + 0.02, F.eye.theta - 0.3, 1)).map((v, i) => i === 0 ? Math.abs(v) : v), thick: 0.04, overhang: 0.035, across: false, span: F.eye.radius * 1.4 })
   } else if (F.muzzle === 'soft') {
     b.mass({ on: head, at: c.surf(0.93, 0.6, 0.55), r: [0.08 * L, 0.06 * L, 0.08 * L], blend: 0.05 * L })
   } else if (F.muzzle === 'flat') {
@@ -725,16 +725,17 @@ function lips(c, kind) {
   })
   // Inside: palate and tongue bed marked as mouth so an open mouth is dark and wet.
   // Each is a shallow flat cut whose whole face takes the region, kept well inside the lip line.
-  const n = 3, z0 = corner + 0.02, z1 = last - 0.05, up = c.fr.U
+  const n = 3, z0 = corner + 0.07, z1 = last - 0.05, up = c.fr.U
   for (let i = 0; i < n; i++) {
     const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n), zm = (za + zb) / 2, seg = (zb - za) * c.M * 0.62 * L
     const palate = c.surf(zm, Math.PI, 1), hw = Math.abs(c.fr.local(c.surf(zm, Math.PI / 2, 1))[0]) * L
     b.carve({ on: head, at: mad(palate, up, -0.022 * L), r: [hw * 0.68, 0.028 * L, seg], rot: qLook(c.fr.F, up), region: 'mouth', blend: 0.006 * L })
     const t = clamp((zm - J[0][1]) / (J[J.length - 1][1] - J[0][1])), f = jaw.frame(t), jw = jaw.radiusAt(t) * jaw.widthAt(t)
-    b.carve({ on: jaw, at: mad(jaw.skin(t, 0, 1), f.up, 0.024 * L), r: [jw * 0.36, 0.028 * L, seg], rot: qLook(f.dir, f.up), region: 'mouth', blend: 0.006 * L })
+    b.carve({ on: jaw, at: mad(jaw.skin(t, 0, 1), f.up, 0.024 * L), r: [jw * 0.3, 0.028 * L, seg], rot: qLook(f.dir, f.up), region: 'mouth', blend: 0.006 * L })
   }
   // Throat: a dark pocket behind the tongue where the gape ends.
-  b.carve({ on: head, all: true, at: c.Q(0, J[0][0] + 0.03, J[0][1] + 0.1), r: [0.04 * L, 0.03 * L, 0.07 * L], region: 'mouth', blend: 0.012 * L })
+  // Kept narrow and inside the head, so its colour cannot bleed on to cheeks and jowls round the corner.
+  b.carve({ on: head, all: true, at: c.Q(0, J[0][0] + 0.04, J[0][1] + 0.14), r: [0.025 * L, 0.022 * L, 0.06 * L], region: 'mouth', blend: 0.01 * L })
 }
 
 function teeth(c, T) {
