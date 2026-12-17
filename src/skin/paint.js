@@ -299,7 +299,7 @@ export function paint(plan, mesh, opts = {}) {
     const occ = lerp(0.38, 1, clamp(ao) ** 1.2)
     if (slot !== SLOT.eye) { mul(base, occ); mul(mark, occ) }
     if (dust > 0 && slot !== SLOT.eye) {
-      const d = dust * dust * (slot === SLOT.hard ? 0.4 : 0.45) * (home === 'air' ? 0.5 : 1) * (0.75 + 0.25 * noise3(px * 40 * nf, py * 40 * nf, pz * 40 * nf, 3))
+      const d = dust * dust * (slot === SLOT.hard ? 0.3 : 0.35) * (home === 'air' ? 0.5 : 1) * (0.75 + 0.25 * noise3(px * 40 * nf, py * 40 * nf, pz * 40 * nf, 3))
       set(tmp, G.dust); mul(tmp, occ)
       mixTo(base, tmp, d); mixTo(mark, tmp, d * 0.9); rough += d * 0.15; wet *= 1 - d
     }

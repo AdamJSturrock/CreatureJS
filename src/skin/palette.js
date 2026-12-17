@@ -333,7 +333,8 @@ export function livingPalette(life = {}, opts = {}) {
   lch.iris = T.dark ? [0.58, 0.03, 60] : PREY.has(life.diet) ? [0.33, 0.04, 50] : [0.55, 0.085, r.pick([80, 95, 60])]
   lch.sclera = [0.2, 0.015, H]
   lch.glow = [0.82, 0.13, opts.planet?.glow ?? (life.home === 'abyss' ? 195 : life.home === 'cave' ? 140 : life.home === 'reef' ? 180 : 60)]
-  lch.dust = [0.55, 0.03, opts.planet?.soil ?? T.soil]
+  // Dust is the home's soil, but close to the animal's own value, so feet look dusty rather than stockinged.
+  lch.dust = [(lch.flank[0] + 0.5) / 2, 0.025, opts.planet?.soil ?? T.soil]
   lch.callus = [clamp(lch.flank[0] + 0.15), 0.012, lch.flank[2]]
   lch.gill = [0.44, 0.16, blood]
   const viaLab = (a, b, t) => toOklch(mixLab(oklch(...a), oklch(...b), t))
