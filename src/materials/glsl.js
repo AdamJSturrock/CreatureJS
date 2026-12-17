@@ -138,8 +138,9 @@ void RE_Direct_Xeno(const in IncidentLight directLight, const in vec3 geometryPo
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float ndl = dot(geometryNormal, directLight.direction);
   float wrap = max(0.0, (ndl + uWrap) / (1.0 + uWrap) - max(ndl, 0.0));
-  vec3 lt = normalize(directLight.direction + geometryNormal * 0.35);
-  float back = pow(saturate(dot(geometryViewDir, -lt)), 3.0) * 1.6;
+  // Waxy scattering: a lobe through the flesh towards the viewer, plus light held inside that reaches the unlit side.
+  vec3 lt = normalize(directLight.direction + geometryNormal * 0.4);
+  float back = (pow(saturate(dot(geometryViewDir, -lt)), 2.5) * 2.2 + 0.18) * 0.4;
   reflectedLight.directDiffuse += directLight.color * (wrap * 0.6 * BRDF_Lambert(material.diffuseContribution) + back * xThin * uTransl * uScatter);
 }
 #undef RE_Direct
@@ -227,6 +228,8 @@ const FRAG_EMISSIVE = /* glsl */`
   float w = max(fwidth(xXtra.x) * 0.9, 0.004);
   float mk = 1.0 - smoothstep(-w, w, xXtra.x);
   totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * (xSurface.y + xXtra.y * mk);
+  // Light from the room carried through thin flesh.
+  totalEmissiveRadiance += uScatter * xThin * uTransl * 0.06;
   // Light from nearby organs falling on the skin.
   totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * xXtra.w * 0.12 * (diffuseColor.rgb + 0.04);
 }
