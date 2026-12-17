@@ -77,3 +77,27 @@ test('quality changes rebuild the mesh and dispose frees it', () => {
   assert.ok(c.triangles > far)
   c.dispose()
 })
+
+test('GLSL materials inject every chunk into the three.js physical shader', async () => {
+  const { ShaderLib } = await import('three')
+  const { glslMaterials } = await import('../src/materials/glsl.js')
+  const mats = glslMaterials(beast.look, beast.uniforms)
+  const marks = [['RE_Direct_Xeno', 'xrelief', 'xGround', 'xDetailN = normalize', 'totalEmissiveRadiance += uGlowColor', 'roughnessFactor = clamp'], ['RE_Direct_Xeno'], ['RE_Direct_Xeno'], ['xIris', 'xpupil', 'material.clearcoat *=']]
+  mats.forEach((m, i) => {
+    const sh = { uniforms: {}, defines: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader }
+    m.onBeforeCompile(sh)
+    for (const k of marks[i]) assert.ok(sh.fragmentShader.includes(k), `${m.name}: ${k} not injected`)
+    assert.ok(sh.vertexShader.includes('chainT'), `${m.name}: vertex attributes not injected`)
+    for (const k of Object.keys(sh.uniforms)) assert.ok(sh.uniforms[k] && 'value' in sh.uniforms[k], `${m.name}: uniform ${k} has no value`)
+    m.dispose()
+  })
+})
+
+test('TSL materials build for WebGPURenderer', async () => {
+  const { tslMaterials } = await import('../src/materials/tsl.js')
+  const mats = tslMaterials(beast.look, beast.uniforms)
+  assert.equal(mats.length, 4)
+  assert.ok(mats[0].colorNode && mats[0].normalNode && mats[0].emissiveNode && mats[0].thicknessColorNode)
+  assert.ok(mats[3].colorNode)
+  mats.forEach(m => m.dispose())
+})

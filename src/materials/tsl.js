@@ -90,7 +90,7 @@ function surfaceNodes(mat, look, u, kind) {
   mat.emissiveNode = vec3(...look.glow.color).mul(look.glow.strength).mul(lvl).mul(surface.y.add(patGlow.mul(pk)))
 
   // Light through thin flesh: MeshSSSNodeMaterial scatters each light through `thickness`.
-  if (mat.isMeshSSSNodeMaterial) {
+  if (mat.type === 'MeshSSSNodeMaterial') {
     const thin = float(1).sub(smoothstep(0.05, 0.6, field.z))
     const strength = kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency
     mat.thicknessColorNode = vec3(...look.scatter).mul(thin.mul(strength))
