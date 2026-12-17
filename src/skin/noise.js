@@ -10,22 +10,30 @@ export function hash3(x, y, z, seed) {
   return (h >>> 0) / 4294967296
 }
 
-const GX = [1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0], GY = [1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1], GZ = [0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 1, 0, -1]
 const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
 const tables = new Map()
+let lastSeed = NaN, lastTable = null
 /** A shuffled 256-entry table per seed, doubled to skip the wrap. */
 function perm(seed) {
+  if (seed === lastSeed) return lastTable
   let p = tables.get(seed)
-  if (p) return p
-  p = new Uint8Array(512)
-  const a = new Uint8Array(256).map((_, i) => i)
-  for (let i = 255; i > 0; i--) { const j = Math.floor(hash3(i, 0, 0, seed) * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t }
-  for (let i = 0; i < 512; i++) p[i] = a[i & 255]
-  if (tables.size > 64) tables.clear()
-  tables.set(seed, p)
+  if (!p) {
+    p = new Uint8Array(512)
+    const a = new Uint8Array(256).map((_, i) => i)
+    for (let i = 255; i > 0; i--) { const j = Math.floor(hash3(i, 0, 0, seed) * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t }
+    for (let i = 0; i < 512; i++) p[i] = a[i & 255]
+    if (tables.size > 64) tables.clear()
+    tables.set(seed, p)
+  }
+  lastSeed = seed; lastTable = p
   return p
 }
-const g = (h, x, y, z) => { h &= 15; return GX[h] * x + GY[h] * y + GZ[h] * z }
+// Perlin's twelve edge gradients (and four repeats), picked by the low bits of the hash.
+const g = (h, x, y, z) => {
+  h &= 15
+  const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z
+  return ((h & 1) ? -u : u) + ((h & 2) ? -v : v)
+}
 
 /** Gradient noise, about -1 to 1. */
 export function noise3(x, y, z, seed = 0) {

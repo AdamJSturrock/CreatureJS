@@ -122,7 +122,7 @@ export function paint(plan, mesh, opts = {}) {
       }
       if (limb < 1 && ext > 0.6) mixTo(base, G.extremity, (1 - limb) * smoothstep(0.82, 1.02, ext) * (flat ? 0.3 : 0.55) * (1 - ventralW * 0.6))
       // Slow colour drift so large areas never look flat.
-      const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 3)
+      const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 2)
       // Mottle at about the size of the marks, following the body, so hide never reads as plastic.
       const W = coords.A, o5 = v * 5, mot = noise3(W[o5] * 2.6, W[o5 + 1] * 2.6, W[o5 + 2] * 2.6, (seed >>> 4) & 0xffff) * 0.5 + noise3(W[o5] * 7, W[o5 + 1] * 7, W[o5 + 2] * 7, (seed >>> 6) & 0xffff) * 0.25
       mul(base, 1 + drift * 0.1 + mot * 0.12 - (1 - limb) * smoothstep(0.86, 0.98, up) * 0.1)

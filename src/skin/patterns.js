@@ -67,7 +67,7 @@ export const PATTERNS = {
     } },
   marbling: { size: 1, color: 'mark', body: 'dorsal', about: 'Marbled: flowing dark bands of uneven width, swelling into blotches and thinning to threads',
     field(x, y, z, a, k) {
-      const s = 1 / this.size, wx = fbm3(x * s * 0.3, y * s * 0.45, z * s * 0.45, k.seed + 23, 3) * 1.1, wa = fbm3(x * s * 0.3 + 7, y * s * 0.45, z * s * 0.45, k.seed + 27, 3) * 0.9
+      const s = 1 / this.size, wx = fbm3(x * s * 0.3, y * s * 0.45, z * s * 0.45, k.seed + 23, 2) * 1.1, wa = fbm3(x * s * 0.3 + 7, y * s * 0.45, z * s * 0.45, k.seed + 27, 2) * 0.9
       const c = cells2(x * s * 0.55 + wx, a * s * 1.1 + wa, k.seed + 29, 1, C)
       const width = lerp(0.025, 0.14, smoothstep(-0.35, 0.45, noise3(x * s * 0.5, y * s * 0.5, z * s * 0.5, k.seed + 31))) * lerp(0.7, 1.4, k.coverage)
       return ((c.f2 - c.f1) - width) * this.size * 0.9
@@ -103,8 +103,8 @@ export const PATTERNS = {
     } },
   veins: { size: 0.7, color: 'mark', body: 'all', about: 'Branching thin veins',
     field(x, y, z, a, k) {
-      const s = 1 / this.size, w = fbm3(x * s * 0.4, y * s * 0.4, z * s * 0.4, k.seed + 59, 2) * 0.8
-      const v = Math.abs(fbm3(x * s * 0.5 + w, y * s + w, z * s, k.seed + 61, 3))
+      const s = 1 / this.size, w = noise3(x * s * 0.4, y * s * 0.4, z * s * 0.4, k.seed + 59) * 0.8
+      const v = Math.abs(fbm3(x * s * 0.5 + w, y * s + w, z * s, k.seed + 61, 2))
       return (v - lerp(0.025, 0.06, k.coverage)) * 0.8
     } },
   bellyLine: { size: 1, color: 'mark2', body: 'all', about: 'A sharp, wavy line between dark back and pale belly',
