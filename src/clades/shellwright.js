@@ -58,10 +58,10 @@ export default defineClade({
     'legs.splay': gene(0.75, 1.3, 1),
     'spines.count': count(0, 10, 7),
     'spines.length': gene(0.5, 1.6, 1),
-    'claw.size': gene(0.55, 1.55, 1, { axes: { robust: 0.5, ornate: 0.3 } }),
+    'claw.size': gene(0.6, 1.6, 1.15, { axes: { robust: 0.5, ornate: 0.3 } }),
     'claw.minor': gene(0.25, 0.65, 0.4, { label: 'Small claw' }),
     'claw.side': choice(['left', 'right'], 'Big claw side'),
-    'claw.gape': gene(0.05, 0.6, 0.25),
+    'claw.gape': gene(0.05, 0.8, 0.45),
     'head.size': gene(0.8, 1.25, 1),
     'eyes.size': gene(0.7, 1.45, 1),
     'eyes.count': count(4, 8, 6),
@@ -94,12 +94,12 @@ export default defineClade({
     // ---- trunk: soft underbody on the spine, prosoma in front, abdomen behind
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 4,
-      points: [[0, y0 + 0.02, Z(-0.42)], [0, y0 + 0.04, Z(-0.15)], [0, y0 + 0.03, Z(0.12)], [0, y0, Z(0.34)]],
+      points: [[0, y0 + 0.02, Z(-0.5)], [0, y0 + 0.04, Z(-0.18)], [0, y0 + 0.03, Z(0.12)], [0, y0, Z(0.34)]],
       radius: [0.12, 0.16, 0.16, 0.13].map(r => r * W), width: [1.6, 1.7, 1.6, 1.45], height: [0.95, 0.9, 0.85, 0.85], square: 0.2, blend: 0.05
     })
     // abdomen: a heavy soft sac under the cases, and the sternum where the legs meet
-    const abY = y0 - 0.03, abR = [0.33 * W, 0.17 * Math.sqrt(W * dome), Z(0.34)]
-    b.mass({ on: spine, at: [0, abY, Z(-0.2)], r: abR, rot: qEuler(-0.1, 0, 0), blend: 0.06 })
+    const abY = y0 - 0.03, abR = [0.33 * W, 0.22 * Math.sqrt(W * dome), Z(0.4)]
+    b.mass({ on: spine, at: [0, abY, Z(-0.25)], r: abR, rot: qEuler(-0.1, 0, 0), blend: 0.06 })
     b.mass({ on: spine, at: [0, y0 - 0.07, Z(0.14)], r: [0.25 * W, 0.1, Z(0.2)], blend: 0.05 })
     // folds across the belly between soft segments
     for (let i = 0; i < 5; i++) {
@@ -119,7 +119,7 @@ export default defineClade({
     })
 
     // ---- carapace: head shield and two wing cases, each its own plate with a crisp seam
-    const sh = 0.19 * dome
+    const sh = 0.22 * dome
     const shield = b.chain({
       name: 'shield', role: 'shell', on: head, at: 0,
       points: [[0, y0 + 0.08 + sh, Z(-0.02)], [0, y0 + 0.05 + sh * 0.85, Z(0.22)], [0, y0 + 0.01 + sh * 0.3, face + 0.04]],
@@ -137,8 +137,8 @@ export default defineClade({
 
     const gap = g('cases.gap')
     const cases = b.pair((s, n) => {
-      const x0 = 0.03 + 0.06 * gap, x1 = 0.06 + 0.14 * gap
-      const pts = [[s * (x0 + 0.17 * W), y0 + 0.11 + sh * 1.08, Z(0.02)], [s * (x0 + 0.21 * W), y0 + 0.12 + sh * 1.12, Z(-0.26)], [s * (x1 + 0.13 * W), y0 + 0.06 + sh * 0.75, Z(-0.56)]]
+      const x0 = 0.03 + 0.06 * gap, x1 = 0.06 + 0.14 * gap, back = Z(-0.68)
+      const pts = [[s * (x0 + 0.17 * W), y0 + 0.11 + sh * 1.08, Z(0.02)], [s * (x0 + 0.21 * W), y0 + 0.12 + sh * 1.12, Z(-0.26)], [s * (x1 + 0.13 * W), y0 + 0.06 + sh * 0.75, back]]
       return b.chain({
         name: 'case' + n, role: 'shell', on: spine, at: 0.75, joints: 1, points: pts,
         radius: [0.18 * W, 0.21 * W, 0.12 * W], width: [1.12 * rim, 1.18 * rim, 1.1], height: [0.32, 0.32, 0.38], square: 0.5, blend: 0.01,
@@ -170,15 +170,15 @@ export default defineClade({
     const yaws = pairs === 4 ? [1.0, 0.38, -0.3, -0.98] : [0.82, 0, -0.8]
     const zRoot = pairs === 4 ? [0.27, 0.13, -0.01, -0.15] : [0.25, 0.08, -0.1]
     const nSp = g('spines.count'), spL = g('spines.length') * (allo.ornament ?? 1)
-    const rf = 0.036 * thick, asym = ctx.rng('asym')
+    const rf = 0.045 * thick, asym = ctx.rng('asym')
     for (let p = 0; p < pairs; p++) b.pair((s, n) => {
       // no two legs are quite alike: a few degrees of yaw and a few percent of reach either way
       const yaw = yaws[p] + asym.range(-0.06, 0.06), out = [s * Math.cos(yaw), 0, Math.sin(yaw)]
       const reach = legL * (p === 0 ? 1.05 : p === pairs - 1 ? 1.08 : 1) * asym.range(0.96, 1.04)
       const root = [s * 0.24 * W, y0 - 0.04, Z(zRoot[p])]
       const at = (r, y) => [root[0] + out[0] * r, y, root[2] + out[2] * r]
-      const r1 = 0.12 * W, r2 = r1 + 0.22 * legL * splay, r3 = r2 + 0.3 * reach * splay, r4 = r3 + 0.1 * reach
-      const kneeY = y0 + 0.56 * arch * legL, lowY = 0.3 * legL + 0.02
+      const r1 = 0.12 * W, r2 = r1 + 0.34 * legL * splay, r3 = r2 + 0.36 * reach * splay, r4 = r3 + 0.1 * reach
+      const kneeY = y0 + 0.52 * arch * legL, lowY = 0.3 * legL + 0.02
       const joints = [root, at(r1, y0 + 0.03), at(r2, kneeY), at(r3, lowY), at(r4, 0.012)]
       // mid points bow the femur up and out, the shin out, and hook the tarsus in
       const pts = [joints[0], at(r1 * 0.55, y0 + 0.005), joints[1], at(lerp(r1, r2, 0.5) - 0.012, lerp(y0 + 0.03, kneeY, 0.5) + 0.008), joints[2],
@@ -214,9 +214,9 @@ export default defineClade({
     const chela = (s, n, k) => {
       const R = 0.135 * k * Math.sqrt(W)
       const root = [s * 0.18 * W, y0 - 0.07, Z(0.3)]
-      const elbow = [s * (0.28 + 0.28 * k), y0 + 0.03 + 0.04 * k, Z(0.32) + 0.06 * k]
-      const wrist = [s * (0.32 + 0.34 * k), y0 - 0.08 - 0.06 * k, face - 0.02 + 0.06 * k]
-      const hand = [s * (0.22 + 0.22 * k), Math.max(0.17 * k + 0.05, y0 - 0.2 - 0.22 * k), face + 0.06 + 0.26 * k]
+      const elbow = [s * (0.3 + 0.3 * k), y0 + 0.02 + 0.03 * k, Z(0.32) + 0.05 * k]
+      const wrist = [s * (0.36 + 0.36 * k), Math.max(0.2 * k + 0.08, y0 - 0.22 - 0.14 * k), face + 0.02 * k]
+      const hand = mad(wrist, norm([-s * 0.62, -0.14, 0.77]), 0.42 * k)
       const pts = [root, elbow, wrist, hand]
       const arm = b.chain({
         name: 'claw' + n, role: 'arm', order: 9, on: spine, at: 0.95, points: pts,
@@ -236,7 +236,7 @@ export default defineClade({
       }
       // the blades: a fixed pollex from the bottom of the palm, the dactyl hinged above it, both broad,
       // curved towards each other and set with blunt crushing molars along the bite
-      const gape = g('claw.gape') * 0.6, fl = 1.25 * pl
+      const gape = g('claw.gape') * 0.6, fl = 1.4 * pl
       const fixBase = mad(mad(hand, palmUp, -0.45 * R), palmDir, -0.03)
       const fd = norm(add(add(palmDir, scale(palmUp, -0.1)), scale(inward, 0.22)))
       const dBase = mad(mad(hand, palmUp, 0.55 * R), palmDir, -0.04)
@@ -251,7 +251,7 @@ export default defineClade({
       // knuckles at the dactyl hinge and the wrist
       b.mass({ on: arm, at: mad(hand, palmUp, 0.5 * R), r: 0.34 * R, blend: 0.03 * k })
       b.mass({ on: arm, at: wrist, r: 0.42 * R, blend: 0.03 * k })
-      return { arm, dactyl, tip: mad(mix(fixBase, dBase, 0.5), fd, fl * 0.9) }
+      return { arm, dactyl, tip: mad(mix(fixBase, dBase, 0.5), fd, fl * 0.55) }
     }
     const kBig = g('claw.size') * (1 - (allo.young ?? 0) * 0.3), kSmall = kBig * g('claw.minor')
     const major = chela(big, big > 0 ? '.L' : '.R', kBig)
