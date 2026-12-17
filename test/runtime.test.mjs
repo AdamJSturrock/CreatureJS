@@ -148,3 +148,14 @@ test('a voice player hears the creature', () => {
   assert.equal(heard.length, 1, 'silenced')
   c.dispose()
 })
+
+test('every material reads at most 8 vertex buffers (the WebGPU limit)', () => {
+  const g = beast.mesh.geometry, A = g.attributes
+  const buffers = names => new Set(names.map(k => A[k].isInterleavedBufferAttribute ? A[k].data : A[k])).size
+  const surface = ['groundColor', 'patternColor', 'surface', 'field', 'chart', 'relief', 'xtra']
+  for (const k of surface) assert.ok(A[k], `missing ${k}`)
+  assert.ok(buffers(['position', 'normal', 'skinIndex', 'skinWeight', ...surface]) <= 8, 'body material')
+  assert.ok(buffers(['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'chainT', 'field']) <= 8, 'eye material')
+  // Positive control: without interleaving the body would need eleven.
+  assert.equal(['position', 'normal', 'skinIndex', 'skinWeight', ...surface].length, 11)
+})

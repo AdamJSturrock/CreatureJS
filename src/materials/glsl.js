@@ -115,9 +115,10 @@ void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, floa
   float m = xXtra.z;
   vec2 ca = xChart.xy * rep, cb = xChart.zw * rep;
   vec4 na = texture2D(nm, ca), nb = texture2D(nm, cb), ea = texture2D(em, ca), eb = texture2D(em, cb);
-  // Texels under one pixel: past about two, the relief is finer than the screen and becomes roughness.
+  // Texels under one pixel. Mipmaps already average the relief as it shrinks; the slope variance they average away
+  // widens the highlight, and only where whole features are far below a pixel does the relief fade out.
   float fp = max(length(fwidth(ca)), length(fwidth(cb))) * size;
-  float keep = 1.0 - smoothstep(1.0, 4.0, fp);
+  float keep = 1.0 - smoothstep(24.0, 160.0, fp), lost = smoothstep(1.0, 24.0, fp);
   vec2 ta = na.xy * 2.0 - 1.0, tb = nb.xy * 2.0 - 1.0;
   xDN += mix(ta.x * TA + ta.y * BA, tb.x * TB + tb.y * BB, m) * amt * keep;
   vec4 n = mix(na, nb, m), e = mix(ea, eb, m);
@@ -125,7 +126,7 @@ void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, floa
   xTint *= 1.0 + (e.g - 0.5) * 0.6 * amt;
   xRough += (e.r - 0.5) * 0.5 * amt;
   // The slope variance the pixel no longer resolves widens the highlight (on alpha = roughness squared).
-  xVar += amt * (1.0 - keep) * 0.06;
+  xVar += amt * lost * 0.06;
   xTrans += e.a * amt;
   xFine += amt * keep;
 }
@@ -182,7 +183,7 @@ const FRAG_COLOR = /* glsl */`
     xDN += normalize(abs(det) * N0 - sign(det) * (dHx * R1 + dHy * R2)) - N0;
     vec4 t = tw.x * tx + tw.y * ty + tw.z * tz;
     xShade *= mix(1.0, 0.3 + 0.7 * t.w, amt);
-    xVar += amt * smoothstep(1.0, 4.0, length(fwidth(p)) * uMapSize.x) * 0.06;
+    xVar += amt * smoothstep(1.0, 24.0, length(fwidth(p)) * uMapSize.x) * 0.06;
   }
 #endif
 #if DETAIL_KIND > 0

@@ -70,8 +70,10 @@ function surfaceNodes(mat, look, u, kind) {
       const amt = float(l.depth).mul(dot(relief.xyz, ONE_HOT(l.mask)))
       const ca = chart.xy.mul(l.repeat), cb = chart.zw.mul(l.repeat)
       const na = texture(l.tex.normal, ca), nb = texture(l.tex.normal, cb), ea = texture(l.tex.extra, ca), eb = texture(l.tex.extra, cb)
-      // Texels under one pixel: past about two, the relief is finer than the screen and becomes roughness.
-      const keep = float(1).sub(smoothstep(1, 4, max(length(fwidth(ca)), length(fwidth(cb))).mul(l.tex.size)))
+      // Texels under one pixel. Mipmaps already average the relief as it shrinks; the slope variance they average away
+      // widens the highlight, and only where whole features are far below a pixel does the relief fade out. Same in glsl.js.
+      const fp = max(length(fwidth(ca)), length(fwidth(cb))).mul(l.tex.size)
+      const keep = float(1).sub(smoothstep(24, 160, fp)), lost = smoothstep(1, 24, fp)
       const ta = na.xy.mul(2).sub(1), tb = nb.xy.mul(2).sub(1)
       dn = dn.add(mix(TA.mul(ta.x).add(BA.mul(ta.y)), TB.mul(tb.x).add(BB.mul(tb.y)), share).mul(amt.mul(keep)))
       const n = mix(na, nb, share), e = mix(ea, eb, share)
@@ -79,7 +81,7 @@ function surfaceNodes(mat, look, u, kind) {
       tint = tint.mul(e.y.sub(0.5).mul(0.6).mul(amt).add(1))
       rough = rough.add(e.x.sub(0.5).mul(0.5).mul(amt))
       // The slope variance the pixel no longer resolves widens the highlight (on alpha = roughness squared).
-      vari = vari.add(amt.mul(float(1).sub(keep)).mul(0.06))
+      vari = vari.add(amt.mul(lost).mul(0.06))
       trans = trans.add(e.w.mul(amt))
       fine = fine.add(amt.mul(keep))
     }
@@ -98,7 +100,7 @@ function surfaceNodes(mat, look, u, kind) {
     dn = dn.add(normalize(det.abs().mul(N0).sub(det.sign().mul(dHx.mul(R1).add(dHy.mul(R2))))).sub(N0))
     const t = tx.mul(tw.x).add(ty.mul(tw.y)).add(tz.mul(tw.z))
     shade = shade.mul(mix(float(1), t.w.mul(0.7).add(0.3), amt))
-    vari = vari.add(amt.mul(smoothstep(1, 4, length(fwidth(p)).mul(layers[0].tex.size))).mul(0.06))
+    vari = vari.add(amt.mul(smoothstep(1, 24, length(fwidth(p)).mul(layers[0].tex.size))).mul(0.06))
   } else if (kind === 'hard') {
     // Hard parts with no relief map at all: a fine procedural relief in bind space, carried to screen space by the chain rule.
     const relief3 = RELIEF[DETAIL_KINDS.pores], q = pb.mul(look.body.detailScale * 1.8)

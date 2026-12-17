@@ -2,7 +2,7 @@
 // identity bind rotation driven by Motion, sockets, hit capsules and materials
 // chosen to suit the renderer.
 
-import { Group, Object3D, SkinnedMesh, Skeleton, Bone, BufferGeometry, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Matrix4, Vector3, Quaternion, Sphere } from 'three'
+import { Group, Object3D, SkinnedMesh, Skeleton, Bone, BufferGeometry, BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Matrix4, Vector3, Quaternion, Sphere } from 'three'
 import { resolveGenome, grow } from '../genome/genome.js'
 import '../clades/index.js'
 import { buildBody } from '../body/build.js'
@@ -64,8 +64,19 @@ export function buildGeometry(plan, quality = 'game') {
   // Horns, claws and teeth carry their own around-and-along chart for the hard relief (growth rings).
   const hard = skin.hardRelief ?? skin.material?.hardRelief
   if (hard && n === mesh.count) hardCharts(plan, mesh, chart, named.relief[0], featuresOf(hard.map) * hard.size)
-  for (const k in named) g.setAttribute(k, new BufferAttribute(named[k][0], named[k][1]))
-  g.setAttribute('chart', new BufferAttribute(chart, 4))
+  // The surface channels travel in one interleaved buffer: WebGPU allows only 8 vertex buffers per draw.
+  named.chart = [chart, 4]
+  const packed = ['groundColor', 'patternColor', 'surface', 'field', 'chart', 'relief', 'xtra'], stride = packed.reduce((s, k) => s + named[k][1], 0)
+  const inter = new Float32Array(n * stride)
+  let off = 0
+  const buffer = new InterleavedBuffer(inter, stride)
+  for (const k of packed) {
+    const [a, size] = named[k]
+    for (let v = 0; v < n; v++) for (let c = 0; c < size; c++) inter[v * stride + off + c] = a[v * size + c]
+    g.setAttribute(k, new InterleavedBufferAttribute(buffer, size, off))
+    off += size
+  }
+  for (const k in named) if (!packed.includes(k)) g.setAttribute(k, new BufferAttribute(named[k][0], named[k][1]))
   // Reorder triangles so merged slots sit together, one group per draw.
   const bySlot = new Map(mesh.groups.map(gr => [gr.slot, index.subarray(gr.start, gr.start + gr.count)]))
   const ordered = new (n > 65535 ? Uint32Array : Uint16Array)(index.length)
