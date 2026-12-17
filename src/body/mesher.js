@@ -287,7 +287,7 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   time.extract = performance.now() - T0 - time.sample
 
   // Slide vertices on to the surface, even out their spacing, and slide again.
-  const n = cells.length, N = new Float64Array(n * 3), grad = [0, 0, 0], eps = h * 0.25
+  const n = cells.length, N = new Float64Array(n * 3), P0 = Float64Array.from(P), grad = [0, 0, 0], eps = h * 0.25
   const project = v => {
     const work = g.leaves[cells[v].id].work, o = v * 3
     field.normal(P[o], P[o + 1], P[o + 2], eps, work, grad)
@@ -364,6 +364,29 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     const a = quads[q], b = quads[q + 1], c = quads[q + 2], e = quads[q + 3]
     const q2 = (u, v) => (P[u * 3] - P[v * 3]) ** 2 + (P[u * 3 + 1] - P[v * 3 + 1]) ** 2 + (P[u * 3 + 2] - P[v * 3 + 2]) ** 2
     if (q2(a, c) <= q2(b, e)) tris.push(a, b, c, a, c, e); else tris.push(a, b, e, b, c, e)
+  }
+  // Where a coarse grid folds the skin (a mouth smaller than a cell), the field's normal can face
+  // against the triangles. There the normal follows the faces round the vertex instead.
+  const fold = new Float64Array(n * 3), bad = new Uint8Array(n)
+  const flipped = t => {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2]
+    const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx
+    return fx * (N[a] + N[b] + N[c]) + fy * (N[a + 1] + N[b + 1] + N[c + 1]) + fz * (N[a + 2] + N[b + 2] + N[c + 2]) < 0
+  }
+  // Folded triangles first go back to where surface nets put their corners, which rarely folds.
+  for (let t = 0; t < tris.length; t += 3) if (flipped(t)) for (let e = 0; e < 3; e++) { const o = tris[t + e] * 3; P[o] = P0[o]; P[o + 1] = P0[o + 1]; P[o + 2] = P0[o + 2] }
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2]
+    const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx
+    let m = 0
+    for (const o of [a, b, c]) { fold[o] += fx; fold[o + 1] += fy; fold[o + 2] += fz; m += fx * N[o] + fy * N[o + 1] + fz * N[o + 2] }
+    if (m < 0) { bad[a / 3] = 1; bad[b / 3] = 1; bad[c / 3] = 1 }
+  }
+  for (let v = 0; v < n; v++) if (bad[v]) {
+    const o = v * 3, l = Math.hypot(fold[o], fold[o + 1], fold[o + 2])
+    if (l > 0) { N[o] = fold[o] / l; N[o + 1] = fold[o + 1] / l; N[o + 2] = fold[o + 2] / l }
   }
   const copies = unpinch(tris, n, P), total = n + copies.length, V = []
   for (let v = 0; v < total; v++) {

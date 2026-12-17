@@ -27,10 +27,11 @@ export function meshProblems(mesh, joints, plan = null) {
     const a = mesh.index[i], b = mesh.index[i + 1], c = mesh.index[i + 2]
     if (mesh.part[a] < 0 && mesh.part[b] < 0 && mesh.part[c] < 0) tris.push(a, b, c)
   }
-  // Weld by position: tubes repeat the seam vertex for their texture coordinates.
+  // Weld repeats: tube seams and chart borders repeat a vertex with the same position and normal.
+  // Two sides of a thin sheet may meet at a point, but they face opposite ways, so they stay apart.
   const key = new Map(), id = new Int32Array(n)
-  const q = x => Math.round(x * 1e5)
-  for (let v = 0; v < n; v++) { const k = `${q(P[v * 3])},${q(P[v * 3 + 1])},${q(P[v * 3 + 2])}`; let i = key.get(k); if (i === undefined) key.set(k, i = key.size); id[v] = i }
+  const q = x => Math.round(x * 1e5), r = x => Math.round(x * 2)
+  for (let v = 0; v < n; v++) { const k = `${q(P[v * 3])},${q(P[v * 3 + 1])},${q(P[v * 3 + 2])},${r(N[v * 3])},${r(N[v * 3 + 1])},${r(N[v * 3 + 2])}`; let i = key.get(k); if (i === undefined) key.set(k, i = key.size); id[v] = i }
   const edges = new Map()
   let open = 0, twisted = 0, inward = 0, volume = 0, faces = 0
   for (let t = 0; t < tris.length; t += 3) {
