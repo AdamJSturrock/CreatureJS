@@ -159,7 +159,7 @@ test('survey flags a head with its eyes taken away and a body painted the backdr
 })
 
 test('gate: a torus has a tunnel and a sphere none; a cat runs about 10 m/s; a pigeon beats about 6 Hz', async () => {
-  const { topology, topSpeed, wingbeat } = await import('../tools/gate.mjs')
+  const { topology, topSpeed, wingbeat, cruiseSpeed } = await import('../tools/gate.mjs')
   const torus = (R = 1, r = 0.35, nu = 48, nv = 24) => {
     const pos = [], idx = []
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
@@ -179,6 +179,9 @@ test('gate: a torus has a tunnel and a sphere none; a cat runs about 10 m/s; a p
   const cat = topSpeed(4)
   assert.ok(cat > 8 && cat < 12, `cat ${cat}`)
   assert.ok(topSpeed(6000) < topSpeed(100), 'the largest are not the fastest')
+  const cruise = cruiseSpeed(0.35)
+  assert.ok(cruise > 11 && cruise < 18, `pigeon cruise ${cruise}`)
+  assert.ok(cruiseSpeed(700) > cruiseSpeed(1), 'heavy fliers must fly faster')
   const pigeon = wingbeat(0.35, 0.65, 0.065)
   assert.ok(pigeon > 4 && pigeon < 9, `pigeon ${pigeon}`)
 })

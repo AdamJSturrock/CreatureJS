@@ -32,6 +32,9 @@ export const NAME = { 1: 'one piece', 2: 'no tearing', 3: 'eyes and mouth', 4: '
 // Hirt et al. 2017, Nature Ecology & Evolution 1, 1116: top speed v = a M^b (1 - exp(-h M^i)), km/h, M in kg.
 const HIRT = { run: [25.5, 0.26, 22, -0.6], fly: [142.8, 0.24, 2.4, -0.72], swim: [11.2, 0.36, 19.5, -0.56] }
 export const topSpeed = (mass, mode = 'run') => { const [a, b, h, i] = HIRT[mode]; return a * mass ** b * (1 - Math.exp(-h * mass ** i)) / 3.6 }
+// Cruise speed of a flier from its weight (Tennekes, The Simple Science of Flight): wing loading
+// W/S ~ 47 W^(1/3) N/m^2, and V = sqrt(2 (W/S) / (rho C_L)) with C_L ~ 0.6. A pigeon: about 14 m/s.
+export const cruiseSpeed = (mass, g = 9.81, rho = 1.23) => { const W = mass * g; return Math.sqrt(2 * 47 * W ** (1 / 3) / (rho * 0.6)) }
 // Pennycuick (2008, Modelling the flying bird): wingbeat f = m^3/8 g^1/2 b^-23/24 S^-1/3 rho^-3/8.
 export const wingbeat = (mass, span, area, g = 9.81, rho = 1.23) => mass ** 0.375 * g ** 0.5 * span ** (-23 / 24) * area ** (-1 / 3) * rho ** -0.375
 
@@ -185,10 +188,14 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
     const mass = (topology(mesh, plan).volume || topology(mesh).volume) * 1000, mo = m ?? motion()
     num.mass = +mass.toPrecision(3)
     if (mo && mass > 0) {
-      const g = mo.gears ?? {}, fast = g.run ?? g.trot ?? g.walk ?? 0, mode = flier ? 'fly' : swimmer ? 'swim' : 'run', top = topSpeed(mass, mode)
+      // bells pulse like jellyfish, legless bodies slither like snakes: both well below runners and fish of their mass
+      const bell = plan.chains.some(c => c.role === 'bell'), legless = !plan.chains.some(c => c.role === 'leg' || c.role === 'arm' || c.role === 'tentacle')
+      const g = mo.gears ?? {}, fast = g.run ?? g.trot ?? g.walk ?? 0, mode = flier ? 'fly' : bell ? 'jet' : swimmer ? 'swim' : legless ? 'slither' : 'run'
+      // fliers are held to cruise speed for their weight; Hirt's flight curve is a top speed and falls for heavy fliers
+      const top = mode === 'fly' ? cruiseSpeed(mass) : topSpeed(mass, mode === 'jet' ? 'swim' : mode === 'slither' ? 'run' : mode)
       num.speed = { run: +fast.toFixed(2), top: +top.toFixed(2), mode }
-      const [lo, hi] = mode === 'run' ? [0.35, 1.3] : mode === 'fly' ? [0.2, 1.1] : [0.2, 1.2]
-      if (want(5) && (fast < lo * top || fast > hi * top)) fail(5, `${mode === 'fly' ? 'cruises' : mode === 'swim' ? 'swims' : 'runs'} at ${fast.toFixed(1)} m/s; animals of ${mass < 1 ? (mass * 1000).toFixed(0) + ' g' : mass.toFixed(1) + ' kg'} reach about ${top.toFixed(1)}`)
+      const [lo, hi] = { run: [0.35, 1.3], fly: [0.5, 1.6], swim: [0.2, 1.2], slither: [0.08, 0.8], jet: [0.02, 0.6] }[mode]
+      if (want(5) && (fast < lo * top || fast > hi * top)) fail(5, `${{ fly: 'cruises', swim: 'swims', jet: 'pulses along', slither: 'slithers', run: 'runs' }[mode]} at ${fast.toFixed(1)} m/s; animals of ${mass < 1 ? (mass * 1000).toFixed(0) + ' g' : mass.toFixed(1) + ' kg'} ${mode === 'fly' ? 'cruise' : 'reach'} about ${top.toFixed(1)}; ${lo} to ${hi} of that suits it`)
       if (want(5) && mode === 'run' && plan.contacts?.length) {
         // stride against leg length (sum of the leg's segments): walkers about 1, gallopers up to 7 or 8 (cheetah, greyhound)
         const legs = plan.chains.filter(c => c.role === 'leg'), segs = c => c.points.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - c.points[i][0], p[1] - c.points[i][1], p[2] - c.points[i][2]), 0)
@@ -287,7 +294,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const summary = `${label}${only ? ` (gates ${only.join(',')} only)` : ''}: ${passed} of ${results.length} pass | fails by gate: ${Object.keys(NAME).filter(g => !only || only.includes(+g)).map(g => `${g} ${NAME[g]} ${per[g] ?? 0}`).join(', ')}`
   console.log('\n' + summary + ` (${((performance.now() - t0) / 1000).toFixed(0)} s)`)
   // the failures, drawn
-  const dir = `${homedir()}/xeno/out/gate`, out = args.out ?? `${dir}/gate-${args.families ? 'families' : from}.png`
+  const dir = `${homedir()}/xeno/out/gate`, out = args.out ?? `${dir}/gate-${args.families ? 'families' : from}${only ? '-gates' + only.join('') : ''}.png`
   mkdirSync(dirname(out), { recursive: true })
   if (tiles.length) {
     const cols = Math.min(6, tiles.length), rows = Math.ceil(tiles.length / cols), SW = TW * cols, SH = TH * rows, rgb = new Uint8Array(SW * SH * 3).fill(28)
