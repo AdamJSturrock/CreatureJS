@@ -59,6 +59,12 @@ export function paint(plan, mesh, opts = {}) {
   const pal = palette({ scheme: skin.scheme, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
   const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
   const layers = chooseLayers(skin, pal, seed)
+  // Young animals wear pale juvenile spots that fade as they grow; elders grizzle and their marks fade.
+  const young = clamp(plan.allo?.young ?? 0), elder = clamp(plan.allo?.elder ?? 0)
+  if (young > 0.15 && skin.juvenile !== false) {
+    const spots = layerSpec({ kind: 'spots', color: 'mark2', coverage: 0.15 + 0.45 * young, size: 0.75 }, seed, 7)
+    if (layers.length < 2) layers.push(spots); else layers[1] = spots
+  }
   for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.85; l.color = 'glow' }
   if (pal.flags.markGlow) for (const l of layers) if (l.kind === 'reticulated' || l.kind === 'veins') { l.glow = pal.flags.markGlow; l.invert = l.kind === 'reticulated' }
 
@@ -120,6 +126,7 @@ export function paint(plan, mesh, opts = {}) {
         mixTo(tmp, G.extremity, smoothstep(0.8, 1, ext))
         mixTo(base, tmp, limb * smoothstep(0.15, 0.6, ext))
       }
+      if (elder > 0 && ext > 0.45) { mixTo(base, G.callus, elder * smoothstep(0.45, 0.9, ext) * 0.45) }
       if (limb < 1 && ext > 0.6) mixTo(base, G.extremity, (1 - limb) * smoothstep(0.82, 1.02, ext) * (flat ? 0.3 : 0.55) * (1 - ventralW * 0.6))
       // Slow colour drift so large areas never look flat.
       const drift = fbm3(px * nf, py * nf, pz * nf, seed & 0xffff, 2)
@@ -141,7 +148,7 @@ export function paint(plan, mesh, opts = {}) {
           if (sharp.some(l => l.kind === 'ocelli')) { set(tmp, G.accent); mixTo(tmp, G.mark2, 0.35); mixTo(base, tmp, inner * 0.85) }
           else { set(tmp, base); mixTo(tmp, mark, 0.4); mixTo(tmp, G.accent, 0.12); mixTo(base, tmp, inner) }
         }
-        pmask = pat.mask[v]
+        pmask = pat.mask[v] * (1 - elder * 0.35)
         patternGlow[v] = f < 0.4 ? sharp[li]?.glow ?? 0 : 0
       } else set(mark, base)
       pattern[v] = f

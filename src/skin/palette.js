@@ -140,7 +140,8 @@ const starOf = planet => planet?.light?.star ?? planet?.star ?? planet?.world?.l
 
 /**
  * Build a palette.
- * opts: scheme (name, or omitted for a seeded pick), hueShift (degrees), planet ({ blood, star } and so on),
+ * opts: scheme (name, or omitted for a seeded pick), hueShift (degrees), planet (a planet record from
+ *       src/genome/planet.js: ancestry.blood, glow and soil hues, mods.dark; or simply { blood, star }),
  *       seed (number or string), medium, niche, vary (0 no seeded variation, 1 default), roles (hex overrides).
  * Returns { scheme, about, patterns, lch, roles (hex), linear (linear rgb), flags }.
  */
@@ -151,6 +152,7 @@ export function palette(opts = {}) {
   const S = SCHEMES[scheme], j = rng.fork('jitter')
   const shift = (opts.hueShift ?? 0) + j.bell() * 3 * vary, lMul = 1 + j.bell() * 0.035 * vary, cMul = 1 + j.bell() * 0.1 * vary
   const star = starOf(opts.planet), blood = bloodHue(opts.planet)
+  const dark = clamp(opts.planet?.mods?.dark ?? opts.planet?.ancestry?.tone?.dark ?? (star === 'red' || star === 'M' ? 0.9 : star === 'blue' || star === 'B' || star === 'O' ? -0.9 : 0), -1, 1)
   const lch = {}
   const take = (role, v) => {
     if (!v) return null
@@ -158,8 +160,10 @@ export function palette(opts = {}) {
     H = wrap(H + shift)
     L = clamp(L * (role === 'accent' || role === 'glow' ? 1 : lMul), 0.08, 0.96)
     if (BODY.includes(role) || role === 'mark' || role === 'mark2') C *= cMul
-    if (star === 'red' || star === 'M') { if (BODY.includes(role)) { L *= 0.84; C *= 0.9 } }
-    else if (star === 'blue' || star === 'B' || star === 'O') { if (BODY.includes(role)) { L = lerp(L, 0.95, 0.14); C *= 0.82 } }
+    // Dim red stars breed dark skins, blue giants pale ones (planet.mods.dark, -1 pale .. 1 dark).
+    if (BODY.includes(role)) {
+      if (dark > 0) { L *= 1 - dark * 0.18; C *= 1 - dark * 0.1 } else if (dark < 0) { L = lerp(L, 0.95, -dark * 0.16); C *= 1 + dark * 0.2 }
+    }
     return [L, C, H]
   }
   for (const r of ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'mark', 'mark2', 'accent', 'hard', 'hardTip', 'iris', 'sclera']) lch[r] = take(r, S[r])
