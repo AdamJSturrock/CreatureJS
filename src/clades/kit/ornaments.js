@@ -41,7 +41,7 @@ export function horns(b, o, ctx) {
  * o: on, from, to (t), height (in units of the chain's radius), thin, overhang, rake (sweeps the top back)
  */
 export function crest(b, o, ctx) {
-  const { on, from = 0.1, to = 0.95, height = 1.4, thin = 0.18, overhang = 0.4, rake = 0.6, shape = 'rise' } = o
+  const { on, from = 0.1, to = 0.95, height = 2.2, thin = 0.16, overhang = 0.7, rake = 0.6, shape = 'rise' } = o
   const n = 7, g = grow(ctx)
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1), t = lerp(from, to, f), c = on.frame(t), r = on.radiusAt(t) * on.heightAt(t)
@@ -65,36 +65,23 @@ export function spines(b, o, ctx) {
   }
 }
 
-/** A dorsal sail: tall spines joined by a web of skin. o: on, from, to, count, height (builder units) */
+/** A dorsal sail: a pleated fin of skin on rays along the back. o: on, from, to, height (builder units), rays, lean */
 export function sail(b, o, ctx) {
-  const { on, from = 0.25, to = 0.85, count = 9, height = 0.3, lean = -0.35, web = 0.8 } = o, g = grow(ctx)
-  const tops = []
-  for (let i = 0; i < count; i++) {
-    const f = i / (count - 1), t = lerp(from, to, f), c = on.frame(t), r = on.radiusAt(t) * on.heightAt(t)
-    const h = height * Math.sin((0.1 + f * 0.8) * Math.PI) ** 0.7 * g, d = norm(add(c.up, scale(c.dir, lean)))
-    b.part('spine', { on, t, theta: 0, length: h * 1.05, radius: h * 0.035 + 0.003, lean: 0, dir: d, curve: 0.15, flat: 0.7 })
-    tops.push({ base: mad(skinHit(b, [on], c.pos, c.up, r * 8), c.up, -r * 0.15), d, h, c, r })
-  }
-  // web: thin sheets between the spines, lower than the spines so the tips stand clear
-  for (let i = 0; i < tops.length - 1; i++) {
-    const A = tops[i], B = tops[i + 1], h = Math.min(A.h, B.h) * web, mid = mad(scale(add(A.base, B.base), 0.5), norm(add(A.d, B.d)), h * 0.45)
-    b.mass({ on, shape: 'box', at: mid, r: [A.r * 0.13, h * 0.47, len(sub(B.base, A.base)) * 0.58], rot: qLook(norm(sub(B.base, A.base)), norm(add(A.d, B.d))), round: A.r * 0.12, blend: A.r * 0.1 })
-  }
+  const { on, from = 0.2, to = 0.88, height = 0.3, rays, lean = 0.35, scallop = 0.16, shape = 'arch' } = o, g = grow(ctx)
+  const h = height * g, env = shape === 'arch' ? [0.25, 0.75, 1, 0.85, 0.45] : shape === 'rise' ? [0.2, 0.45, 0.7, 0.95, 1] : [1, 0.95, 0.8, 0.55, 0.25]
+  b.part('fin', { on, from, to, theta: 0, height: env.map(k => k * h), rays: rays ?? 11, lean, scallop, pleats: 0, thickness: 0.006 })
 }
 
-/** Overlapping armour plates down the back, in one row or alternating pairs. o: on, from, to, count, size, pairs */
+/** Overlapping armour plates down the back, in one row or two. o: on, from, to, count, size (builder units), pairs, keel */
 export function plates(b, o, ctx) {
-  const { on, from = 0.05, to = 0.95, count = 8, size = 0.12, pairs = false, lean = -1.2 } = o, g = grow(ctx)
-  for (let i = 0; i < count; i++) {
-    const f = i / (count - 1), env = Math.sin((0.12 + f * 0.76) * Math.PI)
-    const th = pairs ? (i % 2 ? 0.28 : -0.28) : 0
-    b.part('spine', { on, t: lerp(from, to, f), theta: th, length: size * env * g, radius: size * env * g * 0.55, flat: 0.16, lean, curve: 0.25, blunt: 0.35, thin: -0.3, keel: 0 })
-  }
+  const { on, from = 0.08, to = 0.92, count = 8, size = 0.12, pairs = false, keel = 0.6, tilt = 0.6 } = o, g = grow(ctx)
+  const len = [0.6, 0.9, 1, 0.9, 0.6].map(k => k * size * g)
+  for (const th of pairs ? [0.32, -0.32] : [0]) b.part('plateRow', { on, from, to, count, theta: th, length: len, width: len.map(v => v * 0.9), thickness: len.map(v => v * 0.14), keel, tilt, overlap: 0.25 })
 }
 
 /** An inflatable throat sac with pleats. o: on (neck or head), t, size (builder units) */
 export function throatSac(b, o, ctx) {
-  const { on, t = 0.4, size = 0.12, pleats = 5 } = o, c = on.frame(t), r = on.radiusAt(t) * on.heightAt(t)
+  const { on, t = 0.6, size = 0.16, pleats = 5 } = o, c = on.frame(t), r = on.radiusAt(t) * on.heightAt(t)
   const at = mad(c.pos, c.up, -r * 0.7 - size * 0.45), s = size * grow(ctx)
   b.mass({ on, at, r: [s * 0.85, s * 0.75, s * 1.1], rot: qLook(c.dir, c.up), blend: s * 0.35 })
   for (let i = 0; i < pleats; i++) {
@@ -114,16 +101,16 @@ export function dewlap(b, o, ctx) {
   }
 }
 
-/** A mane of long quills along the top of the neck and back. o: on, from, to, length (builder units), rows */
+/** A mane of locks along the top of the neck and back. o: on, from, to, length (builder units), spread */
 export function mane(b, o, ctx) {
-  const { on, from = 0.05, to = 0.95, length = 0.14, rows = 3, count = 12, spread = 0.8 } = o
-  b.part('quills', { on, from, to, rows, count, spread, length: length * grow(ctx), radius: length * 0.03, lean: -1.25, fan: 0.4, curve: 0.5, jitter: 0.35 })
+  const { on, from = 0.05, to = 0.95, length = 0.22, spread = 1.3, droop = 0.4, lift = 0.6 } = o
+  b.part('tuft', { on, from, to, theta: 0, spread, length: [length * 0.7, length, length * 0.85].map(v => v * grow(ctx)), lift, droop, curl: 0.3, clump: 0.6, jitter: 0.3 })
 }
 
-/** A collar of quills round a chain, like a lion's ruff or a frilled collar. o: on, t, length (builder units) */
+/** A frilled collar round a chain, standing out and leaning towards the head. o: on, t, length (builder units), span, rays */
 export function ruff(b, o, ctx) {
-  const { on, t = 0.1, length = 0.12, count = 14, rows = 2 } = o
-  b.part('quills', { on, from: Math.max(0, t - 0.06), to: t + 0.06, rows: count, count: rows, spread: Math.PI * 1.7, length: length * grow(ctx), radius: length * 0.05, lean: -0.6, fan: 0.9, curve: 0.3, jitter: 0.2 })
+  const { on, t = 0.15, length = 0.12, span = 4.2, rays = 11, tilt = 0.5 } = o
+  b.part('frill', { on, t, span, theta: 0, length: length * grow(ctx), rays, tilt, scallop: 0.2 })
 }
 
 /**
@@ -161,7 +148,7 @@ export function dress(b, items, ctx) {
     const { kind, tier: _, ...o } = it
     if (it.kind === 'horns') o.size = (it.size ?? 1) * k
     for (const key of ['length', 'height', 'depth']) if (typeof o[key] === 'number') o[key] *= k
-    if (it.kind === 'plates' || it.kind === 'throatSac' || it.kind === 'glow') o.size = (it.size ?? (it.kind === 'glow' ? 0.02 : 0.12)) * k
+    if (it.kind === 'plates' || it.kind === 'throatSac' || it.kind === 'glow') o.size = (it.size ?? { glow: 0.02, plates: 0.12, throatSac: 0.16 }[it.kind]) * k
     fn(b, o, ctx)
     return { kind: it.kind, tier, scale: k }
   })

@@ -72,6 +72,20 @@ function fleshToe(b, f, at, dir, { len: tl, rad, claw, curve, nail = false, hard
   f.toes.push({ base: at, tip: end, dir })
 }
 
+// Toes as chains, for slender feet where flesh toes would be lost at coarse detail, and for webs.
+function toeChains(b, f, { n, tl, tr, spread, claw, curve }) {
+  const { chain, L } = f, thin = tr < 0.012 * L, out = []
+  for (let i = 0; i < n; i++) {
+    const d = fan(f, i, n, spread), mid = n > 2 ? 1 - Math.abs(i - (n - 1) / 2) / ((n - 1) / 2) * 0.35 : 1, l = tl * mid
+    const a = mad([f.tip[0], f.g + tr * 1.1, f.tip[2]], d, f.r * 0.25), k = mad([a[0], f.g + tr * 1.0, a[2]], d, l * 0.55), e = mad([k[0], f.g + tr * 0.7, k[2]], d, l * 0.45)
+    const toe = b.chain({ name: `${chain.name.slice(0, -2)}.toe${i}${chain.name.slice(-2)}`, role: 'digit', on: chain, at: 1, points: [a, k, e], radius: [tr, tr * 0.8, tr * 0.55], blend: tr * 0.7, build: thin ? 'sweep' : 'field', height: 0.85, limits: [{ max: 0.4 }, { axis: norm(cross(d, [0, 1, 0])), min: -0.3, max: 1 }] })
+    if (claw > 0) b.part('claw', { on: toe, at: mad(e, [0, 1, 0], tr * 0.1), dir: norm(add(d, [0, -0.2, 0])), bend: [0, -1, 0], length: tr * claw * 1.4, radius: tr * 0.6, curve, joint: toe.tip })
+    f.toes.push({ base: a, tip: e, dir: d, chain: toe })
+    out.push(toe)
+  }
+  return out
+}
+
 // a paw: a heel pad, a row of toes on an arc with grooves between them, and a dewclaw
 function paw(b, f, { n, tr, tl, ahead, pad = 1, claw, curve, nail = false }) {
   const { r } = f, gap = tr * 1.95, xs = []
@@ -90,13 +104,15 @@ function paw(b, f, { n, tr, tl, ahead, pad = 1, claw, curve, nail = false }) {
 
 const BUILD = {
   clawed(b, f) {
-    const { p, r } = f, n = Math.round(p.toes), tr = r * 0.46 * Math.min(1, 4 / n) ** 0.5
+    const { p, r, L } = f, n = Math.round(p.toes), tr = r * 0.46 * Math.min(1, 4 / n) ** 0.5
+    if (tr < 0.012 * L) return void toeChains(b, f, { n, tl: r * 2.6 * p.toe, tr: Math.max(tr * 0.8, 0.004 * L), spread: p.spread * 1.3, claw: p.claw, curve: p.curve })
     paw(b, f, { n, tr, tl: r * 1.15 * p.toe, ahead: r * 0.35, claw: p.claw * 1.15, curve: p.curve })
     // the dewclaw, high on the inside
     b.mass({ on: f.chain, at: mad(mad(f.ball, f.lat, -r * 0.85), [0, 1, 0], r * 0.5), r: r * 0.28, blend: r * 0.15 })
   },
   padded(b, f) {
-    const { p, r } = f, n = Math.round(p.toes), tr = r * 0.5 * Math.min(1, 4 / n) ** 0.5
+    const { p, r, L } = f, n = Math.round(p.toes), tr = r * 0.5 * Math.min(1, 4 / n) ** 0.5
+    if (tr < 0.012 * L) return void toeChains(b, f, { n, tl: r * 2 * p.toe, tr: Math.max(tr * 0.85, 0.004 * L), spread: p.spread * 1.3, claw: p.claw, curve: p.curve })
     paw(b, f, { n, tr, tl: r * 0.85 * p.toe, ahead: r * 0.55, pad: 1.15, claw: p.claw, curve: p.curve })
   },
   bird3(b, f) { birdFoot(b, f, true) },
@@ -125,19 +141,10 @@ const BUILD = {
     }
   },
   webbed(b, f) {
-    const { p, r } = f, n = Math.round(p.toes), tr = r * 0.42
-    b.mass({ on: f.chain, at: [f.tip[0], f.g + r * 0.6, f.tip[2]], r: [r * 1.1, r * 0.55, r * 1.0], blend: r * 0.4 })
-    const ends = []
-    for (let i = 0; i < n; i++) {
-      const d = fan(f, i, n, p.spread), at = mad(f.tip, d, r * 0.5)
-      fleshToe(b, f, at, d, { len: r * 1.7 * p.toe, rad: tr, claw: p.claw, curve: p.curve })
-      ends.push(mad(at, d, r * 1.5 * p.toe))
-    }
-    // webbing: thin sheets between neighbouring toes
-    for (let i = 0; i < n - 1; i++) {
-      const c = mix(mix(ends[i], ends[i + 1], 0.5), f.tip, 0.4), d = norm(sub(mix(ends[i], ends[i + 1], 0.5), f.tip))
-      b.mass({ on: f.chain, at: [c[0], f.g + tr * 0.5, c[2]], r: [len(sub(ends[i], ends[i + 1])) * 0.35, tr * 0.2, r * 0.75 * p.toe], rot: qLook(d), blend: tr * 0.4 })
-    }
+    const { p, r, L } = f, n = Math.round(p.toes)
+    // long splayed toes with skin stretched between them, scalloped at the free edge
+    const toes = toeChains(b, f, { n, tl: r * 3.2 * p.toe, tr: Math.max(r * 0.36, 0.004 * L), spread: p.spread, claw: p.claw, curve: p.curve })
+    b.part('membrane', { on: f.chain, edges: toes.map(t => ({ chain: t.id, from: 0.05, to: 0.92 })), scallop: 0.14, billow: 0.03, veins: 0, thickness: 0.003 })
   },
   sucker(b, f) {
     const { r } = f
@@ -147,11 +154,11 @@ const BUILD = {
   },
   pincer(b, f) {
     const { r, L } = f, d = norm(sub(f.tip, f.ball))
-    for (const k of [-1, 1]) b.part('claw', { on: f.chain, at: f.tip, dir: norm(add(d, scale(f.lat, k * 0.5))), bend: scale(f.lat, -k), length: Math.max(r * 4, 0.025 * L), radius: Math.max(r * 0.9, 0.004 * L), curve: 1, joint: f.chain.tip, rings: 5, sides: 6 })
+    for (const k of [-1, 1]) b.part('claw', { on: f.chain, at: f.tip, dir: norm(add(d, scale(f.lat, k * 0.5))), bend: scale(f.lat, -k), length: Math.max(r * 6, 0.05 * L), radius: Math.max(r * 1.1, 0.008 * L), curve: 1, joint: f.chain.tip })
   },
   hook(b, f) {
     const { r, L } = f, d = norm(sub(f.tip, f.ball))
-    b.part('claw', { on: f.chain, at: f.tip, dir: d, bend: norm(add(f.fwd, [0, -0.3, 0])), length: Math.max(r * 4, 0.022 * L), radius: Math.max(r * 0.95, 0.004 * L), curve: 0.9, joint: f.chain.tip, rings: 5, sides: 6 })
+    b.part('claw', { on: f.chain, at: f.tip, dir: d, bend: norm(add(f.fwd, [0, -0.3, 0])), length: Math.max(r * 6, 0.045 * L), radius: Math.max(r * 1.1, 0.008 * L), curve: 0.9, joint: f.chain.tip })
   },
   knuckles(b, f) {
     const { p, r } = f, n = Math.round(p.toes)

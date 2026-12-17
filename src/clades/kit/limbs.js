@@ -30,8 +30,8 @@ export const LIMBS = {
     fore: [S([0.03, 1, -0.08], 0.5, 0.095), S([0, 1, 0.05], 0.45, 0.07), S([0, 1, 0.12], 0.07, 0.056)], dress: 'mammal', foot: 'pillar'
   },
   sprawled: {
-    hind: [S([1, 0.3, 0.2], 0.32, 0.062), S([0.25, 1, 0.12], 0.34, 0.04), S([0.4, 0.08, 1], 0.18, 0.026)], end: 0.02,
-    fore: [S([1, 0.3, -0.15], 0.3, 0.056), S([0.15, 1, 0.15], 0.32, 0.037), S([0.5, 0.08, 1], 0.15, 0.024)], dress: 'reptile', foot: 'clawed'
+    hind: [S([1, 0.3, 0.2], 0.32, 0.064), S([0.25, 1, 0.12], 0.34, 0.046), S([0.4, 0.08, 1], 0.18, 0.03)], end: 0.022,
+    fore: [S([1, 0.3, -0.15], 0.3, 0.058), S([0.15, 1, 0.15], 0.32, 0.044), S([0.5, 0.08, 1], 0.15, 0.028)], dress: 'reptile', foot: 'clawed'
   },
   arched: {
     hind: [S([1, -0.15, 0], 0.1, 0.04), S([1, -1.2, 0], 0.38, 0.03), S([0.42, 1, 0], 0.55, 0.022), S([0.3, 1, 0], 0.17, 0.013)], end: 0.006,
@@ -115,6 +115,9 @@ export function limb(b, body, o = {}, ctx = {}) {
 
   // radius: one value per joint, with knobs swelling at the hinges of thin legs
   const knobs = fit('knobs', o.knobs) ?? spec.knobs ?? 0, rj = [...segs.map(g => g.r * R), endR]
+  // the root is buried in the girdle, so it can be thick; that keeps the mesher from turning a
+  // muscled limb into a bare tube at coarse detail
+  if (['mammal', 'reptile'].includes(spec.dress)) rj[0] = Math.max(rj[0], 0.085 * R)
   let radius = rj
   if (knobs > 0) {
     // a hard round knob at each hinge, a waist on either side of it and a slight swell mid-bone
@@ -127,7 +130,7 @@ export function limb(b, body, o = {}, ctx = {}) {
   const build = o.build ?? (thin ? 'sweep' : 'field')
   const chain = b.chain({
     name, role, order: o.order ?? 0, on: body.spine, at: root.t, points, radius,
-    width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : 1),
+    width: o.width ?? (type === 'flipper' ? [1, 1.3, 1.8, 2.4] : type === 'sprawled' ? [1, 1, 1.2, 1.45] : 1), height: o.height ?? (type === 'flipper' ? [1, 0.8, 0.45, 0.3] : type === 'sprawled' ? [1, 1, 0.8, 0.6] : 1),
     limits: limits(points, s, where, spec.role), blend: o.blend ?? (build === 'field' ? Math.max(0.03 * L, segs[0].r * R * 0.9) : 0.02 * L),
     soft: 0.35, build, style: { kit: type, ...o.style }
   })
@@ -238,7 +241,6 @@ const DRESS = {
     if (o.where === 'hind') belly(b, chain, mad(up.a, [0, 0, -1], 0.08 * L), [0, 0, -1], [0, 1, 0], [0.05 * R * m, 0.045 * R * m, 0.12 * L], 0.04 * L)
     belly(b, chain, mad(mix(lo.a, lo.c, 0.3), lo.front, o.where === 'hind' ? -0.02 * R : 0.015 * R), lo.d, lo.front, [0.04 * R * m, 0.04 * R * m, lo.l * 0.3], 0.025 * L)
     b.mass({ on: chain, at: up.c, r: 0.03 * R, blend: 0.015 * L })
-    b.mass({ on: chain, at: lo.c, r: 0.025 * R, blend: 0.012 * L })
     fold(b, chain, [chain], [mad(up.c, up.d, -0.03 * L), up.c, mad(up.c, lo.d, 0.03 * L)], norm(sub(scale(lo.d, -1), up.d)), { width: 0.02 * L, depth: 0.006 * L })
   },
   stilt(b, body, o, m) {
@@ -254,7 +256,15 @@ const DRESS = {
     }
   },
   wing(b, body, o, m) {
-    const { chain, L, R } = o, up = bone(o, 0), fa = bone(o, 1)
+    const { chain, L, R, s } = o, up = bone(o, 0), fa = bone(o, 1), hand = o.points[o.points.length - 1], span = len(sub(hand, o.points[0]))
+    // three fingers fan back from the hand and a membrane fills the frame
+    const fingers = [0.35, 0.95, 1.6].map((a, i) => {
+      const d = norm([s * Math.cos(a) * 0.9, -0.1 - i * 0.05, -Math.sin(a) - 0.1]), l = span * (0.95 - i * 0.12)
+      const pts = [hand, mad(hand, d, l * 0.5), mad(mad(hand, d, l), [0, -1, 0], l * 0.06)]
+      return b.chain({ name: `${chain.name.slice(0, -2)}.finger${i}${chain.name.slice(-2)}`, role: 'digit', on: chain, at: 1, points: pts, radius: [R * 0.012, R * 0.008, R * 0.004], build: 'sweep', blend: 0.005 * L, limits: [{ max: 0.5 }] })
+    })
+    b.part('membrane', { on: chain, edges: [{ chain: chain.id, from: 0.15, to: 1 }, ...fingers.map(f => ({ chain: f.id }))], scallop: 0.25, billow: 0.05, veins: 3 })
+    o.fingers = fingers
     belly(b, chain, mad(mix(up.a, up.c, 0.3), [0, 1, 0], 0.01 * L), up.d, [0, 1, 0], [0.04 * R * m, 0.05 * R * m, up.l * 0.35], 0.03 * L)
     belly(b, chain, mix(fa.a, fa.c, 0.25), fa.d, [0, 1, 0], [0.025 * R * m, 0.03 * R * m, fa.l * 0.3], 0.02 * L)
   },
@@ -271,7 +281,7 @@ const DRESS = {
 
 // A tentacle arm: a smooth chain from the girdle that reaches out, droops and curls at the tip.
 function tentacle(b, body, o, ctx) {
-  const { s, root, L, thick } = o, reach = (fit('reach', o.reach) ?? 1.2) * L, curl = o.curl ?? 0.7
+  const { s, root, L, thick } = o, reach = (fit('reach', o.reach) ?? 1.2) * L, curl = o.curl ?? 1.4
   const dir = norm(o.dir ?? [s * 1, -0.35, o.where === 'fore' ? 0.6 : o.where === 'hind' ? -0.6 : 0])
   const pts = [], n = 7
   let p = root.pos.slice(), d = dir
@@ -283,13 +293,10 @@ function tentacle(b, body, o, ctx) {
     p = mad(p, d, step)
   }
   if (o.grounded) { pts[pts.length - 1][1] = 0.01 * L; pts[pts.length - 2][1] = Math.min(pts[pts.length - 2][1], 0.05 * L) }
-  const r0 = 0.06 * L * thick, rad = [r0, r0 * 0.75, r0 * 0.55, r0 * 0.4, r0 * 0.28, r0 * 0.18, r0 * 0.11, r0 * 0.05]
+  const r0 = 0.075 * L * thick, rad = [r0, r0 * 0.8, r0 * 0.62, r0 * 0.46, r0 * 0.33, r0 * 0.22, r0 * 0.13, r0 * 0.06]
   const build = o.build ?? (r0 * 0.4 < 0.017 * L ? 'sweep' : 'field')
   const chain = b.chain({ name: o.name, role: 'tentacle', on: body.spine, at: root.t, joints: 10, points: pts, radius: rad, width: 1, height: 0.85, blend: 0.04 * L, build, limits: [{ max: 0.7 }], style: { kit: 'tentacle' } })
-  if (build === 'field') for (let i = 0; i < 9; i++) {
-    const t = 0.3 + i * 0.07, c = chain.frame(t), r = chain.radiusAt(t)
-    b.carve({ on: chain, at: mad(c.pos, c.up, -r * 0.92), r: r * 0.28, region: 'sucker' })
-  }
+  b.part('suckers', { on: chain, from: 0.2, to: 0.96, theta: Math.PI, rows: 2 })
   if (o.grounded) b.foot(chain, { radius: 0.01 * L, kind: 'point' })
   return { chain, points: pts, s, L, R: L * thick, type: 'tentacle', where: o.where, grounded: !!o.grounded, root, build, marks: {} }
 }

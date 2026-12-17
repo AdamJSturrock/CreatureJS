@@ -1,7 +1,7 @@
 // The body kit: designed, parametric anatomy that clade sculptors call from grow().
 // See docs/PARTS.md for the catalogue.
 
-export { torso, TORSOS, TORSO_RANGES } from './torso.js'
+export { torso, neck, TORSOS, TORSO_RANGES } from './torso.js'
 export { limb, LIMBS, LIMB_TYPES, LIMB_RANGES } from './limbs.js'
 export { foot, FEET, FOOT_RANGES } from './feet.js'
 export { tail, TAILS, TAIL_TYPES, TAIL_RANGES } from './tails.js'
@@ -47,7 +47,7 @@ export function build(b, o = {}, ctx = {}) {
   const t = { ...given, type }
   for (const k of ['slope', 'tuck']) if (asks[k] !== undefined && given[k] === undefined) t[k] = Math.max(asks[k], preset[k] ?? 0)
   for (const k of ['depth', 'breadth']) if (asks[k] !== undefined && given[k] === undefined) t[k] = Math.min(asks[k], preset[k] ?? 1)
-  const L = t.length ?? o.length ?? 1, legs = Math.min(2.5, Math.max(0.25, o.legs ?? ({ sprawled: 0.32, segmented: 0.5, dome: 0.5 }[type] ?? 0.8)))
+  const L = t.length ?? o.length ?? 1, legs = Math.min(2.5, Math.max(0.25, o.legs ?? ({ sprawled: 0.32, segmented: 0.5, dome: 0.5, heavy: 0.75, hunched: 0.75 }[type] ?? 0.9)))
   const body = torso(b, { ...t, length: L, hip: t.hip ?? legs * L }, ctx)
   const out = { body, hind: pair(b, body, { at: 'hind', order: 2, ...hind }, ctx), fore: pair(b, body, { at: 'fore', order: 0, ...fore }, ctx) }
   if (o.mid) out.mid = pair(b, body, { at: 0.5, name: 'mid', order: 1, type: fore.type, ...o.mid }, ctx)

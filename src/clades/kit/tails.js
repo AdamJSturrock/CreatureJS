@@ -6,13 +6,13 @@ import { add, scale, mad, norm, cross, perp } from './shape.js'
 
 /** Defaults per tail type. length in body lengths; droop bends it down, lift brings the tip back up. */
 export const TAILS = {
-  whip: { length: 1.6, thick: 0.8, droop: 0.5, lift: 0.4, curl: 0.15, taper: 2.2 },
+  whip: { length: 1.6, thick: 0.85, droop: 0.5, lift: 0.4, curl: 0.15, taper: 1.35 },
   rudder: { length: 1.1, thick: 1.2, droop: 0.12, lift: 0.1, curl: 0, taper: 1.1, deep: 1.5 },
   club: { length: 0.9, thick: 1, droop: 0.35, lift: 0.3, curl: 0, taper: 1.2, knob: 1 },
   fan: { length: 0.7, thick: 0.9, droop: 0.2, lift: 0.35, curl: 0, taper: 1.4, rays: 9 },
   paddle: { length: 1, thick: 1.1, droop: 0.2, lift: 0.15, curl: 0, taper: 1, deep: 1.7, fin: 1 },
-  plume: { length: 1.3, thick: 0.45, droop: 0.9, lift: 1.1, curl: 0.2, taper: 1.6, tuft: 1 },
-  prehensile: { length: 1.3, thick: 0.85, droop: 0.6, lift: 0.2, curl: 1.4, taper: 1.5 },
+  plume: { length: 1.3, thick: 0.6, droop: 0.9, lift: 1.1, curl: 0.2, taper: 1.1, tuft: 1 },
+  prehensile: { length: 1.3, thick: 0.9, droop: 0.6, lift: 0.2, curl: 1.4, taper: 1.1 },
   stinger: { length: 1.2, thick: 0.9, droop: -1.5, lift: 1.5, curl: 0, taper: 0.9, sting: 1 },
   split: { length: 1, thick: 0.9, droop: 0.3, lift: 0.2, curl: 0, taper: 1.3, fork: 0.55 }
 }
@@ -66,7 +66,7 @@ const profile = (r0, taper, n, type) => {
   const out = []
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1)
-    out.push(r0 * Math.max(type === 'whip' ? 0.04 : 0.1, (1 - f) ** taper))
+    out.push(r0 * Math.max(type === 'whip' ? 0.07 : 0.14, (1 - f * 0.92) ** taper))
   }
   return out
 }
@@ -79,23 +79,18 @@ const END = {
     for (const s of [-1, 1]) b.part('spike', { on: chain, at: mad(mad(tip, cross(up, dir), s * k * 1.3), dir, -k * 0.4), dir: norm(add(cross(up, dir), scale(dir, -0.2 * s)).map(v => v * s)), length: k * 0.9, radius: k * 0.32, curve: 0.2, joint: chain.tip })
   },
   fan(b, t, p, r0, L) {
-    const { chain, tip, dir } = t, n = Math.round(p.rays), up = perp([0, 1, 0], dir), side = cross(up, dir)
-    for (let i = 0; i < n; i++) {
-      const a = lerp(-1.1, 1.1, i / (n - 1)), d = norm(add(add(scale(dir, Math.cos(a)), scale(side, Math.sin(a))), scale(up, 0.25)))
-      b.part('spine', { on: chain, at: mad(tip, dir, -r0 * 0.3), dir: d, length: L * 0.42 * (1 - Math.abs(a) * 0.3), radius: Math.max(r0 * 0.3, 0.012 * L), curve: 0.3, flat: 0.35, bend: up, joint: chain.tip })
-    }
+    const { chain, dir } = t, up = perp([0, 1, 0], dir)
+    b.part('fan', { on: chain, t: 0.97, theta: 0, dir: norm(add(dir, scale(up, 0.15))), width: cross(up, dir), length: L * 0.42, spread: 2, rays: Math.round(p.rays), cup: 0.15, scallop: 0.16, joint: chain.tip })
   },
-  paddle(b, t, p, r0) {
-    // a fin keel along the top and bottom of the rear half
-    const { chain } = t
-    for (let i = 0; i < 6; i++) {
-      const f = 0.35 + i * 0.11, c = chain.frame(f), r = chain.radiusAt(f) * chain.heightAt(f), h = r0 * p.fin * (0.6 + Math.sin(f * Math.PI) * 0.5)
-      for (const s of [1, -1]) b.mass({ on: chain, shape: 'box', at: mad(c.pos, c.up, s * (r + h * 0.4)), r: [r0 * 0.06, h * 0.55, chain.radiusAt(f) * 0.9 + r0 * 0.25], rot: qLook(c.dir, c.up), round: r0 * 0.05, blend: r0 * 0.12 })
-    }
+  paddle(b, t, p, r0, L) {
+    // fins along the top and bottom of the rear of the tail make it an oar
+    const { chain } = t, h = r0 * 1.6 * p.fin
+    b.part('fin', { on: chain, from: 0.3, to: 1, theta: 0, height: [h * 0.4, h, h * 1.1, h * 0.8], rays: 9, lean: 0.4, scallop: 0.12 })
+    b.part('fin', { on: chain, from: 0.4, to: 1, theta: Math.PI, height: [h * 0.3, h * 0.8, h * 0.9, h * 0.7], rays: 7, lean: 0.4, scallop: 0.12 })
   },
   plume(b, t, p, r0, L) {
     const { chain } = t
-    b.part('quills', { on: chain, from: 0.82, to: 1, rows: 7, count: 6, spread: Math.PI * 2, length: L * 0.32 * p.tuft, radius: L * 0.005, lean: -0.3, fan: 1.2, curve: 0.5, jitter: 0.45 })
+    b.part('tuft', { on: chain, from: 0.72, to: 1, theta: 0, spread: Math.PI * 2, length: [L * 0.1, L * 0.3 * p.tuft, L * 0.36 * p.tuft], lift: 0.9, droop: 0.15, curl: 0.4, clump: 0.5, spray: 0.7, jitter: 0.4 })
   },
   stinger(b, t, p, r0, L) {
     const { chain, tip, dir } = t, k = r0 * p.sting

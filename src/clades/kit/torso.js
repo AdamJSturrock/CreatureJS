@@ -3,11 +3,11 @@
 // hollows between them. The spine runs from the rump (t 0) to the chest (t 1).
 
 import { qEuler, lerp, clamp } from '../../core/math.js'
-import { slab, skinHit, fold, mad, mix, norm, side } from './shape.js'
+import { slab, skinHit, fold, add, scale, mad, mix, norm, sub, side } from './shape.js'
 
 /** Preset proportions. Every value can be overridden in the options. */
 export const TORSOS = {
-  cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.06, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0 },
+  cursorial: { depth: 0.46, breadth: 0.78, tuck: 0.85, belly: 0.1, hump: 0, arch: 0.1, slope: 0.04, ribs: 0.55, ridge: 0.3, chest: 1, hips: 1, keel: 0.5, folds: 0 },
   heavy: { depth: 0.56, breadth: 1.3, tuck: 0.1, belly: 0.8, hump: 0.55, arch: 0.03, slope: 0.14, ribs: 0, ridge: 0.2, chest: 1.08, hips: 1, keel: 0.1, folds: 0.8 },
   hunched: { depth: 0.54, breadth: 1.1, tuck: 0.45, belly: 0.3, hump: 0.8, arch: 0.05, slope: 0.24, ribs: 0.15, ridge: 0.25, chest: 1.3, hips: 0.7, keel: 0.3, folds: 0.3 },
   sprawled: { depth: 0.26, breadth: 1.6, tuck: 0.15, belly: 0.45, hump: 0, arch: 0.015, slope: 0.0, ribs: 0.35, ridge: 0.6, chest: 1, hips: 1, keel: 0, folds: 0.3 },
@@ -55,7 +55,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
   const ys = [yh - 0.035 * L, yh, yh + A + p.slope * 0.28 * L, yh + A * 0.55 + p.slope * 0.68 * L, yw, yw - 0.05 * L]
   const spine = b.chain({
     name, role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
-    radius: [0.06, 0.085, 0.07, 0.08, 0.09, 0.085].map(r => r * L * (0.85 + W * 0.15)),
+    radius: [0.095, 0.105, 0.09, 0.1, 0.105, 0.1].map(r => r * L * (0.85 + W * 0.15)),
     width: [0.95, 1.15, 1.0, 0.95, 0.9, 1.0].map(w => w * W), height: [1, 1, 1.05, 1.1, 1.15, 1.1], square: type === 'sprawled' ? 0.25 : 0.1
   })
   const yAt = z => { let i = 0; while (i < zs.length - 2 && z > zs[i + 1]) i++; return lerp(ys[i], ys[i + 1], clamp((z - zs[i]) / (zs[i + 1] - zs[i]))) }
@@ -156,7 +156,7 @@ function segmented(b, p, L, H, name, ctx) {
   const n = Math.round(p.segments), W = p.breadth, D = p.depth * L, A = p.arch * L
   const zs = [-0.7, -0.4, -0.1, 0.18, 0.42, 0.6].map(z => z * L)
   const ys = zs.map((z, i) => H + A * Math.sin(i / 5 * Math.PI) + (i - 2) * p.slope * 0.2 * L)
-  const spine = b.chain({ name, role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]), radius: 0.05 * L, width: W, height: 0.8, square: 0.2 })
+  const spine = b.chain({ name, role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]), radius: 0.075 * L, width: Math.max(1, W), height: 1, square: 0.2 })
   const tOf = z => clamp((z - zs[0]) / (zs[5] - zs[0]))
   // thorax: n plates from the front back to the waist
   const front = 0.62 * L, back = 0.02 * L, step = (front - back) / n
@@ -193,7 +193,7 @@ function segmented(b, p, L, H, name, ctx) {
 // A low vault: carapace on top, flat underside, limbs from the rim. rim(angle) places radial limbs.
 function dome(b, p, L, H, name, ctx) {
   const W = p.breadth, D = p.depth * L
-  const spine = b.chain({ name, role: 'spine', joints: 4, points: [[0, H, -0.45 * L], [0, H + 0.02 * L, 0], [0, H, 0.45 * L]], radius: 0.08 * L, width: W * 1.4, height: 0.7 })
+  const spine = b.chain({ name, role: 'spine', joints: 4, points: [[0, H, -0.45 * L], [0, H + 0.02 * L, 0], [0, H, 0.45 * L]], radius: 0.1 * L, width: W * 1.4, height: 0.95 })
   b.mass({ on: spine, at: [0, H + D * 0.15, 0], r: [0.42 * W * L, D * 0.62, 0.5 * L], blend: 0.06 * L })
   b.mass({ on: spine, at: [0, H - D * 0.1, 0], r: [0.36 * W * L, D * 0.35 * (1 + p.belly), 0.42 * L], blend: 0.08 * L })
   // rim lip where the vault overhangs the body
@@ -206,4 +206,44 @@ function dome(b, p, L, H, name, ctx) {
     tail: { pos: [0, H, -0.5 * L], dir: [0, -0.2, -1], r: 0.06 * L, t: 0 },
     marks: { withers: [0, H + D * 0.77, 0], croup: [0, H + D * 0.5, -0.3 * L], keel: [0, H - D * 0.45, 0], loin: [0, H + D * 0.7, -0.15 * L] }
   }
+}
+
+/**
+ * A neck from the chest to the head: an S-curve leaving the thorax at `rise` radians, a broad
+ * muscular base set high in the chest that tapers to under half its width behind the jaw, with a
+ * crest of muscle along the top, bands to the points of the shoulders and the windpipe below.
+ * @param {import('../../core/plan.js').PlanBuilder} b
+ * @param {object} body  the result of torso()
+ * @param {object} o  length (body lengths, 0.15 to 1.4), rise (0.1 to 1.3), thick (0.6 to 1.5), curve (0 to 1),
+ *   crest (0 to 1), droop (head end turns down, 0 to 1), name
+ * @returns {object} { chain, tip, dir, r }  attach the head with head(b, { on: chain })
+ */
+export function neck(b, body, o = {}, ctx = {}) {
+  const L = body.L, len = clamp(o.length ?? 0.45, 0.15, 1.4) * L, rise = clamp(o.rise ?? 0.85, 0.1, 1.3)
+  const thick = clamp(o.thick ?? 1, 0.6, 1.5), curve = clamp(o.curve ?? 0.5, 0, 1), crest = clamp(o.crest ?? 0.5, 0, 1), droop = clamp(o.droop ?? 0.4, 0, 1)
+  const r0 = body.neck.r * thick * 1.2, base = mad(body.neck.pos, [0, -1, 0], r0 * 0.2)
+  // the S: steeper in the middle than at either end
+  const ang = [rise * (1 - curve * 0.2), rise * (1 + curve * 0.2), rise * (1 - curve * 0.7), rise * (1 - curve * 1.7) - droop * 0.4]
+  const pts = [base]
+  for (let i = 0; i < 4; i++) pts.push(mad(pts[i], [0, Math.sin(ang[i]), Math.cos(ang[i])], len / 4))
+  const chain = b.chain({
+    name: o.name ?? 'neck', role: 'neck', on: body.spine, at: body.neck.t ?? 1, joints: 4, points: pts,
+    radius: [r0, r0 * 0.8, r0 * 0.64, r0 * 0.52, r0 * 0.45], height: [1.15, 1.2, 1.15, 1.1, 1.05], width: [1.05, 0.9, 0.85, 0.85, 0.9],
+    blend: o.blend ?? r0 * 1.2, limits: [{ max: 0.6, twist: 0.3 }]
+  })
+  const mid = chain.frame(0.35), up = mid.up
+  // crest of muscle from the withers up the top of the neck
+  if (crest > 0.02) slab(b, chain, mad(chain.point(0.05), [0, 1, 0], r0 * 0.75), mad(chain.point(0.7), up, chain.radiusAt(0.7) * 0.85), { wide: r0 * 0.45, thick: r0 * (0.25 + crest * 0.3), face: up, blend: r0 * 0.3 })
+  // the bands that run down each side from behind the jaw towards the point of the shoulder, lying on the skin
+  b.pair(s => {
+    const on = t => { const f = chain.frame(t), d = norm(add(scale(f.side, s), scale(f.up, -0.35))); return mad(skinHit(b, [chain], f.pos, d, r0 * 4), d, -chain.radiusAt(t) * 0.12) }
+    b.mass({ on: chain, shape: 'capsule', at: on(0.8), to: on(0.12), r: [chain.radiusAt(0.8) * 0.22, r0 * 0.3], blend: r0 * 0.25 })
+  })
+  // the base widens into the chest instead of plugging into it
+  b.mass({ on: chain, at: mad(chain.point(0.04), [0, -1, 0.3], r0 * 0.15), r: [r0 * 1.25, r0 * 1.1, r0 * 0.9], blend: r0 * 0.6 })
+  // windpipe under the throat
+  const low = t => mad(chain.point(t), chain.frame(t).up, -chain.radiusAt(t) * chain.heightAt(t) * 0.85)
+  b.mass({ on: chain, shape: 'capsule', at: low(0.25), to: low(0.92), r: [r0 * 0.14, r0 * 0.1], blend: r0 * 0.2 })
+  const tip = pts[4]
+  return { chain, tip, dir: norm(sub(pts[4], pts[3])), r: r0 * 0.42 }
 }
