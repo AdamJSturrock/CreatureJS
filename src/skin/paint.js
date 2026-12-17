@@ -207,6 +207,7 @@ export function paint(plan, mesh, opts = {}) {
         set(mark, base); pmask = 0
       }
       if (slot === SLOT.strand) { mixTo(base, G.extremity, UV[v * 2 + 1] * 0.5); mixTo(mark, G.extremity, UV[v * 2 + 1] * 0.5) }
+      if (isGill(plan, I[v4] | 0, spec, skin)) { mixTo(base, G.gill, 0.8); set(mark, base); pmask = 0; wet = 1; rough = 0.35 }
       // Wear: ridges a little paler, creases darker and rougher.
       if (curv > 0) { mixTo(base, G.callus, curv * 0.18); mixTo(mark, G.callus, curv * 0.12) }
       else { mul(base, 1 + curv * 0.35); mul(mark, 1 + curv * 0.35); rough += -curv * 0.06 }
@@ -236,6 +237,12 @@ export function paint(plan, mesh, opts = {}) {
       mark[0] = 0.012; mark[1] = 0.012; mark[2] = 0.018
       pattern[v] = clamp(pf, -1, 1); pmask = 1
       rough = 0.03; detail = 0; dust = 0; wet = 1
+    } else if (slot === SLOT.membrane && isGill(plan, I[v4] | 0, spec, skin)) {
+      // Gills are the blood made visible: the one place a calm body may carry strong colour.
+      set(base, G.gill); mixTo(base, G.membrane, 0.15); mul(base, lerp(0.75, 1.1, clamp(ao)))
+      set(mark, base); mul(mark, 0.7)
+      pattern[v] = veins.field[v]; pmask = 0.4
+      rough = 0.35; detail = 0.2; wet = 1
     } else if (slot === SLOT.membrane) {
       set(base, G.membrane)
       const thin = 1 - smoothstep(0.1, 0.5, thick)
@@ -245,8 +252,9 @@ export function paint(plan, mesh, opts = {}) {
       rough = Math.min(cover.roughness, 0.5); detail = 0.2
       relief[v4 + 2] = maskKinds[2] === 'face' || maskKinds[2] === 'all' ? 0.4 : 0
     } else if (slot === SLOT.gel) {
-      set(base, G.glow); set(mark, base)
-      glow = 1; rough = 0.15; detail = 0.05; wet = 1
+      // Glassy tissue lit from inside: pale and nearly neutral, a little of the glow in it; the light is emission.
+      set(base, G.membrane); mixTo(base, G.ventral, 0.5); mixTo(base, G.glow, 0.1); set(mark, base)
+      glow = skin.gelGlow ?? 0.12; rough = 0.15; detail = 0.05; wet = 1
     }
     // Shared shading: occlusion, then dust on everything near the ground.
     const occ = lerp(0.38, 1, clamp(ao) ** 1.2)
@@ -271,6 +279,13 @@ export function paint(plan, mesh, opts = {}) {
     palette: pal, covering: cover, layers,
     material: { glowMode: skin.glow ?? null, covering: cover.name, roughness: cover.roughness, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank, reliefs, hardRelief, patternMap }
   }
+}
+
+/** Gill tissue: chains named gill*, chains with role 'gill', or parts of kind 'gill'. skin.gills = false turns it off. */
+function isGill(plan, chain, spec, skin) {
+  if (skin.gills === false) return false
+  const c = plan.chains[chain]
+  return spec?.kind === 'gill' || c?.role === 'gill' || /^gill/.test(c?.name ?? '')
 }
 
 /** Mask weight for a relief layer by its mask name (see coverings.js). */
@@ -307,13 +322,13 @@ function scarAt(scars, chain, u, a) {
   for (const S of scars) {
     if (S.chain !== chain) continue
     const du = u - S.u, da = a - S.a
-    if (Math.abs(du) > S.len + 0.3 || Math.abs(da) > S.len + 0.3) continue
+    if (Math.abs(du) > S.len + S.w * 6 || Math.abs(da) > S.len + S.w * 6) continue
     const c = Math.cos(S.ang), s = Math.sin(S.ang), along = du * c + da * s, across = -du * s + da * c
     if (Math.abs(along) > S.len) continue
-    const taper = 1 - (along / S.len) ** 2
+    const taper = 1 - (along / S.len) ** 2, wd = S.w * (0.5 + 0.5 * taper)
     for (let k = 0; k < S.lines; k++) {
-      const d = Math.abs(across - (k - (S.lines - 1) / 2) * 0.12)
-      best = Math.max(best, (1 - smoothstep(S.w * 0.4, S.w * taper, d)) * taper)
+      const d = Math.abs(across - (k - (S.lines - 1) / 2) * S.w * 3.5)
+      best = Math.max(best, (1 - smoothstep(wd * 0.5, wd, d)) * taper)
     }
   }
   return best

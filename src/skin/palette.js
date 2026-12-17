@@ -8,7 +8,7 @@ import { oklch, toHex, toOklch, linear, hueDelta, mixLab } from './color.js'
 
 /** Every colour role a palette fills. */
 export const ROLES = ['dorsal', 'flank', 'ventral', 'limb', 'extremity', 'accent', 'inner', 'socket', 'hard', 'hardTip',
-  'membrane', 'glow', 'iris', 'sclera', 'mark', 'mark2', 'tooth', 'dust', 'callus']
+  'membrane', 'glow', 'iris', 'sclera', 'mark', 'mark2', 'tooth', 'dust', 'callus', 'gill']
 const BODY = ['dorsal', 'flank', 'ventral', 'limb', 'extremity']
 
 /**
@@ -176,6 +176,7 @@ export function palette(opts = {}) {
   lch.membrane = viaLab([clamp(f[0] * 0.85 + 0.06, 0.3, 0.6), f[1] * 0.8, f[2]], [0.45, 0.1, blood], 0.15)
   // In front light a membrane is skin; the blood shows when it is backlit (materials scatter through `inner`).
   lch.membrane[1] = Math.min(lch.membrane[1], Math.max(0.03, f[1] * 1.3))
+  lch.gill = [0.44, 0.16, blood]
   lch.glow = [0.86, 0.17, wrap((opts.planet?.glow ?? S.glow) + shift)]
   lch.tooth = [0.86, 0.025, wrap(80 + hueDelta(80, lch.hardTip[2]) * 0.3)]
   lch.dust = [0.58, 0.035, opts.planet?.soil ?? 70]
@@ -232,7 +233,7 @@ export function discipline(lch, S = {}) {
  * for one small accent and for light organs. Applied after clade overrides too.
  */
 export const GOVERNOR = { dorsal: 0.07, flank: 0.07, ventral: 0.05, limb: 0.065, extremity: 0.06, mark: 0.08, mark2: 0.08, membrane: 0.06,
-  inner: 0.13, socket: 0.04, hard: 0.05, hardTip: 0.04, tooth: 0.03, sclera: 0.03, iris: 0.1, accent: 0.16, glow: 0.13, dust: 0.05, callus: 0.03 }
+  inner: 0.13, gill: 0.16, socket: 0.04, hard: 0.05, hardTip: 0.04, tooth: 0.03, sclera: 0.03, iris: 0.1, accent: 0.16, glow: 0.13, dust: 0.05, callus: 0.03 }
 
 /** The pigment governor. Mutates OKLCH triplets: caps chroma by role, keeps pale skin near neutral, keeps eyes earthy. */
 export function govern(lch, S = {}) {
@@ -246,5 +247,6 @@ export function govern(lch, S = {}) {
   }
   lch.iris[0] = clamp(lch.iris[0], 0.3, 0.68)
   lch.inner[0] = clamp(lch.inner[0], 0.26, 0.52)
+  lch.gill[0] = clamp(lch.gill[0], 0.32, 0.56)
   return lch
 }
