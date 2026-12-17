@@ -346,8 +346,11 @@ function voronoi(lab, W, H) {
 
 const pct = (v, p) => v.length ? v[Math.min(v.length - 1, Math.max(0, Math.round((v.length - 1) * p)))] : 0
 
-/** Per-region comparison in image space. Lengths are relative to the painting's body extent. */
-function regionReport(lab, M, W, H, forward) {
+/**
+ * Per-region comparison in image space. lab: our label image (region + 1), M: painting mask,
+ * forward: +1 when the head points to image right. Lengths are relative to the painting's body extent.
+ */
+export function regionReport(lab, M, W, H, forward) {
   const near = voronoi(lab, W, H), out = []
   const pm = moments(M, W)
   let xs = [], ys = []
