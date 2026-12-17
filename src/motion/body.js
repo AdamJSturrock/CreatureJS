@@ -98,7 +98,8 @@ export class Body {
     // what the straight fit leaves over bends the waist: each girdle reaches its own ground
     this.bendTo = P.map((p, i) => off[i] - lift - slope * (p.z - this.pivot[2]))
     // the pivot's lift from bind, as a spring that carries the footfall dips
-    const target = lift + bob
+    // never squat or stretch further than a body can, whatever its feet are doing over an edge
+    const target = clamp(lift + bob, -a.hip * 0.45, a.hip * 0.25)
     const acc = this.omega * this.omega * (target - this.y) - 2 * this.zeta * this.omega * this.vy
     this.vy += acc * dt; this.y += this.vy * dt
     if (!Number.isFinite(this.y) || dt === 0) { this.y = target; this.vy = 0 }
@@ -107,7 +108,9 @@ export class Body {
     const tp = Math.tan(this.pitch)
     let ceil = Infinity
     P.forEach((p, i) => { if (caps[i] < Infinity) ceil = Math.min(ceil, caps[i] - p.y - (p.z - this.pivot[2]) * tp + this.bendTo[i]) })
+    ceil = Math.max(ceil, -a.hip * 0.45)
     if (this.y > ceil) { this.y = ceil; if (this.vy > 0) this.vy = 0 }
+    if (this.y < -a.hip * 0.5) { this.y = -a.hip * 0.5; if (this.vy < 0) this.vy = 0 }
     // the support plane of the planted feet (Newell's normal round the feet in order), in the body frame
     const planted = []
     feet.forEach((f, i) => { if (f.stance) planted.push([local[i][0], ground[i], local[i][2]]) })

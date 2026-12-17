@@ -26,7 +26,9 @@ const ROLL = {
   point: { peel: 0, land: 0, swing: 0 },
   flipper: { peel: 0.5, land: 0.1, swing: 0.9 },
   knuckle: { peel: 0.45, land: 0.15, swing: 0.6 },
-  sucker: { peel: 0.6, land: 0, swing: 0.4 }
+  sucker: { peel: 0.6, land: 0, swing: 0.4 },
+  tarsus: { peel: 0.4, land: 0.2, swing: 0.7 },
+  hook: { peel: 0.6, land: 0.35, swing: 0.9 }
 }
 
 export class Footing {
@@ -66,7 +68,13 @@ export class Footing {
   }
   /** The station for a point: on the surface under it, the tip lifted by its own height along the normal. */
   ground(l, p, out, normal) {
-    const s = surfaceAt(this.m, p, upOf(this.m), l.length), n = s.normal ?? [0, 1, 0], k = l.tip[1]
+    let s = surfaceAt(this.m, p, upOf(this.m), l.length)
+    // no foothold there (past an edge): look closer in under the body
+    for (let i = 1; s.miss && i <= 4; i++) {
+      const c = this.m.pose.root.pos, q = [p[0] + (c[0] - p[0]) * i * 0.2, p[1] + (c[1] - p[1]) * i * 0.2, p[2] + (c[2] - p[2]) * i * 0.2]
+      s = surfaceAt(this.m, q, upOf(this.m), l.length)
+    }
+    const n = s.normal ?? [0, 1, 0], k = l.tip[1]
     out[0] = s.point[0] + n[0] * k; out[1] = s.point[1] + n[1] * k; out[2] = s.point[2] + n[2] * k
     if (normal) { normal[0] = n[0]; normal[1] = n[1]; normal[2] = n[2] }
     return out

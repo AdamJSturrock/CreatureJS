@@ -24,8 +24,15 @@ export const upOf = m => m.state.up ?? [0, 1, 0]
  */
 export function surfaceAt(m, p, up = upOf(m), probe = 0) {
   if (m.surface) {
-    const from = [p[0] + up[0] * probe, p[1] + up[1] * probe, p[2] + up[2] * probe], s = m.surface(from, up)
-    if (s) return s
+    // along the body's up first; over a convex edge, half way to world up; then straight down
+    const tries = up[1] > 0.999 ? [up] : [up, norm([up[0], up[1] + 1, up[2]]), [0, 1, 0]]
+    for (const d of tries) {
+      if (len(d) < 1e-6) continue
+      const s = m.surface([p[0] + d[0] * probe, p[1] + d[1] * probe, p[2] + d[2] * probe], d)
+      if (s) return s
+    }
+    // nothing within reach: say so, at the point itself
+    return { point: [p[0], p[1], p[2]], normal: up, miss: true }
   }
   const g = m.sample(p[0], p[2])
   return { point: [p[0], g.height, p[2]], normal: g.normal ?? [0, 1, 0] }

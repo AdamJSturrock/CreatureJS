@@ -6,7 +6,8 @@ import { analyse, gears, timing } from '../src/motion/gait.js'
 import { limbRig, solveLimb } from '../src/motion/ik.js'
 import { clampRotation } from '../src/motion/limits.js'
 import { bakeClip } from '../src/motion/clips.js'
-import { qAxis, sub, dot, cross, norm, len } from '../src/core/math.js'
+import { qAxis, qRotate, sub, dot, cross, norm, len } from '../src/core/math.js'
+import { slope, rough, wall } from '../src/motion/grounds.js'
 
 // Small synthetic bodies, one per locomotor style. Units are builder units until finish().
 // Hinges fold the way the bind pose is bent: axis = previous bone x next bone, positive folds further.
@@ -315,6 +316,86 @@ test('bakeClip records a stride that loops', () => {
   for (let f = 0; f <= F; f++) span = Math.max(span, Math.abs(knee.rotation[f * 4] - knee.rotation[0]))
   assert.ok(span > 0.05, `knee swing ${span}`)
   assert.ok(Math.abs(c.root.position[F * 3 + 2]) < 0.01)
+})
+
+test('settling steps never lift two neighbouring feet at once', () => {
+  const m = new Motion(octopod(), { ground: rough(0.4, 0.06, 3) }), g = m.layer('gait'), near = g.footing.near, dt = 1 / 60
+  let steps = 0, clash = 0
+  m.on('step', () => steps++)
+  for (let t = 0; t < 4; t += dt) {
+    m.update(dt, { velocity: [0, 0, 0], heading: t * 0.9 })
+    g.feet.forEach((f, i) => { if (!f.stance && near[i].some(j => !g.feet[j].stance) && f.urge < 3) clash++ })
+  }
+  assert.ok(steps >= 8, `${steps} steps`)
+  assert.equal(clash, 0)
+})
+
+test('feet hold on rough ground and the body rolls with a cross slope', () => {
+  const plan = quadruped()
+  assert.ok(drift(plan, { speed: 'walk', seconds: 5, env: { ground: rough(1.5, 0.04, 2) } }) < 0.002)
+  // side slope rising to the left: the body leans into it, a flat-ground body does not
+  const roll = env => { const m = run(plan, { speed: 'walk', seconds: 3, env }); return Math.asin(qRotate(m.pose.worldQ(0), [1, 0, 0])[1]) }
+  assert.ok(roll({ ground: slope(0.3, Math.PI / 2) }) > 0.08)
+  assert.ok(Math.abs(roll({})) < 0.03)
+})
+
+test('knees swivel to keep shins out of the ground', () => {
+  // a low ridge across the path, just under the hind knees but clear of every foot
+  const plan = quadruped(), legs = analyse(plan).legs.filter(l => l.name === 'hind')
+  const knee = plan.joints[legs[0].legJoints[1]].pos, kx = Math.abs(knee[0]), kz = knee[2]
+  const ground = (x, z) => ({ height: Math.abs(z - kz) < 0.05 && Math.abs(x) < kx * 1.6 ? knee[1] + 0.03 : 0, normal: [0, 1, 0] })
+  const worst = swivel => {
+    const m = new Motion(plan, { ground }), g = m.layer('gait')
+    let sink = 0
+    for (let t = 0; t < 1; t += 1 / 60) {
+      if (!swivel) for (const f of g.feet) { f.aim = 0; f.swivel = 0 }
+      m.update(1 / 60)
+      if (t < 0.5) continue
+      for (const l of legs) { const p = m.pose.worldP(l.legJoints[1]); sink = Math.max(sink, ground(p[0], p[2]).height - p[1]) }
+    }
+    return sink
+  }
+  const on = worst(true), off = worst(false)
+  assert.ok(off > 0.01, `the ridge should catch an unswivelled knee (${off})`)
+  assert.ok(on < off * 0.3, `with swivel ${on}, without ${off}`)
+})
+
+test('a waist bends so each girdle meets its own ground', () => {
+  const m = run(octopod(), { speed: 'walk', seconds: 3, env: { ground: rough(0.4, 0.08, 5) } })
+  const sp = m.plan.chains[0], body = m.layer('gait').body
+  assert.ok(body.bends.some(b => Math.abs(b) > 1e-3))
+  const flat = run(octopod(), { speed: 'walk', seconds: 3 }).layer('gait').body
+  assert.ok(flat.bends.every(b => Math.abs(b) < 1e-3))
+  void sp
+})
+
+test('a climber walks up a wall, over the top and down the far side', () => {
+  const plan = octopod()
+  plan.info.climbs = true
+  for (const c of plan.contacts) c.kind = 'tarsus'
+  const m = new Motion(plan, { surface: wall({ at: 1.2, height: 1, depth: 1.5 }) }), g = m.layer('gait')
+  let top = 0, upright = 1, slips = 0
+  for (let t = 0; t < 20; t += 1 / 60) {
+    m.update(1 / 60, { velocity: [0, 0, m.gears.walk] })
+    top = Math.max(top, m.state.pos[1]); upright = Math.min(upright, m.state.up[1])
+    g.analysis.legs.forEach((l, i) => {
+      const f = g.feet[i], p = m.pose.worldP(l.contact.joint)
+      if (f.stance && f.since > 0.05 && Math.hypot(p[0] - f.station[0], p[1] - f.station[1], p[2] - f.station[2]) > l.length * 0.002) slips++
+    })
+  }
+  assert.ok(top > 0.95, `highest ${top}`)
+  assert.ok(upright < 0.2, 'the body turned onto the wall')
+  assert.ok(m.state.pos[2] > 3 && m.state.pos[1] < 0.05, `ended at ${m.state.pos}`)
+  assert.ok(slips < 10, `${slips} slipping foot frames`)
+  // a body that cannot grip stays on the floor
+  const flat = new Motion(octopod(), { surface: wall({ at: 1.2, height: 1, depth: 1.5 }) })
+  for (let t = 0; t < 6; t += 1 / 60) flat.update(1 / 60, { velocity: [0, 0, flat.gears.walk] })
+  assert.ok(flat.state.up[1] > 0.99)
+})
+
+test('no faster than the body can go', () => {
+  const m = run(biped(), { speed: 40, seconds: 4 })
+  assert.ok(m.state.speed <= m.gears.run * 1.13, `${m.state.speed} against ${m.gears.run}`)
 })
 
 test('Motion.update stays under 0.15 ms per creature', () => {
