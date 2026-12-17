@@ -50,6 +50,7 @@ const ALL = ({ b, spine, neck, head, jaw, tail, legs, arm, wing, fingers }) => {
   b.part('beak', { on: jaw, t: 0.6, length: 0.1, lower: true })
   b.part('mandible', { on: head, at: [0.02, 0.83, 0.98], dir: [0.5, 0, 1], bend: [-1, 0, 0], length: 0.08, radius: 0.012 })
   b.part('casque', { on: head, from: 0.1, to: 0.6, height: 0.08 })
+  b.part('casque', { on: head, from: 0.2, to: 0.9, height: 0.15, lattice: 8, theta: 0.3 })
   b.part('membrane', { on: wing, edges: [{ chain: wing.id }, ...fingers.map(f => ({ chain: f.id })), { chain: spine.id, from: 0.95, to: 0.4, theta: 1.3 }], veins: 2, windows: 2 })
   b.part('fin', { on: spine, from: 0.1, to: 0.9, theta: 0, height: [0.05, 0.15, 0.05], pleats: 4 })
   b.part('fan', { on: spine, t: 0.7, theta: -1.9, length: 0.15, rays: 5 })

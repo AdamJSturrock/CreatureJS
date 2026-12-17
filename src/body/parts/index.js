@@ -25,7 +25,8 @@
 // | wingCase  | from, to, span, gap, lift, thickness, dome, ridges, joints: [left, right]                           |
 // | beak      | length*, width, depth, hook, lower (true for the lower half), serrate, tomium, cere                 |
 // | mandible  | length*, radius*, curve, teeth, flat, joint                                                         |
-// | casque    | from, to, height*, thickness, lean, peak, crest                                                     |
+// | casque    | from, to, height*, thickness, lean, peak, crest, lattice (true or cell count: open bone with      |
+// |           | struts), band (share left solid), strut (strut radius in thicknesses)                               |
 // | membrane  | edges* [{ chain, from, to, theta, lift }], scallop, billow, veins, vein, windows, thickness, rows   |
 // | fin       | from, to, theta, height* (profile), lean, pleats, pleat, rays, scallop, thickness, cup               |
 // | fan       | length*, spread, rays, scallop, cup, pleat, dir, thickness                                          |

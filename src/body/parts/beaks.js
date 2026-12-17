@@ -79,30 +79,81 @@ export function mandible(ctx, spec) {
 /**
  * A casque: a tall keratin helm rising from the top of a head chain between from and to,
  * flattened sideways, peaking at `peak` and swept back by lean.
+ * lattice: true (or a number of cells, default 9) opens it into bone: a solid band fused into the skull,
+ * a heavy rim along its outline and a web of tapered struts between them, with real holes.
  */
 export function casque(ctx, spec) {
   const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain]
   const from = spec.from ?? 0.15, to = spec.to ?? 0.75, H = (spec.height ?? 0.1) * u, peak = spec.peak ?? 0.4, lean = spec.lean ?? 0.4
   const T = (spec.thickness ?? (spec.height ?? 0.1) * 0.34) * u, crest = spec.crest ?? 0.15, theta = spec.theta ?? 0
+  const lattice = spec.lattice ? (spec.lattice === true ? 9 : spec.lattice) : 0, band = lattice ? (spec.band ?? 0.24) : 1
   const rows = ctx.lod(spec.rows ?? 12, 5, 40), cols = ctx.lod(spec.cols ?? 12, 6, 32)
+  const heightAt = s => { const x = s < peak ? s / peak : (1 - s) / (1 - peak); return H * Math.sin(Math.PI / 2 * clamp(x)) ** 0.8 }
+  // the crest's own plane: s along the head, y up its height (0 skin .. 1 top edge)
+  const N0 = 24, frames = []
+  for (let i = 0; i <= N0; i++) { const s = i / N0, t = lerp(from, to, s), g = ctx.surf(chain, t, theta), d = chain.dir(t); frames.push({ pos: g.pos, n: g.normal, d, side: norm(cross(g.normal, d)), h: heightAt(s), t }) }
+  const frame = s => { const x = clamp(s) * N0, i = Math.min(N0 - 1, Math.floor(x)), f = x - i, a = frames[i], b = frames[i + 1]; return { pos: mix3(a.pos, b.pos, f), n: norm(mix3(a.n, b.n, f)), d: norm(mix3(a.d, b.d, f)), side: norm(mix3(a.side, b.side, f)), h: lerp(a.h, b.h, f), t: lerp(a.t, b.t, f) } }
+  const place = (s, y) => { const F = frame(s), yy = y * (F.h + T); return { p: mad(mad(F.pos, F.n, yy - T * 1.2), F.d, -lean * yy), F } }
+  const slot = SLOT[spec.slot ?? 'hard']
   const P = [], M = [], S = []
   for (let i = 0; i <= rows; i++) {
-    const s = i / rows, t = lerp(from, to, s), g = ctx.surf(chain, t, theta), d = chain.dir(t), side = norm(cross(g.normal, d))
-    const x = s < peak ? s / peak : (1 - s) / (1 - peak), h = H * Math.sin(Math.PI / 2 * clamp(x)) ** 0.8
-    S.push(ctx.skinAt(chain, t))
+    const s = i / rows, F = frame(s)
+    S.push(ctx.skinAt(chain, F.t))
     for (let k = 0; k < cols; k++) {
-      const ph = k / cols * TAU, y = (0.5 - 0.5 * Math.cos(ph)), yy = y * (h + T)
-      const w = T * Math.sqrt(Math.max(0, 1 - y ** 4)) * lerp(1.5, 1, y) * (1 - crest * y ** 6)
-      P.push(mad(mad(mad(g.pos, g.normal, yy - T * 1.2), side, Math.sin(ph) * w), d, -lean * yy))
+      const ph = k / cols * TAU, y = (0.5 - 0.5 * Math.cos(ph)) * band, yy = y * (F.h + T)
+      const w = T * Math.sqrt(Math.max(0, 1 - y ** 4)) * lerp(1.5, 1, y) * (1 - crest * y ** 6) * (lattice ? lerp(1.25, 1, y / band) : 1)
+      P.push(mad(mad(mad(F.pos, F.n, yy - T * 1.2), F.side, Math.sin(ph) * w), F.d, -lean * yy))
       M.push({ s, y })
     }
   }
   const N = gridNormals(P, rows + 1, cols, true), mid = (rows >> 1) * cols + (cols >> 2)
   const flip = dot(N[mid], sub(P[mid], P[(rows >> 1) * cols + (3 * cols >> 2)])) < 0
   emitGrid(ctx.sink, P, rows + 1, cols, {
-    wrap: true, normals: N, flip, slot: SLOT[spec.slot ?? 'hard'], skinAt: i => S[i],
+    wrap: true, normals: N, flip, slot, skinAt: i => S[i],
     meta: (i, k, j) => { const m = M[i * cols + k]; return { uv: [m.s, m.y], info: [chain.id, 0, 0, 0], chainT: [lerp(from, to, m.s), theta, 0, 0], field: [clamp(0.45 + m.y), 0, 0.6, m.y] } }
   })
+  if (!lattice) return
+  // the open web: a heavy rim along the top edge and struts from it to the band through a few nodes
+  const r = ctx.rng('casque'), Lc = frames.reduce((acc, f, i) => i ? acc + Math.hypot(...sub(f.pos, frames[i - 1].pos)) : 0, 0)
+  const metric = (s, y) => [s * Lc, y * (frame(s).h + T)]
+  const rimS = Array.from({ length: Math.max(5, Math.round(lattice * 0.9)) }, (_, i) => 0.06 + 0.88 * i / (Math.max(5, Math.round(lattice * 0.9)) - 1))
+  const anchors = [...rimS.map(s => ({ s, y: 1, fixed: true })), ...rimS.filter((_, i) => i % 2).map(s => ({ s, y: band * 0.85, fixed: true }))]
+  // nodes on a jittered grid over the open part of the crest, where it stands tall enough
+  const nodes = [], gc = Math.max(2, Math.round(Math.sqrt(lattice * Lc / Math.max(H, 1e-6) * 0.6))), gr = Math.max(1, Math.round(lattice / gc))
+  for (let i = 0; i < gc; i++) for (let j = 0; j < gr; j++) {
+    const s = 0.14 + 0.72 * (i + 0.5 + (r.next() - 0.5) * 0.6) / gc, y = band + 0.1 + (0.78 - band) * (j + 0.5 + (r.next() - 0.5) * 0.6) / gr
+    if (frame(s).h > H * 0.45 * (0.6 + y)) nodes.push({ s, y })
+  }
+  const all = [...nodes, ...anchors], edges = new Set()
+  nodes.forEach((q, i) => {
+    const [x, z] = metric(q.s, q.y)
+    all.map((o, j) => [j, Math.hypot(...sub3([...metric(o.s, o.y), 0], [x, z, 0]))]).filter(([j]) => j !== i).sort((a, b) => a[1] - b[1]).slice(0, 3).forEach(([j]) => edges.add(i < j ? `${i},${j}` : `${j},${i}`))
+  })
+  const rS = (spec.strut ?? 0.22) * T, sides = ctx.lod(6, 4, 8)
+  // a capped tube through points of the crest plane, radius rad(f) along it
+  const tube = (ctrl, rad, steps) => {
+    const pts = [], fs = [], ys = []
+    for (let i = 0; i <= steps; i++) {
+      const x = i / steps * (ctrl.length - 1), k = Math.min(ctrl.length - 2, Math.floor(x)), f = x - k
+      pts.push(place(lerp(ctrl[k].s, ctrl[k + 1].s, f), lerp(ctrl[k].y, ctrl[k + 1].y, f)).p); fs.push(i / steps); ys.push(lerp(ctrl[k].y, ctrl[k + 1].y, f))
+    }
+    const Q = [], Ms = [], sMid = ctrl[ctrl.length >> 1].s, yAt = f => ys[Math.round(f * steps)]
+    const ring = (c, d, rr, f) => { const b = perp(frame(sMid).side, d), l = cross(d, b); for (let k = 0; k < sides; k++) { const a = k / sides * TAU; Q.push(add(c, add(scale(b, rr * Math.cos(a)), scale(l, rr * Math.sin(a))))) } Ms.push(f) }
+    const d0 = norm(sub(pts[1], pts[0])), d1 = norm(sub(pts[steps], pts[steps - 1]))
+    ring(mad(pts[0], d0, -rad(0) * 0.8), d0, 0, 0)
+    for (let i = 0; i <= steps; i++) ring(pts[i], norm(sub(pts[Math.min(steps, i + 1)], pts[Math.max(0, i - 1)])), rad(fs[i]), fs[i])
+    ring(mad(pts[steps], d1, rad(1) * 0.8), d1, 0, 1)
+    const NQ = gridNormals(Q, steps + 3, sides, true), m2 = (steps >> 1) + 1, c = pts[steps >> 1]
+    const fl = dot(NQ[m2 * sides], sub(Q[m2 * sides], c)) < 0
+    emitGrid(ctx.sink, Q, steps + 3, sides, { wrap: true, normals: NQ, flip: fl, slot, skin: S[Math.round(clamp(sMid) * rows)], meta: (i, k, j) => ({ uv: [j / sides, Ms[i]], info: [chain.id, 0, 0, 0], chainT: [lerp(from, to, sMid), theta, 0, 0], field: [0.6, 0.3, 0.4, yAt(Ms[i])] }) })
+  }
+  // the rim runs the whole top edge and down into the band at both ends, thickest over the peak
+  const rim = [{ s: 0.02, y: band * 0.5 }, ...Array.from({ length: 11 }, (_, i) => ({ s: 0.05 + 0.9 * i / 10, y: 1 })), { s: 0.98, y: band * 0.5 }]
+  tube(rim, f => rS * (1.25 + 0.6 * Math.sin(Math.PI * f)), ctx.lod(24, 10, 48))
+  // trabeculae: thinner in the middle than where they meet, like bone
+  for (const e of edges) { const [i, j] = e.split(',').map(Number), w = rS * (0.75 + r.next() * 0.45); tube([all[i], all[j]], f => w * (1 + 0.5 * (Math.abs(f - 0.5) * 2) ** 2), ctx.lod(4, 2, 8)) }
 }
+const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 
 export const BEAKS = { beak, mandible, casque }
