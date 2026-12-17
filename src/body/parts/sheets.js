@@ -12,48 +12,68 @@ const chainLen = c => { let s = 0, p = c.point(0); for (let i = 1; i <= 12; i++)
 /**
  * A membrane stretched between two or more chains (arm and fingers, leg and flank, rays of a fin).
  * edges: [{ chain, from = 0, to = 1, theta, lift }] in order across the sheet. With theta the edge runs
- * on that chain's skin instead of its centre line. The free edge sags between bones (scallop),
- * the sheet bellies (billow), veins stand up on both faces and windows thin it near the edge.
+ * on that chain's skin instead of its centre line. The free edge sags between bones (scallop), the
+ * sheet bellies (billow), veins branch twice on their way out and taper (veins, vein), and `windows`
+ * oval holes per panel open near the margin, graded in size.
  */
 export function membrane(ctx, spec) {
   const { plan } = ctx, u = plan.unit, edges = (spec.edges ?? []).map(e => ({ ...e, chain: plan.chains[idOf(e.chain)] }))
   if (edges.length < 2) throw new TypeError('membrane needs two edges')
-  const rows = ctx.lod(spec.rows ?? 10, 4, 40), cols = ctx.lod(spec.cols ?? 7, 3, 24), r = ctx.rng('membrane')
+  const windows = spec.windows ?? 0
+  const rows = ctx.lod(Math.max(spec.rows ?? 10, windows ? 14 : 0), 4, 48), cols = ctx.lod(Math.max(spec.cols ?? 7, windows * 4), 3, 40), r = ctx.rng('membrane')
   const scallop = spec.scallop ?? 0.22, billow = spec.billow ?? 0.06, veins = spec.veins ?? 3, vein = spec.vein ?? 1.6
-  const th = (spec.thickness ?? 0.004) * u, windows = spec.windows ?? 0, wob = wobble(r, 6)
+  const th = (spec.thickness ?? 0.004) * u, wob = wobble(r, 6)
   const edge = (e, s) => {
     const t = lerp(e.from ?? 0, e.to ?? 1, s)
-    return e.theta === undefined ? e.chain.point(t) : mad(ctx.surf(e.chain, t, e.theta).pos, e.chain.dir(t), 0)
+    return e.theta === undefined ? e.chain.point(t) : ctx.surf(e.chain, t, e.theta).pos
+  }
+  // vein paths across a panel: each splits at 40% and again at 70% of the way out
+  const branches = []
+  for (let j = 1; j <= veins; j++) {
+    const v0 = j / (veins + 1), dv = 0.42 / (veins + 1)
+    for (const a of [-1, 1]) for (const b of [-1, 1]) branches.push(s => v0 + a * dv * 0.55 * smoothstep(0.4, 1, s) + b * dv * 0.3 * smoothstep(0.7, 1, s))
+  }
+  const veinAt = (v, s) => {
+    let d = 1
+    for (const f of branches) d = Math.min(d, Math.abs(v - f(s)))
+    const w = (0.55 / cols + 0.02) * (1 - 0.55 * s)
+    return Math.max(bump(d, w) * (1 - 0.5 * s), bump(v, 0.9 / cols), bump(v - 1, 0.9 / cols))
   }
   for (let p = 0; p < edges.length - 1; p++) {
     const A = edges[p], B = edges[p + 1], P = [], S = [], F = []
     const span = len(sub(edge(A, 1), edge(B, 1)))
     // the sheet's own normal, from the middle of the patch
     const n0 = norm(cross(sub(edge(B, 0.5), edge(A, 0.5)), sub(mix3(edge(A, 0.9), edge(B, 0.9), 0.5), mix3(edge(A, 0.1), edge(B, 0.1), 0.5))))
+    const holes = Array.from({ length: windows }, (_, j) => {
+      const g = 1 - 0.35 * Math.abs((j + 0.5) / windows - 0.5) * 2
+      return { v: (j + 0.5) / windows + (r.next() - 0.5) * 0.15 / windows, s: 0.7 + (r.next() - 0.5) * 0.1, a: 0.3 / windows * g, b: 0.11 * g }
+    })
     const sA = [], sB = []
     for (let i = 0; i <= rows; i++) { const s = i / rows; sA.push(ctx.skinAt(A.chain, lerp(A.from ?? 0, A.to ?? 1, s))); sB.push(ctx.skinAt(B.chain, lerp(B.from ?? 0, B.to ?? 1, s))) }
+    const at = (v, sn) => {
+      const sag = Math.sin(Math.PI * v) ** 1.2, reach = 1 - scallop * sag * (1 + 0.15 * wob(p * 0.37 + v)), s = sn * reach
+      const q = mix3(edge(A, s), edge(B, s), v)
+      return { pos: mad(q, n0, billow * span * sag * Math.sin(Math.PI * Math.min(1, s * 1.1)) ** 0.7), s }
+    }
     for (let i = 0; i <= rows; i++) for (let k = 0; k <= cols; k++) {
-      const v = k / cols, sag = Math.sin(Math.PI * v) ** 1.2
-      // the free edge curves in between bones; a little noise keeps it from looking cut
-      const s = i / rows * (1 - scallop * sag * (1 + 0.15 * wob(p * 0.37 + v)))
-      const a = edge(A, s), b = edge(B, s), q = mix3(a, b, v)
-      P.push(mad(q, n0, billow * span * sag * Math.sin(Math.PI * Math.min(1, s * 1.1)) ** 0.7))
-      let vt = 0
-      for (let j = 1; j <= veins; j++) vt = Math.max(vt, bump(v - j / (veins + 1), 0.6 / cols + 0.04) * (1 - s * 0.6))
-      vt = Math.max(vt, bump(v, 0.9 / cols), bump(v - 1, 0.9 / cols))
-      let win = 1
-      for (let j = 0; j < windows; j++) {
-        const cv = (j + 0.5) / windows, cs = 0.78 - 0.1 * (j % 2)
-        win = Math.min(win, smoothstep(0.55, 1, Math.hypot((v - cv) * windows * 1.6, (s / (1 - scallop * sag + 1e-6) - cs) * 6)))
+      let v = k / cols, sn = i / rows, hole = false, rim = 0
+      // a vertex inside a window moves to its rim; quads wholly inside are left out
+      for (const h of holes) {
+        const dv = (v - h.v) / h.a, ds = (sn - h.s) / h.b, e = Math.hypot(dv, ds)
+        if (e < 1) { hole = true; v = h.v + dv / Math.max(e, 1e-6) * h.a; sn = h.s + ds / Math.max(e, 1e-6) * h.b }
+        rim = Math.max(rim, 1 - smoothstep(1, 1.6, Math.max(e, 1)))
       }
-      F.push({ s, v, vt, win })
+      const g = at(v, sn)
+      P.push(g.pos)
+      F.push({ s: g.s, v, vt: veinAt(v, g.s), hole, rim })
       S.push(ctx.mixSkin([[sA[i], 1 - v], [sB[i], v]]))
     }
     const W = cols + 1
     emitSheet(ctx.sink, P, rows + 1, W, {
       slot: SLOT.membrane, skinAt: (i, k) => S[i * W + k],
-      thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt) * edgeThin(i / rows) * lerp(0.4, 1, f.win) },
-      meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp((0.25 + 0.75 * f.vt) * lerp(0.15, 1, f.win)), f.s] } }
+      skip: (i, k) => F[i * W + k].hole && F[i * W + k + 1].hole && F[(i + 1) * W + k].hole && F[(i + 1) * W + k + 1].hole,
+      thick: (i, k) => { const f = F[i * W + k]; return th * (0.6 + vein * f.vt + f.rim * 0.8) * edgeThin(i / rows) },
+      meta: (i, k) => { const f = F[i * W + k]; return { uv: [f.v, f.s], info: [A.chain.id, B.chain.id, f.v, 0], chainT: [lerp(A.from ?? 0, A.to ?? 1, f.s), 0, lerp(B.from ?? 0, B.to ?? 1, f.s), 0], field: [1, f.vt, clamp(0.2 + 0.7 * f.vt + 0.3 * f.rim), f.s] } }
     })
   }
 }
