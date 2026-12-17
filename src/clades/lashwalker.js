@@ -63,8 +63,8 @@ export default defineClade({
     'feet.size': gene(0.7, 1.4, 1, { axes: { robust: 0.4 } }),
     'suckers.size': gene(0.6, 1.4, 1),
     'suckers.count': count(5, 12, 8),
-    'knobs.count': count(0, 80, 46),
-    'knobs.size': gene(0.5, 1.6, 1),
+    'knobs.count': count(0, 80, 54),
+    'knobs.size': gene(0.6, 1.8, 1.25),
     'crest.size': gene(0, 1, 0.45, { label: 'Vein crest', axes: { ornate: 0.8 } }),
     'mantle.length': gene(0, 1, 0, { label: 'Mantle sac' })
   },
@@ -72,7 +72,7 @@ export default defineClade({
     { name: 'turretlash', size: 1.4, genes: {} },
     { name: 'palecreep', size: 0.9, genes: { 'arms.length': 1.3, 'arms.thick': 0.78, 'body.bulk': 0.86, 'knobs.count': 12, 'knobs.size': 0.6, 'crest.size': 0.1, 'eyes.size': 1.35, 'eyes.lids': 0.35, 'arms.curl': 1.4, 'feet.size': 0.75, 'body.height': 1.15 } },
     { name: 'reefhood', size: 1.1, genes: { 'mantle.length': 0.85, 'head.hood': 1.45, 'eyes.lids': 0.7, 'knobs.count': 20, 'crest.size': 0.9, 'arms.count': 8, 'arms.lift': 1.2 } },
-    { name: 'ventlash', size: 2.6, genes: { 'arms.thick': 1.28, 'body.bulk': 1.22, 'arms.length': 0.85, 'knobs.count': 80, 'knobs.size': 1.55, 'eyes.size': 0.8, 'head.dome': 1.25, 'feet.size': 1.35, 'body.height': 0.85, 'arms.count': 6, 'arms.lift': 0.6 } },
+    { name: 'ventlash', size: 2.6, genes: { 'arms.thick': 1.28, 'body.bulk': 1.22, 'arms.length': 0.85, 'knobs.count': 80, 'knobs.size': 1.75, 'eyes.size': 0.8, 'head.dome': 1.25, 'feet.size': 1.35, 'body.height': 0.85, 'arms.count': 6, 'arms.lift': 0.6 } },
     { name: 'mudlash', size: 1.0, genes: { 'eyes.height': 0.9, 'feet.size': 1.4, 'arms.spread': 1.22, 'knobs.count': 28, 'head.dome': 0.8, 'arms.curl': 0.7, 'body.height': 0.88 } }
   ],
   temper: { bold: 0.45, calm: 0.6, curious: 0.75, social: 0.25 },
@@ -148,8 +148,8 @@ export default defineClade({
         const face = q[2] > rz * 0.15 && q[1] < Cy + ry * (0.45 + lift * 0.3)
         if (!face) break
       }
-      const L = kS * Lh * rng.range(0.05, 0.13) * lerp(1.1, 0.7, Math.abs(th) / 2.5)
-      b.part('spike', { on: head, t, theta: th, length: L, radius: L * 0.42, lean: rng.range(-0.25, 0.25), splay: rng.range(-0.2, 0.2), curve: 0.1, sides: 5, rings: 3, collar: { width: 0.7, height: 0.25 } })
+      const L = kS * Lh * rng.range(0.06, 0.14) * lerp(1.1, 0.7, Math.abs(th) / 2.5)
+      b.part('spike', { on: head, t, theta: th, length: L, radius: L * 0.46, lean: rng.range(-0.25, 0.25), splay: rng.range(-0.2, 0.2), curve: 0.1, sides: 5, rings: 3, collar: { width: 0.7, height: 0.25 } })
     }
 
     // ---- arms
@@ -193,7 +193,7 @@ export default defineClade({
     const nLash = g('arms.count') - 4, lashK = g('arms.lift'), cu = g('arms.curl')
     const lashes = []
     const lash = (name, root, dir, axis, L, k0, k1) => {
-      const pts = curl(root, dir, axis, L, 11, k0, k1, 1.6)
+      const pts = curl(root, dir, axis, L, 11, k0, k1, 2.6)
       const r0 = 0.1 * thick, rad = [1, 0.9, 0.8, 0.68, 0.56, 0.44, 0.32, 0.22, 0.13, 0.07].map(f => r0 * f ** taper)
       const arm = b.chain({
         name, role: 'tentacle', on: body, at: 0.1, joints: 7, points: pts, radius: rad, width: 1.05, height: 0.92, blend: 0.07, soft: 1,
@@ -214,12 +214,12 @@ export default defineClade({
     if (nLash >= 2) {
       // held out to the right, the tip hooked down and back
       const d = norm([-0.95, 0.12 * lashK, 0.22]), ax = norm(cross(d, up))
-      lash('lash.R', [-0.07, hubY + 0.0, 0.03], d, ax, 0.85 * armL, 0.45 * lashK + jit(), -13 * cu)
+      lash('lash.R', [-0.07, hubY + 0.0, 0.03], d, ax, 0.95 * armL, 0.55 * lashK + jit(), -15 * cu)
     }
     if (nLash >= 3) {
       // in front, reaching forward and curling under
       const d = norm([0.75, 0.12, 0.65]), ax = norm(cross(d, up))
-      lash('lash0', [0.06, hubY - 0.01, 0.08], d, ax, 0.75 * armL, 0.3 + jit(), -12 * cu)
+      lash('lash0', [0.06, hubY - 0.01, 0.08], d, ax, 0.8 * armL, 0.5 + jit(), -15 * cu)
     }
     if (nLash >= 4) {
       // behind, raised and curled back

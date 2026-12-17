@@ -127,6 +127,7 @@ export default defineClade({
     })
     // keel ridge, pointed brow and the shelf that shades the eyes
     b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.08 + sh * 1.05 + 0.07, Z(0.0)], to: [0, y0 + 0.02 + sh * 0.45 + 0.04, face + 0.02], r: [0.03, 0.022], blend: 0.03 })
+    b.mass({ on: shield, shape: 'capsule', at: [0, y0 + 0.03 + sh * 0.45, face - 0.02], to: [0, y0 - 0.02 + sh * 0.2, face + 0.08], r: [0.04, 0.012], blend: 0.025 })
     b.pair(s => b.mass({ on: shield, shape: 'capsule', at: [s * 0.05, y0 + 0.01 + sh * 0.3, face + 0.01], to: [s * 0.24 * W, y0 + 0.02 + sh * 0.45, face - 0.13], r: [0.035, 0.03], blend: 0.03 }))
 
     const gap = g('cases.gap')
@@ -200,9 +201,9 @@ export default defineClade({
     const chela = (s, n, k) => {
       const R = 0.135 * k * Math.sqrt(W)
       const root = [s * 0.18 * W, y0 - 0.07, Z(0.3)]
-      const elbow = [s * (0.3 + 0.3 * k), y0 + 0.02 + 0.05 * k, Z(0.34) + 0.08 * k]
-      const wrist = [s * (0.32 + 0.36 * k), y0 - 0.1 - 0.08 * k, face + 0.02 + 0.1 * k]
-      const hand = [s * (0.22 + 0.2 * k), Math.max(0.15 * k + 0.05, y0 - 0.22 - 0.2 * k), face + 0.08 + 0.34 * k]
+      const elbow = [s * (0.28 + 0.28 * k), y0 + 0.03 + 0.04 * k, Z(0.32) + 0.06 * k]
+      const wrist = [s * (0.32 + 0.34 * k), y0 - 0.08 - 0.06 * k, face - 0.02 + 0.06 * k]
+      const hand = [s * (0.22 + 0.22 * k), Math.max(0.17 * k + 0.05, y0 - 0.2 - 0.22 * k), face + 0.06 + 0.26 * k]
       const pts = [root, elbow, wrist, hand]
       const arm = b.chain({
         name: 'claw' + n, role: 'arm', order: 9, on: spine, at: 0.95, points: pts,
@@ -212,11 +213,11 @@ export default defineClade({
       // the palm: deep and flattened, swelling towards the fingers
       const palmDir = norm(sub(hand, wrist)), palmUp = perp([0, 1, 0], palmDir), palmIn = norm(cross(palmDir, palmUp))
       const pl = len(sub(hand, wrist))
-      b.mass({ on: arm, at: mix(wrist, hand, 0.6), r: [0.75 * R, 1.45 * R, pl * 0.66], rot: qLook(palmDir, palmUp), blend: 0.05 * k })
+      b.mass({ on: arm, shape: 'box', at: mix(wrist, hand, 0.6), r: [0.72 * R, 1.45 * R, pl * 0.66], round: 0.6 * R, rot: qLook(palmDir, palmUp), blend: 0.05 * k })
       b.mass({ on: arm, shape: 'capsule', at: mad(mix(wrist, hand, 0.2), palmUp, 1.05 * R), to: mad(hand, palmUp, 1.2 * R), r: [0.16 * R, 0.22 * R], blend: 0.035 * k })
       b.mass({ on: arm, shape: 'capsule', at: mad(mad(mix(wrist, hand, 0.15), palmUp, 0.2 * R), palmIn, -s * 0.6 * R), to: mad(mad(hand, palmUp, 0.3 * R), palmIn, -s * 0.62 * R), r: [0.1 * R, 0.14 * R], blend: 0.03 * k })
       // fingers: the fixed one from the bottom of the palm, the movable dactyl above it
-      const gape = g('claw.gape') * 0.55, fl = 0.85 * pl
+      const gape = g('claw.gape') * 0.55, fl = 1.15 * pl
       const fixBase = mad(mad(hand, palmUp, -0.65 * R), palmDir, 0.02), inward = scale(palmIn, s)
       const fd = norm(add(add(palmDir, scale(palmUp, -0.12)), scale(inward, 0.3)))
       const fixed = b.chain({
@@ -277,7 +278,7 @@ export default defineClade({
     const wingK = g('wings.size') * (allo.wing ?? 1) ** 0.5
     b.pair((s, n) => {
       const root = [s * 0.14 * W, y0 + 0.08 + sh * 0.85, Z(0.0)]
-      const pts = [root, [s * (0.3 * W + 0.02 * wingK), y0 + 0.08 + sh * 0.8, Z(-0.24)], [s * (0.26 * W + 0.08 * wingK), y0 + 0.03 + sh * 0.55, Z(-0.56) - 0.1 * wingK]]
+      const pts = [root, [s * (0.26 * W + 0.03 * wingK), y0 + 0.08 + sh * 0.8, Z(-0.24)], [s * (0.22 * W + 0.07 * wingK), y0 + 0.04 + sh * 0.6, Z(-0.5) - 0.07 * wingK]]
       b.chain({
         name: 'wing' + n, role: 'wing', on: spine, at: 0.8, joints: 1, points: pts, radius: [0.04, 0.17 * wingK, 0.08 * wingK], height: [0.05, 0.02, 0.035],
         build: 'sweep', up: [s * 0.55, 1, 0], blend: 0.01, limits: [{ max: 1.3, twist: 0.5 }], style: { slot: 'membrane', sides: 8, folded: true }
@@ -289,9 +290,11 @@ export default defineClade({
     if (hornK > 0.4) b.part('horn', { on: shield, at: [0, y0 + 0.06 + sh, Z(0.18)], dir: [0, 0.6, 1], bend: [0, 1, 0], length: 0.32 * hornK, radius: 0.04, curve: 0.9, ridge: 0.05, ridges: 6 })
     const antL = g('antennae.length')
     if (antL > 0.45) b.pair((s, n) => {
-      const base = [s * 0.07, y0 + 0.04, face - 0.03], d = norm([s * 0.5, 0.8, 0.6]), L2 = 0.7 * antL
+      const base = [s * 0.07, y0 + 0.04, face - 0.03], d = norm([s * 0.5, 0.8, 0.6]), L2 = 0.9 * antL
       const pts = [base, mad(base, d, L2 * 0.4), mad(mad(base, d, L2 * 0.75), [0, 0, -1], 0.1 * antL), mad(mad(base, d, L2), [0, -1, -1], 0.12 * antL)]
-      b.chain({ name: 'antenna' + n, role: 'antenna', on: head, at: 1, joints: 2, points: pts, radius: [0.014, 0.01, 0.007, 0.004], build: 'sweep', limits: [{ max: 0.5 }], style: { sides: 6 } })
+      const ant = b.chain({ name: 'antenna' + n, role: 'antenna', on: head, at: 1, joints: 2, points: pts, radius: [0.022, 0.017, 0.012, 0.006], build: 'sweep', limits: [{ max: 0.5 }], style: { sides: 6 } })
+      // plumes: a comb of fine barbs down the outer half
+      for (let i = 0; i < 7; i++) b.part('spine', { on: ant, t: 0.4 + i * 0.08, theta: s * 1.6, length: 0.07 * antL * (1 - i * 0.09), radius: 0.006, lean: 0.6, curve: 0.4, sides: 4, rings: 3, collar: false })
     })
     const sting = g('sting.length')
     let tail = null
