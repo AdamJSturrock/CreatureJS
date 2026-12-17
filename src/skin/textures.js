@@ -9,13 +9,14 @@
 const cache = new Map()
 
 /** Relief names, see docs/SURFACE.md. */
-export const RELIEFS = ['pebble', 'shingle', 'scute', 'cracked', 'wart', 'pore', 'fold', 'pleat', 'chitin', 'facet', 'grain', 'barb', 'growth', 'bark', 'plate']
+export const RELIEFS = ['pebble', 'shingle', 'scute', 'cracked', 'wart', 'pore', 'fold', 'pleat', 'chitin', 'facet', 'grain', 'barb', 'growth', 'bark', 'plate',
+  'osteoderm', 'denticle', 'quill', 'blubber', 'crackle', 'polyp']
 
 /** Features across one tile of each relief (cells, rows or folds), to choose a repeat for an absolute size. */
-export const FEATURES = { pebble: 16, shingle: 8, scute: 4, cracked: 16, plate: 5, wart: 8, pore: 64, fold: 6, pleat: 10, chitin: 8, facet: 16, grain: 64, barb: 16, growth: 8, bark: 6, breakup: 4 }
+export const FEATURES = { osteoderm: 4, denticle: 32, quill: 8, blubber: 4, crackle: 6, polyp: 16, pebble: 16, shingle: 8, scute: 4, cracked: 16, plate: 5, wart: 8, pore: 64, fold: 6, pleat: 10, chitin: 8, facet: 16, grain: 64, barb: 16, growth: 8, bark: 6, breakup: 4 }
 
 /** How steep each relief's normal is, and how strongly its cavity reads. */
-const STRENGTH = { plate: 4.5, pebble: 4, shingle: 4.5, scute: 3.5, cracked: 6, wart: 4, pore: 2.5, fold: 4, pleat: 3.5, chitin: 2.5, facet: 3, grain: 2, barb: 2.5, growth: 3, bark: 6 }
+const STRENGTH = { osteoderm: 5, denticle: 3, quill: 4, blubber: 2.5, crackle: 4, polyp: 4.5, plate: 4.5, pebble: 4, shingle: 4.5, scute: 3.5, cracked: 6, wart: 4, pore: 2.5, fold: 4, pleat: 3.5, chitin: 2.5, facet: 3, grain: 2, barb: 2.5, growth: 3, bark: 6 }
 
 function hash2(x, y, seed) {
   let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ seed
@@ -293,6 +294,89 @@ const MAKERS = {
       o.c = -(1 - fis) * 0.45 - (1 - cross) * 0.12 + (p.id - 0.5) * 0.1
       o.r = (1 - fis) * 0.25 + 0.05
       o.id = p.id; o.t = 0
+    }
+  },
+  // Crocodile back: rows of keeled bony plates, square-ish, deep grooves between, a ridge down each.
+  osteoderm(s) {
+    const n = 4, W = lat(4, s + 1), F = octaves(32, s + 2, 2), P = pts(16, s + 3, 1)
+    return (x, y, o) => {
+      const wx = noise(W, x, y) * 0.02, X = (x + wx) * n, Y = (y + noise(W, x + 0.5, y) * 0.02) * n * 1.5
+      const row = Math.floor(Y), off = (row & 1) * 0.5, col = Math.floor(X - off), fx = X - off - col, fy = Y - row
+      const id = hash2(((col % n) + n) % n, ((row % 6) + 6) % 6, s) / 4294967296
+      const ex = Math.min(fx, 1 - fx) * 2, ey = Math.min(fy, 1 - fy) * 2, box = smooth(Math.min(ex / 0.28, ey / 0.35))
+      const keel = Math.exp(-(((fx - 0.5) / 0.08) ** 2)) * smooth(ey / 0.5) * (id > 0.3 ? 1 : 0.4)
+      const pit = cells(P, x, y, A), pt = pit.id > 0.7 ? smooth(1 - pit.f1 / 0.2) * 0.12 : 0
+      o.h = box * (0.6 + 0.15 * id) + keel * 0.3 + fbm(F, x, y) * 0.05 - pt
+      o.c = -(1 - box) * 0.35 + keel * 0.08 + (id - 0.5) * 0.08
+      o.r = (1 - box) * 0.25 - keel * 0.08
+      o.id = id; o.t = 0
+    }
+  },
+  // Shark skin: tiny tooth-shaped scales pointing down the body (+y), three ridges each, staggered.
+  denticle(s) {
+    const n = 32, F = lat(64, s + 1)
+    return (x, y, o) => {
+      const X = x * n, Y = y * n * 1.2, row = Math.floor(Y), off = (row & 1) * 0.5, col = Math.floor(X - off)
+      const fx = X - off - col - 0.5, fy = Y - row
+      const w = 0.42 * (1 - fy * 0.6), body = smooth((w - Math.abs(fx)) / 0.08) * smooth(fy / 0.1) * smooth((1.02 - fy) / 0.12)
+      const ridge = Math.max(Math.exp(-((fx / 0.05) ** 2)), Math.exp(-(((Math.abs(fx) - 0.2) / 0.04) ** 2)) * 0.7)
+      o.h = body * (0.45 + 0.4 * fy) + body * ridge * 0.25 + noise(F, x, y) * 0.03
+      o.c = -(1 - body) * 0.2 + ridge * body * 0.05
+      o.r = (1 - body) * 0.15
+      o.id = 0; o.t = 0
+    }
+  },
+  // Ostrich leg and neck skin: loose rows of round quill knobs with a pit in each, on a fine leathery grain.
+  quill(s) {
+    const Q = pts(8, s, 0.6), F = octaves(32, s + 1, 3), G = pts(32, s + 2, 1)
+    return (x, y, o) => {
+      const c = cells(Q, x, y, A), r = 0.3 + 0.1 * c.id, d = c.f1 / r
+      const knob = d < 1 ? Math.sqrt(1 - d * d) : 0, pit = d < 0.25 ? smooth(1 - d / 0.25) : 0
+      const g = cells(G, x, y, B), grain = smooth((g.f2 - g.f1) / 0.12)
+      o.h = 0.35 + knob * 0.5 - pit * 0.35 + grain * 0.08 + fbm(F, x, y) * 0.04
+      o.c = knob * 0.08 - pit * 0.3 - (1 - grain) * 0.05
+      o.r = pit * 0.25 - knob * 0.05
+      o.id = c.id; o.t = 0
+    }
+  },
+  // Whale blubber: smooth skin with long shallow wrinkles round the body, fine pores, a few pale scars.
+  blubber(s) {
+    const W = lat(4, s, 8), V = lat(8, s + 1, 2), P = pts(64, s + 2, 1), Sc = lat(4, s + 3, 16)
+    return (x, y, o) => {
+      const ph = y * 4 + noise(W, x, y) * 0.5, c = fract(ph), crease = 1 - smooth(Math.min(c, 1 - c) * 2 / 0.35)
+      const depth = 0.4 + 0.6 * (noise(V, x, y) * 0.5 + 0.5)
+      const p = cells(P, x, y, A), pore = p.id > 0.6 ? smooth(1 - p.f1 / 0.15) : 0
+      const scar = smooth((noise(Sc, x, y) - 0.62) * 12)
+      o.h = 0.8 - crease * depth * 0.35 - pore * 0.15 + scar * 0.04
+      o.c = -crease * depth * 0.12 - pore * 0.05 + scar * 0.25
+      o.r = crease * 0.08 - scar * 0.1 + pore * 0.05
+      o.id = 0; o.t = 0.1
+    }
+  },
+  // Crackle: a smooth glaze or glassy skin split by fine sharp cracks at two scales (porcelain, ice, obsidian).
+  crackle(s) {
+    const Big = pts(4, s, 0.95), Small = pts(16, s + 1, 0.95), W = octaves(8, s + 2, 2)
+    return (x, y, o) => {
+      const wx = fbm(W, x, y) * 0.02, a = cells(Big, x + wx, y + wx, A), b = cells(Small, x - wx, y + wx, B)
+      const ca = 1 - smooth((a.f2 - a.f1) / 0.025), cb = (1 - smooth((b.f2 - b.f1) / 0.03)) * 0.6
+      const crack = Math.max(ca, cb)
+      o.h = 0.9 - crack * 0.5
+      o.c = -crack * 0.45
+      o.r = crack * 0.3
+      o.id = a.id; o.t = 0
+    }
+  },
+  // Coral and moss growth: crowded cups and tufts of mixed size with a hollow in each.
+  polyp(s) {
+    const Q = pts(16, s, 1), R = pts(32, s + 1, 1), F = octaves(64, s + 2, 2)
+    return (x, y, o) => {
+      const a = cells(Q, x, y, A), b = cells(R, x, y, B)
+      const ra = 0.45 + 0.15 * a.id, da = a.f1 / ra, rim = da < 1 ? Math.exp(-(((da - 0.7) / 0.18) ** 2)) : 0, hole = da < 0.5 ? smooth(1 - da / 0.5) : 0
+      const tuft = b.id > 0.5 && b.f1 < 0.35 ? Math.sqrt(1 - (b.f1 / 0.35) ** 2) * 0.4 : 0
+      o.h = 0.4 + rim * 0.5 - hole * 0.4 + tuft * 0.5 + fbm(F, x, y) * 0.06
+      o.c = rim * 0.1 - hole * 0.35 + tuft * 0.05
+      o.r = hole * 0.2 + 0.05
+      o.id = a.id; o.t = 0.15
     }
   },
   // Break-up for pattern edges (not a relief): organic multi-scale noise, see breakupMap().
