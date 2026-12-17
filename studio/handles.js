@@ -153,7 +153,8 @@ export class Handles {
   /** Follow the posed body every frame. */
   place() {
     this.ui.place()
-    if (this.app.holding?.who.size && this.app.stage?.view) this.app.stage.view.idle = 0
+    // a held animal stays held, even when a tool panel opens and resets the walk
+    if (this.app.holding?.who.size) { this.app.still = true; if (this.app.stage?.view) this.app.stage.view.idle = 0 }
     const c = this.app.creature, cam = this.app.stage.camera
     if (!c || !this.list.length) return
     const bind = c.plan.joints, s = c.scale.x
