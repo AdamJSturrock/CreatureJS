@@ -13,6 +13,8 @@
 //   6 whatever flies flaps or glides; nothing hangs in the air                          drives
 //   7 a budget of shapes: one module per slot, at most 60 added and 60 cut               wild
 //   8 at least twelve chosen colour roles                                                skin
+//   9 a mouth that suits it, working at full gape: one piece with its lip, corners that   mouths, face, wild
+//     stretch without tearing, tongue, throat, teeth in gums (or beak, baleen, mandible), gape set
 import { homedir } from 'node:os'
 import { mkdirSync, writeFileSync, appendFileSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -27,9 +29,10 @@ import * as GAIT from '../src/motion/gait.js'
 import { skinMesh } from '../src/motion/pose.js'
 import { slope } from '../src/motion/grounds.js'
 import { norm, cross } from '../src/core/math.js'
+import { mouthCheck } from '../src/clades/kit/mouths/check.js'
 
-export const OWNER = { 1: 'mesher, wild', 2: 'mesher (weights), legs', 3: 'face', 4: 'legs', 5: 'legs, drives', 6: 'drives', 7: 'wild', 8: 'skin' }
-export const NAME = { 1: 'one piece', 2: 'no tearing', 3: 'eyes and mouth', 4: 'on the ground', 5: 'speed', 6: 'flight', 7: 'shape budget', 8: 'colours' }
+export const OWNER = { 1: 'mesher, wild', 2: 'mesher (weights), legs', 3: 'face', 4: 'legs', 5: 'legs, drives', 6: 'drives', 7: 'wild', 8: 'skin', 9: 'mouths, face, wild' }
+export const NAME = { 1: 'one piece', 2: 'no tearing', 3: 'eyes and mouth', 4: 'on the ground', 5: 'speed', 6: 'flight', 7: 'shape budget', 8: 'colours', 9: 'mouth' }
 
 // Hirt et al. 2017, Nature Ecology & Evolution 1, 1116: top speed v = a M^b (1 - exp(-h M^i)), km/h, M in kg.
 const HIRT = { run: [25.5, 0.26, 22, -0.6], fly: [142.8, 0.24, 2.4, -0.72], swim: [11.2, 0.36, 19.5, -0.56] }
@@ -278,6 +281,12 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
     const roles = Object.keys(plan.skin?.palette ?? {}).length
     num.colours = roles
     if (roles < 12) fail(8, `${roles} chosen colour roles (needs 12)`)
+  }
+  // 9: the mouth, opened to its full gape
+  if (want(9)) {
+    const r = mouthCheck(plan, mesh)
+    num.mouth = r.numbers
+    for (const why of r.fails) fail(9, why)
   }
   return { id, pass: !fails.length, fails, numbers: num, mesh }
 }
