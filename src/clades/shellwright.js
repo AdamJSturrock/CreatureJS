@@ -267,18 +267,26 @@ export default defineClade({
       b.carve({ on: head, at: mad(p, dir, 0.3 * r), r: r * 1.2, region: 'socket', blend: 0.3 * r })
       b.part('eye', { on: head, at: mad(p, dir, -0.2 * r), dir, radius: r, side: s, form: 'camera', iris: 0.9, pupil: 'round', pupilSize: 0.6 })
     }
+    // chelicerae: stout segmented bases under the eyes, each ending in a hooked mahogany fang
     const fangL = g('fangs.length')
     b.pair((s, n) => {
-      const base = [s * 0.055, y0 - 0.08, face - 0.06], tip = [s * 0.045, y0 - 0.17 - 0.03 * fangL, face - 0.0]
-      const ch = b.chain({ name: 'chelicera' + n, role: 'jaw', on: head, at: 1, points: [base, tip], radius: [0.034, 0.024], width: 0.9, height: 1.1, blend: 0.025, limits: [{ axis: [1, 0, 0], min: -0.2, max: 0.5 }] })
-      b.part('claw', { on: ch, at: mix(base, tip, 0.85), dir: norm([-s * 0.2, -1, 0.3]), bend: [s * 0.4, 0, -1], length: 0.12 * fangL, radius: 0.016, curve: 1.2 })
+      const base = [s * 0.06, y0 - 0.06, face - 0.07], tip = [s * 0.055, y0 - 0.13 - 0.015 * fangL, face - 0.02]
+      const ch = b.chain({ name: 'chelicera' + n, role: 'jaw', on: head, at: 1, points: [base, tip], radius: [0.046, 0.034], width: 0.9, height: 1.1, square: 0.3, blend: 0.025, limits: [{ axis: [1, 0, 0], min: -0.2, max: 0.5 }] })
+      b.mass({ on: ch, shape: 'crease', at: ch.skin(0.45, -1.6), to: ch.skin(0.45, 1.6), r: 0.012, depth: 0.007 })
+      b.mass({ on: ch, at: mad(mix(base, tip, 0.25), [s, 0, 0.3], 0.03), r: [0.02, 0.035, 0.025], blend: 0.015 })
+      b.part('claw', { on: ch, at: mix(base, tip, 0.8), dir: norm([-s * 0.2, -1, 0.3]), bend: [s * 0.5, 0, -1], length: 0.18 * fangL, radius: 0.027, curve: 1.1, flat: 0.75 })
+      b.part('tuft', { on: ch, from: 0.1, to: 0.8, theta: s * 1.4, spread: 1.2, count: 14, length: 0.03, width: 0.003, droop: 0.5, jitter: 0.4 })
+      return ch
     })
+    // pedipalps: short jointed feelers with a knob at each joint
     const palpL = g('palps.length')
     b.pair((s, n) => {
-      const base = [s * 0.11, y0 - 0.08, face - 0.08]
-      const pts = [base, [s * 0.17, y0 - 0.13, face + 0.0], [s * 0.15, y0 - 0.2 * palpL - 0.02, face + 0.04 + 0.03 * palpL]]
-      b.chain({ name: 'palp' + n, role: 'antenna', on: head, at: 1, joints: 1, points: pts, radius: [0.022, 0.018, 0.01], build: 'sweep', blend: 0.01, limits: [{ max: 0.4 }], style: { sides: 7 } })
+      const base = [s * 0.12, y0 - 0.07, face - 0.08]
+      const pts = [base, [s * 0.17, y0 - 0.11, face - 0.01], [s * 0.18, y0 - 0.15 - 0.04 * palpL, face + 0.04], [s * 0.15, y0 - 0.2 - 0.06 * palpL, face + 0.07 + 0.02 * palpL]]
+      b.chain({ name: 'palp' + n, role: 'antenna', on: head, at: 1, points: pts, radius: [0.024, 0.017, 0.025, 0.017, 0.022, 0.014, 0.008], build: 'sweep', blend: 0.01, limits: [{ max: 0.4 }, { axis: [1, 0, 0], min: -0.5, max: 0.5 }], style: { sides: 7 } })
     })
+    // bristles round the mouth
+    b.part('tuft', { on: head, from: 0.55, to: 1, theta: Math.PI, spread: 1.3, count: 26, length: 0.04, width: 0.003, droop: 0.6, jitter: 0.5 })
 
     // ---- wings under the cases: folded veined membranes; their tips peek out past the case edges
     const wingK = g('wings.size') * (allo.wing ?? 1) ** 0.5
