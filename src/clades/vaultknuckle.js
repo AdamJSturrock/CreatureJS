@@ -41,14 +41,14 @@ export default defineClade({
     'plates.arms': count(4, 8, 6, 'Arm plates'),
     'fur.length': gene(0.5, 1.6, 1),
     'ruff.size': gene(0, 1.4, 1, 'Cheek ruff', { axes: { ornate: 0.6 } }),
-    'stripe.size': gene(0, 1.3, 1, 'Brow stripe', { axes: { ornate: 0.6 } })
+    'crown.size': gene(0.6, 1.4, 1, 'Crown plates', { axes: { ornate: 0.6 } })
   },
   archetypes: [
     { name: 'vaultback', size: 2.3, genes: {} },
     { name: 'cragmauler', size: 3.3, axes: { robust: 0.7 }, genes: { 'body.bulk': 1.16, 'arms.thick': 1.22, 'arms.length': 0.92, 'legs.length': 0.86, 'hump.size': 1.35, 'plates.size': 1.25, 'brow.size': 1.3, 'fur.length': 0.65, 'ruff.size': 0.5, 'eyes.pairs': 1 } },
-    { name: 'frostvault', size: 2.7, genes: { 'fur.length': 1.55, 'ruff.size': 1.35, 'plates.size': 0.82, 'plates.arms': 4, 'body.bulk': 1.08, 'arms.bow': 0.8, 'stripe.size': 0.4 } },
+    { name: 'frostvault', size: 2.7, genes: { 'fur.length': 1.55, 'ruff.size': 1.35, 'plates.size': 0.82, 'plates.arms': 4, 'body.bulk': 1.08, 'arms.bow': 0.8, 'crown.size': 0.8 } },
     { name: 'loftreacher', size: 1.6, axes: { robust: -0.7 }, genes: { 'body.bulk': 0.88, 'arms.length': 1.22, 'arms.thick': 0.88, 'fingers.length': 1.3, 'claws.size': 1.3, 'legs.length': 1.1, 'hump.size': 0.7, 'plates.size': 0.8, 'eyes.pairs': 3, 'eyes.size': 1.15, 'back.slope': 0.85 } },
-    { name: 'emberbrow', size: 2.1, axes: { ornate: 0.6 }, genes: { 'stripe.size': 1.3, 'brow.size': 1.25, 'ruff.size': 1.2, 'plates.count': 6, 'plates.arms': 7 } }
+    { name: 'emberbrow', size: 2.1, axes: { ornate: 0.6 }, genes: { 'crown.size': 1.4, 'brow.size': 1.25, 'ruff.size': 1.2, 'plates.count': 6, 'plates.arms': 7 } }
   ],
 
   grow(b, g, ctx) {
@@ -164,7 +164,7 @@ export default defineClade({
 
     // ---- neck and head ----------------------------------------------------------------
     const nl = g('neck.length'), Hs = g('head.size') * (allo.head ?? 1)
-    const n0 = [0, shY - 0.03, 0.8 * BL], n1 = [0, shY + 0.02 + 0.02 * nl, (0.79 + 0.04 * nl) * BL]
+    const n0 = [0, shY - 0.03, 0.8 * BL], n1 = [0, shY - 0.01 + 0.02 * nl, (0.83 + 0.05 * nl) * BL]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [n0, mix(n0, n1, 0.5), n1],
       radius: [0.2 * bulk, 0.17, 0.15], width: [1.15, 1.1, 1.05], height: 1, blend: 0.08, limits: [{ max: 0.5, twist: 0.3 }] })
     E(neck, add(mix(n0, n1, 0.4), [0, 0.07, -0.03]), [0.2 * bulk, 0.1, 0.12], [0, 0, 0, 1], 0.06)
@@ -215,11 +215,8 @@ export default defineClade({
     // the visor: a shingle of armour overhanging the eyes, a crown of plates behind it
     const brow = g('brow.size')
     b.part('plate', { on: hd, t: 0.62, theta: 0, length: 0.3 * L * brow, width: 0.7 * L, thickness: 0.035 * L, dome: 0.3, keel: 1.4, tilt: 0.45, lift: 0.06, shed: 1, point: 0.4, scallop: 0.12, scallops: 3, square: 2.6, cells: 4 })
-    b.part('plate', { on: hd, t: 0.3, theta: 0, length: 0.36 * L * psz, width: 0.75 * L, thickness: 0.035 * L, dome: 0.4, keel: 1.2, tilt: 0.4, lift: 0.04, shed: 1, point: 0.3, scallop: 0.12, scallops: 2, cells: 4 })
-    // the painted stripe down the middle of the visor
-    const stripe = g('stripe.size')
-    if (stripe > 0.05) b.part('horn', { on: hd, at: P(0, 0.41, 0.76), dir: norm(sub(P(0, 0.47, 0.42), P(0, 0.41, 0.76))), bend: norm(sub(P(0, -1, 0), P(0, 0, 0))), length: 0.3 * L, radius: 0.017 * L * stripe,
-      flat: 2.4, curve: 0.5, sink: 0, blunt: 0.6, ridge: 0, slot: 'membrane', collar: false, sides: 6, rings: 6 })
+    const crown = g('crown.size') * orn
+    b.part('plate', { on: hd, t: 0.3, theta: 0, length: 0.36 * L * psz * crown, width: 0.75 * L * Math.sqrt(crown), thickness: 0.035 * L, dome: 0.4, keel: 1.2 * crown, tilt: 0.4, lift: 0.04, shed: 1, point: 0.3, scallop: 0.12, scallops: 2, cells: 4 })
     const h = { head: hd }
 
     // ---- armour: shingles over the crown, the back and the outer arms -------------------
@@ -235,7 +232,7 @@ export default defineClade({
           dome: 0.6, keel: side ? 0.4 : 1.2, tilt: 0.5, lift: 0.06, point: 0.45, scallop: 0.08, scallops: 2, square: 1.8, cells: 3 })
       }
     }
-    for (const [t, th, w] of [[0.3, 0, 0.36], [0.35, 0.75, 0.26], [0.35, -0.75, 0.26], [0.75, 0, 0.3]]) b.part('plate', { on: neck, t, theta: th, length: 0.2 * psz, width: w * bulk, thickness: 0.03 * psz, dome: 0.6, keel: th ? 0.4 : 1.2, tilt: 0.5, lift: 0.05, point: 0.45, square: 1.8, cells: 3 })
+    for (const [t, th, w] of [[0.3, 0, 0.36], [0.75, 0, 0.3]]) b.part('plate', { on: neck, t, theta: th, length: 0.2 * psz, width: w * bulk, thickness: 0.03 * psz, dome: 0.6, keel: th ? 0.4 : 1.2, tilt: 0.5, lift: 0.05, point: 0.45, square: 1.8, cells: 3 })
     // pauldrons: shingles down the outside of each arm from shoulder to wrist
     const na = g('plates.arms')
     for (const { c, s } of arms) for (let i = 0; i < na; i++) {
@@ -251,7 +248,6 @@ export default defineClade({
     b.pair(s => lock(spine, { from: 0.55, to: 0.95, theta: s * 1.95, spread: 0.5, length: 0.13 * fur, width: 0.05, count: 14, flow: -1, droop: 1.2 }))
     lock(spine, { from: 0.45, to: 1, theta: Math.PI, spread: 1.9, length: 0.15 * fur, width: 0.05, count: 40, droop: 1.1, spray: 0.1 })
     for (const { c, s } of arms) lock(c, { from: 0.06, to: 0.6, theta: -s * 1.1, spread: 1.5, length: 0.13 * fur, width: 0.045, count: 24, droop: 1 })
-    for (const { c } of legs) lock(c, { from: 0.05, to: 0.6, theta: Math.PI * 0.9, spread: 2.6, length: 0.12 * fur, width: 0.045, count: 22, droop: 1 })
     const ruff = g('ruff.size')
     if (ruff > 0.05) b.pair(s => lock(hd, { from: 0.35, to: 0.75, theta: s * 1.75, spread: 1.0, length: 0.42 * L * ruff * fur ** 0.5, width: 0.07 * L, count: 26, flow: [s * 0.6, -0.5, -0.5], droop: 0.7, lift: 0.45, clump: 0.8 }))
 
@@ -272,7 +268,7 @@ export default defineClade({
   }
 })
 
-// One look per sub-species. The stripe takes the membrane colour.
+// One look per sub-species.
 const SKINS = {
   vaultback: { scheme: 'forest', palette: { dorsal: 0x383432, flank: 0x423e3b, ventral: 0x8c8884, limb: 0x3c3836, extremity: 0x4a4744, hard: 0x2e251e, hardTip: 0x4e4236, membrane: 0xc64b28, accent: 0xc64b28, iris: 0xd08a2a } },
   cragmauler: { scheme: 'ash', palette: { dorsal: 0x26221f, flank: 0x302b27, ventral: 0x6a645c, limb: 0x2a2521, extremity: 0x3a3632, hard: 0x221e1b, hardTip: 0x443c35, membrane: 0x9a3a22, iris: 0xd89a3a } },
