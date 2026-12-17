@@ -50,7 +50,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     if (ridge) r *= 1 + ridge * (saw(tt * ridges) - 0.4) * (1 - tt * 0.75) * lerp(1, Math.max(0, -cb) * 1.7, face)
     if (grooves) r *= 1 - 0.07 * (0.5 + 0.5 * Math.cos(ph * grooves)) * (1 - tt)
     let rb = r, rs = r * flat
-    if (flare) { rb = R * Math.max(0.1, 1 - 0.75 * smoothstep(0.1, 0.9, tt)) * cap(tt) * (1 + base * Math.exp(-tt * 14)); rs = r * flat }
+    if (flare) { rb = R * Math.max(0.3, 1 - 0.55 * smoothstep(0.1, 0.9, tt)) * cap(tt) * (1 + base * Math.exp(-tt * 14)); rs = r * flat }
     if (keel && cb > 0) rs *= 1 - keel * cb * cb
     // teeth along the inside of the curl (mandibles, sickle claws)
     if (o.teeth && cb > 0.3 && tt > 0.15 && tt < 0.88) rb *= 1 + (o.toothSize ?? 0.35) * saw(tt * o.teeth * 1.2) * cb ** 3
@@ -102,13 +102,14 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
     }
   }
   if (fork < 1) {
+    // each tine springs from one half of the beam's end, spreads sideways and keeps curling
     const s = lineAt(line, n), lat = cross(s.d, s.b), [rb, rs] = radii(1)
     for (const k of [-1, 1]) {
       const dt = norm(rot(s.d, norm(cross(s.d, scale(lat, k))), o.forkSpread ?? 0.5))
       hornGeom(ctx, {
-        ...o, length: o.length * (1 - fork) * 1.3, radius: Math.min(rb, rs * 0.9) / u, flat: flare ? Math.max(1, flat * 0.7) : flat, flare: flare * 0.4, blade: 1,
-        dir: dt, bend: s.b, curve: (o.curve ?? 0) * (1 - fork) + 0.15, fork: 0, branches: 0, sink: 0.6, base: 0, ridge: 0
-      }, { ...a, pos: mad(s.p, s.d, -rb * 0.2), normal: dt }, { along0: fork, along1: 1, dressed: false })
+        ...o, length: o.length * (1 - fork) * 1.35, radius: Math.min(rb * 1.1, rs * 0.55) / u, flat: Math.max(0.9, Math.min(1.4, flat * 0.8)), flare: 0, blade: 1,
+        dir: dt, bend: s.b, curve: (o.curve ?? 0) * (1 - fork) + (o.forkCurve ?? 0.5), fork: 0, branches: 0, sink: 0.3, base: 0.05, ridge: 0, thin: 0.1
+      }, { ...a, pos: mad(mad(s.p, lat, k * rs * 0.42), s.d, -rb * 0.4), normal: dt }, { along0: fork, along1: 1, dressed: false })
     }
   }
   return { line, radii, dir }

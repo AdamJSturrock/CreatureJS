@@ -46,7 +46,7 @@ function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin,
 export function tuft(ctx, spec) {
   const { plan } = ctx, u = plan.unit, chain = plan.chains[spec.chain], r = ctx.rng('tuft')
   const from = spec.from ?? 0, to = spec.to ?? 1, L0 = prof(spec.length, 0.5, 0.1) * u
-  const W = (spec.width ?? prof(spec.length, 0.5, 0.1) * 0.2) * u, spacing = (spec.spacing ?? W / u * 1.1) * u
+  const W = (spec.width ?? prof(spec.length, 0.5, 0.1) * 0.2) * u, spacing = (spec.spacing ?? W / u * 0.6) * u
   const max = ctx.lod(spec.count ?? 80, 4, 600), rows = ctx.lod(spec.rows ?? 4, 2, 10)
   const roots = scatter(ctx, { chain: chain.id, from, to, theta: spec.theta ?? 0, spread: spec.spread ?? 1.6, spacing: spacing / Math.sqrt(Math.max(0.3, ctx.detail)), max, rng: r })
   const clumps = [], clump = spec.clump ?? 0.5, spray = spec.spray ?? 0
@@ -62,7 +62,7 @@ export function tuft(ctx, spec) {
   for (const q of roots) {
     if (q.len <= 0) continue
     lock(ctx, q.pos, q.normal, q.dir, {
-      length: q.len, width: W * (0.7 + r.next() * 0.6) * (q.len / L0) ** 0.3, lift: (spec.lift ?? 0.4) * (0.7 + r.next() * 0.6) + spray * 0.8,
+      length: q.len, width: W * (0.7 + r.next() * 0.6) * (q.len / L0) ** 0.3, lift: (spec.lift ?? 0.55) * (0.6 + r.next() * 0.8) + spray * 0.8,
       droop: (spec.droop ?? 0.15) * q.len / L0, curl: (spec.curl ?? 0.25) * (0.6 + r.next() * 0.8), rows, skin: q.skin,
       chain: chain.id, t: q.t, theta: q.theta, slot: SLOT[spec.slot ?? 'strand'], flat: spec.flat ?? 0.5, target: q.clump.tip, pull: clump
     })
