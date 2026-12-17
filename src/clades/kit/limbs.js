@@ -4,10 +4,31 @@
 // standing off thin lower legs and folds of skin on the inside of each bend.
 
 import { clamp, lerp, qLook } from '../../core/math.js'
-import { slab, belly as rawBelly, fold, hollow, ruck, skinHit, add, sub, scale, mad, dot, cross, norm, len, perp, mix } from './shape.js'
+import { slab as rawSlab, belly as rawBelly, fold, hollow, ruck, skinHit, add, sub, scale, mad, dot, cross, norm, len, perp, mix } from './shape.js'
 
-// a muscle belly is always longer than it is thick, so short stout bones never grow balls
-const belly = (b, on, at, dir, front, r, blend) => rawBelly(b, on, at, dir, front, [Math.min(r[0], r[2] / 1.6), Math.min(r[1], r[2] / 1.5), r[2]], blend)
+// the radius of a hinged chain near a point, its larger half-axis
+function radiusNear(c, p) {
+  let best = 1e9, bt = 0
+  const n = c.points.length - 1
+  for (let i = 0; i < n; i++) {
+    const a = c.points[i], d = sub(c.points[i + 1], a), l2 = Math.max(1e-12, dot(d, d)), f = clamp(dot(sub(p, a), d) / l2), q = mad(a, d, f), e = len(sub(p, q))
+    if (e < best) { best = e; bt = (i + f) / n }
+  }
+  return c.radiusAt(bt) * Math.max(c.widthAt(bt), c.heightAt(bt))
+}
+
+// a flat muscle is never wider than half the span it covers, nor much thicker than the limb
+const slab = (b, on, a, c, o) => {
+  const span = len(sub(c, a)), cap = radiusNear(on, mix(a, c, 0.5)) * 1.3
+  rawSlab(b, on, a, c, { ...o, wide: Math.min(o.wide, span * 0.5), thick: Math.min(o.thick, span * 0.38, cap) })
+}
+
+// a muscle belly is always longer than it is thick, so short stout bones never grow balls, and it
+// never swells far past the limb it sits on
+const belly = (b, on, at, dir, front, r, blend) => {
+  const cap = radiusNear(on, at) * 1.3
+  rawBelly(b, on, at, dir, front, [Math.min(r[0], r[2] / 1.6, cap), Math.min(r[1], r[2] / 1.5, cap), r[2]], blend)
+}
 import { foot as makeFoot } from './feet.js'
 
 // d: direction as [out, down, forward]. l: share of the limb's length. r: radius at the start, in body lengths.
@@ -112,6 +133,17 @@ export function limb(b, body, o = {}, ctx = {}) {
   if (grounded) {
     const drop = segs.reduce((a, g, i) => a - dirs[i][1] * g.l, 0)
     k = Math.max(0.05 * L, root.pos[1] - endR) / Math.max(0.05, drop)
+    // The upper bone lives inside the trunk's outline: the elbow comes down to the brisket and the
+    // stifle to the belly line, and the lower bones share the rest of the drop. Otherwise a short,
+    // stout upper arm hangs below the chest like a ball.
+    const line = where === 'fore' ? body.chestBottom : where === 'hind' ? body.belly : undefined, d0 = -dirs[0][1]
+    if (['mammal', 'reptile'].includes(spec.dress) && line !== undefined && d0 > 0.3 && segs.length > 2) {
+      const want = root.pos[1] - line, have = d0 * segs[0].l * k, rest = drop - d0 * segs[0].l
+      if (want > have * 1.15 && want < (root.pos[1] - endR) * 0.6 && rest > 0.05) {
+        const k0 = want / (d0 * segs[0].l), kr = (root.pos[1] - endR - want) / rest
+        segs.forEach((g, i) => { g.l *= (i ? kr : k0) / k })
+      }
+    }
   } else k = (fit('reach', o.reach) ?? free) * L
   const points = [root.pos.slice()]
   segs.forEach((g, i) => points.push(mad(points[i], dirs[i], g.l * k)))
@@ -121,6 +153,7 @@ export function limb(b, body, o = {}, ctx = {}) {
   const knobs = fit('knobs', o.knobs) ?? spec.knobs ?? 0, rj = [...segs.map(g => g.r * R), endR]
   // the root is buried in the girdle, so it can be thick; that keeps the mesher from turning a
   // muscled limb into a bare tube at coarse detail
+  const natural0 = rj[0]
   if (['mammal', 'reptile'].includes(spec.dress)) rj[0] = Math.max(rj[0], 0.085 * R)
   let radius = rj
   let deep = null, flat = null
@@ -160,10 +193,15 @@ export function limb(b, body, o = {}, ctx = {}) {
     radius = []; deep = []; flat = []
     for (let i = 0; i < rj.length - 1; i++) for (let j = 0; j < 6; j++) {
       const f = j / 6, last = i === rj.length - 2, top = i === 0
+      // the waist suits a slender bone; on a thick one it fades, or the limb turns to balloons
+      const ease = clamp((rj[i] - 0.035 * L) / (0.05 * L)) * 0.7, k6 = R6.map(v => lerp(v, 1, ease))
       // a thin shin or forearm carries its calf or forearm muscles in the profile itself, so they
       // survive when the mesher sweeps it as a tube; a thick one keeps them as masses
       const M6 = type === 'pillar' || rj[1] > 0.045 * L ? R6 : [1.06, 1.3, 1.24, 1.02, 0.8, 0.86]
-      radius.push(lerp(rj[i], rj[i + 1], f) * (top ? Math.max(R6[j], 0.95) : last ? 1 : i === 1 ? M6[j] : R6[j]))
+      // only the very root is held thick (it is buried in the girdle, and keeps the limb flesh for the
+      // mesher); below that the upper bone has its own girth, or a short arm swells like a balloon
+      const tg = (i * 6 + j) / ((rj.length - 1) * 6), r0 = top ? Math.max(lerp(natural0, rj[1], f), rj[0] * (tg < 0.14 ? lerp(1, 0.8, tg / 0.14) : 0)) : lerp(rj[i], rj[i + 1], f)
+      radius.push(r0 * (top ? Math.max(k6[j], 0.95) : last ? 1 : i === 1 ? M6[j] : k6[j]))
       // the foot itself is broad and low
       flat.push(top ? 1 : last && paw ? lerp(1.15, 1.45, f) : W6[j]); deep.push(top ? 1 : last && paw ? lerp(0.9, 0.7, f) : H6[j])
     }
