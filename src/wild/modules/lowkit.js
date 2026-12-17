@@ -32,6 +32,16 @@ export function hinges(points, root = { max: 0.8, twist: 0.35 }) {
   return out
 }
 
+/**
+ * Eye colours that read at a glance: a warm saturated iris against a dark ball, by diet and light.
+ * Merged into the skin palette by the body modules, so a pale scheme never gives bead eyes.
+ */
+export function eyePalette(design) {
+  const dark = design.life?.active === 'always' || design.domain === 'sea' && design.size > 4
+  const iris = dark ? '#8fa8a0' : { meat: '#c8862a', carrion: '#b8742c', insect: '#b06a2a', plant: '#9c9a3a', filter: '#7a9a8a' }[design.diet] ?? '#b08a34'
+  return { iris, sclera: '#15120e', socket: '#141210' }
+}
+
 /** Eye look by diet: pupil shape and how heavy the lids sit. */
 export function eyeLook(design) {
   const meat = design.diet === 'meat' || design.diet === 'carrion'
@@ -66,10 +76,12 @@ export function spadeHead(b, neck, o) {
     b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.5 * wide, -0.075, 0.66), r: [0.6 * wide * HL, 0.058 * HL, 0.36 * HL * SL],
       rot: qEuler(0.08, s * 0.22, -s * 0.05), round: 0.05 * HL, blend: 0.07 * HL }))
     b.mass({ on: head, shape: 'box', at: P(0, -0.07, 0.68), r: [0.36 * wide * HL, 0.065 * HL, 0.36 * HL * SL], rot: qEuler(0.08, 0, 0), round: 0.055 * HL, blend: 0.08 * HL })
-  } else b.mass({ on: head, at: P(0, -0.06, 0.62), r: [0.92 * wide * HL, 0.1 * HL, 0.44 * HL * SL], rot: qEuler(0.08, 0, 0), blend: 0.1 * HL })
-  // lip roll under the rim, dropping in a soft point at the middle
-  b.pair(s => b.mass({ on: head, shape: 'capsule', at: P(s * 0.94 * wide, -0.12, 0.64), to: P(s * 0.18, -0.135, 0.99), r: [0.042 * HL, 0.05 * HL], blend: 0.03 * HL }))
-  b.mass({ on: head, at: P(0, -0.15, 0.95), r: [0.16 * HL, 0.07 * HL, 0.08 * HL], blend: 0.05 * HL })
+  } else b.mass({ on: head, at: P(0, -0.05, 0.56), r: [0.86 * wide * HL, 0.12 * HL, 0.4 * HL * SL], rot: qEuler(0.1, 0, 0), blend: 0.12 * HL })
+  // lip roll under the rim of a spade, dropping in a soft point at the middle
+  if (bl > 0.3) {
+    b.pair(s => b.mass({ on: head, shape: 'capsule', at: P(s * 0.94 * wide, -0.12, 0.64), to: P(s * 0.18, -0.135, 0.99), r: [0.042 * HL, 0.05 * HL], blend: 0.03 * HL }))
+    b.mass({ on: head, at: P(0, -0.15, 0.95), r: [0.16 * HL, 0.07 * HL, 0.08 * HL], blend: 0.05 * HL })
+  }
   // crown thick down the middle so the top slopes up to the eyes; snout under the brim
   b.mass({ on: head, at: P(0, -0.02, 0.6), r: [0.56 * wide * HL, 0.1 * HL, 0.38 * HL * SL], rot: qEuler(0.2, 0, 0), blend: 0.1 * HL })
   b.mass({ on: head, at: P(0, -0.07, 0.78), r: [0.34 * wide * HL, 0.09 * HL, 0.22 * HL * SL], blend: 0.08 * HL })
@@ -89,12 +101,12 @@ export function spadeHead(b, neck, o) {
     b.carve({ on: head, at: P(s * 0.1, 0.035, 0.9), r: [0.022 * HL, 0.02 * HL, 0.03 * HL], rot: qEuler(-0.3, s * 0.3, 0), region: 'nostril', blend: 0.015 * HL })
   })
   // the jaw: two mandible halves meeting in a cleft, or one broad jaw
-  const open = 12 * D, jaws = []
+  const open = 7 * D, jaws = []
   const jawHalf = (s, n) => {
     const x0 = o.split === false ? 0 : 1
     const pts = [P(s * 0.42 * x0, -0.2, 0.15), P(s * 0.36 * x0, -0.33 * JD, 0.56), P(s * 0.15 * x0, -0.35 * JD, 0.99)]
     const jaw = b.chain({ name: 'jaw' + n, role: 'jaw', on: head, at: 0.2, joints: 1, points: pts,
-      radius: [0.2, 0.22, 0.17].map(v => v * HL), width: o.split === false ? [2.6, 2.4, 1.9].map(w => w * wide) : [1.08, 1.04, 0.98], height: [0.9, 1.05 * JD, 1.1 * JD],
+      radius: [0.19, 0.2, 0.15].map(v => v * HL), width: o.split === false ? [2.6, 2.4, 1.9].map(w => w * wide) : [1.08, 1.04, 0.98], height: [0.82, 0.88 * JD, 0.9 * JD],
       square: 0.35, blend: 0.05 * HL, style: { open, split: o.split === false ? 0 : s }, limits: [{ max: 0.85, twist: 0.3 }] })
     b.rest(jaw.base, [-open, 0, 0])
     b.carve({ on: jaw, shape: 'crease', at: P(s * 0.33, -0.43 * JD, 0.3), to: P(s * 0.13, -0.46 * JD, 0.86), r: 0.03 * HL, depth: 0.012 * HL })

@@ -5,7 +5,7 @@
 import { defineModule } from './index.js'
 import { mad, sub, mix, norm, lerp, clamp, qEuler } from '../../core/math.js'
 import { belly, fold, skinHit } from '../../clades/kit/shape.js'
-import { spadeHead, viperHead, plumes, webFoot, hinges, eyeLook } from './lowkit.js'
+import { spadeHead, viperHead, plumes, webFoot, hinges, eyeLook, eyePalette } from './lowkit.js'
 
 const D = Math.PI / 180
 const wet = d => d.domain === 'marsh' || d.domain === 'sea'
@@ -148,7 +148,7 @@ export default defineModule({
     b.socket('core', { on: spine, t: 0.5 })
     b.info.gait = { style: 'sprawl' }
     if (water) b.drive('undulate', { plane: 'side', from: 0.4, amplitude: 0.12 })
-    const skin = water ? { covering: { base: 'slick', roughness: 0.44, clearcoat: 0.5, reliefs: [['wart', 0.02, 0.85, 'back'], ['fold', 0.025, 0.65, 'folds'], ['pore', 0.003, 0.5, 'all']] } } : {}
+    const skin = water ? { palette: eyePalette(d), covering: { base: 'slick', roughness: 0.44, clearcoat: 0.5, reliefs: [['wart', 0.02, 0.85, 'back'], ['fold', 0.025, 0.65, 'folds'], ['pore', 0.003, 0.5, 'all']] } } : { palette: eyePalette(d) }
     const at = (t, s) => ({ pos: mad(spine.point(t), [s, 0, 0], 0.24 * B), t, r: 0.1 })
     return {
       body: { spine, L: 1, type: 'sprawled', girdle: at, hip: s => at(0.14, s), shoulder: s => at(0.85, s), neck: { pos: spine.point(1), dir: spine.dir(1), r: 0.2 * B, t: 1 }, tail: { pos: arc[0], dir: [0, 0, -1], r: 0.14 * B, t: 0 } },

@@ -6,11 +6,11 @@
 
 import { defineModule } from './index.js'
 import { mad, lerp, clamp } from '../../core/math.js'
-import { viperHead, bluntHead, eyeLook } from './lowkit.js'
+import { viperHead, bluntHead, eyeLook, eyePalette } from './lowkit.js'
 
 /** The hood and the fin curtains, shared with the hood and fin-curtains modules. */
 export function hoodOn(b, neck, { size = 1, span = 1, cup = 0.5, t = 0.78, theta = 0, rays = 24 } = {}) {
-  b.part('frill', { on: neck, t, theta, span: 4.8 * span, length: [0.34, 0.42, 0.46, 0.44, 0.42, 0.44, 0.46, 0.42, 0.34].map(l => l * size), tilt: cup * 0.35,
+  b.part('frill', { on: neck, t, theta, span: 4.8 * span, length: [0.34, 0.42, 0.46, 0.44, 0.42, 0.44, 0.46, 0.42, 0.34].map(l => l * size), tilt: cup * 0.2,
     rays, scallop: 0.1, pleat: 0.03 })
 }
 export function curtains(b, { neck, spine, tail, height = 1, lower = 0, below = false, pleats = 1, R = 0.08 }) {
@@ -93,7 +93,7 @@ export default defineModule({
 
     // hood and curtains, when its life calls for them
     const bluff = d.hero === 'frill' || d.hero === 'crest' || d.life?.defend === 'bluff'
-    if (hooded && bluff) hoodOn(b, neck, { size: P.hood * (allo.appendage ?? 1) * h.HL / 0.3 * 0.9, span: 1, cup: 0.5, theta: (ctx.rng('serpent/asym').next() - 0.5) * 0.12 })
+    if (hooded && bluff) hoodOn(b, neck, { size: P.hood * (allo.appendage ?? 1) * h.HL / 0.3 * 0.72, t: 0.72, span: 1, cup: 0.5, theta: (ctx.rng('serpent/asym').next() - 0.5) * 0.12 })
     const fins = water ? Math.max(Bd.fins ?? 0, 0.6) * P.fins : 0
     if (fins > 0.05) curtains(b, { neck, spine, tail, height: fins, lower: eel ? fins * 0.7 : d.domain === 'marsh' && d.hero === 'fin-curtains' ? fins * 0.45 : 0, below: eel, pleats: P.pleats, R })
 
@@ -111,6 +111,7 @@ export default defineModule({
     const scaled = d.skin?.covering === 'scale' || d.skin?.covering === 'plate' || d.skin?.covering === 'hide'
     const skin = worm ? { covering: { base: 'slick', roughness: 0.6, clearcoat: 0.2, reliefs: [['fold', 0.02, 0.8, 'body'], ['pore', 0.003, 0.4, 'all']] } }
       : scaled || !water ? { covering: { base: 'scale', iridescence: 0.15, reliefs: [['shingle', 0.012, 0.9, 'back'], ['scute', 0.03, 0.85, 'belly'], ['fold', 0.03, 0.4, 'folds']] } } : {}
+    skin.palette = { ...eyePalette(d), ...skin.palette }
     return { body: { spine, L: 1, type: 'serpent', tail: { pos: tp[0], dir: [0, 0, -1], r: R, t: 0 } }, neck, head: h.head, tail, limbs: [], skin, end: { ground: false } }
   }
 })
