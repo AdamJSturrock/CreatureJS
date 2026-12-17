@@ -114,7 +114,9 @@ export class Footing {
         const now = cl / l.ik.reach, growing = f.since > dt * 1.5 && now > f.reach, reach = growing ? now + (now - f.reach) : now
         f.reach = now
         // how far the hip swings from its bind line to reach this foot
-        const swing = Math.acos(clamp(dot(qRotate(Qi, chord), l.ik.u0) / Math.max(cl, 1e-9), -1, 1))
+        // fore-aft only: how far the chord leans forward or back of its bind lean, in the body frame
+        const lc = qRotate(Qi, chord), lean = c => Math.atan2(c[2], Math.hypot(c[0], c[1]))
+        const swing = Math.abs(lean(lc) - lean(l.ik.u0))
         const behind = dot([f.station[0] - hipW[0], f.station[1] - hipW[1], f.station[2] - hipW[2]], st.vel) < 0
         const err = this.error(i)
         let crowd = false
@@ -331,10 +333,11 @@ export function createFeet(m) {
         const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
         const W = l.foot ? footRotation(f) : null, target = l.foot ? ankleFor(l, f, W) : f.pos
         // a leg with no foot bone still sets its tip flat on the ground, so pads, nails and spikes meet it
-        const opts = { end: W ?? (f.stance ? f.base : undefined), cone: f.stance ? undefined : l.hipMax * 0.85, swivel: f.swivel }
+        // a swinging hip keeps inside its range, until the last of the swing, when the foot must reach its spot
+        const opts = { end: W ?? (f.stance ? f.base : undefined), cone: f.stance || f.t > 0.8 ? undefined : l.hipMax * 0.85, swivel: f.swivel }
         // a swinging thigh stays inside its hip's range: tighten the reach cone by however far it would go past
         let now = planLimb(pose, l.ik, target, opts)
-        if (!f.stance) {
+        if (opts.cone) {
           const thigh = Math.acos(clamp(dot(now.dirs[0], qRotate(now.Qp, l.ik.dir[0])), -1, 1)), over = thigh - l.hipMax
           if (over > 0) {
             const chord = Math.acos(clamp(dot(now.u, qRotate(now.Qp, l.ik.u0)), -1, 1))

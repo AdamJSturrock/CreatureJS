@@ -34,6 +34,30 @@ export function createGround(m) {
       gch.probes.push({ k, off: [tip[0] - o[0], tip[1] - o[1], tip[2] - o[2]] })
     }
   }
+  // with the built body at hand, the surest probes are its own vertices: for each bone the few that hang
+  // lowest in bind or reach furthest from the joint, whatever part or bulge they belong to
+  if (m.mesh) {
+    const mesh = m.mesh, P = mesh.position, owner = new Map()
+    for (const g of guard) {
+      g.probes = []
+      g.c.joints.forEach((j, i) => owner.set(j, { g, k: Math.min(i, g.c.joints.length - 2) }))
+    }
+    const best = new Map()
+    for (let v = 0; v < mesh.count; v++) {
+      if (mesh.skinWeight[v * 4] < 0.5) continue
+      const j = mesh.skinIndex[v * 4], o = owner.get(j)
+      if (!o) continue
+      const kj = o.g.c.joints[o.k], q = J[kj].pos, off = [P[v * 3] - q[0], P[v * 3 + 1] - q[1], P[v * 3 + 2] - q[2]]
+      const list = best.get(kj) ?? best.set(kj, { g: o.g, k: o.k, low: [], far: [] }).get(kj)
+      list.low.push({ y: P[v * 3 + 1], off }); list.far.push({ d: Math.hypot(...off), off })
+      if (list.low.length > 12) { list.low.sort((a, b) => a.y - b.y); list.low.length = 4 }
+      if (list.far.length > 12) { list.far.sort((a, b) => b.d - a.d); list.far.length = 4 }
+    }
+    for (const { g, k, low, far } of best.values()) {
+      low.sort((a, b) => a.y - b.y); far.sort((a, b) => b.d - a.d)
+      for (const e of [...low.slice(0, 3), ...far.slice(0, 2)]) g.probes.push({ k, off: e.off })
+    }
+  }
   if (!guard.length) return null
   // how far below the ground the end of bone k of chain c is, with the flesh round it (negative when clear)
   const depth = (c, k, up) => {

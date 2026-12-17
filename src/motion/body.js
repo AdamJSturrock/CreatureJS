@@ -41,6 +41,8 @@ export class Body {
     }
     const size = plan.size, heavy = clamp((Math.log10(size) - 0.5) / 1.3)
     this.heavy = heavy
+    // how far each girdle turns with its feet
+    this.girdle = GIRDLE[a.style] ?? 0.1
     const f0 = Math.sqrt(m.gravity / Math.max(0.01, a.hip)) / (2 * Math.PI)
     this.omega = 2 * Math.PI * f0 * lerp(3.2, 1.6, heavy)
     this.zeta = lerp(0.6, 0.32, heavy)
@@ -186,7 +188,7 @@ export class Body {
     const rock = clock.moving && tn ? clamp(-thigh / tn * 0.4 * clamp(clock.froude), -0.3, 0.3) : 0
     this.rock += (rock - this.rock) * k(10)
     // girdles turn with their feet; the spine carries the turn between them
-    const gain = GIRDLE[a.style] ?? 0.1
+    const gain = this.girdle
     P.forEach((p, n) => {
       const L = p.legs.find(l => l.side > 0), R = p.legs.find(l => l.side < 0)
       let yaw = 0

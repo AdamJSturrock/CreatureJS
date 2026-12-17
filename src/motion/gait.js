@@ -86,8 +86,9 @@ export function analyse(plan) {
     l.stand = Math.min(l.hip[1], Math.max(ankle + l.ik.reach * 0.9, ankle + Math.sqrt(Math.max(0, fold * fold - across * across))))
     // how far the hip may swing from its bind line
     const lim = plan.joints[l.joints[0]].limit
-    // a leg under the body swings like a real hip, whatever the rig allows; a sprawled leg sweeps wider
-    l.hipMax = Math.min(lim ? (lim.axis ? Math.max(Math.abs(lim.min ?? 1.3), Math.abs(lim.max ?? 1.3)) : lim.max ?? 1.3) : 1.3, l.sprawl > 0.5 ? 1.3 : 0.85)
+    // a leg under the body swings like a real hip, whatever the rig allows, and no further than skinned
+    // flesh round a shoulder or hip can follow (about 35 degrees each way); a sprawled leg sweeps a little wider
+    l.hipMax = Math.min(lim ? (lim.axis ? Math.max(Math.abs(lim.min ?? 1.3), Math.abs(lim.max ?? 1.3)) : lim.max ?? 1.3) : 1.3, l.sprawl > 0.5 ? 0.75 : 0.6)
   }
   // the longest stance the shortest-reaching leg can make, letting the hip vault a little at each end
   const room = Math.min(...legs.map(l => {
@@ -134,9 +135,13 @@ export function soleOf(plan, l) {
 
 /** The lowest vertex of a built body near a foot's tip, in bind pose. */
 export function soleOfMesh(mesh, plan, l) {
-  const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = l.radius * 3 + Math.max(0.015 * plan.size, 0.02)
+  // only flesh and parts that move with this leg's lower bones, near its tip
+  const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = Math.max(l.radius * 3, l.length * 0.25)
+  const own = new Set(l.joints.slice(-3))
+  for (const c of plan.chains) if (c.parent === l.chain.id) for (const j of c.joints) own.add(j)
   let low = Infinity
   for (let v = 0; v < mesh.count; v++) {
+    if (!own.has(mesh.skinIndex[v * 4])) continue
     const x = P[v * 3] - tip[0], z = P[v * 3 + 2] - tip[2]
     if (x * x + z * z < r * r && Math.abs(P[v * 3 + 1] - tip[1]) < l.length * 0.4) low = Math.min(low, P[v * 3 + 1])
   }
