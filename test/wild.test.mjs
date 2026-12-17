@@ -169,3 +169,26 @@ test('a planet shares its ancestor', () => {
   }
   assert.ok(new Set(p.species.map(d => d.plan)).size >= 3, 'a fauna, not one shape')
 })
+
+test('a seed-only wild genome grows at the size its design asks for', () => {
+  for (const s of [703, 9]) {
+    const want = wild(s).size, got = resolveGenome({ seed: s }).size
+    assert.ok(got / want > 0.75 && got / want < 1.33, `seed ${s}: design ${want} m, grown ${got} m`)
+  }
+  assert.equal(resolveGenome({ seed: 5 }).clade, 'wild')
+})
+
+test('the shape budget leaves off a module that piles many shapes on a full body', async () => {
+  const { BUDGET } = await import('../src/wild/wild.js')
+  const lumps = n => ({ fits: () => 0, slot: 'organ', grow(b, parts) { for (let i = 0; i < n; i++) b.mass({ on: parts.body.spine, at: parts.body.spine.point(i / n), r: 0.01 }) } })
+  defineModule({ id: 'test-lumps', ...lumps(40) })
+  defineModule({ id: 'test-bumps', ...lumps(BUDGET.small - 2) })
+  const d = structuredClone(wild(4122, { plan: 'quadruped', size: 15 }))
+  const withModule = id => { const x = structuredClone(d); x.modules = [{ slot: 'organ', id, params: {} }]; return grow(resolveGenome(wildGenome(x))) }
+  const big = withModule('test-lumps'), small = withModule('test-bumps')
+  assert.ok(big.masses.length > BUDGET.masses, 'the body is already full')
+  assert.ok(big.info.shapes.find(x => x.by === 'module:test-lumps').dropped, 'forty more lumps are left off')
+  // positive control: a small module on the same full body is kept
+  assert.equal(small.info.shapes.find(x => x.by === 'module:test-bumps').masses, BUDGET.small - 2)
+  MODULES.delete('test-lumps'); MODULES.delete('test-bumps')
+})

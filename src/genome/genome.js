@@ -40,7 +40,8 @@ export const choice = (options, label, more) => ({ options, ...extras(label, mor
 
 /**
  * Register a clade. Checks genes and archetypes so mistakes show at import time.
- * Optional `primary: true` makes it the clade a genome without one grows.
+ * Optional `primary: true` makes it the clade a genome without one grows, and `sizeOf(input)` gives
+ * the typical size in metres for a genome that names none (a clade whose individuals differ in kind).
  */
 export function defineClade(clade) {
   for (const k of ['id', 'name', 'genes', 'size', 'grow']) if (!clade[k]) throw new TypeError(`Clade ${clade.id ?? '(no id)'} needs "${k}"`)
@@ -246,8 +247,8 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
     if (typeof input.size !== 'number' || !(input.size > 0) || !Number.isFinite(input.size)) throw new TypeError(`size is in metres and must be above 0, got ${JSON.stringify(input.size)}`)
     size = clamp(input.size, s.min, s.max)
   } else {
-    const r = rng.fork('size')
-    size = (type.size ?? s.typical) * Math.sqrt(limit) * (1 + r.bell() * 0.08 * spread) * (1 + 0.05 * axes.robust)
+    const r = rng.fork('size'), own = clade.sizeOf?.({ ...input, seed })
+    size = (own ?? type.size ?? s.typical) * Math.sqrt(limit) * (1 + r.bell() * 0.08 * spread) * (1 + 0.05 * axes.robust)
     size = clamp(size, s.min, Math.max(s.min, s.max * Math.min(1, limit)))
   }
   size = roundSig(size, 4)

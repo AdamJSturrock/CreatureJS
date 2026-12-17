@@ -13,6 +13,19 @@ import { MODULES } from './modules/index.js'
 const designOf = ctx => ctx.genome.design ?? ctx.genome.skin?.design ?? wild(ctx.genome.seed, ctx.genome.skin?.wish)
 const SKINS = new WeakMap()
 
+// A body carries about this many added and cut shapes; past it, only small modules may add more.
+export const BUDGET = { masses: 60, carves: 60, small: 12 }
+
+// Everything a module can add to a builder, so a module that breaks the budget can be taken back.
+function snapshot(b) {
+  return { joints: b.joints.length, chains: b.chains.length, masses: b.masses.length, carves: b.carves.length, parts: b.parts.length, contacts: b.contacts.length,
+    focuses: b.focuses.length, drives: b.drives.length, regions: b.regions.length, sockets: { ...b.sockets }, rest: { ...b.restPose }, info: { ...b.info } }
+}
+function restore(b, s) {
+  for (const k of ['joints', 'chains', 'masses', 'carves', 'parts', 'contacts', 'focuses', 'drives', 'regions']) b[k].length = s[k]
+  b.sockets = s.sockets; b.restPose = s.rest; b.info = s.info
+}
+
 // Slots a module may fill after the body is laid, in order.
 const AFTER = ['torso', 'limb', 'foot', 'neck', 'head', 'tail', 'armour', 'crest', 'organ', 'covering']
 
@@ -22,8 +35,13 @@ export default defineClade({
     'legs.length': gene(0.7, 1.4, 1), 'legs.thick': gene(0.75, 1.35, 1), 'body.bulk': gene(0.8, 1.3, 1), 'neck.length': gene(0.7, 1.5, 1),
     'head.size': gene(0.8, 1.3, 1), 'tail.length': gene(0.6, 1.6, 1), 'horns.size': gene(0.6, 1.5, 1)
   },
+  // each seed is its own species, so its size comes from its design, not from the clade
+  sizeOf: input => (input.skin?.design ?? wild(input.seed, input.skin?.wish)).size,
   grow(b, g, ctx) {
     const d = designOf(ctx), uses = d.modules ?? [], skin = {}
+    // who added how many shapes: plan.info.shapes, read by the budget below and by gate tools
+    const shapes = [], mark = { m: 0, c: 0, p: 0 }
+    const tally = by => { shapes.push({ by, masses: b.masses.length - mark.m, carves: b.carves.length - mark.c, parts: b.parts.length - mark.p }); mark.m = b.masses.length; mark.c = b.carves.length; mark.p = b.parts.length }
     const run = (use, parts) => {
       const m = MODULES.get(use.id)
       if (!m) return null
@@ -34,6 +52,7 @@ export default defineClade({
     // a whole module grows the body plan itself; otherwise the plan's grower does
     const whole = uses.find(u => u.slot === 'whole' && MODULES.has(u.id))
     let parts = whole ? run(whole, {}) : (GROWERS[d.plan] ?? GROWERS.quadruped)(b, d, g, ctx)
+    tally(whole ? 'module:' + whole.id : 'plan:' + d.plan)
     const end = parts.end ?? {}, fills = new Set(whole ? parts.fills ?? MODULES.get(whole.id).fills ?? [] : [])
     const on = { head: parts.head, spine: parts.body?.spine, neck: parts.neck }
     if (d.ornaments?.length && on.spine && parts.ornaments !== 'own') {
@@ -45,14 +64,31 @@ export default defineClade({
         return it
       })
       if (items.length) kit.dress(b, items, ctx)
+      tally('ornaments')
     }
     for (const slot of AFTER) if (!fills.has(slot)) for (const use of uses.filter(u => u.slot === slot)) {
+      const before = snapshot(b), partsBefore = parts, skinBefore = { ...skin }
       const got = run(use, parts)
       if (got) parts = { ...parts, ...got }
+      const addM = b.masses.length - before.masses, addC = b.carves.length - before.carves
+      const over = b.masses.length > BUDGET.masses || b.carves.length > BUDGET.carves
+      if (over && (addM > BUDGET.small || addC > BUDGET.small)) {
+        // lumps on lumps: a module that piles many shapes on a body already full is left off
+        restore(b, before); parts = partsBefore
+        for (const k of Object.keys(skin)) delete skin[k]
+        Object.assign(skin, skinBefore)
+        shapes.push({ by: 'module:' + use.id, masses: 0, carves: 0, parts: 0, dropped: [addM, addC] })
+        mark.m = b.masses.length; mark.c = b.carves.length; mark.p = b.parts.length
+        continue
+      }
+      tally('module:' + use.id)
     }
-    kit.forms?.(b, ctx)
+    // tendons and folds: only where the body has room for them, and never on a whole body that made its own
+    if (!whole && b.masses.length < BUDGET.masses - 10 && b.carves.length < BUDGET.carves - 10) kit.forms?.(b, ctx, { strength: 1 })
+    tally('forms')
     SKINS.set(ctx, skin)
     b.info.design = d
+    b.info.shapes = shapes
     return { ground: end.ground, measure: end.measure }
   },
   skin: (g, ctx) => ({ ...designOf(ctx).skin, ...SKINS.get(ctx) })

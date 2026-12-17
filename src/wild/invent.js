@@ -303,7 +303,8 @@ function headOf(D, L, shape, hero, why) {
       filter: { shovel: 0.7, flat: 0.4, grazer: 0.2 },
       carrion: { casque: 0.6, predator: 0.4, flat: 0.2 }
     }[diet])
-  const pairs = dark && sense !== 'sight' ? +choose(D, { 1: 0.4, 2: 0.3, 3: 0.3 }) : +choose(D, { 1: 0.7, 2: 0.22, 3: 0.08 })
+  // extra eyes are for small animals that must watch all round; a giant has two
+  const pairs = size > 4 ? 1 : dark && sense !== 'sight' ? +choose(D, { 1: 0.45, 2: 0.4, 3: size < 1 ? 0.15 : 0 }) : +choose(D, { 1: 0.75, 2: 0.2, 3: size < 1 ? 0.05 : 0 })
   // Stalked eyes see over cover or out of water while the body hides.
   const stalks = !shape.crawler && (domain === 'marsh' || (plan === 'serpent' && hunt === 'ambush')) && D.chance(0.3)
   if (stalks) why.eyes = 'eyes on stalks watch above the water while the body stays under'
