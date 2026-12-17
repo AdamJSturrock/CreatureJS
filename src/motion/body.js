@@ -10,7 +10,7 @@ const yawInv = (h, v) => { const c = Math.cos(h), s = Math.sin(h); return [v[0] 
 const pow = (q, t) => qSlerp([0, 0, 0, 1], q, t)
 const ankleOf = l => l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1]
 
-const GIRDLE = { sprawl: 0.9, biped: 0.22, cursorial: 0.08, knuckle: 0.12, many: 0.12, hopper: 0.04 }
+const GIRDLE = { sprawl: 1.1, biped: 0.16, cursorial: 0.08, knuckle: 0.12, many: 0.12, hopper: 0.04 }
 const CROUCH = { stand: 1, walk: 0.985, wave: 0.99, tetrapod: 0.985, tripod: 0.97, trot: 0.96, pace: 0.96, canter: 0.94, gallop: 0.91, bound: 0.9, run: 0.94, hop: 0.9 }
 
 export class Body {
@@ -125,7 +125,7 @@ export class Body {
       let yaw = 0
       if (L && R && clock.moving) {
         const dz = (local[L.i][2] - L.home[2]) - (local[R.i][2] - R.home[2]), w = Math.max(1e-6, local[L.i][0] - local[R.i][0])
-        yaw = -gain * Math.atan2(dz, w)
+        yaw = -gain * Math.atan2(dz, Math.max(w, a.reach * 0.6))
       }
       this.yaws[n] += (yaw - this.yaws[n]) * k(12)
     })
@@ -179,6 +179,22 @@ export class Body {
         const q = qNorm(qMul(qMul(qInv(Qp), qMul(share, Qp)), pose.get(j)))
         pose.set(j, q)
         pj = j; pq = qMul(Qp, q)
+      }
+      // and steady in height: the neck takes up most of the body's bob, the head keeps its attitude
+      if (this.neck.length) {
+        pose.fkList(this.above)
+        const hp = pose.worldP(this.head), base = pose.worldP(this.neck[0]), keep = pose.worldQ(this.head)
+        const y = hp[1] - pose.root.pos[1], reachH = Math.hypot(hp[0] - base[0], hp[2] - base[2]) + 1e-6
+        this.headY = this.headY === undefined || dt === 0 ? y : this.headY + (y - this.headY) * (1 - Math.exp(-dt * 2.5))
+        const turn = clamp((y - this.headY) * 0.7 / reachH, -0.2, 0.2)
+        if (Math.abs(turn) > 1e-5) {
+          const j0 = this.neck[0], a = m.plan.joints[j0].parent, Qp = a < 0 ? pose.root.q : pose.worldQ(a)
+          const R = qAxis(qRotate(pose.root.q, [1, 0, 0]), turn)
+          pose.set(j0, qNorm(qMul(qMul(qInv(Qp), qMul(R, Qp)), pose.get(j0))))
+          pose.fkList(this.above)
+          const hpq = pose.worldQ(m.plan.joints[this.head].parent)
+          pose.set(this.head, qNorm(qMul(qInv(hpq), keep)))
+        }
       }
     }
     this.lift = this.y
