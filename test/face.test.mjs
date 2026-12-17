@@ -6,7 +6,7 @@ import { buildBody } from '../src/body/build.js'
 import { Pose, skinMesh } from '../src/motion/pose.js'
 import { qAxis } from '../src/core/math.js'
 import { SLOT } from '../src/body/sink.js'
-import { head, headFrame, cameraEye, TEMPERS, FAMILY_NAMES } from '../src/clades/kit/head.js'
+import { head, headFrame, cameraEye, TEMPERS, FAMILY_NAMES, eyeSize, eyeLook, skullPlanes, jawLine, nostrils, throatFrame } from '../src/clades/kit/head.js'
 import { margin, pupilShape, eyeShade } from '../src/body/parts/eyes.js'
 
 const D = Math.PI / 180
@@ -163,4 +163,55 @@ test('pupil shapes are what their names say', () => {
   assert.equal(eyeShade(0, 0, 'round'), 0)
   assert.ok(eyeShade(0.45, 0, 'round') > 0.5)
   assert.ok(eyeShade(0.9, 0, 'round') < 0.2)
+})
+
+// A skull a clade might sculpt itself: one chain, no kit families.
+function sculpted() {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', joints: 2, points: [[0, 1, 0], [0, 1, 0.5]], radius: 0.2 })
+  const fr = headFrame(spine, { length: 0.4, pitch: 0.1 })
+  const skull = b.chain({ name: 'head', role: 'head', on: spine, joints: 1, points: [fr.P(0, 0.02, 0), fr.P(0, 0, 0.55), fr.P(0, -0.04, 1)], radius: [0.17, 0.13, 0.07] })
+  return { b, fr, c: { b, P: fr.P, V: fr.V, L: fr.L, head: skull, temper: TEMPERS.wary } }
+}
+
+test('an eye asked to sit outside the skull is seated under the skin; recess false keeps it', () => {
+  const at = [0.42, 0.05, 0.5], gaze = [0.6, 0.1, 0.8]
+  const seated = sculpted(), f0 = new Field(seated.b)
+  const outside = f0.eval(...seated.fr.P(at[0], at[1], at[2]))
+  assert.ok(outside > 0, 'the asked centre is outside the flesh')
+  const e = cameraEye(seated.c, 1, '.L', at, gaze, 0.05, 'round')
+  assert.ok(f0.eval(...e.at) < -0.5 * e.radius, 'seated at least half a radius deep')
+  // Positive control: without seating the ball stays where it was asked, bulging out.
+  const loose = sculpted(), f1 = new Field(loose.b)
+  const k = cameraEye({ ...loose.c, recess: false }, 1, '.L', at, gaze, 0.05, 'round')
+  assert.ok(f1.eval(...k.at) > 0)
+})
+
+test('eye size stays between readable and cartoon, and follows body size', () => {
+  assert.ok(eyeSize(0.28) < 0.15 && eyeSize(0.28) > 0.07)
+  assert.equal(eyeSize(0.05), 0.05)
+  assert.ok(eyeSize(0.01) >= 0.03)
+  assert.ok(eyeSize(0.3, 0.3) > eyeSize(0.3, 40))
+  const hunter = eyeLook({ diet: 'meat', size: 2 }), prey = eyeLook({ diet: 'plant', size: 2 }), big = eyeLook({ diet: 'plant', size: 40 })
+  const angle = g => Math.atan2(g[0], g[2]) * 180 / Math.PI
+  assert.ok(angle(hunter.gaze) >= 15 && angle(hunter.gaze) <= 30)
+  assert.ok(angle(prey.gaze) >= 65 && angle(prey.gaze) <= 85)
+  assert.ok(big.radius < prey.radius && hunter.temper === 'menacing' && prey.temper === 'calm')
+})
+
+test('face helpers cut hollows and dress a sculpted skull', () => {
+  const { b, c } = sculpted()
+  const carves = b.carves.length, masses = b.masses.length
+  skullPlanes(c, { bridge: { from: [0.1, 0.5], to: [0.05, 0.95] }, cheek: { from: [0.12, -0.02, 0.55], to: [0.15, -0.04, 0.25] }, temple: { at: [0.14, 0.08, 0.35] } })
+  jawLine(c, { tip: [0.05, -0.05, 0.97], corner: [0.12, -0.08, 0.5] })
+  nostrils(c, { at: [0.03, 0.02, 0.98] })
+  const ruff = throatFrame(c, { chin: [-0.1, 0.9], throat: [-0.15, 0.3], jowl: [0.14, -0.1, 0.45] })
+  assert.ok(b.carves.length - carves >= 12, 'hollows are carved, not only added')
+  assert.ok(b.masses.length > masses)
+  for (const r of ['mouth', 'lip', 'nostril']) assert.ok(b.regions.includes(r), r)
+  assert.equal(ruff.length, 2)
+  // Every snapped landmark sits on the skin, not floating off it.
+  const f = new Field(b)
+  for (const k of b.carves.slice(carves)) if (k.shape === 'crease') assert.ok(Math.abs(f.eval(...k.c)) < 0.03, 'crease on the skin')
+  assert.ok(buildBody(b.finish({ size: 1, ground: false }), 'far').triangles > 300)
 })

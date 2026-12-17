@@ -60,7 +60,7 @@ const FAMILIES = {
   predator: {
     skull: [[0.06, -0.02, 0.17, 1.05, 0.95], [0.08, 0.25, 0.19, 1.2, 0.92], [0.07, 0.52, 0.155, 1.0, 0.9], [0.045, 0.76, 0.125, 0.85, 0.92], [0.025, 0.9, 0.108, 0.85, 0.92]],
     square: 0.6, jawSquare: 0.6, pitch: 0.22,
-    jaw: [[-0.1, 0.16, 0.1, 1.5, 1.1], [0, 0.55, 0.08, 1.15, 0.88], [0, 0.9, 0.065, 1.05, 0.82]],
+    jaw: [[-0.1, 0.16, 0.1, 1.4, 1.1], [0, 0.55, 0.08, 1.02, 0.88], [0, 0.9, 0.065, 0.92, 0.82]],
     eye: { z: 0.5, theta: 0.72, gaze: [0.42, 0.04, 0.9], radius: 0.047, depth: 0.45 },
     gape: 0.62, brow: 1, cheek: 1.1, temple: 1, masseter: 1.2, crest: 0.6, muzzle: 'planes', nostril: { z: 0.97, theta: 0.55 }, ear: { z: 0.12, theta: 1.35 }
   },
@@ -276,12 +276,10 @@ function muzzle(c) {
   } else if (F.muzzle === 'clypeus') {
     b.mass({ on: head, shape: 'box', at: c.surf(0.85, Math.PI, 0.6), r: [0.12 * L, 0.05 * L, 0.06 * L], round: 0.03 * L, blend: 0.03 * L })
   }
-  if (n) b.pair(s => {
-    const at = c.surf(n.z, s * n.theta, 1)
-    b.carve({ on: head, at, r: [0.014 * L, 0.01 * L, 0.024 * L], rot: qLook(c.V(s * 0.5, 0, 1), c.normal(n.z, s * n.theta)), region: 'nostril', blend: 0.005 * L })
-    // The alar fold: a small swelling round the nostril, so it reads as flesh, not a hole.
-    if (F.alar !== 0) b.mass({ on: head, at: c.surf(n.z - 0.025, s * (n.theta + 0.15), 0.97), r: [0.016 * L, 0.012 * L, 0.028 * L], blend: 0.012 * L })
-  })
+  if (n) {
+    const q = c.fr.local(c.surf(n.z, n.theta, 1))
+    nostrils({ ...c, P: c.fr.P }, { at: q, dir: [0.5, 0.15, 1], size: F.alar === 0 ? 0.014 : 0.019, crease: F.alar === 0 ? 0 : 0.16 })
+  }
 }
 
 function casque(c) {
@@ -297,6 +295,116 @@ function hood(c, eyes) {
     const R = e.radius, up = c.V(0, 1, 0), out = c.V(e.side, 0, 0), f = mad(e.at, e.dir, R * 0.6)
     b.mass({ on: head, shape: 'capsule', at: mad(mad(f, up, R * 1.0), out, -R * 0.7), to: mad(mad(mad(f, up, R * 0.75), out, R * 0.6), e.dir, -R * 0.5), r: [R * 0.6, R * 0.45], blend: R * 0.6 })
   }
+}
+
+// --- face helpers for clades that sculpt their own skull ---------------------
+//
+// Each takes the same context as cameraEye, c = { b, P, V, L, head }, and points in head lengths
+// (x on the creature's left; pairs are mirrored). Points are snapped on to the flesh built so far,
+// so they need only be near the skin. Every ridge comes with the hollow beside it: a face reads as
+// bone under skin through its shadows, not through added lumps.
+
+/** Move a point on to the zero surface of the flesh built so far. */
+function onSkin(f, p, e) {
+  let q = p
+  for (let i = 0; i < 4; i++) {
+    const d = f.eval(...q), n = norm([f.eval(q[0] + e, q[1], q[2]) - f.eval(q[0] - e, q[1], q[2]), f.eval(q[0], q[1] + e, q[2]) - f.eval(q[0], q[1] - e, q[2]), f.eval(q[0], q[1], q[2] + e) - f.eval(q[0], q[1], q[2] - e)])
+    q = mad(q, n, -d)
+  }
+  return q
+}
+const skinOf = c => { const f = new Field(c.b), e = 0.004 * c.L; return (x, y, z) => onSkin(f, c.P(x, y, z), e) }
+
+/**
+ * Bony planes of a skull. Each option is optional:
+ *   bridge  { from: [y, z], to: [y, z], width }   nasal bridge: a low keel down the midline with
+ *           the break to the side planes cut as a crease on each side
+ *   cheek   { from: [x, y, z], to: [x, y, z], r } zygomatic arch from under the eye to the jaw
+ *           joint, with the hollow under it carved
+ *   temple  { at: [x, y, z], r }                  temporal hollow behind the eye
+ *   angle   { jaw, at: [x, y, z], r }             the jaw angle: a corner of bone on the jaw chain
+ *           with the hollow of the cheek cut in front of it
+ */
+export function skullPlanes(c, { bridge, cheek, temple, angle } = {}) {
+  const { b, L, head } = c, at = skinOf(c)
+  if (bridge) {
+    const [y0, z0] = bridge.from, [y1, z1] = bridge.to, w = bridge.width ?? 0.08
+    b.mass({ on: head, shape: 'capsule', at: at(0, y0, z0), to: at(0, y1, z1), r: [w * 0.4 * L, w * 0.28 * L], blend: w * 0.35 * L })
+    b.pair(s => b.carve({ on: head, shape: 'crease', at: at(s * w, y0 - w * 0.25, z0), to: at(s * w * 0.75, y1 - w * 0.3, z1), r: w * 0.4 * L, depth: w * 0.14 * L }))
+  }
+  if (cheek) b.pair(s => {
+    const a = cheek.from, e = cheek.to, r = cheek.r ?? 0.03, pa = at(s * a[0], a[1], a[2]), pe = at(s * e[0], e[1], e[2])
+    b.mass({ on: head, shape: 'capsule', at: pa, to: pe, r: [r * L, r * 0.8 * L], blend: r * 0.5 * L })
+    b.carve({ on: head, shape: 'crease', at: at(s * a[0], a[1] - r * 2, a[2] - r), to: at(s * e[0], e[1] - r * 2, e[2] + r), r: r * 1.2 * L, depth: r * 0.5 * L })
+  })
+  if (temple) b.pair(s => {
+    const r = temple.r ?? 0.06
+    b.carve({ on: head, at: at(s * temple.at[0], temple.at[1], temple.at[2]), r: [r * 0.55 * L, r * 0.75 * L, r * 1.3 * L], rot: qLook(c.V(0, 0, 1), c.V(0, 1, 0)), blend: r * 0.6 * L })
+  })
+  if (angle) b.pair(s => {
+    const r = angle.r ?? 0.05, p = at(s * angle.at[0], angle.at[1], angle.at[2])
+    b.mass({ on: angle.jaw, at: p, r: [r * 0.6 * L, r * 0.8 * L, r * L], rot: qAxis([1, 0, 0], 0.5), blend: r * 0.5 * L })
+    b.carve({ on: angle.jaw, shape: 'crease', at: at(s * angle.at[0], angle.at[1] + r * 0.6, angle.at[2] + r * 1.4), to: at(s * angle.at[0] * 0.9, angle.at[1] - r * 0.8, angle.at[2] + r * 1.8), r: r * 0.7 * L, depth: r * 0.25 * L })
+  })
+}
+
+/**
+ * The whole jaw line, from the tip of the snout back to the corner of the mouth: a dark mouth slot
+ * cut through head and jaw (only a shadow line if `jaw` is given, since a jaw modelled open already
+ * parts the lips), a rolled upper lip rim over it and a lower lip rim under it. Points
+ * [x, y, z] in head lengths on the line where the lips meet. The line should fall a little
+ * towards the corner. depth: how far the slot cuts in (head lengths).
+ */
+export function jawLine(c, { jaw, tip, corner, depth = 0.03, rim = 0.016 } = {}) {
+  const { b, L, head } = c, at = skinOf(c), n = 4
+  b.pair(s => {
+    for (let i = 0; i < n; i++) {
+      const p = k => [0, 1, 2].map(j => lerp(tip[j], corner[j], k)), a = p(i / n), e = p((i + 1) / n), w = 1 - 0.35 * (i / n)
+      const A = at(s * a[0], a[1], a[2]), E = at(s * e[0], e[1], e[2])
+      // With a jaw chain the lips already part, so the slot is only a shadow line in the upper lip;
+      // on a skull carved from one mass it is the mouth itself, cut through everything.
+      if (jaw) b.carve({ on: head, shape: 'crease', at: A, to: E, r: rim * 0.6 * L, depth: rim * 0.35 * L, region: 'lip' })
+      else b.carve({ on: head, all: true, shape: 'crease', at: A, to: E, r: rim * 0.9 * L, depth: depth * w * L, region: 'mouth' })
+      b.carve({ on: head, shape: 'crease', at: at(s * a[0], a[1] + rim * 1.6, a[2]), to: at(s * e[0], e[1] + rim * 1.6, e[2]), r: rim * 0.8 * L, depth: rim * 0.25 * L, region: 'lip' })
+      // lip rims: a thin roll just above (on the skull) and just below (on the jaw)
+      b.mass({ on: head, shape: 'capsule', at: at(s * a[0], a[1] + rim * 0.8, a[2]), to: at(s * e[0], e[1] + rim * 0.8, e[2]), r: rim * 0.6 * L, blend: rim * 0.5 * L })
+      if (jaw) b.mass({ on: jaw, shape: 'capsule', at: at(s * a[0] * 0.97, a[1] - rim * 0.9, a[2]), to: at(s * e[0] * 0.97, e[1] - rim * 0.9, e[2]), r: rim * 0.5 * L, blend: rim * 0.45 * L })
+    }
+  })
+}
+
+/**
+ * Paired nostrils: a pit cut along `dir`, a crescent rim on its outer side and the crease that
+ * runs from it back along the muzzle. at [x, y, z] in head lengths, size in head lengths.
+ */
+export function nostrils(c, { at: p, dir = [0.4, 0.3, 1], size = 0.02, crease = 0.18 } = {}) {
+  const { b, L, head } = c, at = skinOf(c)
+  b.pair(s => {
+    const q = at(s * p[0], p[1], p[2]), d = c.V(s * dir[0], dir[1], dir[2])
+    b.carve({ on: head, at: q, r: [size * 0.75 * L, size * 0.5 * L, size * 1.2 * L], rot: qLook(d, c.V(0, 1, 0)), region: 'nostril', blend: size * 0.25 * L })
+    b.mass({ on: head, shape: 'capsule', at: at(s * (p[0] + size * 0.9), p[1] + size * 0.5, p[2] - size * 0.6), to: at(s * (p[0] + size * 0.8), p[1] - size * 0.7, p[2] - size * 0.2), r: size * 0.45 * L, blend: size * 0.4 * L })
+    if (crease) b.carve({ on: head, shape: 'crease', at: at(s * (p[0] + size), p[1] - size * 0.5, p[2] - size * 1.5), to: at(s * (p[0] + size * 2.5), p[1] - size * 3, p[2] - crease), r: size * 0.6 * L, depth: size * 0.25 * L })
+  })
+}
+
+/**
+ * Throat and cheek framing: parallel throat creases under the jaw from the chin back (pleats when
+ * `count` is high), and a jowl fold from behind the mouth corner down the neck. Points in head
+ * lengths: chin and throat on the midline underneath, jowl [x, y, z] behind the corner.
+ * Returns the cheek points where a ruff, frill or tuft can be hung: [{ at, dir }].
+ */
+export function throatFrame(c, { chain, chin, throat, count = 3, spread = 0.12, jowl, depth = 0.012 } = {}) {
+  const { b, L, head } = c, at = skinOf(c), on = chain ?? head, out = []
+  if (chin && throat) for (let i = 0; i < count; i++) {
+    const x = count === 1 ? 0 : (i / (count - 1) - 0.5) * 2 * spread
+    b.carve({ on, shape: 'crease', at: at(x * 0.6, chin[0], chin[1]), to: at(x, throat[0], throat[1]), r: depth * 1.6 * L, depth: depth * L })
+  }
+  if (jowl) b.pair(s => {
+    const j = at(s * jowl[0], jowl[1], jowl[2])
+    b.carve({ on: head, shape: 'crease', at: j, to: at(s * jowl[0] * 0.92, jowl[1] - 0.12, jowl[2] - 0.1), r: depth * 1.5 * L, depth: depth * 1.1 * L })
+    out.push({ at: j, dir: c.V(s, -0.2, -0.4) })
+  })
+  return out
 }
 
 // --- mouths ----------------------------------------------------------------
@@ -327,7 +435,7 @@ function swing(hinge, a) {
 // The jaw is designed closed. Every point after the hinge is moved up or down so its top meets
 // the palate with a little overlap: the closed mouth is a clean seam whatever the proportions.
 function fitJaw(c) {
-  const J = c.F.jaw.map(j => j.slice()), lap = c.spec.lap ?? c.F.lap ?? 0.035
+  const J = c.F.jaw.map(j => j.slice()), lap = c.spec.lap ?? c.F.lap ?? 0.055
   for (let i = 1; i < J.length; i++) {
     const [, z, r, , h] = J[i], palate = c.fr.local(c.surf(z, Math.PI, 1))[1]
     J[i][0] = (palate + lap - r * h) / c.H
@@ -359,6 +467,11 @@ function singleJaw(c, kind) {
   // Chin.
   b.mass({ on: jaw, at: jaw.skin(0.9, Math.PI, 0.6), r: [0.04 * L, 0.025 * L, 0.05 * L], blend: 0.025 * L })
   lips(c, kind)
+  if (kind !== 'beak') {
+    // Creases under the throat, from the chin back.
+    const fc = { ...c, P: c.fr.P }
+    throatFrame(fc, { chain: jaw, chin: [J[J.length - 1][0] - J[J.length - 1][2] * 0.8, J[J.length - 1][1] - 0.08].map((v, i) => i ? v * c.M : v * c.H), throat: [J[0][0] - J[0][2] * 1.1, J[0][1] + 0.05], count: 3, spread: 0.06, depth: 0.008 })
+  }
   if (kind === 'beak') beak(c)
   else if (kind === 'baleen') baleen(c)
   else teeth(c, TEETH[c.diet] ?? TEETH.omni)
@@ -401,7 +514,7 @@ function teeth(c, T) {
   const corner = lerp(1, J[0][1] + 0.08, F.gape), last = F.skull[F.skull.length - 1][1]
   const n = T.count + (rng ? rng.int(-1, 1) : 0)
   // No tooth may be longer than the jaw it closes into is deep, or it would show through the skin.
-  const lap = (c.spec.lap ?? F.lap ?? 0.035) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
+  const lap = (c.spec.lap ?? F.lap ?? 0.055) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
   b.pair(s => {
     for (let i = 0; i < n; i++) {
       const f = i / Math.max(1, n - 1), z = lerp(last - 0.035, corner, f), fang = i === 1 ? T.fang : 1
