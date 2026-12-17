@@ -99,16 +99,20 @@ varying vec4 xChart; varying vec4 xRelief; varying vec4 xXtra; varying vec3 xBin
 vec3 xDN = vec3(0.0);
 float xRough = 0.0, xVar = 0.0, xShade = 1.0, xTint = 1.0, xTrans = 0.0, xThin = 0.0, xWet = 0.0, xFine = 0.0, xAO = 1.0;
 ${NOISE}
-// Cotangent frame of a chart at this pixel, in view space.
-void xFrame(vec3 dp1, vec3 dp2, vec2 c, vec3 N, out vec3 T, out vec3 B) {
+// Cotangent frame of a chart at this pixel, in view space. Returns how evenly the chart covers the skin here:
+// 1 where its cells are square, falling to 0 where they are stretched (as charts pinch towards a chain's tip).
+float xFrame(vec3 dp1, vec3 dp2, vec2 c, vec3 N, out vec3 T, out vec3 B) {
   vec2 du1 = dFdx(c), du2 = dFdy(c);
   vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);
   T = dp2p * du1.x + dp1p * du2.x;
   B = dp2p * du1.y + dp1p * du2.y;
-  float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-24));
+  float t2 = dot(T, T), b2 = dot(B, B), im = inversesqrt(max(max(t2, b2), 1e-24));
   T *= im; B *= im;
+  float ratio = sqrt(max(t2, b2) / max(min(t2, b2), 1e-24));
+  return 1.0 - smoothstep(2.5, 5.0, ratio);
 }
 // One relief layer, sampled in chart A and chart B and blended by B's share.
+float xEvenA = 1.0, xEvenB = 1.0;
 void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, float size, vec3 TA, vec3 BA, vec3 TB, vec3 BB) {
   // No early exit: derivatives and mip selection need every pixel of a quad to run the same code.
   float amt = depth * mask;
@@ -120,7 +124,7 @@ void xLayer(sampler2D nm, sampler2D em, float rep, float depth, float mask, floa
   float fp = max(length(fwidth(ca)), length(fwidth(cb))) * size;
   float keep = 1.0 - smoothstep(24.0, 160.0, fp), lost = smoothstep(1.0, 24.0, fp);
   vec2 ta = na.xy * 2.0 - 1.0, tb = nb.xy * 2.0 - 1.0;
-  xDN += mix(ta.x * TA + ta.y * BA, tb.x * TB + tb.y * BB, m) * amt * keep;
+  xDN += mix((ta.x * TA + ta.y * BA) * xEvenA, (tb.x * TB + tb.y * BB) * xEvenB, m) * amt * keep;
   vec4 n = mix(na, nb, m), e = mix(ea, eb, m);
   xShade *= mix(1.0, 0.3 + 0.7 * n.w, amt);
   xTint *= 1.0 + (e.g - 0.5) * 0.6 * amt;
@@ -157,8 +161,8 @@ const FRAG_COLOR = /* glsl */`
   xWet = xRelief.w;
 #if RELIEFS > 0
   vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition), TA, BA, TB, BB;
-  xFrame(dp1, dp2, xChart.xy, N0, TA, BA);
-  xFrame(dp1, dp2, xChart.zw, N0, TB, BB);
+  xEvenA = xFrame(dp1, dp2, xChart.xy, N0, TA, BA);
+  xEvenB = xFrame(dp1, dp2, xChart.zw, N0, TB, BB);
   xLayer(uRelN0, uRelE0, uRepeat.x, uDepth.x, dot(xRelief.xyz, uMask0), uMapSize.x, TA, BA, TB, BB);
 #endif
 #if RELIEFS > 1

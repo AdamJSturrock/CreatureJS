@@ -46,13 +46,17 @@ function live(uniforms) {
 
 const ONE_HOT = i => vec3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0)
 
-/** Cotangent frame of a chart at this pixel, in view space. */
+/**
+ * Cotangent frame of a chart at this pixel, in view space, and how evenly the chart covers the skin here:
+ * 1 where its cells are square, falling to 0 where they are stretched (as charts pinch towards a chain's tip). Same in glsl.js.
+ */
 function chartFrame(c, N) {
   const du1 = dFdx(c), du2 = dFdy(c), dp1 = dFdx(positionView), dp2 = dFdy(positionView)
   const dp2p = cross(dp2, N), dp1p = cross(N, dp1)
   const T = dp2p.mul(du1.x).add(dp1p.mul(du2.x)), B = dp2p.mul(du1.y).add(dp1p.mul(du2.y))
-  const im = max(max(dot(T, T), dot(B, B)), 1e-24).inverseSqrt()
-  return [T.mul(im), B.mul(im)]
+  const t2 = dot(T, T), b2 = dot(B, B), im = max(max(t2, b2), 1e-24).inverseSqrt()
+  const ratio = max(t2, b2).div(max(min(t2, b2), 1e-24)).sqrt()
+  return [T.mul(im), B.mul(im), float(1).sub(smoothstep(2.5, 5, ratio))]
 }
 
 // The same surface as glsl.js (docs/SURFACE.md): relief layers in the body charts, break-up pattern edges,
@@ -65,7 +69,7 @@ function surfaceNodes(mat, look, u, kind) {
   const layers = (kind === 'hard' ? look.hardReliefs ?? [] : look.reliefs).map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
   let dn = vec3(0), shade = float(1), tint = float(1), rough = float(0), vari = float(0), trans = float(0), fine = float(0)
   if (layers.length) {
-    const [TA, BA] = chartFrame(chart.xy, N0), [TB, BB] = chartFrame(chart.zw, N0)
+    const [TA, BA, evenA] = chartFrame(chart.xy, N0), [TB, BB, evenB] = chartFrame(chart.zw, N0)
     for (const l of layers) {
       const amt = float(l.depth).mul(dot(relief.xyz, ONE_HOT(l.mask)))
       const ca = chart.xy.mul(l.repeat), cb = chart.zw.mul(l.repeat)
@@ -75,7 +79,7 @@ function surfaceNodes(mat, look, u, kind) {
       const fp = max(length(fwidth(ca)), length(fwidth(cb))).mul(l.tex.size)
       const keep = float(1).sub(smoothstep(24, 160, fp)), lost = smoothstep(1, 24, fp)
       const ta = na.xy.mul(2).sub(1), tb = nb.xy.mul(2).sub(1)
-      dn = dn.add(mix(TA.mul(ta.x).add(BA.mul(ta.y)), TB.mul(tb.x).add(BB.mul(tb.y)), share).mul(amt.mul(keep)))
+      dn = dn.add(mix(TA.mul(ta.x).add(BA.mul(ta.y)).mul(evenA), TB.mul(tb.x).add(BB.mul(tb.y)).mul(evenB), share).mul(amt.mul(keep)))
       const n = mix(na, nb, share), e = mix(ea, eb, share)
       shade = shade.mul(mix(float(1), n.w.mul(0.7).add(0.3), amt))
       tint = tint.mul(e.y.sub(0.5).mul(0.6).mul(amt).add(1))
