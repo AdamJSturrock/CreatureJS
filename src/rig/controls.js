@@ -343,7 +343,7 @@ export class Rig {
     const ref = this.limbs.map(l => {
       const J = l.chain.joints, n = J.length - 1, tip = pose.worldP(J[n]), ankle = pose.worldP(J[Math.max(0, n - 1)])
       const r = l.contact?.radius ?? 0
-      return { tip, ankle, foot: sub(tip, ankle), planted: !!l.contact && tip[1] - groundAt(tip[0], tip[2]) <= r * 1.6 + 0.004 * this.plan.size }
+      return { tip, ankle, foot: sub(tip, ankle), footQ: pose.worldQ(J[Math.max(0, n - 1)]), planted: !!l.contact && tip[1] - groundAt(tip[0], tip[2]) <= r * 1.6 + 0.004 * this.plan.size }
     })
     for (const [control, v] of per) control.run(ctx, v)
     if (limit) report.clamped = clampJoints(pose, ctx.touched, this.dirs)
@@ -353,18 +353,20 @@ export class Rig {
       if (!own && !(r.planted && ctx.moved)) return
       const J = l.chain.joints, n = J.length - 1, side = l.chain.side || 1
       const off = qRotate(pose.root.q, [(v.out ?? 0) * side, v.lift ?? 0, v.forward ?? 0])
-      let foot = r.planted ? r.foot : sub(pose.worldP(J[n]), pose.worldP(J[Math.max(0, n - 1)]))
+      const ankle = J[Math.max(0, n - 1)]
+      let foot = r.planted ? r.foot : sub(pose.worldP(J[n]), pose.worldP(ankle)), footQ = r.planted ? r.footQ : pose.worldQ(ankle)
       let base = r.planted ? r.tip : pose.worldP(J[n])
       const roll = v.roll ?? 0, yaw = v.yaw ?? 0
       if (roll) {
-        const h = norm([foot[0], 0, foot[2]]), axis = norm(cross(Y, h))
-        if (roll < 0 && r.planted) { const heel = sub(base, foot); foot = qRotate(qAxis(axis, roll), foot); base = add(heel, foot) }
-        else foot = qRotate(qAxis(axis, roll), foot)
+        const h = norm([foot[0], 0, foot[2]]), R = qAxis(norm(cross(Y, h)), roll)
+        if (roll < 0 && r.planted) { const heel = sub(base, foot); foot = qRotate(R, foot); base = add(heel, foot) }
+        else foot = qRotate(R, foot)
+        footQ = qMul(R, footQ)
       }
-      if (yaw) foot = qRotate(qAxis(Y, yaw * side), foot)
+      if (yaw) { const R = qAxis(Y, yaw * side); foot = qRotate(R, foot); footQ = qMul(R, footQ) }
       const goal = add(base, off), floor = groundAt(goal[0], goal[2]) + (l.contact?.radius ?? 0.004 * this.plan.size)
       if (goal[1] < floor) goal[1] = floor
-      const miss = solveLimb(pose, l.chain, goal, { footVec: n >= 2 ? foot : null, bends: l.bends })
+      const miss = solveLimb(pose, l.chain, goal, { footQ: n >= 2 ? footQ : null, bends: l.bends })
       if (limit) {
         const c = clampJoints(pose, bones(l.chain), this.dirs)
         report.clamped = Math.max(report.clamped, c)

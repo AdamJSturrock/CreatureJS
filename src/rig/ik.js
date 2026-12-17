@@ -30,16 +30,18 @@ function reachOf(pose, J, upto, qs) {
 }
 
 /**
- * Move the tip of `chain` to `goal` (world). With `footVec` (world vector from
- * the last joint before the tip to the tip) the foot keeps that direction and
- * the rest of the limb reaches the ankle. Writes local rotations, then runs fk.
+ * Move the tip of `chain` to `goal` (world). With `footQ` (world rotation of the
+ * last joint before the tip) the foot keeps that whole orientation, toes and all;
+ * with `footVec` (world vector from that joint to the tip) only its direction.
+ * Either way the rest of the limb reaches the ankle. Writes local rotations, then runs fk.
  * Returns how far the tip ended from the goal, in metres.
  * @param {import('../motion/pose.js').Pose} pose
  */
-export function solveLimb(pose, chain, goal, { footVec = null, bends = bendAxes(pose.plan, chain) } = {}) {
+export function solveLimb(pose, chain, goal, { footVec = null, footQ = null, bends = bendAxes(pose.plan, chain) } = {}) {
   const J = chain.joints, n = J.length - 1
   if (n < 1) return 0
   pose.fk()
+  if (footQ && n >= 2) footVec = qRotate(footQ, offset(pose, J[n]))
   const foot = footVec && n >= 2, e = foot ? n - 1 : n
   const G = foot ? sub(goal, footVec) : goal, P0 = pose.worldP(J[0]), want = len(sub(G, P0))
   const q0 = J.map(j => pose.get(j))
@@ -65,7 +67,7 @@ export function solveLimb(pose, chain, goal, { footVec = null, bends = bendAxes(
   pose.fk()
   if (foot) {
     const Qe = pose.worldQ(J[e]), v = qRotate(Qe, offset(pose, J[n]))
-    const Qn = qMul(qFromTo(norm(v), norm(footVec)), Qe)
+    const Qn = footQ ?? qMul(qFromTo(norm(v), norm(footVec)), Qe)
     pose.set(J[e], qNorm(qMul(qInv(parentQ(pose, J[e])), Qn)))
     pose.fk()
   }
