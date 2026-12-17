@@ -362,7 +362,7 @@ export default defineClade({
 // Painted schemes, one per archetype. The stonebellow matches the reference painting.
 const SKINS = {
   stonebellow: { glow: 0x96441a, pattern: 'none',
-    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#8e5a4e', socket: '#3a322c', mark: '#3e3732', mark2: '#5a5148', callus: '#655c53', iris: '#8a6030', sclera: '#2e2622', membrane: '#b0581a', dust: '#5c554d' } },
+    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#8e5a4e', socket: '#3a322c', mark: '#3e3732', mark2: '#5a5148', callus: '#4a433c', iris: '#8a6030', sclera: '#2e2622', membrane: '#b0581a', dust: '#5c554d' } },
   emberback: { glow: 0xa8340c, pattern: 'none',
     palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#b8401a', dust: '#3a3430' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
