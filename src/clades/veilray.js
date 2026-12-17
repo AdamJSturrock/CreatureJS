@@ -378,9 +378,9 @@ export default defineClade({
     b.carve({ on: head, all: true, at: [0, -0.07 * bulk, tipZ - 0.05], r: [0.085 * wide, 0.026, 0.07], region: 'mouth', blend: 0.01 })
 
     // Feeding lobes: stout hooked C-curves at the corners of the mouth, combed red inside.
-    const LL = g('lobes.length') * orn ** 0.5 * (1 - young * 0.3), curl = g('lobes.curl')
+    const LL = g('lobes.length') * orn ** 0.5 * (1 - young * 0.3), curl0 = g('lobes.curl')
     const lobes = b.pair((sd, n) => {
-      const x0 = 0.08 * wide, base = [sd * x0, -0.075 * bulk, tipZ - 0.07]
+      const x0 = 0.08 * wide, base = [sd * x0, -0.075 * bulk, tipZ - 0.07], curl = curl0 * (1 + rng.range(-0.06, 0.06))
       const loc = [[0, 0, 0], [0.024, -0.05, 0.015], [0.038, -0.095, 0.055], [0.034, -0.105 - 0.012 * curl, 0.105], [0.012, -0.08 - 0.015 * curl, 0.14 + 0.01 * curl], [-0.012, -0.045 * curl, 0.125 + 0.025 * curl]]
       const pts = loc.map(([x, y, z]) => [base[0] + sd * x * LL, base[1] + y * LL, base[2] + z * LL])
       const lobe = b.chain({ name: 'lobe' + n, role: 'tentacle', on: head, at: 0.9, joints: 4, points: pts,

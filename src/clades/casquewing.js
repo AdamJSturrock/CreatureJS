@@ -179,12 +179,13 @@ export default defineClade({
     // Wings: four clear veined blades, the fore pair raised, the hind pair level.
     const span = 1.15 * g('wings.span') * (1 - young * 0.15), chordK = g('wings.chord'), raise = g('wings.raise'), HW = g('hindwings.size')
     const wingSet = [
-      { name: 'forewing', at: 0.86, root: [0.16, 1.5, 0.68], mid: [0.92, 1.76 + 0.5 * raise, 0.4], tip: [1.62, 1.95 + 1.15 * raise, 0.02], chord: [0.12, 0.34, 0.5, 0.5, 0.36, 0].map(x => x * chordK), k: span, tilt: 2.2 },
+      { name: 'forewing', at: 0.86, root: [0.16, 1.5, 0.68], mid: [0.92, 1.76 + 0.5 * raise, 0.4], tip: [1.62, 1.95 + 1.15 * raise, 0.02], chord: [0.12, 0.34, 0.5, 0.5, 0.36, 0].map(x => x * chordK), k: span, tilt: 1.5 },
       { name: 'hindwing', at: 0.74, root: [0.16, 1.38, 0.56], mid: [0.84, 1.36 + 0.02 * raise, 0.34], tip: [1.4, 1.3 + 0.04 * raise, 0.1], chord: [0.1, 0.27, 0.36, 0.35, 0.25, 0].map(x => x * chordK), k: span * HW, tilt: 1.1 }
     ]
     const wings = []
     for (const W of wingSet) b.pair((sd, n) => {
-      const sc = p => { const r = lift(p, 0.6); return [sd * (W.root[0] + (r[0] - W.root[0]) * W.k), W.root[1] + (r[1] - W.root[1]) * W.k, W.root[2] + (r[2] - W.root[2]) * W.k] }
+      const ak = W.k * (1 + rng.range(-0.025, 0.025)), ay = rng.range(-0.03, 0.03)
+      const sc = p => { const r = lift(p, 0.6); return [sd * (W.root[0] + (r[0] - W.root[0]) * ak), W.root[1] + (r[1] - W.root[1]) * ak + ay * (r[0] - W.root[0]), W.root[2] + (r[2] - W.root[2]) * ak] }
       const root = sc(W.root), mid = sc(W.mid), tip = sc(W.tip)
       const wing = b.chain({ name: W.name + n, role: 'wing', build: 'bones', on: spine, at: W.at, points: [root, mid, tip], radius: 0.02,
         limits: [{ max: 1.1, twist: 0.6 }, { max: 0.25, twist: 0.2 }] })
