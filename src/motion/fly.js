@@ -81,10 +81,10 @@ export function flight(plan, { kind = 'bird', span, pairs = 1, gravity = 9.81, a
   // (Pennycuick's wing loading of about 47 W^(1/3) N/m^2), so wings far too small or large still fly sensibly
   const W = m * gravity, usual = Math.sqrt(2 * 47 * W ** (1 / 3) / (rho * 0.6))
   const cruise = clamp(Math.sqrt(2 * W / (rho * S * K.cl)), usual * 0.7, usual * 1.4), top = Math.max(topFlight(m, gravity), cruise * 1.3)
-  // nothing heavier than the great pterosaurs flies (about 250 kg in our air), nor anything far heavier than the
-  // heaviest burst fliers of its span (a wild turkey is about 4 kg * span^2.6); denser air carries more,
-  // stronger gravity less
-  const carry = air / (gravity / 9.81), canFly = m <= Math.min(300, 6 * b ** 2.6 * Math.sqrt(pairs)) * carry
+  // nothing heavier than the great pterosaurs flies (about 250 kg in our air), and no wing carries more than the
+  // most heavily loaded burst fliers (a wild turkey: about 50 kg per square metre of wing); denser air carries
+  // more, stronger gravity less
+  const carry = air / (gravity / 9.81), canFly = m <= Math.min(300, 50 * S) * carry
   return { kind, mass: m, span: b, area: S, beat, cruise, top, stall: cruise * 0.55, canFly }
 }
 
@@ -123,7 +123,7 @@ function flapper(motion, d) {
   const span = Math.max(...chains.map(c => Math.abs(plan.joints[c.tip].pos[0]))) * 2 || size
   const zs = chains.map(c => c.point(0)[2]), zf = Math.max(...zs), zb = Math.min(...zs), tandem = zf - zb > size * 0.04
   const kind = d.kind ?? wingKind(plan, chains[0])
-  const F = flight(plan, { kind, span, pairs: tandem ? 2 : 1, gravity: g, air: plan.genome?.planet?.air ?? 1 })
+  const F = flight(plan, { kind, span, pairs: Math.max(1, Math.round(chains.length / 2)), gravity: g, air: plan.genome?.planet?.air ?? 1 })
   const cruise = d.cruise ?? F.cruise
   // publish the numbers; a body that cannot walk moves at flight speeds
   const flies = F.canFly && d.flightless !== true
