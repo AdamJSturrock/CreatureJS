@@ -57,7 +57,7 @@ export default defineClade({
     'jaw.depth': gene(0.7, 1.35, 1, 'Chin lobes'),
     'eyes.size': gene(0.75, 1.3, 1),
     'brow.size': gene(0.4, 1.5, 1, 'Brow nodules'),
-    'gills.count': count(2, 6, 4),
+    'gills.count': count(3, 7, 5),
     'gills.length': gene(0.55, 1.6, 1),
     'gills.spread': gene(0.6, 1.3, 1),
     'tail.length': gene(0.75, 1.3, 1),
@@ -69,15 +69,15 @@ export default defineClade({
   archetypes: [
     { name: 'mire', genes: {}, skin: { scheme: 'marsh' } },
     { name: 'ventcrown', size: 2.6, axes: { ornate: 0.6 },
-      genes: { 'gills.length': 1.5, 'gills.count': 5, 'gills.spread': 1.2, 'eyes.size': 0.8, 'tail.height': 0.8, 'warts.size': 1.5, 'body.bulk': 0.92, 'feet.web': 0.45 },
+      genes: { 'gills.length': 1.5, 'gills.count': 7, 'gills.spread': 1.2, 'eyes.size': 0.8, 'tail.height': 0.8, 'warts.size': 1.5, 'body.bulk': 0.92, 'feet.web': 0.45 },
       skin: { scheme: 'volcanic' } },
     { name: 'spadehead', size: 5.5, axes: { robust: 0.6 },
       genes: { 'head.width': 1.32, 'head.size': 1.22, 'body.bulk': 1.25, 'legs.bulk': 1.25, 'jaw.depth': 1.3, 'tail.length': 0.82, 'gills.length': 0.7, 'horns.size': 0.8, 'body.sag': 1.3 },
       skin: { scheme: 'canyon' } },
     { name: 'reedlash', size: 2.2, axes: { robust: -0.6 },
-      genes: { 'body.length': 1.2, 'body.bulk': 0.85, 'legs.length': 1.18, 'legs.bulk': 0.85, 'head.width': 0.82, 'snout.length': 1.2, 'tail.length': 1.28, 'tail.height': 0.75, 'gills.count': 3, 'body.sag': 0.5 },
+      genes: { 'body.length': 1.2, 'body.bulk': 0.85, 'legs.length': 1.18, 'legs.bulk': 0.85, 'head.width': 0.82, 'snout.length': 1.2, 'tail.length': 1.28, 'tail.height': 0.75, 'gills.count': 4, 'body.sag': 0.5 },
       skin: { scheme: 'lichen' } },
-    { name: 'rafter', size: 4, genes: { 'tail.height': 1.42, 'tail.lift': 1.2, 'feet.web': 1, 'feet.size': 1.3, 'gills.count': 3, 'gills.length': 0.8, 'warts.size': 0.4 },
+    { name: 'rafter', size: 4, genes: { 'tail.height': 1.42, 'tail.lift': 1.2, 'feet.web': 1, 'feet.size': 1.3, 'gills.count': 4, 'gills.length': 0.8, 'warts.size': 0.4 },
       skin: { scheme: 'pelagic' } }
   ],
 
@@ -87,7 +87,7 @@ export default defineClade({
     const SP = g('legs.splay'), Y0 = 0.34 * LL, sag = g('body.sag')
 
     // --- trunk: rump to chest, a low wide barrel with a slight rise over the loins
-    const zs = [-0.18, 0, 0.37, 0.66, 0.8].map(z => z * BL), ys = [-0.01, 0.015, 0.07, 0.06, 0.06].map(y => Y0 + y)
+    const zs = [-0.18, 0, 0.37, 0.66, 0.8].map(z => z * BL), ys = [-0.015, 0.0, 0.055, 0.085, 0.07].map(y => Y0 + y)
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
       radius: [0.16, 0.19, 0.235, 0.245, 0.225].map(r => r * B), width: [1.12, 1.2, 1.22, 1.24, 1.2], height: [0.88, 0.86, 0.84, 0.86, 0.9],
@@ -110,22 +110,19 @@ export default defineClade({
     for (let i = 1; i < 5; i++) { const a = (ang[i - 1] + ang[i]) / 2; q = [0, q[1] + Math.sin(a) * seg, q[2] - Math.cos(a) * seg]; arc.push(q) }
     const tail = b.chain({
       name: 'tail', role: 'tail', on: spine, at: 0, joints: 8, points: arc,
-      radius: [0.16 * B, 0.12, 0.1, 0.085, 0.07], width: [1.0, 0.62, 0.42, 0.36, 0.34], height: [0.88, 1, 1.05, 1.1, 1.1],
+      radius: [0.16 * B, 0.13, 0.16 * TH, 0.2 * TH, 0.19 * TH], width: [1.0, 0.62, 0.3 / TH, 0.22 / TH, 0.2 / TH], height: [0.88, 1.08, 1.18, 1.24, 1.2],
       blend: 0.12, soft: 1, limits: [{ max: 0.5, twist: 0.1 }]
     })
     // the root of the tail swells into the hips
     b.mass({ on: tail, at: mad(arc[0], [0, 0, -1], 0.08), r: [0.13 * B, 0.12, 0.16], blend: 0.08 })
-    // the paddle: a thin blade that rises above the tail bones and widens to a rounded oar
-    const thin = 0.032
-    for (let i = 0; i < 6; i++) {
-      const t = lerp(0.3, 0.95, i / 5), f = tail.frame(t), k = Math.sin(lerp(0.35, 0.92, i / 5) * Math.PI * 0.62)
-      const hgt = (0.07 + 0.15 * k) * TH, lo = 0.05 * TH * k
-      b.mass({ on: tail, at: mad(f.pos, f.up, hgt * 0.55 - lo * 0.4), r: [thin, hgt, 0.13 * TL], rot: qLook(f.dir, f.up), blend: 0.05 })
+    // the blade rises from the root of the tail as a keel before the paddle takes over
+    for (let i = 0; i < 3; i++) {
+      const t = 0.12 + i * 0.1, f = tail.frame(t)
+      b.mass({ on: tail, shape: 'capsule', at: f.pos, to: mad(f.pos, f.up, (0.15 + 0.03 * i) * TH), r: [0.05, 0.035], blend: 0.05 })
     }
-    b.mass({ on: tail, at: mad(tail.point(1), tail.frame(1).up, 0.06 * TH), r: [thin * 0.9, 0.14 * TH, 0.1], rot: qLook(tail.frame(1).dir, tail.frame(1).up), blend: 0.05 })
     // a fine ribbed crest along the top edge of the paddle
-    b.part('quills', { on: tail, from: 0.3, to: 0.97, rows: 1, theta: 0, count: Math.round(26 * TL), slot: 'flesh', length: [0.02, 0.035, 0.04, 0.03].map(l => l * TH),
-      radius: 0.008, lean: -0.6, curve: 0.15, jitter: 0.15, flat: 0.35, collar: false, sides: 4, rings: 3 })
+    b.part('quills', { on: tail, from: 0.3, to: 0.97, rows: 1, theta: 0, count: Math.round(17 * TL), slot: 'flesh', length: [0.025, 0.04, 0.045, 0.035].map(l => l * TH),
+      radius: 0.016, lean: -0.5, curve: 0.1, jitter: 0.1, flat: 0.45, collar: false, sides: 5, rings: 3 })
 
     // --- neck and head
     const NL = g('neck.length'), nz = zs[4]
@@ -142,8 +139,8 @@ export default defineClade({
     const P = (x, y, z) => fr.P(x, y, zf(z)), V = fr.V
     const head = b.chain({
       name: 'head', role: 'head', on: neck, at: 1, joints: 1,
-      points: [P(0, 0.0, 0), P(0, 0.0, 0.3), P(0, -0.04, 0.62), P(0, -0.09, 0.88), P(0, -0.11, 1.0)],
-      radius: [0.25, 0.23, 0.18, 0.12, 0.09].map(r => r * HL), width: [1.45, 1.9, 2.5, 3.0, 3.0].map(w => w * HW), height: [0.72, 0.6, 0.55, 0.55, 0.55],
+      points: [P(0, 0.0, 0), P(0, 0.0, 0.25), P(0, -0.03, 0.45), P(0, -0.06, 0.6)],
+      radius: [0.25, 0.23, 0.2, 0.17].map(r => r * HL), width: [1.45, 1.8, 2.1, 2.3].map(w => w * HW), height: [0.72, 0.66, 0.66, 0.66],
       square: 0.35, blend: 0.1 * HL, limits: [{ max: 0.4, twist: 0.25 }]
     })
     // the spade: a broad flat blade overhanging the jaw like a brim, square-shouldered at the front
@@ -152,6 +149,8 @@ export default defineClade({
     // the upper lip drops in a soft point over the cleft of the chin, so the mouth line undulates
     b.mass({ on: head, at: P(0, -0.15, 0.9), r: [0.2 * HL, 0.08 * HL, 0.11 * HL], blend: 0.06 * HL })
     b.pair(s => b.mass({ on: head, at: P(s * 0.62 * HW, -0.14, 0.6), r: [0.26 * HL, 0.06 * HL, 0.22 * HL], blend: 0.06 * HL }))
+    // the snout in front of the skull bones, under the spade
+    b.mass({ on: head, at: P(0, -0.07, 0.78), r: [0.36 * HW * HL, 0.1 * HL, 0.24 * HL * SL], blend: 0.08 * HL })
     // wedges that carry the top of the skull straight down to the lip, so the spade is one piece with the head
     b.pair(s => b.mass({ on: head, at: P(s * 0.5 * HW, -0.02, 0.5), r: [0.38 * HW * HL, 0.1 * HL, 0.3 * HL], rot: qEuler(0.12, s * 0.3, -s * 0.12), blend: 0.1 * HL }))
     // cheek wings behind the spade, where the gills take root
@@ -208,7 +207,7 @@ export default defineClade({
         const stalk = b.chain({ name: `gill${i}${n}`, role: 'frill', on: head, at: 0.1, build: 'sweep', points: [root, p1, p2, tip],
           radius: [0.02, 0.016, 0.011, 0.004].map(r => r * HS), blend: 0.02, limits: [{ max: 0.6 }, { max: 0.4 }, { max: 0.4 }], style: { slot: 'membrane', sides: 6 } })
         // the feathery filaments: two rows of fine barbs along the stalk, longest at mid length
-        b.part('quills', { on: stalk, from: 0.06, to: 0.99, rows: 2, spread: Math.PI * 0.85, theta: Math.PI / 2, count: Math.round(22 + 10 * GLn), slot: 'membrane',
+        b.part('quills', { on: stalk, from: 0.06, to: 0.99, rows: 3, spread: Math.PI * 0.9, theta: Math.PI / 2, count: Math.round(22 + 10 * GLn), slot: 'membrane',
           length: [0.1, 0.16, 0.17, 0.13, 0.06].map(l => l * HS * GLn ** 0.5), radius: 0.005 * HS, lean: -0.6, curve: 0.8, jitter: 0.4, fan: 0.9, collar: false, sides: 4, rings: 4 })
       }
     })
