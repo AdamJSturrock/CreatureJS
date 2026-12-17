@@ -30,6 +30,8 @@ const cfg = {
 cfg.columns = +(args.columns ?? Math.min(3, cfg.seeds.length > 1 ? cfg.seeds.length : cfg.views.length))
 // --crowd 30: that many creatures of the clade (or of every clade with --clade all) walking in view, timed over 120 frames.
 cfg.crowd = args.crowd ? +args.crowd : 0
+// Debugging switches: --nopost renders without bloom, --nodraws skips the draw call count.
+cfg.post = !args.nopost; cfg.countDraws = !args.nodraws
 const out = args.out ?? 'shot.png'
 
 const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png' }
@@ -160,8 +162,10 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
 
   // Bloom for glow above 1.0.
   const cam = new THREE.PerspectiveCamera(30, tw / th, 0.01, 2000)
-  let present
-  if (gpu) {
+  let present = () => renderer.render(scene, cam)
+  if (!cfg.post) {
+    // no bloom
+  } else if (gpu) {
     const { pass } = await import('three/tsl')
     const { bloom } = await import('three/addons/tsl/display/BloomNode.js')
     const Pipeline = W.RenderPipeline ?? W.PostProcessing, pipe = new Pipeline(renderer), sp = pass(scene, cam), col = sp.getTextureNode('output')
@@ -220,7 +224,7 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
       solo.add(c); c.updateMatrixWorld(true)
       frame(THREE, cam, c, 'quarter', null, tw / th)
       const t2 = performance.now()
-      const dc = draws(solo, cam)
+      const dc = cfg.countDraws ? draws(solo, cam) : -1
       const compileMs = Math.round(performance.now() - t2)
       scene.add(c)
       stats.push({ name: c.genome.clade + '/' + c.genome.archetype + ' seed ' + it.seed, size: +c.genome.size.toFixed(2), triangles: c.triangles, joints: c.bones.length, draws: dc, material: used, charts: c.mesh.geometry.userData.charts, buildMs: Math.round(t1 - t0), firstFrameMs: compileMs, pose: cfg.pose })
