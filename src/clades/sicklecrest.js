@@ -7,11 +7,12 @@ import { defineClade, gene, count } from '../genome/genome.js'
 import { allometry } from '../genome/allometry.js'
 import { add, sub, norm, mix, lerp, qLook, qAxis, perp } from '../core/math.js'
 import { headFrame, cameraEye } from './kit/head.js'
+import { fold } from './kit/shape.js'
 import { palette } from '../skin/palette.js'
 
 const TYPICAL = 2.6
 // Skin scheme of each archetype. 'redscythe' is the rust and charcoal of the type specimen.
-const SCHEMES = { redscythe: 'redscythe', dunecutter: 'desert', ironcrest: 'ash', nightreaver: 'oilslick', fenstalker: 'marsh' }
+const SCHEMES = { redscythe: 'redscythe', dunecutter: 'desert', ironcrest: 'ash', nightreaver: 'oilslick', fenstalker: 'forest' }
 const REF = allometry(TYPICAL)
 
 // A muscle along a bone: ellipsoid with z along dir and y towards front.
@@ -24,67 +25,63 @@ function muscle(b, on, at, dir, front, r, blend) {
 // The skull: a long wedge with a heavy brow shelf, cheekbone and jaw muscle, a hooked keratin
 // beak and a sagittal casque that the crest blade grows from. Local frame in head lengths:
 // x to the left, y up, z forward from the back of the skull.
-function sickleHead(b, neck, { length: L, pitch, snout = 1, hook = 0.7, eye = 1, rng }) {
+function sickleHead(b, neck, { length: L, pitch, snout = 1, hook = 0.7, eye = 1 }) {
   const fr = headFrame(neck, { length: L, pitch })
-  const zs = z => z <= 0.5 ? z : 0.5 + (z - 0.5) * snout
+  const zs = z => z <= 0.55 ? z : 0.55 + (z - 0.55) * snout
   const P = (x, y, z) => fr.P(x, y, zs(z)), V = fr.V
   const head = b.chain({
     name: 'head', role: 'head', on: neck, at: 1, joints: 1,
-    points: [P(0, 0.03, 0), P(0, 0.075, 0.22), P(0, 0.055, 0.5), P(0, 0.0, 0.74), P(0, -0.05, 0.9)],
-    radius: [0.13, 0.145, 0.115, 0.08, 0.05].map(r => r * L), width: [1.0, 1.0, 0.82, 0.62, 0.55], height: [1.0, 1.02, 1.08, 1.12, 1.05], square: 0.38, blend: 0.07 * L
+    points: [P(0, 0.07, 0), P(0, 0.13, 0.25), P(0, 0.115, 0.52), P(0, 0.055, 0.74), P(0, -0.01, 0.9), P(0, -0.1 - 0.05 * hook, 0.99)],
+    radius: [0.15, 0.18, 0.155, 0.115, 0.075, 0.02].map(r => r * L), width: [0.95, 0.9, 0.74, 0.56, 0.48, 0.55], height: [1.0, 1.05, 1.15, 1.25, 1.3, 1.1], square: 0.35, blend: 0.08 * L
   })
   const c = { b, P, V, L, head, temper: 'menacing' }
-  // brow shelf: overhangs the eye, runs on as a ridge along the top of the snout
   b.pair(s => {
-    b.mass({ on: head, shape: 'capsule', at: P(s * 0.07, 0.165, 0.63), to: P(s * 0.125, 0.15, 0.4), r: [0.036 * L, 0.03 * L], blend: 0.04 * L })
-    b.mass({ on: head, shape: 'capsule', at: P(s * 0.13, 0.15, 0.42), to: P(s * 0.12, 0.13, 0.26), r: [0.028 * L, 0.02 * L], blend: 0.03 * L })
-    b.mass({ on: head, shape: 'capsule', at: P(s * 0.055, 0.14, 0.64), to: P(s * 0.03, 0.035, 0.84), r: [0.022 * L, 0.012 * L], blend: 0.025 * L })
+    // brow shelf: overhangs the eye and runs back into the crest root
+    b.mass({ on: head, shape: 'capsule', at: P(s * 0.07, 0.255, 0.74), to: P(s * 0.125, 0.25, 0.44), r: [0.038 * L, 0.045 * L], blend: 0.04 * L })
+    b.mass({ on: head, shape: 'capsule', at: P(s * 0.125, 0.25, 0.44), to: P(s * 0.1, 0.24, 0.2), r: [0.04 * L, 0.03 * L], blend: 0.04 * L })
+    // ridge along the top of the beak root
+    b.mass({ on: head, shape: 'capsule', at: P(s * 0.05, 0.2, 0.76), to: P(s * 0.03, 0.12, 0.88), r: [0.026 * L, 0.016 * L], blend: 0.025 * L })
     // cheekbone from under the eye back to the jaw joint
-    b.mass({ on: head, shape: 'capsule', at: P(s * 0.098, -0.005, 0.64), to: P(s * 0.132, -0.02, 0.26), r: [0.022 * L, 0.032 * L], blend: 0.025 * L })
-    // jaw muscle bulging behind the eye, temporal hollow above it
-    b.mass({ on: head, at: P(s * 0.1, 0.0, 0.17), r: [0.06 * L, 0.085 * L, 0.1 * L], blend: 0.04 * L })
-    b.carve({ on: head, at: P(s * 0.13, 0.085, 0.29), r: [0.03 * L, 0.035 * L, 0.055 * L], blend: 0.02 * L })
-    // groove that sets the cheek off from the snout
-    b.carve({ on: head, shape: 'crease', at: P(s * 0.085, 0.03, 0.76), to: P(s * 0.06, 0.0, 0.9), r: 0.014 * L, depth: 0.006 * L })
-    // nostril: a slit at the root of the beak
-    b.carve({ on: head, at: P(s * 0.045, 0.02, 0.84), r: [0.008 * L, 0.006 * L, 0.024 * L], rot: qAxis([0, 1, 0], s * 0.3), region: 'nostril', blend: 0.004 * L })
+    b.mass({ on: head, shape: 'capsule', at: P(s * 0.098, 0.02, 0.68), to: P(s * 0.135, 0.0, 0.3), r: [0.024 * L, 0.034 * L], blend: 0.03 * L })
+    // jaw muscle behind the eye, temporal hollow above it
+    b.mass({ on: head, at: P(s * 0.1, 0.02, 0.2), r: [0.065 * L, 0.1 * L, 0.11 * L], blend: 0.045 * L })
+    // groove that sets the cheek off from the beak
+    b.carve({ on: head, shape: 'crease', at: P(s * 0.09, 0.06, 0.74), to: P(s * 0.06, 0.02, 0.88), r: 0.016 * L, depth: 0.007 * L })
+    // nostril: an open slit near the front of the beak root
+    b.carve({ on: head, at: P(s * 0.05, 0.08, 0.86), r: [0.01 * L, 0.012 * L, 0.026 * L], rot: qAxis([0, 1, 0], s * 0.3), region: 'nostril', blend: 0.005 * L })
   })
-  // casque: a thin sagittal ridge that rises to the crest root
-  b.mass({ on: head, shape: 'capsule', at: P(0, 0.15, 0.66), to: P(0, 0.2, 0.34), r: [0.03 * L, 0.05 * L], blend: 0.035 * L })
-  b.mass({ on: head, shape: 'capsule', at: P(0, 0.2, 0.34), to: P(0, 0.14, 0.04), r: [0.05 * L, 0.03 * L], blend: 0.04 * L })
-  // occiput: the bony shelf at the back of the skull
-  b.mass({ on: head, at: P(0, 0.08, 0.04), r: [0.1 * L, 0.07 * L, 0.06 * L], blend: 0.035 * L })
+  // casque: the skull roof rising to the crest root, and the occiput behind
+  b.mass({ on: head, shape: 'capsule', at: P(0, 0.22, 0.74), to: P(0, 0.29, 0.5), r: [0.04 * L, 0.07 * L], blend: 0.04 * L })
+  b.mass({ on: head, shape: 'capsule', at: P(0, 0.29, 0.5), to: P(0, 0.2, 0.08), r: [0.07 * L, 0.04 * L], blend: 0.05 * L })
+  b.mass({ on: head, at: P(0, 0.1, 0.03), r: [0.11 * L, 0.09 * L, 0.06 * L], blend: 0.04 * L })
 
   // lower jaw, modelled a little open and closed at rest
-  const open = 0.12, hinge = [-0.06, 0.2], swing = (x, y, z) => {
-    const dy = y - hinge[0], dz = z - hinge[1], co = Math.cos(open), si = Math.sin(open)
-    return P(x, hinge[0] + dy * co - dz * si, hinge[1] + dy * si + dz * co)
+  const open = 0.1, hinge = [-0.04, 0.22], swing = (x, y, z) => {
+    const dy = y - hinge[0], dz = zs(z) - hinge[1], co = Math.cos(open), si = Math.sin(open)
+    return fr.P(x, hinge[0] + dy * co - dz * si, hinge[1] + dy * si + dz * co)
   }
   const jaw = b.chain({
     name: 'jaw', role: 'jaw', on: head, at: 0.2, joints: 1,
-    points: [swing(0, -0.06, 0.2), swing(0, -0.115, 0.55), swing(0, -0.1, 0.86)],
-    radius: [0.075, 0.055, 0.03].map(r => r * L), width: [1.3, 0.95, 0.75], height: [0.85, 0.62, 0.6], square: 0.3, blend: 0.05 * L,
+    points: [swing(0, -0.05, 0.22), swing(0, -0.125, 0.56), swing(0, -0.11, 0.84)],
+    radius: [0.1, 0.07, 0.038].map(r => r * L), width: [1.25, 0.95, 0.75], height: [0.95, 0.72, 0.68], square: 0.3, blend: 0.06 * L,
     style: { open }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.8 }]
   })
   b.rest(jaw.base, [-open, 0, 0])
   b.pair(s => {
-    // the angle of the jaw, and the mouth line that falls a little towards the back
-    b.mass({ on: jaw, at: swing(s * 0.085, -0.09, 0.26), r: [0.035 * L, 0.05 * L, 0.07 * L], blend: 0.03 * L })
-    b.carve({ on: head, shape: 'crease', at: P(s * 0.1, -0.06, 0.34), to: P(s * 0.06, -0.06, 0.82), r: 0.012 * L, depth: 0.007 * L, region: 'lip' })
+    // the angle of the jaw, and a mouth line that falls a little towards the back
+    b.mass({ on: jaw, at: swing(s * 0.09, -0.1, 0.27), r: [0.04 * L, 0.06 * L, 0.08 * L], blend: 0.035 * L })
+    b.carve({ on: head, shape: 'crease', at: P(s * 0.11, -0.04, 0.34), to: P(s * 0.07, -0.03, 0.82), r: 0.014 * L, depth: 0.008 * L, region: 'lip' })
   })
-  b.carve({ on: head, all: true, at: swing(0, -0.065, 0.42), r: [0.04 * L, 0.025 * L, 0.14 * L], region: 'mouth', blend: 0.012 * L })
-  // the beak: a keratin sheath over the snout that ends in a hook
-  const hk = 0.6 + hook * 0.9
-  b.part('horn', { on: head, at: P(0, 0.0, 0.72), dir: V(0, -0.12, 1), bend: V(0, -1, 0.1), length: (0.28 + 0.05 * hook) * L * snout, radius: 0.088 * L, flat: 0.62, curve: hk, curl: 0.9,
-    thin: -0.45, base: 0.04, ridge: 0, keel: 0.35, sink: 0.35, sides: 14, rings: 14, collar: { width: 0.4, height: 0.25 } })
-  b.part('horn', { on: jaw, at: swing(0, -0.09, 0.7), dir: V(0, 0.12, 1), bend: V(0, 1, 0), length: 0.16 * L * snout, radius: 0.04 * L, flat: 0.7, curve: 0.35, thin: -0.2, base: 0, sink: 0.5, sides: 10, rings: 6, collar: false })
+  b.carve({ on: head, all: true, at: swing(0, -0.05, 0.44), r: [0.045 * L, 0.025 * L, 0.15 * L], region: 'mouth', blend: 0.012 * L })
+  // the beak: a deep keratin sheath over the front of the snout that ends in a hook
+  b.part('claw', { on: head, at: P(0, -0.05 - 0.04 * hook, 0.96), dir: V(0, -1, 0.35), bend: V(0, 0, -1), length: (0.07 + 0.05 * hook) * L, radius: 0.03 * L, flat: 0.55, curve: 0.5, thin: 0, keel: 0.5, sink: 0.45, sides: 10, rings: 6, cuticle: 0, collar: false })
+  b.part('claw', { on: jaw, at: swing(0, -0.09, 0.7), dir: V(0, 0.15, 1), bend: V(0, 1, 0), length: 0.16 * L * snout, radius: 0.055 * L, flat: 0.7, curve: 0.35, thin: -0.3, base: 0, keel: 0.3, cuticle: 0, sink: 0.5, sides: 10, rings: 6, collar: false })
 
-  const eyes = b.pair((s, n) => cameraEye(c, s, n, [0.104, 0.085, 0.5], [0.36, 0.02, 0.93], 0.047 * eye, 'slit'))
-  b.focus(P(0, 0.05, 0.55), 0.6 * L, 2.2)
+  const eyes = b.pair((s, n) => cameraEye(c, s, n, [0.104, 0.135, 0.56], [0.36, 0.0, 0.93], 0.05 * eye, 'slit'))
+  b.focus(P(0, 0.1, 0.55), 0.6 * L, 2.2)
   b.socket('mouth', { on: jaw, at: swing(0, -0.06, 0.8), dir: fr.F })
-  b.socket('eyes', { on: head, at: P(0, 0.085, 0.5), dir: fr.F })
+  b.socket('eyes', { on: head, at: P(0, 0.135, 0.56), dir: fr.F })
   b.socket('muzzle', { on: head, at: P(0, -0.05, 1), dir: fr.F })
-  void rng
   return { head, jaw, eyes, point: P, dir: V, frame: fr }
 }
 
@@ -139,8 +136,8 @@ export default defineClade({
     const at = (z, dy = 0) => sp(dy, z)
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 4,
-      points: [sp(0.06, -0.2), sp(0.055, 0.05), sp(0.05, 0.3), sp(0.07, 0.55), sp(0.1, 0.76)],
-      radius: [0.095, 0.105, 0.115, 0.11, 0.095].map(r => r * bulk), width: [0.95, 0.9, 0.85, 0.85, 0.9], height: [1.25, 1.3, 1.45, 1.4, 1.35], square: 0.12,
+      points: [sp(0.04, -0.2), sp(0.025, 0.05), sp(0.015, 0.3), sp(0.04, 0.55), sp(0.08, 0.76)],
+      radius: [0.095, 0.105, 0.115, 0.11, 0.095].map(r => r * bulk), width: [0.95, 0.9, 0.85, 0.85, 0.9], height: [1.35, 1.45, 1.6, 1.55, 1.45], square: 0.12,
       limits: [{ max: 0.18, twist: 0.08 }]
     })
 
@@ -176,7 +173,7 @@ export default defineClade({
     const feet = g('feet.size')
     const legs = b.pair((s, n) => {
       const x0 = 0.115 * bulk, hip = [s * x0, hipY, 0.02]
-      const knee = [s * (x0 + 0.015), hipY * 0.71, 0.16 * LL], ankle = [s * (x0 + 0.005), hipY * 0.47, -0.09 * LL]
+      const knee = [s * (x0 + 0.035), hipY * 0.71, 0.16 * LL], ankle = [s * (x0 + 0.02), hipY * 0.47, -0.09 * LL]
       const ball = [s * x0, 0.045, 0.02 * LL], toe = [s * x0, 0.022, 0.02 * LL + 0.19 * feet]
       const leg = b.chain({
         name: 'leg' + n, role: 'leg', on: spine, at: 0.2, points: [hip, knee, ankle, ball, toe],
@@ -188,6 +185,8 @@ export default defineClade({
       // thigh: the mass starts at the back line and fills down to the knee
       muscle(b, leg, add(mix(hip, knee, 0.42), [s * 0.022, 0, -0.01]), sub(knee, hip), [0, 0, 1], [0.095 * TH * bulk ** 0.5, 0.12 * TH, 0.22], 0.07)
       muscle(b, leg, add(hip, [s * 0.015, 0.06, -0.04]), [0, -0.25, 1], [0, 1, 0], [0.085 * TH, 0.1, 0.16 * TH], 0.07)
+      // the groove in front of the thigh that sets it off from the belly
+      b.mass({ on: leg, shape: 'crease', at: add(hip, [s * 0.07, 0.07, 0.12]), to: add(knee, [s * 0.02, 0.05, 0.0]), r: 0.022, depth: 0.012 })
       // drumstick: calf high on the back of the shin, a tendon down to the heel
       muscle(b, leg, add(mix(knee, ankle, 0.28), [0, 0.005, -0.014]), sub(ankle, knee), [0, 0, -1], [0.055 * TH, 0.062 * TH, 0.13], 0.04)
       b.mass({ on: leg, shape: 'capsule', at: add(mix(knee, ankle, 0.5), [0, 0, -0.03]), to: add(ankle, [0, 0.015, -0.03]), r: [0.018, 0.014], blend: 0.02 })
@@ -212,31 +211,42 @@ export default defineClade({
     // throat: deep and pale under the jaw, the muscle that holds the neck up behind
     muscle(b, neck, add(mix(neckPts[0], neckPts[2], 0.5), [0, -0.02, 0.05]), sub(neckPts[2], neckPts[0]), [0, 0, 1], [0.06, 0.065, 0.15], 0.06)
     muscle(b, neck, add(mix(neckPts[0], neckPts[2], 0.4), [0, 0, -0.06]), sub(neckPts[2], neckPts[0]), [0, 0, -1], [0.065 * bulk, 0.05, 0.16], 0.06)
+    // a cord each side from behind the jaw down to the point of the chest
+    b.pair(s => b.mass({ on: neck, shape: 'capsule', at: add(neckPts[3], [s * 0.05, -0.03, 0.0]), to: add(at(0.7, -0.04), [s * 0.075 * bulk, 0, 0]), r: [0.02, 0.032], blend: 0.03 }))
 
     // --- head
-    const HL = 0.44 * HEAD * (1 + young * 0.25), headPitch = 0.42 - 0.1 * NC
-    const h = sickleHead(b, neck, { length: HL, pitch: headPitch, snout: g('snout.length'), hook: g('beak.hook'), eye: EYE, rng: ctx.rng('head') })
+    const HL = 0.37 * HEAD * (1 + young * 0.25), headPitch = 0.42 - 0.1 * NC
+    const h = sickleHead(b, neck, { length: HL, pitch: headPitch, snout: g('snout.length'), hook: g('beak.hook'), eye: EYE })
     const P = h.point
 
     // --- the sickle crest: a laterally flattened bone blade from the brow, sweeping back over the neck
     const CS = g('horns.size') * ORN * (1 - young * 0.55), sweep = g('crest.sweep'), rake = g('crest.rake')
-    const root = P(0, 0.2, 0.5), a0 = 0.3 + rake, up0 = norm([0, Math.cos(a0), -Math.sin(a0)])
-    b.part('horn', { on: h.head, at: root, dir: up0, bend: [0, -Math.sin(a0), -Math.cos(a0)], length: 0.64 * CS * HEAD, radius: 0.072 * Math.sqrt(CS) * HEAD, flat: 0.34,
+    const root = P(0, 0.3, 0.56), a0 = 0.3 + rake, up0 = norm([0, Math.cos(a0), -Math.sin(a0)])
+    b.part('horn', { on: h.head, at: root, dir: up0, bend: [0, -Math.sin(a0), -Math.cos(a0)], length: 0.64 * CS * HEAD, radius: 0.08 * Math.sqrt(CS) * HEAD, flat: 0.32,
       curve: 1.4 * sweep, curl: -0.1, thin: -0.35, base: 0.35, ridge: 0.04, ridges: 11, keel: 0.25, sink: 0.45, sides: 12, rings: 22, collar: { width: 0.75, height: 0.4 } })
     const crest = { root, dir: up0 }
+
+    // loose skin folds across the throat
+    for (let i = 0; i < 6; i++) {
+      const f = neck.frame(0.12 + i * 0.14), dirAt = th => norm(add(sub([0, 0, 0], f.up).map(v => v * -Math.cos(th)), f.side.map(v => v * Math.sin(th))))
+      const tilt = [0, 0.012 * (i % 2 ? 1 : -1), 0]
+      fold(b, neck, [neck], [f.pos, add(f.pos, tilt), f.pos], [dirAt(2.1), dirAt(Math.PI), dirAt(-2.1)], { width: 0.018, depth: 0.009 })
+    }
 
     // --- mane: stiff quills down the back of the neck, longest behind the skull
     const ML = g('mane.length') * ORN
     if (ML > 0.05) {
-      b.part('quills', { on: neck, from: 0.06, to: 0.98, rows: 3, count: 15, spread: 1.1, theta: 0, length: [0.1 * ML, 0.16 * ML, 0.22 * ML, 0.24 * ML], radius: 0.0065, lean: -0.15, fan: 0.7, curve: 0.3, jitter: 0.4, sides: 4, rings: 4 })
-      for (let i = 0; i < 7; i++) b.part('spine', { on: h.head, at: P((i - 3) * 0.035, 0.16, 0.1 + (i % 2) * 0.06), dir: h.dir((i - 3) * 0.3, 0.55, -1), length: (0.2 + 0.03 * (i % 3)) * ML, radius: 0.0065, flat: 0.6, curve: 0.25, bend: [0, -1, 0], sides: 4, rings: 4 })
+      b.part('quills', { on: neck, from: 0.04, to: 1, rows: 4, count: 22, spread: 1.25, theta: 0, length: [0.12 * ML, 0.19 * ML, 0.25 * ML, 0.27 * ML], radius: 0.008, lean: 0.1, fan: 0.8, curve: 0.35, jitter: 0.45, sides: 4, rings: 4 })
+      for (let i = 0; i < 9; i++) b.part('spine', { on: h.head, at: P((i - 4) * 0.04, 0.2 + 0.03 * (i % 2), 0.08 + (i % 3) * 0.08), dir: h.dir((i - 4) * 0.3, 0.6, -1), length: (0.22 + 0.03 * (i % 3)) * ML, radius: 0.0065, flat: 0.6, curve: 0.25, bend: [0, -1, 0], sides: 4, rings: 4 })
     }
 
     // --- dorsal serration from the shoulders to the tail tip
     const SS = g('spines.size') * ORN
+    // low triangular scutes; the radius never exceeds 40% of the length, so each stays a clean blade
+    const scute = (on, t, len) => { if (len > 0.01) b.part('spine', { on, t, theta: 0, lean: -1.35, length: len, radius: Math.min(0.011, len * 0.4), flat: 0.3, sides: 4, rings: 3, collar: false }) }
     if (SS > 0.05) {
-      for (let i = 0; i < 11; i++) b.part('spine', { on: spine, t: 0.92 - i * 0.085, theta: 0, lean: -1.4, length: 0.03 * SS, radius: 0.011, flat: 0.3, sides: 4, rings: 2 })
-      for (let i = 0; i < 18; i++) { const t = 0.03 + i * 0.053; b.part('spine', { on: tail, t, theta: 0, lean: -1.5, length: 0.03 * SS * (1 - t * 0.65), radius: 0.01 * (1 - t * 0.55), flat: 0.3, sides: 4, rings: 2 }) }
+      for (let i = 0; i < 11; i++) scute(spine, 0.92 - i * 0.085, 0.032 * SS)
+      for (let i = 0; i < 18; i++) { const t = 0.03 + i * 0.053; scute(tail, t, 0.032 * SS * (1 - t * 0.6)) }
     }
 
     // --- arms: folded and raptorial. Upper arm back along the ribs, forearm forward, hand hanging
@@ -285,10 +295,10 @@ export default defineClade({
           limits: [{ axis: [1, 0, 0], min: -0.6, max: 0.8 }] })
         b.part('claw', { on: tc, at: add(tip, [0, 0.004, 0]), dir: norm([-s * k * 0.4, -0.15, 1]), bend: [0, -1, 0], length: 0.055 * CL ** 0.5, radius: 0.012, curve: 1.4, sharp: 1.2, sides: 6, rings: 5, joint: tc.tip, sink: 0.3 })
       }
-      b.part('claw', { on: leg, at: add(toe, [0, 0.004, 0]), dir: norm(sub(toe, ball)), bend: [0, -1, 0], length: 0.065 * CL ** 0.5, radius: 0.014, curve: 1.4, sharp: 1.2, sides: 6, rings: 5, sink: 0.3 })
+      b.part('claw', { on: leg, at: add(toe, [0, 0.004, 0]), dir: norm(sub(toe, ball)), bend: [0, -1, 0], length: 0.065 * CL ** 0.5, radius: 0.014, curve: 1.4, sharp: 1.2, sides: 6, rings: 5, sink: 0.3, joint: leg.tip })
       // hallux: a hooked claw behind the ball of the foot
       const hx = add(ball, [-s * 0.015, 0.03, -0.035])
-      b.part('claw', { on: leg, at: hx, dir: norm([-s * 0.25, -0.35, -1]), bend: [0, -1, 0], length: 0.06 * CL ** 0.5, radius: 0.012, curve: 1.5, sharp: 1.2, sides: 6, rings: 5, sink: 0.3 })
+      b.part('claw', { on: leg, at: hx, dir: norm([-s * 0.25, -0.35, -1]), bend: [0, -1, 0], length: 0.06 * CL ** 0.5, radius: 0.012, curve: 1.5, sharp: 1.2, sides: 6, rings: 5, sink: 0.3, joint: leg.joints[3] })
     }
 
     b.socket('saddle', { on: spine, t: 0.45, at: at(0.3, 0.2), dir: [0, 1, 0] })
@@ -301,13 +311,15 @@ export default defineClade({
 
   skin(g, ctx) {
     const scheme = ctx.genome.skin?.scheme ?? SCHEMES[ctx.genome.archetype] ?? 'redscythe'
-    const roles = scheme === 'redscythe'
-      ? { dorsal: 0x2e3236, flank: 0x4c4944, ventral: 0xa59c8b, limb: 0x4a3e35, extremity: 0x2c2420, accent: 0x9e4a2e, mark: 0x84402a, hard: 0x3e3833, hardTip: 0xd2c4aa, iris: 0xc8c03a, tooth: 0xd8cdb8 }
-      : null
-    const pal = palette({ scheme: roles ? 'rust' : scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'hunter', roles: roles ?? undefined })
+    // The type specimen's own colours, unless a planet's light should repaint it.
+    const own = scheme === 'redscythe' && !ctx.planet
+    const roles = own
+      ? { dorsal: 0x222529, flank: 0x3a3835, ventral: 0x8f8676, limb: 0x3b312b, extremity: 0x221c19, accent: 0x9e4a2e, mark: 0x6a3226, mark2: 0x5a2a1e, hard: 0x4f463e, hardTip: 0xd6c9b0, iris: 0xc8c03a, sclera: 0x1a1512, tooth: 0xd8cdb8, dust: 0x4f463e, callus: 0x5a524a }
+      : ctx.planet ? { sclera: 0x1a1512 } : { sclera: 0x1a1512, dust: 0x4d443c }
+    const pal = palette({ scheme: scheme === 'redscythe' ? 'rust' : scheme, seed: ctx.genome.seed, planet: ctx.planet, niche: 'hunter', roles })
     return {
       scheme: pal.scheme, palette: pal.roles, covering: 'scale',
-      patterns: [{ kind: 'stripes', coverage: g('stripes.cover'), size: 1.25, color: 'mark' }]
+      patterns: [{ kind: 'stripes', coverage: 0.3 + 0.5 * g('stripes.cover'), size: 1.2, color: 'mark' }]
     }
   }
 })
