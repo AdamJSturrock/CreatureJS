@@ -1,17 +1,17 @@
 // Gliders: a flattened body on four limbs spread wide, a sheet of skin between fore and hind limb on
 // each side, a long steering tail. Shown in the glide, so it does not stand in its bind pose.
 import { defineModule } from './index.js'
-import { flierTrunk, flierHead, flierTail, gliderSkin } from './flight.js'
+import { membraneSkin, flierTrunk, flierHead, flierTail, gliderSkin } from './flight.js'
 import { add, lerp } from '../../core/math.js'
 
 export default defineModule({
   id: 'glider', slot: 'whole', tags: ['flier', 'glider'],
   fits: d => d.body?.form === 'glider' ? 1 : d.plan === 'flier' && d.size < 1 ? 0.2 : 0,
-  params: { spread: [0.9, 1.3], sag: [0.1, 0.3], flat: [0.45, 0.8], tail: [0.8, 1.3] },
+  params: { spread: [1.35, 1.85], sag: [0.1, 0.28], flat: [0.65, 0.9], tail: [0.8, 1.3] },
   why: 'skin between its legs lets it glide from height',
   grow(b, parts, d, ctx) {
     const p = ctx.params, g = ctx.g
-    const body = flierTrunk(b, { length: 0.9, hip: 0.5, pitch: 0.04, bulk: g('body.bulk') * 0.95, keel: 0.4, flat: p.flat })
+    const body = flierTrunk(b, { length: 0.9, hip: 0.5, pitch: 0.04, bulk: g('body.bulk') * 0.78, keel: 0, flat: p.flat })
     const T = body.T, X = p.spread, limbs = []
     const limb = (at, sd, n, name, out) => {
       const r = at === 'fore' ? body.girdle(0.85, sd, 0.15) : body.girdle(0.12, sd, 0.15), z = at === 'fore' ? 1 : -1
@@ -24,9 +24,9 @@ export default defineModule({
     }
     const fore = b.pair((sd, n) => limb('fore', sd, n, 'fore')), hind = b.pair((sd, n) => limb('hind', sd, n, 'hind'))
     gliderSkin(b, body, fore, hind, { sag: p.sag })
-    const { neck, head } = flierHead(b, body, d, g, ctx, { neck: 0.5, head: 1.1 })
+    const { neck, head } = flierHead(b, body, d, g, ctx, { neck: 0.5, head: 0.85 })
     const tail = flierTail(b, body, d, g, ctx, { length: p.tail * 1.2, droop: 0.1, lift: 0.15, plane: [1, 0, 0] })
     b.drive('drift', { bob: 0.02, sway: 0.04 })
-    return { body, limbs, neck, head, tail, end: { ground: false } }
+    return { body, limbs, neck, head, tail, end: { ground: false }, skin: membraneSkin(d, ctx, 'skin') }
   }
 })

@@ -1,7 +1,7 @@
 // Four blade wings: a plumed hovering body under two pairs of stiff veined wings, the fore pair raised,
 // dangling legs that land on talons, and the design's head and tail. Distilled from the casquewing.
 import { defineModule } from './index.js'
-import { flierTrunk, landingLegs, flierHead, flierTail, bladeWings } from './flight.js'
+import { membraneSkin, flierTrunk, landingLegs, flierHead, flierTail, bladeWings } from './flight.js'
 import { clamp } from '../../core/math.js'
 
 export default defineModule({
@@ -26,6 +26,6 @@ export default defineModule({
     const tail = flierTail(b, body, d, g, ctx, { length: 1.1, fan: 1.2 })
     b.drive('flap', { chains: wings.map(w => w.chain.name), up: 0.85, down: 0.7, power: 0.5, fold: 0.25, upfold: 0, hover: 0.55, soar: 0.15, tandem: 0.25 })
     b.socket('saddle', { on: body.spine, t: 0.6, dir: [0, 1, 0] })
-    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {} }
+    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {}, skin: membraneSkin(d, ctx, 'glass') }
   }
 })

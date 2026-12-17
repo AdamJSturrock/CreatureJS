@@ -9,9 +9,25 @@
 import * as kit from '../../clades/kit/index.js'
 import { face } from '../plans.js'
 import { add, sub, scale, mad, mix, norm, cross, len, lerp, clamp, qEuler, sampleCurve } from '../../core/math.js'
+import { palette } from '../../skin/palette.js'
+import { oklch, toOklch, toHex } from '../../skin/color.js'
+import { hash } from '../../core/rng.js'
 import './sheets.js'
 
 const TAU = Math.PI * 2
+
+/**
+ * A membrane colour that belongs to this animal: its own palette (the same one paint() will make),
+ * darkened and warmed for thin skin over blood ('skin'), greyed to smoky glass for stiff insect blades
+ * ('glass'), or a pale parchment for the windowed margins of a living wing ('parchment').
+ * Returns skin overrides to merge into the plan's skin: { palette: { membrane } }.
+ */
+export function membraneSkin(d, ctx, kind = 'skin') {
+  const pal = palette({ scheme: d.skin?.scheme, seed: hash(`${ctx.genome?.seed ?? 1}:wild:skin`), medium: 'air' })
+  const [L, C, H] = pal.lch.limb ?? pal.lch.flank, [, , Hb] = pal.lch.inner
+  const lch = kind === 'glass' ? [clamp(L * 0.6 + 0.2, 0.4, 0.52), 0.014, 75] : kind === 'parchment' ? [clamp(L * 0.5 + 0.34, 0.5, 0.64), Math.min(C, 0.025), H] : [clamp(L * 0.72, 0.2, 0.36), clamp(C * 0.8 + 0.02, 0.02, 0.07), H + ((((Hb - H) % 360) + 540) % 360 - 180) * 0.3]
+  return { palette: { membrane: '#' + toHex(oklch(...lch)).toString(16).padStart(6, '0') } }
+}
 
 /** Rotate p about the x axis through `pivot` by angle a (positive lifts +z towards +y). */
 const pitchAbout = (p, pivot, a) => {
@@ -38,7 +54,9 @@ export function flierTrunk(b, o) {
   })
   const R = qEuler(-pitch, 0, 0), at = (y, z) => pitchAbout([0, H + y * T, z * T], pivot, pitch)
   // breast and keel: the flight muscle hangs under the shoulders
-  b.mass({ on: spine, at: at(-0.05, 0.3), r: [0.17 * B * T * W * 0.9, 0.19 * B * T * keel * Ht, 0.2 * T], rot: R, blend: 0.08 * T })
+  if (keel > 0.3) b.mass({ on: spine, at: at(-0.03, 0.34), r: [0.14 * B * T * W * 0.9, 0.14 * B * T * keel * Ht, 0.17 * T], rot: R, blend: 0.07 * T })
+  // a tucked belly: fliers carry no paunch between the legs
+  b.carve({ on: spine, at: at(-0.2 * Ht, -0.12), r: [0.16 * T * W, 0.07 * T, 0.2 * T], rot: R, blend: 0.07 * T })
   // the waist behind the ribs, carved from both sides, and a hollow under each wing root
   b.pair(s => {
     b.carve({ on: spine, at: add(at(-0.04, -0.06), [s * 0.17 * B * T * W, 0, 0]), r: [0.05 * T, 0.11 * T, 0.18 * T], rot: R, blend: 0.06 * T })
@@ -101,8 +119,8 @@ export function skinWings(b, body, d, ctx, p) {
   b.pair((sd, n) => {
     const sh = body.girdle(0.82, sd, -0.55)
     // raised in a V so the membrane shows from any camera: the elbow up and back, the wrist high, the tip swept
-    const elbow = add(sh.pos, [sd * 0.26 * S, 0.2 * S * raise + 0.04 * S, -0.05]), wrist = add(sh.pos, [sd * 0.46 * S, 0.42 * S * raise + 0.08 * S, 0.06])
-    const tip = add(sh.pos, [sd * 0.88 * S, 0.5 * S * raise + 0.02 * S, -0.42 * S * sweep])
+    const elbow = add(sh.pos, [sd * 0.27 * S, 0.14 * S * raise + 0.03 * S, -0.08 * S]), wrist = add(sh.pos, [sd * 0.47 * S, 0.3 * S * raise + 0.05 * S, 0.1 * S])
+    const tip = add(sh.pos, [sd * 0.92 * S, 0.34 * S * raise - 0.02 * S, -0.4 * S * sweep])
     const arm = b.chain({ name: 'wing' + n, role: 'wing', on: body.spine, at: 0.86, points: [sh.pos, elbow, wrist, tip],
       radius: [0.07, 0.042, 0.024, 0.006].map(r => r * body.T), width: [1, 1.1, 1.2, 1.4], height: [1.1, 0.9, 0.8, 0.7], blend: 0.05,
       limits: [{ max: 1.2, twist: 0.6 }, { axis: [0, 1, 0], min: -1.6, max: 0.4 }, { axis: [0, 1, 0], min: -0.4, max: 1.6 }, { max: 0.3 }] })
@@ -120,7 +138,8 @@ export function skinWings(b, body, d, ctx, p) {
     const le = ST.map(s => s < 0.5 ? mix(sh.pos, elbow, s * 1.2) : s < 0.62 ? mix(elbow, wrist, (s - 0.5) / 0.12) : mix(wrist, tip, (s - 0.62) / 0.38))
     le[0] = sh.pos; le[2] = mix(elbow, wrist, 0.3); le[3] = mix(wrist, tip, 0.05); le[5] = tip
     const te = ST.map(s => mix(hip, tip, s ** 1.15))
-    for (let i = 1; i < 5; i++) te[i] = mad(te[i], norm(sub(le[i], te[i])), len(sub(le[i], te[i])) * 0.18 * Math.sin(Math.PI * ST[i]))
+    // scallops: the free edge sags in between the finger tips and is pulled out at them
+    for (let i = 1; i < 5; i++) te[i] = mad(te[i], norm(sub(le[i], te[i])), len(sub(le[i], te[i])) * (i % 2 ? 0.26 : 0.08) * Math.sin(Math.PI * ST[i]))
     te[5] = tip
     const o = le[0]
     b.part('wingsheet', { on: arm, at: o, o, le, te, t: [0, 0.2, 0.45, 0.67, 0.85, 1], spar: ST.map(s => lerp(0.026, 0.004, s) * body.T), skin: 0.004 * body.T,
@@ -139,7 +158,7 @@ export function skinWings(b, body, d, ctx, p) {
 export function bladeWings(b, body, d, ctx, p) {
   const out = [], S = p.span, C = p.chord ?? 1, pairs = p.pairs ?? 2, raise = p.raise ?? 0.5
   const sets = [
-    { name: 'forewing', at: 0.9, z: 0.02, k: 1, rise: 0.55 + 0.6 * raise, tilt: 1.4, chord: [0.12, 0.33, 0.48, 0.47, 0.34, 0] },
+    { name: 'forewing', at: 0.9, z: 0.02, k: 1, rise: 0.35 + 0.45 * raise, tilt: 1.0, chord: [0.12, 0.33, 0.48, 0.47, 0.34, 0] },
     { name: 'hindwing', at: 0.76, z: -0.1, k: p.hind ?? 0.8, rise: 0.05 + 0.15 * raise, tilt: 0.9, chord: [0.1, 0.27, 0.36, 0.35, 0.25, 0] }
   ].slice(0, pairs)
   for (const W of sets) b.pair((sd, n) => {
@@ -151,7 +170,7 @@ export function bladeWings(b, body, d, ctx, p) {
     const le = ST.map(s => mad(s < 0.5 ? mix(root, mid, s * 2) : mix(mid, tip, s * 2 - 1), [0, 1, 0], 0.03 * Math.sin(Math.PI * s) * L))
     const te = ST.map((s, i) => mad(mad(le[i], back, W.chord[i] * C * L * 0.55), dir, -0.04 * W.chord[i] * L * Math.sin(Math.PI * s)))
     b.part('wingsheet', { on: wing, at: le[0], o: le[0], le, te, t: ST, spar: ST.map(s => lerp(0.012, 0.003, s) * body.T), skin: 0.003 * body.T, camber: 0.025,
-      ribEvery: 3, crossEvery: 3, ribH: 0.002 * body.T, veinShade: 0.16, sparSlot: 'flesh', rows: 36, cols: 19, taper: 2.5,
+      ribs: 5, crossEvery: 3, ribH: 0.002 * body.T, veinShade: 0.12, sparSlot: 'flesh', rows: 36, cols: 19, taper: 2.5,
       body: body.spine.id, bodyT: [0.9, 0.8], bodyMix: [0.7, 0, 0, 0, 0, 0] })
     b.mass({ on: body.spine, at: root, r: [0.05 * body.T, 0.04 * body.T, 0.06 * body.T], blend: 0.04 * body.T })
     out.push({ chain: wing, job: 'fly', at: W.name })

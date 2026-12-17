@@ -1,7 +1,7 @@
 // Skin wings: a keeled flier with arms turned into wings, a membrane on long fingers back to the
 // flank, legs that land on talons, the design's head and tail. Bats, pterosaurs and their kin.
 import { defineModule } from './index.js'
-import { flierTrunk, landingLegs, flierHead, flierTail, skinWings } from './flight.js'
+import { membraneSkin, flierTrunk, landingLegs, flierHead, flierTail, skinWings } from './flight.js'
 import { clamp } from '../../core/math.js'
 
 const flies = d => d.plan === 'flier' || (d.limbs ?? []).some(l => l.job === 'fly')
@@ -15,7 +15,7 @@ export default defineModule({
     if (form === 'tandem' || form === 'glider') return 0.1
     return 0.88   // a walker whose arms are wings
   },
-  params: { span: [1.25, 1.95], sweep: [0.25, 0.85], raise: [0.35, 1], fingers: { int: [1, 3] }, pitch: [0.18, 0.5], windows: { int: [0, 3] }, keel: [0.8, 1.25] },
+  params: { span: [1.25, 1.95], sweep: [0.15, 0.7], raise: [0.2, 0.6], fingers: { int: [1, 3] }, pitch: [0.18, 0.5], windows: { int: [0, 3] }, keel: [0.8, 1.25] },
   why: 'skin stretched between long fingers makes its wings',
   grow(b, parts, d, ctx) {
     const p = ctx.params, g = ctx.g, size = d.size ?? 1
@@ -30,6 +30,6 @@ export default defineModule({
     const tail = flierTail(b, body, d, g, ctx, { length: 0.85 })
     b.drive('flap', { chains: wings.map(w => w.chain.name), up: 0.9, down: 0.7, power: 0.55, fold: 1, upfold: 1, soar: size > 2 ? 0.7 : 0.4 })
     b.socket('saddle', { on: body.spine, t: 0.6, dir: [0, 1, 0] })
-    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {} }
+    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {}, skin: membraneSkin(d, ctx, 'skin') }
   }
 })
