@@ -88,8 +88,11 @@ export class Handles {
       // an edit from the Edit panel comes without its command: an ornament it added is read from the design
       const added = (next.ornaments ?? []).find(o => !(prev?.ornaments ?? []).some(p => p.kind === o.kind))
       const cmd = this.lastCmd ?? (added ? { op: 'addOrnament', kind: added.kind } : {})
-      this.watching = JSON.stringify(prev) === JSON.stringify(next) ? null : { plan: c.plan, next: JSON.stringify(next), cmd }
-      this.lastCmd = null
+      // a retry to make room compares with the body before the first try
+      const first = this.tries ? this.firstPlan : c.plan
+      this.watching = JSON.stringify(prev) === JSON.stringify(next) ? null : { plan: first, next: JSON.stringify(next), cmd, tries: this.tries ?? 0 }
+      this.firstPlan = first
+      this.lastCmd = null; this.tries = 0
     })
   }
 
@@ -100,16 +103,17 @@ export class Handles {
     const d = c.plan.info.design, why = explain(d, w.plan, c.plan, w.cmd)
     this.stuck = why && d.modules?.some(u => u.slot === 'whole') ? 'whole' : null
     if (!why) return
-    // an ornament with no room on the body: take off the heaviest dressing module, once, and say so
-    const fix = remedy(d, c.plan)
-    if (fix && w.cmd.op === 'addOrnament' && !w.retried) {
+    // an edit with no room on the body: take off the heaviest dressing module and grow again, at
+    // most three times, saying so
+    const fix = remedy(d, c.plan), tries = w.tries ?? 0
+    if (fix && tries < 3) {
       const r = apply(d, { op: 'swapModule', slot: fix.slot, id: null })
       if (!r.error) {
         const g = this.genomeOf(r.design)
-        this.watching = null
+        this.lastCmd = w.cmd; this.tries = tries + 1
         commit(g, labelOf(w.cmd, d))
         show(g, { reason: 'edit' })
-        flash(`Took off the ${fix.id.replace(/-/g, ' ')} to make room for the ${w.cmd.kind}.`, 4000)
+        flash(`Took off the ${fix.id.replace(/-/g, ' ')} to make room${w.cmd.kind ? ` for the ${w.cmd.kind}` : ''}.`, 4000)
         return
       }
     }

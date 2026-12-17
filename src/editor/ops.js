@@ -646,7 +646,8 @@ const OPS = {
     if (p === 'horns') { const o = ornament(d, 'horns') ?? no('It has no horns'); o.type = r.pick(Object.keys(HORN_SETS)); o.size = r3(r.range(0.8, 1.5)); for (const k of ['curve', 'twist', 'radius']) delete o[k]; return p }
     if (p?.startsWith('module:')) {
       const slot = p.slice(7), u = d.modules.find(x => x.slot === slot) ?? no(`It has no ${slot} module`)
-      const m = pickModule(slot, d, r) ?? MODULES.get(u.id)
+      const wingy = MODULES.get(u.id)?.tags.includes('wing')
+      const m = wingy ? r.pick(modulesFor('limb').filter(x => x.tags.includes('wing') && x.id !== u.id && fitOf(x, d) > 0)) ?? MODULES.get(u.id) : pickModule(slot, d, r) ?? MODULES.get(u.id)
       Object.assign(u, { id: m.id, params: rollParams(m, r) })
       if (u.hero) d.hero = m.id
       return p
@@ -676,6 +677,8 @@ const HERO_KINDS = { arthropod: ['horns', 'spines', 'glow'], centipede: ['spines
 // whole modules that dress themselves, so the design's ornaments are not put on them
 const DRESSES = new Map([['arthropod', 'armour'], ['manta', 'skin and lobes'], ['medusa', 'frills and lights'], ['turret', 'warts and hood'], ['leviathan', 'crust and lures'], ['eelfish', 'fins and crest']])
 const whole = d => d.modules?.find(u => u.slot === 'whole')?.id ?? null
+// a limb-slot module that grows wings of its own on the back
+const wingModule = d => d.modules?.find(u => u.slot === 'limb' && MODULES.get(u.id)?.tags.includes('wing'))?.id ?? null
 
 // Take off a whole-body module so the body grows from its parts and can show the edit.
 function free(d, notes, what) {
@@ -692,7 +695,25 @@ function addWings(d, notes) {
   if (d.plan === 'upright') no('An upright animal keeps its hands; press New animal for a flier')
   if (d.plan === 'centaur') no('A centaur\'s shoulders carry its arms; set the arms\' job to wing')
   const fore = d.limbs.find(l => l.at === 'fore')
-  if (fore && jobOf(fore) === 'wing') no('It already has wings; drag a wing tip to make them bigger')
+  if ((fore && jobOf(fore) === 'wing') || wingModule(d)) no('It already has wings; drag a wing tip to make them bigger')
+  // wings of their own on the back, every leg kept: a four-legged dragon, a winged six-legged walker
+  const W = whole(d), insect = W === 'arthropod' || d.skin?.covering === 'chitin' || d.limbs.some(o => o.type === 'arched')
+  if (!(W === 'arthropod')) {
+    const t = copy(d)
+    if (W) t.modules = t.modules.filter(u => u.slot !== 'whole')
+    t.plan = 'flier'; t.body = { form: insect ? 'tandem' : 'membrane', span: 1.5 }
+    const best = modulesFor('limb').filter(m => m.tags.includes('wing')).map(m => [m, fitOf(m, t)]).sort((a, b) => b[1] - a[1])[0]
+    if (best && best[1] > 0) {
+      if (W) free(d, notes, 'wings')
+      d.plan = 'flier'; d.body = t.body
+      const gone = d.modules.find(u => u.slot === 'limb')
+      d.modules = d.modules.filter(u => u.slot !== 'limb')
+      d.modules.push({ slot: 'limb', id: best[0].id, params: rollParams(best[0], new Rng(hash(`${d.id}/${best[0].id}`))) })
+      if (gone) notes.push(`The ${gone.id.replace(/-/g, ' ')} made way for the wings.`)
+      notes.push(`Grew ${best[0].id.replace(/-/g, ' ')} on its back; it keeps all its legs.`)
+      return 'module:limb'
+    }
+  }
   if (fore) { for (const l of d.limbs.filter(o => o.at === 'fore')) setJob(d, l, 'wing', notes); return 'fore' }
   const l = { job: 'leg', type: 'wing', at: 'fore', thick: 0.9 }
   d.limbs.push(l)
@@ -795,13 +816,15 @@ function settle(d, notes) {
   const crawler = d.limbs.some(l => l.type === 'arched')
   const wings = d.limbs.some(l => jobOf(l) === 'wing')
   let plan = d.plan
-  if (d.plan === 'flier' && wings && legs <= 4) plan = 'flier'
+  if (wingModule(d)) plan = 'flier'
+  else if (d.plan === 'flier' && wings && legs <= 4) plan = 'flier'
   else if (legs <= 2) plan = 'biped'
   else if (legs === 4) plan = arms ? 'centaur' : 'quadruped'
   else if (legs === 6) plan = d.plan === 'segmented' ? 'segmented' : 'hexapod'
   else if (legs === 8) plan = d.plan === 'segmented' ? 'segmented' : 'octopod'
   else plan = 'segmented'
   if (d.plan === 'flier' && plan !== 'flier') delete d.body
+  if (plan === 'flier' && !d.body?.form) d.body = { form: 'membrane', span: 1.5 }
   if (plan !== d.plan) {
     notes.push({ biped: 'It walks on two legs now; its hips moved under its weight so it can stand.', quadruped: 'It walks on four legs now.', centaur: 'It walks on four legs and keeps two arms free.', hexapod: 'It walks on six legs now.', octopod: 'It walks on eight legs now.', segmented: `It crawls on ${legs} legs now.` }[plan])
     d.plan = plan

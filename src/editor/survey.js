@@ -7,7 +7,7 @@
 
 import { apply } from './ops.js'
 import { limbKeys, jobOf } from './anatomy.js'
-import { explain, shapeSig } from './verify.js'
+import { explain, shapeSig, makeRoom } from './verify.js'
 
 /** The Add buttons of the Studio's Edit panel, as commands. */
 export const ADDS = [
@@ -34,9 +34,10 @@ export function surveyEdits(designs, grow, { jobs = true } = {}) {
       const r = apply(d, cmd)
       if (r.error) { rows.push({ animal, action, result: r.error.length < 160 ? 'says' : 'broken', message: r.error }); continue }
       if (!r.changed) { rows.push({ animal, action, result: 'broken', message: 'nothing changed and nothing was said' }); continue }
-      const plan = grow(r.design)
-      if (shapeSig(plan) !== base) { rows.push({ animal, action, result: 'works', message: r.notes[0] ?? '' }); continue }
-      const why = explain(r.design, plan0, plan, cmd)
+      // as the Studio does: an edit with no room on the body takes off dressing until it fits
+      const { design: fitted, plan, notes } = makeRoom(r.design, grow)
+      if (shapeSig(plan) !== base) { rows.push({ animal, action, result: 'works', message: [...r.notes, ...notes].join(' ') }); continue }
+      const why = explain(fitted, plan0, plan, cmd)
       rows.push({ animal, action, result: why && !/Too small/.test(why) ? 'says' : 'broken', message: why ?? '' })
     }
   }

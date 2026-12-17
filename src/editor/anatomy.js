@@ -66,7 +66,7 @@ export function partLabel(d, key) {
     const noun = { leg: 'leg', arm: 'arm', wing: 'wing', flipper: 'flipper', tentacle: 'tentacle' }[job]
     return `${one}${where} ${noun}${l.side ? '' : 's'}`
   }
-  if (key.startsWith('module:')) return key.slice(7) + ' module'
+  if (key.startsWith('module:')) { const u = d.modules?.find(x => 'module:' + x.slot === key); return u && /-wings$/.test(u.id) ? 'wings' : (u?.id ?? key.slice(7)).replace(/-/g, ' ') }
   if (ORN[key]) return ORN[key].toLowerCase()
   return { body: 'body', neck: 'neck', head: 'head', tail: 'tail', skin: 'skin', life: 'way of life', arms: 'arms', arms2: 'lower arms', legs: 'legs', tentacles: 'tentacles', fins: 'fins', wings: 'wings' }[key] ?? key
 }
@@ -90,7 +90,7 @@ export function partsOf(d) {
   if (d.plan === 'swimmer') out.push({ key: 'fins', label: 'fins', kind: 'limb', job: 'flipper' })
   if (d.tail || d.plan === 'serpent') out.push({ key: 'tail', label: 'tail', kind: 'tail' })
   for (const o of d.ornaments ?? []) if (!out.some(p => p.key === o.kind)) out.push({ key: o.kind, label: ORN[o.kind]?.toLowerCase() ?? o.kind, kind: 'ornament' })
-  for (const u of d.modules ?? []) out.push({ key: 'module:' + u.slot, label: u.id.replace(/-/g, ' '), kind: 'module' })
+  for (const u of d.modules ?? []) out.push({ key: 'module:' + u.slot, label: /-wings$/.test(u.id) ? 'wings' : u.id.replace(/-/g, ' '), kind: 'module' })
   out.push({ key: 'skin', label: 'skin', kind: 'skin' })
   return out
 }
@@ -129,7 +129,7 @@ export function chainParts(plan, d = plan.info?.design) {
     else if (moduleLimbs.has(b)) key = moduleLimbs.get(b)
     // toes, claws, feelers and fins on a part belong to that part
     else if (c.parent >= 0 && out[c.parent] && out[c.parent] !== 'body') key = out[c.parent]
-    else if (c.role === 'wing') key = 'wings'
+    else if (c.role === 'wing') key = d?.modules?.some(u => u.slot === 'limb' && /-wings$/.test(u.id)) ? 'module:limb' : 'wings'
     else if (c.role === 'fin' || c.role === 'frill') key = 'fins'
     else key = BY_ROLE[c.role] ?? (c.parent >= 0 ? out[c.parent] : 'body')
     out.push(key ?? 'body')

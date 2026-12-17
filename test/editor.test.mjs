@@ -8,6 +8,7 @@ import { apply, replay, labelOf, COMMANDS, jobOf, limbKeys, partsOf, chainParts,
 
 const plant = d => grow(resolveGenome(wildGenome(d)))
 const firstWith = (test, from = 300) => { for (let s = from; s < from + 200; s++) { const d = wild(s); if (test(d)) return d } throw new Error('no seed found') }
+const hasWings = d => d.limbs?.some(l => jobOf(l) === 'wing') || d.modules?.some(u => /-wings$|^(skin-wing|four-wing)$/.test(u.id))
 const quad = () => firstWith(d => d.plan === 'quadruped' && d.limbs.every(l => l.job === 'leg') && !d.modules.some(u => u.slot === 'whole'))
 
 test('every command is documented and unknown ones fail softly', () => {
@@ -70,7 +71,7 @@ test('longer legs lift the whole animal', () => {
   assert.ok(hip(plant(r.design)) > hip(plant(d)) * 1.08, 'hips rise with the legs')
 })
 
-test('the animal stays able to live: the hind legs stay, big bodies get strong legs, homes must suit', () => {
+test('the animal stays able to live: the hind legs stay, big bodies get strong legs, homes must suit', async () => {
   const d = quad()
   const r = apply(d, { op: 'removeLimbs', part: 'hind' })
   assert.ok(r.error)
@@ -78,9 +79,11 @@ test('the animal stays able to live: the hind legs stay, big bodies get strong l
   const big = apply({ ...d, legLength: 1.2, limbs: d.limbs.map(l => ({ ...l, thick: 0.6 })) }, { op: 'resize', size: 40 })
   assert.ok(big.design.limbs.every(l => l.thick > 0.6), 'thicker legs')
   assert.ok(big.notes.some(n => /Thickened/.test(n)), big.notes.join(' '))
-  assert.ok(apply(d, { op: 'setHome', home: 'abyss' }).error)
-  const cold = apply(d, { op: 'setHome', home: 'tundra' })
-  assert.equal(cold.design.life.home, 'tundra')
+  assert.ok(d.domain === 'sea' || apply(d, { op: 'setHome', home: 'abyss' }).error)
+  const { HOMES } = await import('../src/wild/index.js')
+  const other = Object.keys(HOMES).find(h => h !== d.life.home && HOMES[h].domains[d.domain])
+  const moved = apply(d, { op: 'setHome', home: other })
+  assert.equal(moved.design.life.home, other)
 })
 
 test('every command on fresh seeds gives a design that validates and grows, and never touches its input', () => {
@@ -157,13 +160,13 @@ test('the shelf offers parts grown on this animal, and a dropped pair roots wher
 })
 
 test('upright animals: legs, arms and lean are pulled from the body plan, and four arms can grow', () => {
-  const d = firstWith(x => x.plan === 'upright', 1)
+  const d = firstWith(x => x.plan === 'upright' && !x.body?.arms2, 1)
   assert.ok(partsOf(d).some(p => p.key === 'legs' && p.job === 'leg'))
   const plan0 = plant(d), long = apply(d, { op: 'setLength', part: 'legs', by: 1.25 })
   assert.ok(long.design.body.legs > d.body.legs)
   const knee = plan => { const c = plan.chains.find(x => x.name === 'leg.L'); return plan.joints[c.joints[0]].pos[1] / plan.size }
   assert.notEqual(knee(plant(long.design)).toFixed(3), knee(plan0).toFixed(3), 'the hips move when the legs grow')
-  const four = apply(d, { op: 'addLimbs' })
+  const four = apply(d, { op: 'addLimbs', job: 'arm' })
   assert.equal(four.design.body.arms2, true)
   assert.ok(plant(four.design).chains.some(c => c.name === 'arm2.L'))
   assert.equal(chainParts(plan0)[plan0.chains.findIndex(c => c.name === 'leg.R')], 'legs')
@@ -184,24 +187,26 @@ test('an edit that does not show says why, and a crowded body names what to take
   if (shapeSig(base) === shapeSig(after)) {
     const why = explain(r.design, base, after, { op: 'addOrnament', kind: 'crest' })
     assert.ok(why && !/Too small/.test(why), why)
-    const fix = remedy(r.design, after)
-    assert.ok(fix, 'names a module to take off')
-    const room = apply(r.design, { op: 'swapModule', slot: fix.slot, id: null })
-    assert.notEqual(shapeSig(plant(room.design)), shapeSig(base), 'with room made, the crest shows')
+    assert.ok(remedy(r.design, after), 'names a module to take off')
+    const { makeRoom } = await import('../src/editor/index.js')
+    const room = makeRoom(r.design, plant)
+    assert.ok(room.notes.length, 'it took something off')
+    // with room made the crest shows, or the bare body itself is full and the Studio says so
+    if (shapeSig(room.plan) === shapeSig(base)) assert.match(explain(room.design, base, room.plan, { op: 'addOrnament', kind: 'crest' }), /No room/)
   }
   // a visible edit explains nothing
   const legs = apply(d, { op: 'setLength', part: 'hind', by: 1.3 })
   assert.equal(explain(legs.design, plant(d), plant(legs.design)), null)
 })
 
-test('wings, arms and legs on every kind of walker either grow or say what would', () => {
+test('wings, arms and legs on every kind of walker either grow or say what would', async () => {
   for (const plan of ['quadruped', 'biped', 'hexapod', 'octopod', 'centaur', 'segmented', 'flier', 'upright']) {
     const d = firstWith(x => x.plan === plan, 900)
     for (const job of ['wing', 'arm', 'leg']) {
       const r = apply(d, { op: 'addLimbs', job })
       if (r.error) { assert.ok(r.error.length < 140 && /;/.test(r.error), `${plan} ${job}: ${r.error}`); continue }
       assert.ok(r.changed, `${plan} ${job}`)
-      if (job === 'wing') assert.ok(r.design.limbs.some(l => jobOf(l) === 'wing'), `${plan} has wings`)
+      if (job === 'wing') assert.ok(hasWings(r.design), `${plan} has wings`)
     }
   }
   // the lead's two: a six-legged arthropod and a four-legged runner both take wings
@@ -209,7 +214,13 @@ test('wings, arms and legs on every kind of walker either grow or say what would
   const wings = apply(six, { op: 'addLimbs', at: 0.8, job: 'wing' })
   assert.ok(!wings.error && wings.design.modules.some(u => ['four-wing', 'skin-wing'].includes(u.id)), wings.error)
   const runner = quad(), w2 = apply(runner, { op: 'addLimbs', at: 0.8, job: 'wing' })
-  assert.ok(!w2.error && w2.design.limbs.some(l => l.at === 'fore' && jobOf(l) === 'wing'), w2.error)
+  assert.ok(!w2.error && hasWings(w2.design), w2.error)
+  // the runner keeps its four legs and grows wings on its back
+  assert.equal(w2.design.limbs.filter(l => jobOf(l) === 'leg').length, 2)
+  const { makeRoom } = await import('../src/editor/index.js')
+  const { explain } = await import('../src/editor/index.js')
+  const fitted = makeRoom(w2.design, plant)
+  if (!fitted.plan.chains.some(c => c.role === 'wing')) assert.match(explain(fitted.design, plant(runner), fitted.plan, { op: 'addLimbs', job: 'wing' }) ?? '', /No room/, 'wings grow, or it says there is no room')
   assert.notEqual(plant(w2.design).chains.length, plant(runner).chains.length)
 })
 

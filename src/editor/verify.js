@@ -3,6 +3,7 @@
 // plans grown before and after it tells, and says why in one line, with what would work instead.
 
 import { partLabel } from './anatomy.js'
+import { apply } from './ops.js'
 
 const r = (v, p) => Math.round(v / p.size * 400)
 
@@ -64,4 +65,25 @@ export function remedy(design, plan) {
     if (!best || cost > best.cost) best = { cost, slot: u.slot, id: u.id }
   }
   return best && { op: 'swapModule', slot: best.slot, id: best.id }
+}
+
+/**
+ * Grow an edited design, and when the edit found no room on the body, take off the heaviest
+ * dressing modules one at a time (at most three) until it fits.
+ * @param {object} design  the edited design
+ * @param {(d: object) => object} grow  grows a design into a plan
+ * @returns {{ design: object, plan: object, notes: string[] }}
+ */
+export function makeRoom(design, grow) {
+  let d = design, plan = grow(d)
+  const notes = []
+  for (let k = 0; k < 3; k++) {
+    const fix = remedy(d, plan)
+    if (!fix) break
+    const r = apply(d, { op: 'swapModule', slot: fix.slot, id: null })
+    if (r.error) break
+    d = r.design; plan = grow(d)
+    notes.push(`Took off the ${fix.id.replace(/-/g, ' ')} to make room.`)
+  }
+  return { design: d, plan, notes }
 }
