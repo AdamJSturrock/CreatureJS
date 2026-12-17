@@ -168,3 +168,25 @@ test('springs: no explosion at any step up to 0.1 s, and calm after a teleport',
   const a = m.pose.worldP(tip); m.update(1 / 60); const b = m.pose.worldP(tip)
   assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < 0.05, 'tail does not whip after a teleport')
 })
+
+test('slither: every part of the body passes through the curve the head drew (the head itself is steadied)', () => {
+  const plan = snakePlan(), m = alone(new Motion(plan), ['travel', 'slither'])
+  const head = plan.chains.find(c => c.name === 'head').base, mid = plan.chains.find(c => c.name === 'tail').joints[7]
+  const track = [], L = 2
+  let worst = 0, h = 0
+  for (let i = 0; i < 900; i++) {
+    h += 0.4 / 60
+    m.update(1 / 60, { velocity: [Math.sin(h) * 0.5, 0, Math.cos(h) * 0.5] })
+    const p = m.pose.worldP(head); track.push([p[0], p[2]])
+    if (i > 500) {
+      const q = m.pose.worldP(mid)
+      let best = Infinity
+      for (const t of track) best = Math.min(best, Math.hypot(t[0] - q[0], t[1] - q[2]))
+      worst = Math.max(worst, best)
+    }
+  }
+  assert.ok(worst < 0.04 * L, `tail strays ${(worst / L * 100).toFixed(1)}% of a body length from the head's track`)
+  // the belly rests on the ground
+  const y = m.pose.worldP(mid)[1]
+  assert.ok(y > 0 && y < 0.05 * L, `belly height ${y.toFixed(3)}`)
+})
