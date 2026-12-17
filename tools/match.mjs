@@ -3,7 +3,8 @@
 // measure outline overlap, per-region proportions, colour and surface detail.
 //   node tools/match.mjs --clade sicklecrest [--archetype a] [--seed 2] [--paint file.png]
 //     [--out sheet.png] [--json] [--quality far] [--behind: the painting may look from behind]
-//     [--yaw deg] [--pitch deg] [--fov deg]  pin what the outline cannot settle (yaw 0 = face on, -90 = head to the right)
+//     [--yaw deg] [--pitch deg] [--fov deg]  pin the camera (yaw 0 = face on, -90 = head to the right)
+//     [--free] search the yaw too instead of the painting's known view   [--final hero] quality of the colour render
 // The painting needs a plain grey backdrop. Limbs are scored apart from the trunk,
 // head and tail, because poses differ in the legs.
 import { readPng, png, render } from './raster.mjs'
@@ -19,6 +20,27 @@ import { dirname } from 'node:path'
 export async function loadClade(name) {
   try { await import(`../src/clades/${name}.js`) } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; await import('../src/clades/index.js') }
 }
+
+/**
+ * How each concept painting looks at its creature, in degrees: yaw 0 is face on, -90 a side view with
+ * the head to the right, +90 with the head to the left. The camera solve keeps this yaw, so it cannot
+ * turn the camera to hide a proportion error. Pitch is only a starting guess.
+ */
+export const PAINTING_VIEW = {
+  sicklecrest: { yaw: -85 }, stiltweaver: { yaw: -80 }, ribbonfang: { yaw: -70 }, casquewing: { yaw: -70 }, tuftling: { yaw: -65 },
+  bellowsback: { yaw: -60 }, veilray: { yaw: -50, pitch: -20 }, hexhorn: { yaw: -45 }, vaultknuckle: { yaw: -40 }, shellwright: { yaw: -25 },
+  lashwalker: { yaw: 0 }, lanternbell: { yaw: 0 }, gillmaw: { yaw: 45 }, abyssarch: { yaw: 70 }
+}
+
+/** Pitches to try and the range allowed for a painting with a known view: near its pitch (default a little above). */
+export function viewLimits(known, free = false) {
+  if (free || !known) return {}
+  const p = known.pitch ?? 8
+  return { pitches: [p - 8, p, p + 8], pitchRange: [p - 12, p + 12] }
+}
+
+/** Mesh settings for outlines: fine enough for thin limbs, no inflation of thin parts. */
+export const OUTLINE = { triangles: 2400, detail: 0.5, relax: 0, inflate: 0 }
 
 export const REGIONS = ['trunk', 'neck', 'head', 'tail', 'limbs', 'wings', 'fins', 'crest', 'other']
 const ROLE = { spine: 'trunk', shell: 'trunk', bell: 'trunk', neck: 'neck', head: 'head', jaw: 'head', lid: 'head', ear: 'head', antenna: 'head', stalk: 'head', trunk: 'head',
@@ -343,14 +365,24 @@ function trial(model, a, target, W, H, M) {
   return { adj, angles: a, score: r0.ok && far ? adj.score : 0 }
 }
 
+/**
+ * Score a model from fixed angles after the best 2D scale and shift: overlap minus outline distance.
+ * Returns { score, iou, labels, cam }. M is the painting's mask at W x H.
+ */
+export function scoreView(model, angles, M, W, H) {
+  const target = moments(M, W), t = trial(model, angles, target, W, H, M)
+  const r = fit(model, angles, target, W, H, M, t.adj)
+  return { score: t.score, iou: iou(r.img, M), labels: r.img, cam: r.cam }
+}
+
 /** Search yaw, pitch, field of view and roll for the best outline overlap. */
-export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
+export function solveCamera(model, M, W, H, { behind = false, pin = {}, pitches = [0, 12, 28], pitchRange = [-60, 60] } = {}) {
   const deg = Math.PI / 180, w = W >> 1, h = H >> 1, Mh = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Mh[y * w + x] = M[(y * 2) * W + x * 2] | M[(y * 2 + 1) * W + x * 2 + 1]
   const th = moments(Mh, w), target = moments(M, W), prior = a => 0.02 * (a.pitch / (30 * deg)) ** 2 + 0.03 * Math.max(0, (Math.abs(a.yaw) - 95 * deg) / (30 * deg))
   const coarse = []
   const yaws = pin.yaw !== undefined ? [pin.yaw] : Array.from({ length: 18 }, (_, i) => -180 + i * 20).filter(y => behind || Math.abs(y) <= 100)
-  for (const yaw of yaws) for (const pitch of pin.pitch !== undefined ? [pin.pitch] : [0, 12, 28]) for (const fov of pin.fov !== undefined ? [pin.fov] : [20, 45]) {
+  for (const yaw of yaws) for (const pitch of pin.pitch !== undefined ? [pin.pitch] : pitches) for (const fov of pin.fov !== undefined ? [pin.fov] : [20, 45]) {
     const a = { yaw: yaw * deg, pitch: pitch * deg, roll: 0, fov: fov * deg }, r = trial(model, a, th, w, h, Mh)
     coarse.push({ ...r, score: r.score - prior(a) })
   }
@@ -363,7 +395,7 @@ export function solveCamera(model, M, W, H, { behind = false, pin = {} } = {}) {
       for (const key of ['yaw', 'pitch', 'fov', 'roll']) for (const sgn of [-1, 1]) {
         if (pin[key] !== undefined || fixed[key]) continue
         const a = { ...cur.angles, [key]: cur.angles[key] + sgn * step[key] }
-        if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < 10 * deg || a.fov > 60 * deg || Math.abs(a.pitch) > 60 * deg || Math.abs(a.roll) > 8 * deg) continue
+        if ((!behind && Math.abs(a.yaw) > 105 * deg) || a.fov < 10 * deg || a.fov > 60 * deg || a.pitch < pitchRange[0] * deg || a.pitch > pitchRange[1] * deg || Math.abs(a.roll) > 8 * deg) continue
         const r = trial(model, a, target, W, H, M)
         r.score -= prior(a)
         if (r.score > cur.score) cur = r
@@ -499,11 +531,13 @@ export function prepare(genome, quality = 'herd') {
 }
 
 /** Full comparison. Returns numbers and an RGB sheet: painting, ours from its camera, overlay. */
-export function match({ genome, paintPath, W = 384, H = 288, quality = 'far', finalQuality = 'game', behind = false, pin = {} }) {
+export function match({ genome, paintPath, W = 384, H = 288, quality = OUTLINE, finalQuality = 'game', behind = false, pin = {}, free = false }) {
+  const known = PAINTING_VIEW[genome.clade]
+  if (!free && known && pin.yaw === undefined) pin = { ...pin, yaw: known.yaw }
   const t0 = performance.now(), pimg = readPng(paintPath)
   const Ms = cutout(pimg, 192, 144)
   const model = prepare(genome, quality)
-  const t1 = performance.now(), best = solveCamera(model, Ms, 192, 144, { behind, pin }), t2 = performance.now()
+  const t1 = performance.now(), best = solveCamera(model, Ms, 192, 144, { behind, pin, ...viewLimits(known, free) }), t2 = performance.now()
   // final pass at full working size
   const big = shrink(pimg, W, H), M = cutout(pimg, W, H), target = moments(M, W)
   const fin = fit(model, best.angles, target, W, H, M, { ...best.adj, dx: best.adj.dx * W / 192, dy: best.adj.dy * H / 144 })
@@ -571,7 +605,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await loadClade(clade)
   const genome = resolveGenome({ clade, archetype: args.archetype, seed: +(args.seed ?? 1) })
   const paintPath = args.paint ?? `${homedir()}/xeno/concepts/${clade}.png`
-  const r = match({ genome, paintPath, quality: args.quality ?? 'far', behind: !!args.behind, pin: Object.fromEntries(['yaw', 'pitch', 'fov'].filter(k => args[k] !== undefined).map(k => [k, +args[k]])) })
+  const r = match({ genome, paintPath, quality: args.quality ?? OUTLINE, finalQuality: args.final ?? 'game', free: !!args.free, behind: !!args.behind, pin: Object.fromEntries(['yaw', 'pitch', 'fov'].filter(k => args[k] !== undefined).map(k => [k, +args[k]])) })
   const out = args.out ?? `${homedir()}/xeno/out/lookdev/match-${clade}.png`
   mkdirSync(dirname(out), { recursive: true })
   png(out, r.sheet.width, r.sheet.height, r.sheet.rgb)
