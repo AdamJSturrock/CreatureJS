@@ -19,6 +19,35 @@ const smooth01 = t => { t = clamp(t); return t * t * (3 - 2 * t) }
 // Lids heavy and level: an old, patient animal, not a staring one.
 const TEMPER = { cover: 0.38, lower: 0.78, tilt: -0.05, arch: 0.55, brow: 1.2 }
 
+// Each archetype's skin: palette roles, pattern layers and roughness.
+const LOOKS = {
+  // Slate back breaking into pale dapples down the flanks, a cream pleated throat, cyan lures.
+  sovereign: { scheme: 'slate', palette: {
+    dorsal: '#2b2f34', flank: '#4b4f54', ventral: '#9a968c', limb: '#3a3d42', extremity: '#2a2d31', mark: '#30343a', mark2: '#5a5e62',
+    glow: '#6ef0ff', hard: '#4a463f', hardTip: '#9b9384', iris: '#8a4a22', socket: '#232528', callus: '#a9a497', membrane: '#43474c', inner: '#3d2f31' },
+  pattern: sc => [{ kind: 'speckle', coverage: 0.5 + 0.2 * sc, size: 0.4, color: 'mark2' }, { kind: 'marbling', coverage: 0.2, size: 0.7 }] },
+  // Lightless water: near black with a wine-dark throat and a long fan of lures.
+  lanternback: { scheme: 'abyss', rough: 0.5, palette: {
+    dorsal: '#1c1a1c', flank: '#262123', ventral: '#45363a', limb: '#201c1e', extremity: '#171415', mark: '#141112', mark2: '#3e3436',
+    glow: '#5ef2ff', hard: '#3a3230', hardTip: '#6d625a', iris: '#3a5560', socket: '#100d0e', callus: '#4a3f3f', membrane: '#2a2224', inner: '#3a1e22' },
+  pattern: () => [{ kind: 'speckle', coverage: 0.35, size: 0.35, color: 'mark2' }] },
+  // Open water: blue-grey back, a pale belly on a ragged line, few scars.
+  shoalrunner: { scheme: 'pelagic', rough: 0.6, palette: {
+    dorsal: '#2d3a48', flank: '#4a5a69', ventral: '#b3b8ba', limb: '#2b3846', extremity: '#25303c', mark: '#25303b', mark2: '#c2c6c6',
+    glow: '#9af0ff', hard: '#5c6066', hardTip: '#b5b2a8', iris: '#5a3d22', socket: '#1d2329', callus: '#9aa3a8', membrane: '#33404e', inner: '#40343a' },
+  pattern: () => [{ kind: 'bellyLine', coverage: 0.45 }, { kind: 'speckle', coverage: 0.3, size: 0.35 }] },
+  // An old giant of the trench: charcoal, scar-raked and chalky with crust.
+  gravekeel: { scheme: 'ash', rough: 0.82, palette: {
+    dorsal: '#222324', flank: '#333435', ventral: '#77736c', limb: '#29292a', extremity: '#1d1e1f', mark: '#1a1b1c', mark2: '#6e6a63',
+    glow: '#7df2e6', hard: '#7d7466', hardTip: '#c4baa8', iris: '#7a5a2a', socket: '#151617', callus: '#55565a', membrane: '#2b2c2d', inner: '#35292a' },
+  pattern: sc => [{ kind: 'speckle', coverage: 0.22 + 0.1 * sc, size: 0.28, color: 'mark2' }, { kind: 'marbling', coverage: 0.22, size: 0.6 }] },
+  // Under pack ice: pale blue-grey with darker spots, a white throat.
+  icekeel: { scheme: 'glacier', rough: 0.62, palette: {
+    dorsal: '#4f6072', flank: '#718293', ventral: '#c4ccd2', limb: '#475768', extremity: '#3b4858', mark: '#3c4b5e', mark2: '#a6b4c0',
+    glow: '#bff6ff', hard: '#858b93', hardTip: '#dce3e8', iris: '#2e4a5e', socket: '#2b3540', callus: '#b3bec6', membrane: '#56667a', inner: '#4a3e46' },
+  pattern: () => [{ kind: 'spots', coverage: 0.35, size: 0.7 }, { kind: 'speckle', coverage: 0.3, size: 0.35, color: 'mark2' }] }
+}
+
 export default defineClade({
   id: 'abyssarch', name: 'Abyssarch', medium: 'sea', measure: 'length',
   size: { min: 8, max: 80, typical: TYPICAL },
@@ -203,7 +232,7 @@ export default defineClade({
       const gz = [0.99, 0.82, 0.62, 0.42, 0.22, 0.02], gx = z => z > 0.9 ? lipX(z) * lerp(0.95, 0.35, (z - 0.9) / 0.1) : lipX(z) * 1.02
       for (let i = 0; i < gz.length - 1; i++) {
         const z0 = gz[i], z1 = gz[i + 1]
-        b.carve({ on: head, all: true, shape: 'crease', at: P(s * gx(z0), lipY(z0) - 0.045, z0), to: P(s * gx(z1), lipY(z1) - 0.045, z1), r: 0.026 * HL, depth: 0.034 * HL * (i ? 1 : 0.6), region: 'mouth' })
+        b.carve({ on: head, all: true, shape: 'crease', at: P(s * gx(z0), lipY(z0) - 0.045, z0), to: P(s * gx(z1), lipY(z1) - 0.045, z1), r: 0.015 * HL, depth: 0.03 * HL * (i ? 1 : 0.6), region: 'mouth' })
       }
     })
     // The prow: a small downward point of the upper lip on the midline.
@@ -216,7 +245,7 @@ export default defineClade({
     })
     // Eyes: small, low behind the gape under a heavy brow, a second smaller pair behind.
     // The head melts into the trunk, so each socket is also cut from the finished body.
-    const c = { b, P, V: fr.V, L: HL, head, temper: TEMPER }
+    const c = { b, P, V: fr.V, L: HL, head, temper: TEMPER, recess: false, brow: 0, cheek: 0.8, size: ctx.size }
     const socket = (e, R) => b.carve({ on: head, all: true, at: mad(e.at, e.dir, 0.3 * R), r: [1.05 * R, 0.95 * R, 1.05 * R], rot: qLook(e.dir), region: 'socket', blend: 0.25 * R })
     b.pair((s, n) => {
       const e = cameraEye(c, s, n, e1, [0.9, 0.04, 0.4], ER, 'round', true)
@@ -288,7 +317,7 @@ export default defineClade({
       colonyOf(head, 0.5, 0.99, 0, 1.6, [0.01, 0.022, 0.018, 0.011], 30)
       b.pair(s => {
         colonyOf(head, 0.08, 0.3, s * 1.95, 0.7, [0.01, 0.02, 0.01], 12)
-        colonyOf(jaw, 0.04, 0.45, s * 1.45, 0.6, [0.009, 0.016, 0.009], 8)
+        colonyOf(jaw, 0.04, 0.4, s * 1.65, 0.45, [0.009, 0.016, 0.009], 8)
         colonyOf(spine, 0.78, 0.96, s * 1.15, 0.5, [0.009, 0.016, 0.009], 7)
       })
       ridge.slice(0, 5).forEach((r, i) => { if (rc.chance(0.4 + crust * 0.5)) shell(r.on, { at: mad(r.p, [0, 1, -0.4], r.h * 0.4) }, 0.012 * (1 - i * 0.1)) })
@@ -315,16 +344,12 @@ export default defineClade({
     return { ground: false }
   },
 
-  skin(g, { allo }) {
-    // Slate back breaking into pale dapples down the flanks, a cream pleated throat, cyan lures.
+  skin(g, { allo, genome }) {
+    const look = LOOKS[genome?.archetype] ?? LOOKS.sovereign, scars = g('scars.amount')
     return {
-      scheme: 'slate', covering: { base: 'hide', roughness: 0.72, depth: 0.7 },
-      palette: {
-        dorsal: '#2b2f34', flank: '#4b4f54', ventral: '#9a968c', limb: '#3a3d42', extremity: '#2a2d31',
-        mark: '#30343a', mark2: '#5a5e62', accent: '#6ef0ff', glow: '#6ef0ff', hard: '#4a463f', hardTip: '#9b9384',
-        iris: '#8a4a22', socket: '#232528', callus: '#a9a497', membrane: '#43474c', inner: '#3d2f31'
-      },
-      pattern: [{ kind: 'speckle', coverage: 0.5 + 0.2 * g('scars.amount'), size: 0.4, color: 'mark2' }, { kind: 'marbling', coverage: 0.3, size: 0.7 }],
+      scheme: look.scheme, covering: { base: 'hide', roughness: look.rough ?? 0.72, depth: 0.7 },
+      palette: { ...look.palette, accent: look.palette.glow },
+      pattern: look.pattern(scars),
       glow: 0.9 + 0.3 * (allo.glow ?? 0)
     }
   }
