@@ -25,6 +25,8 @@ export const NICHES = ['grazer', 'browser', 'hunter', 'ambusher', 'scavenger', '
 export const DOMAINS = ['land', 'sea', 'air', 'amphibious', 'burrower']
 /** Temperament every individual carries, each 0 to 1 (read by the life layer). */
 export const TEMPER = { bold: 0.5, calm: 0.5, curious: 0.5, social: 0.5 }
+const TEMPER_ALIAS = { boldness: 'bold', calmness: 'calm', curiosity: 'curious', sociability: 'social' }
+const alias = t => { const o = {}; for (const k in t ?? {}) o[TEMPER_ALIAS[k] ?? k] = t[k]; return o }
 
 // The fifth argument (or an object in place of the label) holds optional extras:
 // { label, group, axes: { robust, ornate, mature }, planet: 'limbLength' | 'bulk' | 'appendage' | 'wing' | false }
@@ -239,7 +241,7 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
         x = base + spread * (r.bell() * 0.07 + 0.2 * (L.robust * axes.robust + L.ornate * axes.ornate + L.mature * mature))
       }
     }
-    genes[id] = roundTo(clamp(x), 4)
+    genes[id] = roundTo(clamp(x), 3)
   }
 
   const planet = plain(resolvePlanet(input.planet ?? null), 'planet')
@@ -267,7 +269,7 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
   if (input.temper) temper = plain(input.temper, 'temper')
   else {
     temper = {}
-    const base = { ...TEMPER, ...clade.temper, ...type.temper }, r = rng.fork('temper')
+    const base = { ...TEMPER, ...alias(clade.temper), ...alias(type.temper) }, r = rng.fork('temper')
     for (const k of Object.keys(base).sort()) {
       const v = base[k], d = r.bell() * 0.08 * spread
       if (typeof v === 'number' && v >= 0 && v <= 1) temper[k] = roundTo(clamp(v + d), 3)

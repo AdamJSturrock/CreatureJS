@@ -17,10 +17,12 @@ const pickW = (rng, list) => {
 }
 
 // Substrings that must never appear, checked on the word with spaces and hyphens removed.
-const RUDE = ['fuck', 'shit', 'cunt', 'cock', 'dick', 'piss', 'anus', 'anal', 'rape', 'nazi', 'slut', 'whore', 'fag', 'nigg', 'nigr',
-  'kike', 'spic', 'tits', 'twat', 'wank', 'porn', 'penis', 'vagin', 'boob', 'bitch', 'bastard', 'pussy', 'jizz', 'semen', 'cum',
-  'poop', 'turd', 'butt', 'arse', 'sex', 'puta', 'merd', 'scheis', 'kurwa', 'chink', 'gook', 'retard',
-  'pedo', 'incest', 'orgas', 'clit', 'dildo', 'homo', 'lesb', 'tranny', 'murder', 'kkk', 'isis', 'hitler']
+const RUDE = ['fuck', 'shit', 'cunt', 'cock', 'dick', 'piss', 'rape', 'nazi', 'slut', 'whore', 'fag', 'nigg', 'nigr',
+  'kike', 'twat', 'wank', 'porn', 'penis', 'vagin', 'boob', 'bitch', 'bastard', 'pussy', 'jizz', 'semen',
+  'poop', 'turd', 'puta', 'merd', 'scheis', 'kurwa', 'chink', 'gook', 'retard',
+  'pedo', 'incest', 'orgas', 'clit', 'dildo', 'lesb', 'tranny', 'murder', 'kkk', 'isis', 'hitler']
+// Fragments that are fine inside Latin words (drepanus, basalticum) but not at the start of one.
+const RUDE_START = ['anus', 'anal', 'ass', 'cum', 'tits', 'spic', 'homo', 'butt', 'arse', 'sex']
 // Whole words that are fine as parts of longer words but not alone.
 const RUDE_WORDS = ['ass', 'tit', 'fap', 'pee', 'poo', 'wee', 'bum', 'nob', 'knob', 'prat', 'twit', 'git', 'sod', 'dyke', 'coon', 'gay']
 // Real names an invented one could collide with.
@@ -36,7 +38,7 @@ export function cleanWord(word) {
   const w = String(word).toLowerCase(), flat = w.replace(/[^a-z]/g, '')
   if (RUDE.some(r => flat.includes(r))) return false
   const parts = w.split(/[^a-z]+/).filter(Boolean)
-  if (parts.some(p => RUDE_WORDS.includes(p) || REAL.includes(p))) return false
+  if (parts.some(p => RUDE_WORDS.includes(p) || REAL.includes(p) || RUDE_START.some(r => p.startsWith(r)))) return false
   return true
 }
 

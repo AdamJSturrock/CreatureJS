@@ -49,7 +49,7 @@ export function breed(mother, father, { seed = 0, mutation = 0.03, rate = 0.25, 
   for (const id of Object.keys(genes)) {
     const r = m.fork(id)
     if (r.chance(rate)) genes[id] = clade.genes[id].options ? (r.chance(0.15) ? r.next() : genes[id]) : genes[id] + r.bell() * mutation
-    genes[id] = roundTo(clamp(genes[id]), 4)
+    genes[id] = roundTo(clamp(genes[id]), 3)
   }
 
   const axes = {}
@@ -117,7 +117,7 @@ export function mutate(genome, { rate = 0.2, strength = 0.08, seed = 0 } = {}) {
     const r = rng.fork(id), def = clade.genes[id]
     let x = g.genes[id]
     if (r.chance(rate)) x = def.options ? (r.chance(0.3) ? r.next() : x) : x + r.bell() * strength
-    genes[id] = roundTo(clamp(x), 4)
+    genes[id] = roundTo(clamp(x), 3)
   }
   const r = rng.fork('size')
   const size = r.chance(rate) ? roundSig(clamp(g.size * (1 + r.bell() * strength * 0.5), clade.size.min, clade.size.max), 4) : g.size
@@ -137,12 +137,12 @@ export function individual(species, { seed = 1, spread = 1, age, sex } = {}) {
   for (const [id, def] of Object.entries(clade.genes)) {
     if (def.options) { genes[id] = g.genes[id]; continue }
     const L = geneLoadings(id, def)
-    genes[id] = roundTo(clamp(g.genes[id] + 0.2 * (L.robust * dr + L.ornate * dor + L.mature * clamp((a - g.age) / 0.25, -1, 1)) + rng.fork(id).bell() * 0.035 * spread), 4)
+    genes[id] = roundTo(clamp(g.genes[id] + 0.2 * (L.robust * dr + L.ornate * dor + L.mature * clamp((a - g.age) / 0.25, -1, 1)) + rng.fork(id).bell() * 0.035 * spread), 3)
   }
   const temper = {}
   for (const [k, v] of Object.entries(g.temper)) temper[k] = typeof v === 'number' ? roundTo(clamp(v + rng.fork('temper:' + k).bell() * 0.06 * spread), 3) : v
-  const grown = clamp(a / 0.6, 0.25, 1)
-  const size = roundSig(clamp(g.size * (1 + rng.fork('size').bell() * 0.07 * spread) * (a < 0.6 ? grown : 1), clade.size.min, clade.size.max), 4)
+  const grown = clamp(a / 0.4, 0.25, 1)
+  const size = roundSig(clamp(g.size * (1 + rng.fork('size').bell() * 0.07 * spread) * grown, clade.size.min, clade.size.max), 4)
   return resolveGenome({
     ...g, seed: hash(`ind/${g.seed}/${seed}`), genes, temper, size, age: a, sex: sex ?? (rng.fork('sex').chance() ? 1 : 0),
     axes: { robust: roundTo(clamp(g.axes.robust + dr, -1, 1), 2), ornate: roundTo(clamp(g.axes.ornate + dor, -1, 1), 2) }

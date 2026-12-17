@@ -1,7 +1,7 @@
 // Genomes as short URL-safe strings, for links, saves and chat.
 //   x1.hexhorn.<core>[.<extras>]
 // core is packed bits in base64url: a gene-set check, seed, size, age, sex,
-// archetype, axes and every gene at the same 1/10000 steps the genome uses, so
+// archetype, axes and every gene at the same 1/1000 steps the genome uses, so
 // decode(encode(g)) equals g exactly. extras is base64url JSON holding only what
 // differs from what the core would resolve to (custom skin, temperament,
 // planet, niche, name).
@@ -55,7 +55,7 @@ export function encodeGenome(input) {
   const ai = types.findIndex(t => t.name === g.archetype)
   w.put(ai >= 0 && ai < 31 ? ai : 31, 5)
   for (const a of AXES) w.put(Math.round(g.axes[a] * 100) + 100, 8)
-  for (const id of Object.keys(clade.genes)) w.put(Math.round(g.genes[id] * 10000), 14)
+  for (const id of Object.keys(clade.genes)) w.put(Math.round(g.genes[id] * 1000), 10)
 
   const core = { clade: g.clade, seed: g.seed, size: g.size, age: g.age, sex: g.sex, axes: g.axes, genes: g.genes, archetype: ai >= 0 && ai < 31 ? g.archetype : undefined }
   const base = resolveGenome(ai >= 0 && ai < 31 ? core : { ...core, archetype: undefined }, { strict: false })
@@ -96,7 +96,7 @@ export function decodeGenome(code) {
   const axes = {}
   for (const a of AXES) axes[a] = (r.get(8) - 100) / 100
   const genes = {}
-  for (const id of Object.keys(clade.genes)) genes[id] = r.get(14) / 10000
+  for (const id of Object.keys(clade.genes)) genes[id] = Math.min(1000, r.get(10)) / 1000
   let extra = {}
   if (parts[3]) {
     try { extra = JSON.parse(new TextDecoder().decode(fromBase64(parts[3]))) } catch { throw new SyntaxError('The extras part of this genome code is damaged') }

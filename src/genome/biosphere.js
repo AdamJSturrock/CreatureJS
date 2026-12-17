@@ -220,12 +220,12 @@ function ancestryGenes(clade, an, rng) {
     if (w.includes('eye') || w.includes('eyes')) {
       if (!def.options && w.some(x => /^(pairs|pair|count)$/.test(x))) {
         const v = clamp(an.eyes.pairs * (w.includes('count') ? 2 : 1), def.min, def.max)
-        genes[id] = roundTo(clamp(writeGene(def, v)), 4)
+        genes[id] = roundTo(clamp(writeGene(def, v)), 3)
       }
     }
-    if (def.options && w.includes('pupil') && def.options.includes(an.eyes.pupil)) genes[id] = roundTo(writeGene(def, an.eyes.pupil), 4)
-    if (def.options && (w.includes('breath') || w.includes('nostril') || w.includes('port')) && def.options.includes(an.breath)) genes[id] = roundTo(writeGene(def, an.breath), 4)
-    if (!def.options && (w.includes('glow') || w.includes('lure') || w.includes('lures'))) genes[id] = roundTo(clamp(0.5 + (an.glow.amount - 0.3) * 0.8 + rng.fork(id).bell() * 0.08), 4)
+    if (def.options && w.includes('pupil') && def.options.includes(an.eyes.pupil)) genes[id] = roundTo(writeGene(def, an.eyes.pupil), 3)
+    if (def.options && (w.includes('breath') || w.includes('nostril') || w.includes('port')) && def.options.includes(an.breath)) genes[id] = roundTo(writeGene(def, an.breath), 3)
+    if (!def.options && (w.includes('glow') || w.includes('lure') || w.includes('lures'))) genes[id] = roundTo(clamp(0.5 + (an.glow.amount - 0.3) * 0.8 + rng.fork(id).bell() * 0.08), 3)
   }
   return genes
 }
