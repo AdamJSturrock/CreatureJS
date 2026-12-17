@@ -266,7 +266,7 @@ export default defineClade({
       const p = [s * lerp(0.035, 0.2 * W, a), y0 - 0.005 - 0.05 * a * a, face - 0.015 - 0.12 * a * a]
       const dir = norm([s * (0.15 + a * 1.3), 0.06, 1 - a * 0.45])
       b.carve({ on: head, at: mad(p, dir, 0.3 * r), r: r * 1.2, region: 'socket', blend: 0.3 * r })
-      b.part('eye', { on: head, at: mad(p, dir, -0.2 * r), dir, radius: r, side: s, form: 'camera', iris: 0.9, pupil: 'round', pupilSize: 0.6 })
+      b.part('eye', { on: head, at: mad(p, dir, -0.2 * r), dir, radius: r, side: s, form: 'camera', iris: 0.95, pupil: 'round', pupilSize: 0.97 })
     }
     // chelicerae: stout segmented bases under the eyes, each ending in a hooked mahogany fang
     const fangL = g('fangs.length')
