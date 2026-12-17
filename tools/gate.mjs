@@ -282,14 +282,14 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
   return { id, pass: !fails.length, fails, numbers: num, mesh }
 }
 
-// Draw an animal in the pose where it failed: torn edges in red, the slope as the floor.
+// Draw an animal in the pose where it failed: torn edges in cyan (few skins use it), the slope as the floor.
 function failTile(plan, r, W, H) {
   const f = r.fails.find(f => f.pose) ?? r.fails[0], pose = f?.pose
   const mesh = pose?.mesh ? { ...r.mesh, position: pose.mesh.position, normal: pose.mesh.normal } : r.mesh
   if (!mesh.color) Object.assign(mesh, paint(plan, r.mesh))
   if (pose?.torn?.length) {
     const c = Float32Array.from(mesh.color), pc = Float32Array.from(mesh.patternColor ?? mesh.color)
-    for (const [x, y] of pose.torn) for (const v of [x, y]) { c[v * 3] = pc[v * 3] = 1; c[v * 3 + 1] = pc[v * 3 + 1] = 0.02; c[v * 3 + 2] = pc[v * 3 + 2] = 0.02 }
+    for (const [x, y] of pose.torn) for (const v of [x, y]) { c[v * 3] = pc[v * 3] = 0.02; c[v * 3 + 1] = pc[v * 3 + 1] = 0.9; c[v * 3 + 2] = pc[v * 3 + 2] = 1 }
     Object.assign(mesh, { color: c, patternColor: pc })
   }
   return render(mesh, frameView(mesh, plan, 'quarter', W / H), W, H, 'color')
