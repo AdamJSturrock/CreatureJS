@@ -13,6 +13,7 @@ import { definePart } from '../body/parts/index.js'
 import { gridNormals, rot, prof } from '../body/parts/kit.js'
 import { SLOT } from '../body/sink.js'
 import { cameraEye, TEMPERS } from './kit/head.js'
+import { fold, skinHit } from './kit/shape.js'
 
 // --- sheets ------------------------------------------------------------------
 
@@ -223,16 +224,16 @@ export default defineClade({
   },
   archetypes: [
     { name: 'sunveil', size: 6, genes: {},
-      skin: { scheme: 'slate', pattern: [{ kind: 'reticulated', coverage: 0.45, size: 1.2, invert: true, color: 'mark' }, { kind: 'bellyLine', coverage: 0.42, color: 'mark2' }],
-        palette: { dorsal: '#262c38', flank: '#5d6776', ventral: '#BFB6AA', limb: '#2b323f', extremity: '#a39d94', membrane: '#bab3a8', accent: '#B54B3A', inner: '#8e2f28', hard: '#9A9FA6', hardTip: '#d9d3c8', mark: '#76808e', mark2: '#c4bbae', iris: '#c8902e' } } },
+      skin: { scheme: 'slate', pattern: [{ kind: 'reticulated', coverage: 0.2, size: 1.7, invert: true, color: 'mark' }, { kind: 'bellyLine', coverage: 0.14, color: 'mark2' }],
+        palette: { dorsal: '#1e2430', flank: '#4c5664', ventral: '#BFB6AA', limb: '#232a36', extremity: '#a39d94', membrane: '#b3aea6', accent: '#B54B3A', inner: '#8e2f28', hard: '#9A9FA6', hardTip: '#d9d3c8', mark: '#76808e', mark2: '#c4bbae', iris: '#a8782c', sclera: '#2c2a28' } } },
     { name: 'stormkite', size: 9, genes: { 'wings.span': 1.28, 'wings.sweep': 0.95, 'wings.chord': 0.84, 'windows.count': 9, 'windows.size': 1.3, 'tail.length': 1.8, 'tail.width': 0.75, 'tail.twist': 3.2, 'lobes.length': 0.7, 'body.bulk': 0.82, 'membrane.extent': 0.55, 'fin.size': 0.3 },
-      skin: { scheme: 'oilslick', pattern: [{ kind: 'speckle', coverage: 0.4 }], palette: { membrane: '#9aa3ad' } } },
+      skin: { scheme: 'oilslick', pattern: [{ kind: 'marbling', coverage: 0.4 }, { kind: 'bellyLine', coverage: 0.2, color: 'mark2' }], palette: { membrane: '#8f969e', sclera: '#24262a', extremity: '#7d848c' } } },
     { name: 'abyssbarge', size: 30, genes: { 'body.bulk': 1.3, 'body.width': 1.2, 'wings.span': 0.86, 'wings.sweep': 0.2, 'wings.chord': 1.22, 'windows.count': 2, 'windows.size': 0.75, 'tail.length': 0.75, 'tail.width': 1.45, 'tail.twist': 1, 'lobes.length': 1.45, 'gills.count': 11, 'belly.size': 1.45, 'keel.size': 1.45, 'membrane.extent': 0.3, 'eyes.size': 0.85 },
-      skin: { scheme: 'abyss', pattern: [{ kind: 'ocelli', coverage: 0.4 }] } },
+      skin: { scheme: 'abyss', pattern: [{ kind: 'speckle', coverage: 0.35 }], palette: { membrane: '#4f3634', sclera: '#1d1a1a', extremity: '#7a5650' } } },
     { name: 'lacewing', size: 2.6, genes: { 'body.bulk': 0.8, 'wings.span': 1.15, 'windows.count': 9, 'windows.size': 1.5, 'membrane.extent': 0.66, 'tail.length': 1.6, 'tail.width': 1.3, 'lobes.length': 1.25, 'lobes.curl': 1.3, 'eyes.size': 1.25, 'keel.size': 0.7 },
-      skin: { scheme: 'glacier', pattern: [{ kind: 'speckle', coverage: 0.5 }] } },
+      skin: { scheme: 'dusk', pattern: [{ kind: 'speckle', coverage: 0.5 }, { kind: 'bellyLine', coverage: 0.2, color: 'mark2' }], palette: { membrane: '#c4bcc2', sclera: '#2a2630', extremity: '#b3aab3' } } },
     { name: 'emberwing', size: 5, genes: { 'wings.sweep': 0.75, 'windows.count': 4, 'tail.wave': 0.95, 'tail.spread': 1.5, 'snout.length': 1.35, 'fin.size': 1.4 },
-      skin: { scheme: 'canyon', pattern: [{ kind: 'bands', coverage: 0.45 }] } }
+      skin: { scheme: 'volcanic', pattern: [{ kind: 'reticulated', coverage: 0.3, size: 1.4 }], palette: { membrane: '#8c7568', sclera: '#221e1c', extremity: '#9a8c82' } } }
   ],
   temper: { bold: 0.45, calm: 0.7 },
 
@@ -258,7 +259,7 @@ export default defineClade({
     const hz0 = 0.68, prow = hz0 + (0.4 + 0.08 * (SN - 1)) * HS
     const head = b.chain({ name: 'head', role: 'head', on: spine, at: 1, joints: 2,
       points: [[0, 0.035, hz0], [0, 0.018, hz0 + 0.15 * HS], [0, -0.008, hz0 + 0.28 * HS], [0, -0.045, prow]],
-      radius: [0.088 * bulk, 0.064 * HS, 0.046 * HS, 0.013 * HS], width: [2.8, 2.45, 2.15, 2.8].map(w => w * wide), height: [1, 1, 1, 0.8], square: 0.25, blend: 0.08 })
+      radius: [0.088 * bulk, 0.064 * HS, 0.046 * HS, 0.016 * HS], width: [2.8, 2.45, 2.2, 2.6].map(w => w * wide), height: [1, 1, 1, 0.75], square: 0.25, blend: 0.08 })
     const hp = t => head.point(t)
     const tipZ = prow
 
@@ -283,15 +284,15 @@ export default defineClade({
         limits: [{ max: 0.9, twist: 0.35 }, { max: 0.6, twist: 0.3 }, { max: 0.55, twist: 0.3 }, { max: 0.5, twist: 0.3 }] })
       // Pectoral muscle where the wing roots, so the shoulder reads under the skin.
       const sh = g('shoulders.size')
-      b.mass({ on: wing, at: [sd * 0.26, 0.06 * bulk, 0.52], r: [0.17 * sh, 0.035 * bulk * sh, 0.2], rot: qEuler(0, sd * 0.4, -sd * 0.1), blend: 0.08 })
+      b.mass({ on: wing, at: [sd * 0.25, 0.05 * bulk, 0.52], r: [0.16 * sh, 0.03 * bulk * sh, 0.2], rot: qEuler(0, sd * 0.4, 0), blend: 0.1 })
       // Leading edge: a firm brow that runs from the prow, over the eye and out along the wing.
-      b.mass({ on: wing, shape: 'capsule', at: [sd * 0.13, 0.03, 0.82], to: LEp(sd, 2).map((v, k) => k === 2 ? v - 0.012 : v), r: [0.024 * bulk, 0.014], blend: 0.04 })
+      b.mass({ on: wing, shape: 'capsule', at: [sd * 0.13, 0.03, 0.82], to: LEp(sd, 2).map((v, k) => k === 2 ? v - 0.014 : v), r: [0.02 * bulk, 0.012], blend: 0.06 })
       const win = []
       const nWin = Math.round(g('windows.count') * (1 - young * 0.6)), wsz = g('windows.size') * (1 + elder * 0.15)
       for (let j = 0; j < nWin; j++) {
         const f = nWin > 1 ? j / (nWin - 1) : 0.5, s = lerp(0.52, 0.93, f) + rng.range(-0.01, 0.01)
         const cl = Math.max(0.03, chordAt(ST, chord, s))
-        const a = (0.04 + 0.05 * Math.sin(Math.PI * lerp(0.2, 0.95, f))) * wsz, bb = Math.min(cl * 0.25, a * 0.6)
+        const a = (0.045 + 0.055 * Math.sin(Math.PI * lerp(0.2, 0.95, f))) * wsz, bb = Math.min(cl * 0.25, a * 0.6)
         win.push([s, lerp(0.64, 0.7, f) + rng.range(-0.025, 0.025), a, bb])
         if (wsz > 1.15 && j % 3 === 1 && s < 0.8) win.push([s + 0.015, 0.42, a * 0.55, bb * 0.6])
       }
@@ -308,11 +309,16 @@ export default defineClade({
     b.mass({ on: spine, at: [0, -0.04 * bulk, 0.3], r: [0.2 * wide, 0.05 * bulk, 0.22], blend: 0.1 })
     const gills = g('gills.count')
     b.pair(sd => {
+      // Throat pleats: parallel folds stacked down the side of the keel, projected on to the skin.
       for (let i = 0; i < gills; i++) {
-        const f = (i + 0.5) / gills, phi = lerp(-0.25, -1.25, f)
-        const cx = 0.15 * wide, cy = -0.06 * bulk, ry = 0.085 * bulk * BS
-        const pt = z => [sd * (cx + 0.03) * Math.cos(phi) * (1 - ((z - 0.62) / 0.34) ** 2 * 0.35), cy + ry * Math.sin(phi) * 1.05 + 0.01, z]
-        b.mass({ on: spine, shape: 'crease', at: pt(0.86 - f * 0.08), to: pt(0.42 + f * 0.06), r: 0.012, depth: 0.0065 })
+        const f = (i + 0.5) / gills, phi = lerp(-0.2, -1.2, f), o = [sd * Math.cos(phi), Math.sin(phi), 0]
+        const zs = [0.9 - f * 0.1, 0.76, 0.62, 0.48 + f * 0.06]
+        fold(b, spine, [spine, head], zs.map(z => [sd * 0.03, -0.03 * bulk, z]), o, { width: 0.012, depth: 0.008 })
+      }
+      // Gill slits on the underside behind the mouth, in a gentle arc.
+      for (let i = 0; i < 5; i++) {
+        const z = 0.74 - i * 0.045, x = (0.1 + i * 0.012) * wide, p = skinHit(b, [spine], [sd * x, -0.03, z], [sd * 0.25, -1, 0])
+        b.carve({ on: spine, shape: 'capsule', at: mad(p, [sd, 0, 0], -0.022), to: mad(p, [sd, 0.3, 0.1], 0.024), r: [0.0045, 0.0035], region: 'gill', blend: 0.004 })
       }
     })
 
@@ -325,14 +331,14 @@ export default defineClade({
     // Rostral keel down the middle of the prow, and a brow ridge from the prow over each eye into the wing.
     b.mass({ on: head, shape: 'capsule', at: [0, 0.03 + 0.05 * bulk, 0.76], to: [0, -0.03, tipZ - 0.012], r: [0.016 * K, 0.006], blend: 0.03 })
     const L = 0.4 * HS, P = (x, y, z) => [x * L, 0.03 + y * L, hz0 + z * L], V = (x, y, z) => norm([x, y, z])
-    const er = 0.072 * g('eyes.size') * (allo.eye ?? 1) ** 0.5
-    const eyeAt = [0.26 * wide, -0.12, 0.55], gaze = [0.88, -0.1, 0.46]
+    const er = 0.066 * g('eyes.size') * (allo.eye ?? 1) ** 0.5
+    const eyeAt = [0.26 * wide, -0.085, 0.55], gaze = [0.88, -0.12, 0.46]
     b.pair(sd => {
       const over = P(sd * (eyeAt[0] - 0.01), eyeAt[1] + er * 1.25, eyeAt[2])
       b.mass({ on: head, shape: 'capsule', at: [sd * 0.035, -0.022, tipZ - 0.035], to: over, r: [0.008, 0.016 * K], blend: 0.025 })
       b.mass({ on: head, shape: 'capsule', at: over, to: [sd * 0.14 * wide, 0.028, 0.8], r: [0.016 * K, 0.02], blend: 0.025 })
     })
-    const c = { b, P, V, L, head, temper: TEMPERS.menacing }
+    const c = { b, P, V, L, head, temper: { ...TEMPERS.menacing, cover: 0.4, lower: 0.74, tilt: -0.12, arch: 0.5 } }
     const eyes = b.pair((sd, n) => cameraEye(c, sd, n, eyeAt, gaze, er, 'round', true))
 
     // Face: a pale fleshy muzzle under the hood, folded in pleats, with a wide mouth at the front.
@@ -347,16 +353,16 @@ export default defineClade({
       radius: [0.03, 0.026, 0.02].map(r => r * bulk), width: [3.6, 3.6, 3.4].map(w => w * wide), height: 0.65, blend: 0.03, style: { open },
       limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.7 }] })
     b.rest(jaw.base, [-open, 0, 0])
-    b.carve({ on: head, all: true, at: [0, -0.07 * bulk, tipZ - 0.055], r: [0.075 * wide, 0.02, 0.06], region: 'mouth', blend: 0.01 })
+    b.carve({ on: head, all: true, at: [0, -0.07 * bulk, tipZ - 0.05], r: [0.085 * wide, 0.026, 0.07], region: 'mouth', blend: 0.01 })
 
     // Feeding lobes: stout hooked C-curves at the corners of the mouth, combed red inside.
     const LL = g('lobes.length') * orn ** 0.5 * (1 - young * 0.3), curl = g('lobes.curl')
     const lobes = b.pair((sd, n) => {
       const x0 = 0.08 * wide, base = [sd * x0, -0.075 * bulk, tipZ - 0.07]
-      const loc = [[0, 0, 0], [0.028, -0.06, 0.02], [0.046, -0.11, 0.07], [0.04, -0.12 - 0.015 * curl, 0.13], [0.012, -0.085 - 0.02 * curl, 0.165 + 0.015 * curl], [-0.018, -0.045 * curl, 0.15 + 0.025 * curl]]
+      const loc = [[0, 0, 0], [0.024, -0.05, 0.015], [0.038, -0.095, 0.055], [0.034, -0.105 - 0.012 * curl, 0.105], [0.012, -0.08 - 0.015 * curl, 0.14 + 0.01 * curl], [-0.012, -0.045 * curl, 0.125 + 0.025 * curl]]
       const pts = loc.map(([x, y, z]) => [base[0] + sd * x * LL, base[1] + y * LL, base[2] + z * LL])
       const lobe = b.chain({ name: 'lobe' + n, role: 'tentacle', on: head, at: 0.9, joints: 4, points: pts,
-        radius: [0.03, 0.028, 0.025, 0.021, 0.017, 0.012].map(r => r * Math.sqrt(LL)), width: 0.8, blend: 0.02,
+        radius: [0.026, 0.023, 0.02, 0.017, 0.014, 0.01].map(r => r * Math.sqrt(LL)), width: 0.75, blend: 0.02,
         style: { spring: { hz: 2.6, zeta: 0.55, sag: 0.04 } }, limits: [{ max: 0.6 }, { max: 0.45 }] })
       // The comb: a shallow groove along the inside of the curl, lined red.
       for (let i = 0; i < 6; i++) {
@@ -365,7 +371,7 @@ export default defineClade({
         const inward = norm(sub(q, mid)), r = lobe.radiusAt((t0 + t1) / 2)
         b.mass({ on: lobe, shape: 'crease', at: mad(p0, inward, r * 0.9), to: mad(p1, inward, r * 0.9), r: r * 0.55, depth: r * 0.22, region: 'gill' })
       }
-      b.part('claw', { on: lobe, at: pts[5], dir: norm(sub(pts[5], pts[4])), bend: [0, -1, -0.3], length: 0.035 * LL, radius: 0.011 * Math.sqrt(LL), curve: 0.9, joint: lobe.tip })
+      b.part('claw', { on: lobe, at: pts[5], dir: norm(sub(pts[5], pts[4])), bend: [0, -1, -0.3], length: 0.03 * LL, radius: 0.0095 * Math.sqrt(LL), curve: 1, joint: lobe.tip })
       return lobe
     })
 
@@ -375,16 +381,16 @@ export default defineClade({
       const root = [sd * 0.035, 0.012, -0.14]
       const pts = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((f, i) => [
         root[0] + sd * (0.1 * spread * Math.sin(Math.PI * f * 0.9) + 0.03 * wave * Math.sin(f * 9 + sd)),
-        root[1] + TL * (0.16 * f + 0.09 * wave * Math.sin(f * 7.5 + 0.4 + (sd > 0 ? 0 : 0.9))),
+        root[1] + TL * (0.34 * f ** 0.8 + 0.1 * wave * Math.sin(f * 7.5 + 0.4 + (sd > 0 ? 0 : 0.9))),
         root[2] - TL * 1.45 * f])
       const st = b.chain({ name: 'streamer' + n, role: 'tail', build: 'bones', on: stock, at: 1, joints: 8, points: pts, radius: 0.012,
         style: { ignoreSize: true, spring: { hz: 1.1, zeta: 0.25, sag: 0.03, fall: 0.6 } }, limits: [{ max: 0.5 }] })
-      b.part('veilribbon', { on: st, width: [0.006, 0.02, 0.034, 0.042, 0.04, 0.03, 0.017, 0.0].map(w => w * TW * (1 + 0.2 * (TL - 1))),
+      b.part('veilribbon', { on: st, width: [0.007, 0.026, 0.045, 0.056, 0.054, 0.042, 0.024, 0.0].map(w => w * TW * (1 + 0.2 * (TL - 1))),
         twist: g('tail.twist') * Math.PI * (sd > 0 ? 1 : -1), phase: sd > 0 ? 0.4 : -0.9, skin: 0.003, rib: 0.004, rows: 52, cols: 6 })
     })
 
     // Fine mesh round the face and lobes.
-    b.focus([0, -0.07, tipZ - 0.04], 0.24 * Math.max(1, LL), 2.4)
+    b.focus([0, -0.09, tipZ - 0.02], 0.2 * Math.max(1, LL), 2.4)
     b.socket('mouth', { on: jaw, at: [0, -0.07 * bulk, tipZ - 0.06], dir: [0, -0.3, 1] })
     b.socket('eyes', { on: head, at: scale(add(eyes[0].at, eyes[1].at), 0.5), dir: [0, 0, 1] })
     b.socket('core', { on: spine, t: 0.55, dir: [0, 1, 0] })
