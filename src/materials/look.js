@@ -36,7 +36,8 @@ export function resolveLook(plan, painted = {}) {
       roughness: num(m.roughness, num(painted.covering?.roughness, base.roughness)),
       sheen: num(m.sheen, base.sheen),
       clearcoat: num(m.clearcoat, base.clearcoat),
-      iridescence: chitin ? Math.max(0.55, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
+      // Chitin and glassy gel carry a thin-film sheen, as beetles and comb jellies do.
+      iridescence: chitin ? Math.max(0.55, num(m.iridescence, 0)) : gel ? Math.max(0.35, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
       translucency: num(m.translucency, base.translucency),
       detail: m.detail ?? base.detail,
       detailScale: 1 / Math.max(1e-4, size),
