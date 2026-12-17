@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xenofauna gallery</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #15171a; color: #d8d4cc; font: 13px/1.4 system-ui, sans-serif; overflow: hidden }
+    canvas { display: block }
+    #ui { position: fixed; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100% - 24px) }
+    #ui select, #ui input, #ui button { background: #23262b; color: inherit; border: 1px solid #3a3e45; border-radius: 4px; padding: 4px 8px; font: inherit }
+    #ui input[type=number] { width: 70px }
+    #ui button:hover { background: #2e3238 }
+    #info { position: fixed; bottom: 12px; left: 12px; opacity: 0.8; white-space: pre }
+  </style>
+<link rel="modulepreload" href="../assets/part-2DATTOFV.js">
+<link rel="modulepreload" href="../assets/part-3SLFKLCA.js">
+<link rel="modulepreload" href="../assets/part-M2BPTXEF.js">
+<link rel="modulepreload" href="../assets/part-XL67AKGS.js">
+<link rel="modulepreload" href="../assets/part-UGE2NOY3.js">
+<link rel="modulepreload" href="../assets/part-AJJ3ULMT.js">
+</head>
+<body>
+<div id="ui">
+  <select id="clade"></select>
+  <input id="seed" type="number" value="1" min="1" title="seed">
+  <button id="next">Next seed</button>
+  <select id="move"><option value="0">Stand</option><option value="walk" selected>Walk</option><option value="trot">Trot</option><option value="run">Run</option></select>
+  <select id="light"><option>studio</option><option>rim</option><option>dusk</option></select>
+  <select id="quality"><option>hero</option><option selected>game</option><option>herd</option><option>far</option></select>
+  <select id="actions"><option value="">Play an action</option></select>
+</div>
+<div id="info"></div>
+<script type="module" src="../assets/gallery-X3N2V6PX.js"></script>
+<script>setTimeout(() => { if (document.querySelector('canvas')) return
+const p = document.createElement('p'); p.style.cssText = 'position:fixed;inset:auto 0 45% 0;margin:auto;text-align:center;color:#eceae4;font:16px system-ui;z-index:99'
+p.innerHTML = 'This is taking longer than it should. <a href="" style="color:inherit">Reload the page</a>'; document.body.append(p) }, 12000)</script></body>
+</html>

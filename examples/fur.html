@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Xenofauna: fur</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="modulepreload" href="../assets/part-MELAVAO4.js">
+<link rel="modulepreload" href="../assets/part-3SLFKLCA.js">
+<link rel="modulepreload" href="../assets/part-M2BPTXEF.js">
+<link rel="modulepreload" href="../assets/part-XL67AKGS.js">
+<link rel="modulepreload" href="../assets/part-UGE2NOY3.js">
+<link rel="modulepreload" href="../assets/part-AJJ3ULMT.js">
+<style>
+  html, body { margin: 0; height: 100%; background: #1c1d20; color: #ddd; font: 13px system-ui, sans-serif; overflow: hidden }
+  canvas { display: block }
+  #panel { position: absolute; top: 10px; left: 10px; background: rgba(20, 21, 24, 0.82); padding: 10px 12px; border-radius: 6px; line-height: 1.9 }
+  #panel label { display: flex; gap: 8px; align-items: center; justify-content: space-between }
+  #panel select, #panel input { width: 120px }
+  #stats { position: absolute; bottom: 10px; left: 10px; font: 12px ui-monospace, monospace; color: #aab }
+</style>
+</head>
+<body>
+<div id="panel">
+  <label>Animal <select id="clade"><option>vaultknuckle</option><option>tuftling</option></select></label>
+  <label>Herd <select id="count"><option>1</option><option>10</option><option>40</option></select></label>
+  <label>Light <select id="light"><option>studio</option><option>rim</option><option>side</option></select></label>
+  <label>Wet <input id="wet" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <label>Wind <input id="wind" type="range" min="0" max="1" step="0.01" value="0.2"></label>
+  <label>Walk <input id="walk" type="checkbox"></label>
+  <label>Fur <input id="fur" type="checkbox" checked></label>
+</div>
+<div id="stats"></div>
+<script type="module" src="../assets/fur-4MHA5F74.js"></script>
+<script>setTimeout(() => { if (document.querySelector('canvas')) return
+const p = document.createElement('p'); p.style.cssText = 'position:fixed;inset:auto 0 45% 0;margin:auto;text-align:center;color:#eceae4;font:16px system-ui;z-index:99'
+p.innerHTML = 'This is taking longer than it should. <a href="" style="color:inherit">Reload the page</a>'; document.body.append(p) }, 12000)</script></body>
+</html>
