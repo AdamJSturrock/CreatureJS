@@ -105,7 +105,32 @@ export const SCHEMES = {
   lichen: { about: 'Grey-green with pale lichen blotches, a magenta signal', hue: 130,
     dorsal: [0.46, 0.03], flank: [0.54, 0.026], ventral: [0.76, 0.018, 100], limb: [0.4, 0.026], extremity: [0.28, 0.018],
     mark: [0.26, 0.026, 140], mark2: [0.78, 0.06, 110], accent: [0.6, 0.16, 335], hard: [0.26, 0.015, 90], hardTip: [0.8, 0.03, 90],
-    iris: [0.72, 0.13, 78], glow: 140, patterns: ['speckle', 'marbling', 'spots', 'mask'], media: ['land', 'air'] }
+    iris: [0.72, 0.13, 78], glow: 140, patterns: ['speckle', 'marbling', 'spots', 'mask'], media: ['land', 'air'] },
+  // Taken from the clade paintings: value structure, hue of the marks against the ground, one accent.
+  scythe: { about: 'Slate back with rust bands, cream throat and belly, a red crest', hue: 250,
+    dorsal: [0.42, 0.028], flank: [0.5, 0.022, 240], ventral: [0.8, 0.03, 75], limb: [0.44, 0.025, 40], extremity: [0.32, 0.02, 40],
+    mark: [0.62, 0.08, 38], mark2: [0.8, 0.03, 75], accent: [0.5, 0.15, 28], hard: [0.3, 0.02, 40], hardTip: [0.82, 0.03, 75],
+    iris: [0.6, 0.085, 100], glow: 40, patterns: ['stripes', 'bands', 'tailRings'], media: ['land'] },
+  bellows: { about: 'Grey-brown hide with pale marbled streaks on the back, a pink-cream fold of belly and throat, amber glow', hue: 30,
+    dorsal: [0.38, 0.02], flank: [0.47, 0.02], ventral: [0.74, 0.03, 40], limb: [0.4, 0.018], extremity: [0.32, 0.02],
+    mark: [0.3, 0.02], mark2: [0.64, 0.02, 60], accent: [0.62, 0.13, 65], hard: [0.4, 0.03, 75], hardTip: [0.72, 0.04, 80],
+    iris: [0.45, 0.07, 55], glow: 65, patterns: ['veins', 'marbling', 'speckle'], media: ['land'] },
+  mudlash: { about: 'Mauve-brown skin with gold-ochre rings and blotches, red papillae', hue: 25,
+    dorsal: [0.4, 0.045], flank: [0.48, 0.04], ventral: [0.7, 0.035, 45], limb: [0.44, 0.04], extremity: [0.36, 0.04],
+    mark: [0.58, 0.08, 70], mark2: [0.3, 0.04, 20], accent: [0.45, 0.15, 25], hard: [0.32, 0.02, 40], hardTip: [0.7, 0.03, 70],
+    iris: [0.58, 0.085, 85], glow: 30, patterns: ['bands', 'rosettes', 'marbling'], media: ['land', 'sea'] },
+  jewel: { about: 'Green-gold lacquered shell with bronze edges, grey-brown legs', hue: 105,
+    dorsal: [0.42, 0.06], flank: [0.46, 0.05, 80], ventral: [0.62, 0.03, 70], limb: [0.44, 0.03, 60], extremity: [0.32, 0.03, 50],
+    mark: [0.3, 0.04, 140], mark2: [0.6, 0.06, 75], accent: [0.55, 0.14, 40], hard: [0.34, 0.03, 60], hardTip: [0.74, 0.04, 75],
+    iris: [0.3, 0.04, 60], glow: 120, sheen: 'iridescent', patterns: ['reticulated', 'speckle'], media: ['land'] },
+  kestrel: { about: 'Teal-green plumage over a pale belly, an orange beak and tail fan', hue: 195,
+    dorsal: [0.42, 0.06], flank: [0.5, 0.05], ventral: [0.8, 0.02, 80], limb: [0.42, 0.02, 60], extremity: [0.3, 0.02, 60],
+    mark: [0.3, 0.05, 210], mark2: [0.7, 0.04, 190], accent: [0.6, 0.16, 50], hard: [0.5, 0.12, 50], hardTip: [0.75, 0.06, 70],
+    iris: [0.5, 0.08, 80], glow: 180, sheen: 'iridescent', patterns: ['bellyLine', 'speckle'], media: ['air'] },
+  barnacle: { about: 'Charcoal whale-grey with white speckle and pale pleated throat', hue: 240,
+    dorsal: [0.32, 0.012], flank: [0.4, 0.01], ventral: [0.78, 0.01], limb: [0.34, 0.012], extremity: [0.28, 0.01],
+    mark: [0.22, 0.01], mark2: [0.86, 0.01], accent: [0.6, 0.12, 200], hard: [0.75, 0.02, 80], hardTip: [0.9, 0.01, 80],
+    iris: [0.35, 0.05, 40], glow: 195, patterns: ['speckle', 'bellyLine'], media: ['sea'] }
 }
 
 /** Blood pigments a planet may use. They colour mouths, gills, membranes and thin skin. */
@@ -159,6 +184,8 @@ export function palette(opts = {}) {
     let [L, C, H = S.hue] = v
     H = wrap(H + shift)
     L = clamp(L * (role === 'accent' || role === 'glow' ? 1 : lMul), 0.08, 0.96)
+    // Painted creatures keep their darkest skin near mid-grey so form reads: lift dark body tones part of the way.
+    if ((BODY.includes(role) || role === 'mark2') && L < 0.45) L += (0.45 - L) * 0.22
     if (BODY.includes(role) || role === 'mark' || role === 'mark2') C *= cMul
     // Dim red stars breed dark skins, blue giants pale ones (planet.mods.dark, -1 pale .. 1 dark).
     if (BODY.includes(role)) {
