@@ -13,9 +13,9 @@
 //   power: 0.22,            share of the pulse spent snapping shut; the rest drifts open
 //   stroke: 0.7 }           body lengths travelled per pulse at speed
 //
-// { type: 'drift',
-//   bob: 0.03,              vertical bob, in body lengths
-//   sway: 0.07 }            roll and pitch sway, radians
+// { type: 'drift',          buoyant bob and sway, for bodies that float: a bell, a jet or a swimmer.
+//   bob: 0.03,              vertical bob, in body lengths. A drifting body with nothing to float on glides
+//   sway: 0.07 }            roll and pitch sway, radians      instead (see fly.js)
 //
 // Skirts, frills and tentacles on the bell close with the squeeze and flare on the refill a moment late;
 // the surge of each pulse moves the body, so the springs layer trails them behind. Bodies that also walk (on
@@ -23,6 +23,8 @@
 
 import { qAxis, qFromTo, qSlerp, qRotate, qInv, cross, norm, sub, dot, clamp, smoothstep, lerp } from '../core/math.js'
 import { drift as noise, claim, attitude, turnBody, centreOf } from './springs.js'
+import { massOf } from './gait.js'
+import { topSwim } from './swim.js'
 
 const TAU = Math.PI * 2
 
@@ -34,6 +36,16 @@ export function createJet(motion) {
   const wob = noise(seed + ':f'), bobN = noise(seed + ':b'), swayA = noise(seed + ':s'), swayB = noise(seed + ':r'), sideN = noise(seed + ':x')
   const centre = centreOf(plan), walker = plan.drives.some(d => d.type === 'arms') || plan.contacts.length > 0
   const owner = attitude(motion, 'jet').owner === 'jet'
+  // only something that floats can drift: a bell, a jet or a swimmer; any other drifting body glides (fly.js)
+  const buoyant = !!jd || plan.chains.some(c => c.role === 'bell') || plan.drives.some(d => ['undulate', 'row', 'ray'].includes(d.type))
+  if (!jd && !buoyant) return null
+  // jets are slower than fish: bells crawl along at a body length a second at most, mantles (squid,
+  // octopus) manage about four, both under the swimming hump of their mass
+  if (jd && motion.gears && !motion.gears.swim) {
+    const bellBody = plan.chains.some(c => c.role === 'bell'), kg = massOf(plan), top = Math.min(topSwim(kg), (bellBody ? 1 : 4) * size)
+    motion.gears.swim = { mass: kg, cruise: top * 0.3, top }
+    if (!walker) Object.assign(motion.gears, { walk: top * 0.12, trot: top * 0.3, run: top * 0.8 })
+  }
 
   let J = null
   if (jd) {

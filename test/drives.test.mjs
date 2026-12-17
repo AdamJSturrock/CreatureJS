@@ -320,3 +320,68 @@ test('flap: asked to run, a flier with feet takes off and holds its height; aske
   const r = m.pose.root.pos, p = m.pose.worldP(tip)
   assert.ok(Math.abs(p[0] - r[0]) < Math.abs(plan.joints[tip].pos[0]) * 0.6, 'wings folded again')
 })
+
+/** A skin glider: a trunk with four limbs and a tail, no feet, no bell. Its only drive is drift. */
+export function gliderPlan({ size = 0.5 } = {}) {
+  const b = new PlanBuilder()
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: line([0, 0, -0.15], [0, 0, 0.15], 3), radius: 0.06, width: 1.3, height: 0.8 })
+  b.chain({ name: 'head', role: 'head', on: spine, at: 1, points: [[0, 0, 0.15], [0, 0.01, 0.22], [0, 0, 0.27]], radius: [0.045, 0.04, 0.015] })
+  b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 6, points: line([0, 0, -0.15], [0, 0, -0.5], 3), radius: [0.03, 0.02, 0.008] })
+  b.pair((s, n) => {
+    b.chain({ name: 'arm' + n, role: 'arm', on: spine, at: 0.85, points: [[s * 0.05, 0, 0.1], [s * 0.1, -0.06, 0.14], [s * 0.12, -0.12, 0.12]], radius: [0.015, 0.011, 0.008], build: 'sweep' })
+    b.chain({ name: 'leg' + n, role: 'arm', on: spine, at: 0.15, points: [[s * 0.05, 0, -0.1], [s * 0.1, -0.06, -0.12], [s * 0.12, -0.12, -0.08]], radius: [0.016, 0.012, 0.008], build: 'sweep' })
+  })
+  b.drive('drift', { bob: 0.02 })
+  return finish(b, size, 'air', { ground: false })
+}
+
+test('flap: the wing beats at the rate Pennycuick gives for its mass, span and area', () => {
+  const plan = flierPlan({ legs: false }), m = new Motion(plan), F = m.gears.fly
+  const want = F.mass ** 0.375 * Math.sqrt(m.gravity) * F.span ** (-23 / 24) * F.area ** (-1 / 3) * 1.225 ** -0.375 * (F.kind === 'insect' ? 1.9 : 1)
+  assert.ok(Math.abs(F.beat - want) < 1e-9, 'published beat is the relation')
+  const tip = tipOf(plan, 'forewing.L')
+  let prev = 0, up = 0, beats = 0
+  for (let i = 0; i < 480; i++) {
+    m.update(1 / 60, { velocity: [0, 0, F.cruise * 1.25] })
+    const y = m.pose.worldP(tip)[1] - m.state.pos[1], dy = y - prev
+    if (i >= 120 && dy < 0 && up > 0) beats++
+    up = dy || up; prev = y
+  }
+  const seen = beats / 6
+  assert.ok(seen > F.beat * 0.6 && seen < F.beat * 1.6, `beats ${seen.toFixed(1)} Hz, Pennycuick ${F.beat.toFixed(1)} Hz`)
+})
+
+test('nothing hangs: a drifting body with nothing to float on glides down and rests', () => {
+  const plan = gliderPlan(), m = new Motion(plan, { pos: [0, 3, 0] })
+  assert.ok(m.layer('fly'), 'it glides')
+  let lastY = m.state.pos[1], rose = 0, spreadSeen = 0
+  for (let i = 0; i < 900; i++) {
+    m.update(1 / 60, { velocity: [0, i < 300 ? 1 : 0, 2] })
+    if (m.state.pos[1] > lastY + 1e-6) rose++
+    lastY = m.state.pos[1]; spreadSeen = Math.max(spreadSeen, m.state.fly ?? 0)
+  }
+  assert.equal(rose, 0, 'it never climbs, whatever it is asked')
+  assert.ok(spreadSeen > 0.9, 'it spreads its limbs while gliding')
+  assert.equal(m.state.airborne, 0, 'it comes to rest on the ground')
+})
+
+test('nothing hangs: a big legless flier asked to stop settles to the ground; a small one hovers', () => {
+  const end = size => {
+    const m = new Motion(flierPlan({ size, legs: false }))
+    for (let i = 0; i < 600; i++) m.update(1 / 60, { velocity: [0, 0, 0] })
+    return m.state.airborne
+  }
+  assert.equal(end(8), 0, 'big wings cannot hold still in the air')
+  assert.equal(end(0.4), 1, 'small wings hover')
+})
+
+test('speeds follow mass: flight cruise near what animals of that weight fly at, swimming within the hump', async () => {
+  const { topSwim } = await import('../src/motion/swim.js')
+  for (const size of [0.3, 1.4, 6]) {
+    const m = new Motion(flierPlan({ size, legs: false })), F = m.gears.fly, usual = Math.sqrt(2 * 47 * (F.mass * m.gravity) ** (1 / 3) / (1.225 * 0.6))
+    assert.ok(F.cruise >= usual * 0.69 && F.cruise <= usual * 1.41, `cruise ${F.cruise.toFixed(1)} m/s, usual ${usual.toFixed(1)}`)
+    assert.ok(F.stall < F.cruise && F.cruise < F.top)
+  }
+  const fish = new Motion(fishPlan()), S = fish.gears.swim
+  assert.ok(S.top <= topSwim(S.mass) + 1e-9 && fish.gears.run <= S.top, 'swims no faster than its mass allows')
+})

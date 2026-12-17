@@ -10,7 +10,7 @@
 //   amplitude: 0.1,              tail tip amplitude at cruise, in body lengths (half the side to side sweep)
 //   wavelength,                  in body lengths. Default from `from`: 0.7 for an eel to 1.15 for tail-only
 //   strouhal: 0.3,               frequency = strouhal * speed / (2 * amplitude)
-//   cruise,                      cruise speed in body lengths per second. Default by size
+//   cruise,                      cruise speed in body lengths per second. Default from mass (gears.swim)
 //   head: 0.12,                  head yaw (recoil) as a share of the tail amplitude
 //   bank: 0.35 }                 how far the body banks into turns, 0..1
 //
@@ -29,6 +29,8 @@
 //   amplitude: 0.75,             tip angle in radians at cruise, shared out along the wing
 //   wavelength: 1.4,             in wing chords at cruise; shorter (more waves) when slow
 //   glide: 0.5 }                 0 always beats; higher glides in more and longer bouts at cruise
+//                                In air (plan.skin.medium or the design's domain) it flies: Pennycuick's beat
+//                                rate, flight speeds (gears.fly), glides that lose height, rest on the ground
 //
 // Bodies with feet, or that also slither or crawl on arms, only swim when state.submerged is above 0.5 (set
 // here from motion.water when there is one); other bodies always swim. state.swim (0..1) says how much this layer is swimming, so leg layers
@@ -36,6 +38,14 @@
 
 import { qAxis, qMul, clamp, smoothstep, cross, norm, sub, dot } from '../core/math.js'
 import { bodyAxis, fitAxis, drift, claim, attitude, steer, turnBody, centreOf } from './springs.js'
+import { massOf } from './gait.js'
+import { flight } from './fly.js'
+
+/** Fastest swimming speed in m/s for a body mass in kg: the swimming hump of Hirt and others (Nature Ecology and Evolution 2017). */
+export function topSwim(kg) {
+  const kmh = 11.2 * kg ** 0.36 * (1 - Math.exp(-19.5 * kg ** -0.56))
+  return kmh / 3.6
+}
 
 const TAU = Math.PI * 2
 
@@ -85,6 +95,12 @@ export function createSwim(motion) {
   const centre = centreOf(plan)
   const owner = attitude(motion, 'swim').owner === 'swim'
   let weight = legged ? 0 : 1
+  // speeds from mass: cruise about a third of the burst; a body that cannot walk moves at swimming speeds
+  const kg = massOf(plan), top = topSwim(kg), cruiseMs = top * 0.35
+  if (motion.gears) {
+    motion.gears.swim = { mass: kg, cruise: cruiseMs, top }
+    if (!legged) Object.assign(motion.gears, { walk: top * 0.15, trot: cruiseMs, run: top * 0.8 })
+  }
 
   // ---- undulation
   let U = null
@@ -95,7 +111,7 @@ export function createSwim(motion) {
     const firstNamed = ax.joints.findIndex(j => named.includes(plan.joints[j].chain))
     const from = clamp(und.from ?? (firstNamed >= 0 ? Math.max(0.05, ax.s[firstNamed] / L - 0.05) : 0.25), 0, 0.9)
     const a = und.amplitude ?? (und.plane === 'vertical' ? 0.07 : 0.1)
-    const cruise = und.cruise ?? clamp(1.2 * Math.pow(L, -0.35), 0.15, 4)
+    const cruise = und.cruise ?? clamp(cruiseMs / L, 0.1, 5)
     const lambda = und.wavelength ?? 0.7 + 0.6 * from, St = und.strouhal ?? 0.3
     const fc = St * cruise / (2 * a)
     const u = ax.s.map(s => s / L)
@@ -146,9 +162,37 @@ export function createSwim(motion) {
         wings: chains.map(c => { const n = c.joints.length - 1; let shares = 0; for (let k = 1; k <= n; k++) shares += 0.2 + 0.8 * k / n; return { c, axes: limbAxes(plan, c), x: (zf - c.point(0)[2]) / chord, shares } }),
         amp: rayD.amplitude ?? 0.75, lambda: rayD.wavelength ?? 1.4, soar: rayD.glide ?? 0.5
       }
+      // a living wing in air flies: beat rate, speeds and height follow flight, not swimming
+      if (/air/.test(plan.skin?.medium ?? plan.info?.design?.domain ?? '')) {
+        const F = flight(plan, { kind: 'ray', span: W.span, gravity: motion.gravity || 9.81, air: plan.genome?.planet?.air ?? 1 })
+        W.air = { F, alt: null, avy: 0, drop: 0, up: 1 }
+        if (motion.gears) { motion.gears.fly = F; delete motion.gears.swim; if (!legged) Object.assign(motion.gears, { walk: F.stall * 1.15, trot: F.cruise * 0.85, run: F.cruise * 1.15 }) }
+      }
     }
   }
   if (!U && !R && !W) return null
+
+  // In air a living wing owns its height: the host's climb, less what gliding loses and beating wins back;
+  // too slow to stay up, it settles to the ground and rests there flat until asked to move.
+  function airborne(Air, dt, v) {
+    if (dt <= 0) return
+    const F = Air.F, g = motion.gravity || 9.81, want = motion.input.velocity ?? [0, 0, 0], h = Math.hypot(v[0], v[2])
+    const floor = motion.sample(state.pos[0], state.pos[2]).height - (plan.bounds?.min?.[1] ?? 0)
+    if (!Air.up) {
+      if (Math.hypot(want[0], want[2]) > F.stall * 1.2 || want[1] > 0.02 * size) { Air.up = 1; Air.alt = state.pos[1]; Air.avy = 0.35 * Math.sqrt(g * size) }
+      else { state.pos[1] = floor; state.vel[1] = 0; state.airborne = 0; pose.root.pos = [...state.pos]; return }
+    }
+    if (Air.alt === null) { Air.alt = state.pos[1]; Air.avy = v[1] }
+    const tooSlow = h < F.stall && !(want[1] > 0.02 * size)
+    Air.avy += ((tooSlow ? -0.5 * Math.sqrt(g * size) : want[1]) - Air.avy) * (1 - Math.exp(-dt / 0.3))
+    const rate = Math.max(h, F.stall) / 6, lose = W.glide * rate, regain = Air.drop > 0 ? (1 - W.glide) * rate * 0.6 : 0
+    Air.drop = Math.max(0, Air.drop + (lose - regain) * dt)
+    const vy = Air.avy - lose + regain
+    Air.alt += vy * dt
+    if (Air.alt <= floor && vy <= 0) { Air.alt = floor; Air.up = 0; Air.drop = 0; state.vel[1] = 0 } else state.vel[1] = vy
+    state.pos[1] = Math.max(floor, Air.alt); state.airborne = Air.up
+    pose.root.pos = [...state.pos]
+  }
 
   return {
     name: 'swim',
@@ -169,9 +213,10 @@ export function createSwim(motion) {
 
       if (U) {
         const { L, a, cruise, fc } = U, rel = speed / (cruise * L)
-        // amplitude grows with speed to its cruise value, then frequency carries the rest (Strouhal)
+        // tail amplitude is nearly constant once under way, so speed comes from beat frequency (Bainbridge's
+        // fish, and Strouhal); only creeping and hanging in the water use a smaller sweep
         const burst = clamp(ahead / (L * 2), 0, 0.6)
-        const Aw = a * (0.14 + 0.86 * smoothstep(0, 0.6, rel)) * (1 + burst * 0.5) * (1 + 0.12 * amp(t * 0.4))
+        const Aw = a * (0.3 + 0.7 * smoothstep(0, 0.2, rel)) * (1 + burst * 0.5) * (1 + 0.12 * amp(t * 0.4))
         U.A += (Aw - U.A) * (dt > 0 ? 1 - Math.exp(-dt * 3) : 1)
         let f = Math.max(fc * 0.28, Math.min(fc * 2.6, 0.3 * speed / (2 * Math.max(U.A, a * 0.3) * L)))
         f *= (1 + burst) * (1 + 0.07 * wob(t * 0.3))
@@ -199,7 +244,7 @@ export function createSwim(motion) {
       } else if (owner) turnBody(pose, slerpTo(B, weight), centre)
 
       if (R) {
-        const L = U?.L ?? size, cruise = U?.cruise ?? clamp(0.6 * Math.pow(L, -0.3), 0.12, 3)
+        const L = U?.L ?? size, cruise = U?.cruise ?? clamp(cruiseMs / L, 0.1, 5)
         const rel = speed / (cruise * L), f = Math.max(0.12 / Math.sqrt(lag), speed / (R.stride * L)) * (1 + 0.06 * wob(t * 0.27 + 9))
         R.phase += f * dt
         // glide between strokes when slow; at cruise and above the strokes run together
@@ -227,15 +272,16 @@ export function createSwim(motion) {
       }
 
       if (W) {
-        const cruise = clamp(0.8 * Math.pow(W.span, -0.3), 0.15, 3), rel = speed / (cruise * W.span)
+        const Air = W.air, cruise = Air ? Air.F.cruise / W.span : clamp(cruiseMs / W.span, 0.1, 5), rel = speed / (cruise * W.span)
         const flap = smoothstep(0, 1, rel)
         // beat, beat, then glide: bouts come more often at cruise and downhill, never when climbing
         const down = v[1] < -0.05 * speed ? 0.4 : 0, climb = clamp(v[1] / Math.max(speed, 1e-3) * 2, 0, 1)
         const odds = clamp(W.soar * smoothstep(0.5, 1.2, rel) + down - climb, 0, 0.95)
         const gate = (bout(t * 0.11) * 0.5 + 0.5) < odds ? 1 : 0
         W.glide += (gate - W.glide) * (dt > 0 ? 1 - Math.exp(-dt / 0.7) : 1)
-        const f = (0.3 + 0.55 * flap) * 1.25 / Math.sqrt(W.span) * (1 + 0.06 * wob(t * 0.3 + 5))
+        const f = (Air ? Air.F.beat * (0.85 + 0.3 * flap) : (0.3 + 0.55 * flap) * 1.25 / Math.sqrt(W.span)) * (1 + 0.06 * wob(t * 0.3 + 5))
         W.phase += TAU * f * dt * (1 - W.glide * 0.6)
+        if (Air) { airborne(Air, dt, v); if (!Air.up) W.glide = 1 }
         // slow bodies send several waves back along the wing; fast ones flap it like a wing
         const lambda = W.lambda * (0.45 + 0.55 * flap), A = W.amp * (0.45 + 0.55 * flap) * (1 - W.glide * 0.8)
         const tn = clamp(turn / 1, -1, 1)

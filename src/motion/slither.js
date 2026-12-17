@@ -17,9 +17,11 @@
 // is held steadier than the path.
 // Sidewind: the body lies across the direction of travel and rolls along it, lifting where it crosses.
 // Concertina: the rear bunches and holds while the front reaches, then the front holds and the rear follows.
+// Speeds: walk, trot and run in motion.gears come from mass, at 0.4 of a runner's top speed.
 
 import { qRotate, qInv, clamp, smoothstep, lerp } from '../core/math.js'
 import { bodyAxis, fitAxis, drift, claim } from './springs.js'
+import { massOf, topSpeed } from './gait.js'
 
 const TAU = Math.PI * 2
 
@@ -43,6 +45,11 @@ export function createSlither(motion) {
   const headLen = head ? Math.max(0, ...ax.joints.map((j, i) => plan.joints[j].chain === head.id ? ax.s[i] : 0)) : 0
   const raise = clamp(d.raise ?? 0, 0, 0.6), sLead = Math.min(L * 0.7, Math.max(headLen, raise * L))
   const lead = ax.s.findIndex(s => s >= sLead - 1e-9)
+  // snakes reach well under half the top speed of a runner of their mass (Hirt and others 2017 for runners)
+  if (motion.gears) {
+    const top = topSpeed(massOf(plan), motion.gravity) * 0.4
+    Object.assign(motion.gears, { walk: top * 0.25, trot: top * 0.55, run: top, slither: { top } })
+  }
   const zLead = bind[lead][2], zMid = bind.reduce((a, p) => a + p[2], 0) / bind.length
   // the body lies on the head's path: no follow-through on it
   for (const c of plan.chains) if ((c.role === 'tail' || c.role === 'neck') && ax.joints.includes(c.tip) || c.role === 'neck' && ax.joints.includes(c.base)) claim(motion, c, { weight: 0, owner: 'slither' })
