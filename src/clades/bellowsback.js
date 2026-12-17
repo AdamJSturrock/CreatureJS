@@ -1,7 +1,7 @@
 // Bellowsback: a colossal grazer built as a mountain of shoulder. The spine climbs
 // from a low rump to a shoulder massif crowned by fluted resonance domes, the head
-// hangs low in front under a flat brow shelf, and curtains of pleated skin hang
-// from the cheeks and throat. Pillar legs end in broad pads with domed nails.
+// hangs low in front under a craggy visor, and curtains of folded skin hang
+// from the cheeks and throat. Pillar legs end in round feet with short worn nails.
 //
 // Builder units: the trunk from rump to chest is about 1 long, +Z forward, +Y up.
 
@@ -74,8 +74,8 @@ export default defineClade({
   ],
 
   grow(b, g, ctx) {
-    const { allo } = ctx, rng = ctx.rng('body')
-    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length'), rise = g('shoulder.height') - 1
+    const { allo } = ctx, rng = ctx.rng('body'), jit = (k = 1) => (rng.next() - 0.5) * 2 * k
+    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length') * 1.15, rise = g('shoulder.height') - 1
     const LL = g('legs.length') * allo.limbLength, TK = g('legs.thick') * (allo.limb / REF.limb) ** 0.6
     const sag = g('belly.sag'), FD = g('folds.depth') * (0.7 + allo.fold * 0.4)
     const lift = (LL - 1) * 0.4 + 0.05, Y = y => y + lift
@@ -99,9 +99,16 @@ export default defineClade({
     b.pair(s => {
       b.mass({ on: spine, at: [s * 0.18 * B, Y(0.64), 0.02 * SL], r: [0.05, 0.045, 0.06], blend: 0.05 })
       b.mass({ on: spine, at: [s * 0.1 * B, Y(0.55), -0.2 * SL], r: 0.05, blend: 0.05 })
-      // shoulder blade: a broad slab from the hump down to the point of the shoulder
+      // shoulder blade: a broad slab from the hump down to the point of the shoulder, its spine a ridge
       slab(b, spine, [s * 0.15 * B, Y(0.9 + rise * 0.14), 0.46 * SL], [s * 0.32 * B, Y(0.56), 0.72 * SL], { wide: 0.1, thick: 0.045, face: [s, 0.3, -0.1], blend: 0.06 })
+      slab(b, spine, [s * 0.17 * B, Y(0.86 + rise * 0.13), 0.49 * SL], [s * 0.31 * B, Y(0.62), 0.7 * SL], { wide: 0.022, thick: 0.03, face: [s, 0.3, -0.1], blend: 0.03 })
+      // hollows: behind the blade, the flank before the hip, the armpit
+      b.carve({ on: spine, at: [s * 0.31 * B, Y(0.66 + rise * 0.05), 0.42 * SL], r: [0.07, 0.15, 0.07], rot: qEuler(0.2, 0, 0), blend: 0.06 })
+      b.carve({ on: spine, at: [s * 0.27 * B, Y(0.58), 0.1 * SL], r: [0.06, 0.1, 0.08], blend: 0.05 })
+      b.carve({ on: spine, at: [s * 0.25 * B, Y(0.36), 0.6 * SL], r: [0.06, 0.07, 0.08], blend: 0.04 })
     })
+    // the belly tucks up in front of the hind legs
+    b.carve({ on: spine, at: sp(0.04, 0.29), r: [0.19 * B, 0.07, 0.1 * SL], blend: 0.06 })
 
     // ---- neck: short, deep, sloping down from the withers
     const NL = g('neck.length') * allo.neck / REF.neck, drop = g('head.drop')
@@ -112,56 +119,76 @@ export default defineClade({
       limits: [{ max: 0.35, twist: 0.15 }]
     })
     // the nuchal hump carries the shoulder line forward over the head
-    b.mass({ on: neck, at: [0, n0[1] + 0.15 + rise * 0.06, n0[2] + 0.03], r: [0.19 * B, 0.13, 0.2 * NL], rot: qEuler(0.35, 0, 0), blend: 0.1 })
+    const hump = [0, n0[1] + 0.15 + rise * 0.06, n0[2] + 0.03]
+    b.mass({ on: neck, at: hump, r: [0.19 * B, 0.13, 0.2 * NL], rot: qEuler(0.35, 0, 0), blend: 0.1 })
 
-    // ---- head: a flat brow shelf over a deep face of hanging folds
+    // ---- head: a craggy visor sloping back into the hump, over a deep face of hanging folds
     const HL = 0.36 * g('head.size') * Math.sqrt(allo.head / REF.head)
     const fr = headFrame(neck, { at: 1, length: HL, pitch: 0.24 + (drop - 1) * 0.2 })
     const P = fr.P, V = fr.V
     const head = b.chain({
-      name: 'head', role: 'head', on: neck, at: 1, joints: 2, points: [P(0, 0.06, 0), P(0, 0.06, 0.42), P(0, -0.02, 0.82)],
-      radius: [0.44 * HL, 0.43 * HL, 0.36 * HL], width: [1.08, 1.06, 1.04], height: [1.12, 1.1, 1.05], square: 0.55, blend: 0.16 * HL,
+      name: 'head', role: 'head', on: neck, at: 1, joints: 2, points: [P(0, 0.08, 0), P(0, 0.08, 0.42), P(0, -0.02, 0.82)],
+      radius: [0.44 * HL, 0.43 * HL, 0.36 * HL], width: [1.08, 1.06, 1.0], height: [1.12, 1.1, 1.05], square: 0.3, blend: 0.16 * HL,
       limits: [{ max: 0.4, twist: 0.2 }]
     })
-    const BR = g('brow.size')
-    // the brow shelf: one flat calloused slab whose thick rounded rim overhangs the eyes and the root of the trunk
-    const shelfZ = 0.5 + BR * 0.06, shelfW = 0.53 * (0.88 + BR * 0.12), shelfL = 0.48 * (0.92 + BR * 0.1)
-    b.mass({ on: head, shape: 'box', at: P(0, 0.38, shelfZ), r: [shelfW * HL, 0.17 * HL, shelfL * HL], rot: qEuler(0.06, 0, 0), round: 0.14 * HL, blend: 0.14 * HL })
-    // the cheeks fill straight down from the shelf, so the head is a deep block
-    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.56), r: [0.44 * HL, 0.3 * HL, 0.36 * HL], round: 0.2 * HL, blend: 0.12 * HL })
-    // a shadow line under the rim, so the shelf reads as a shelf
-    b.carve({ on: head, shape: 'crease', at: P(shelfW * 0.85, 0.2, shelfZ + shelfL * 0.9), to: P(-shelfW * 0.85, 0.2, shelfZ + shelfL * 0.9), r: 0.07 * HL, depth: 0.05 * HL })
-    b.pair(s => b.carve({ on: head, shape: 'crease', at: P(s * shelfW * 1.0, 0.22, 0.3), to: P(s * shelfW * 0.98, 0.2, shelfZ + shelfL * 0.8), r: 0.06 * HL, depth: 0.04 * HL }))
-    // calloused plates worn into the top of the shelf
-    for (const [x, z, r] of [[0.2, 0.62, 0.16], [-0.25, 0.5, 0.14], [0.05, 0.8, 0.12], [-0.12, 0.3, 0.13]]) b.mass({ on: head, at: P(x * BR, 0.55, z), r: [r * HL, 0.03 * HL, r * HL * 0.8], blend: 0.03 * HL })
-    // face below the shelf, dropping to the trunk, folded vertically
-    b.mass({ on: head, at: P(0, -0.06, 0.8), r: [0.36 * HL, 0.36 * HL, 0.26 * HL], blend: 0.12 * HL })
-    for (const x of [-0.2, -0.08, 0.08, 0.2]) b.carve({ on: head, shape: 'crease', at: P(x, 0.16, 1.0), to: P(x * 1.15, -0.32, 0.98), r: 0.035 * HL, depth: 0.022 * HL * FD })
+    const BR = g('brow.size'), VW = 0.5 * (0.88 + BR * 0.12)
+    // the visor: a thick lid of bone and callus, tipped down at the front and running back up into the hump
+    b.mass({ on: head, at: P(0, 0.36, 0.54), r: [VW * HL, 0.15 * HL, 0.5 * HL * (0.92 + BR * 0.1)], rot: qEuler(0.2, 0, 0), blend: 0.14 * HL })
+    b.mass({ on: neck, shape: 'capsule', at: P(0, 0.38, 0.3), to: mad(hump, [0, 0, 1], 0.04), r: [0.34 * HL, 0.15 * B], blend: 0.1 })
+    // crags along the rim, worn and uneven
+    for (let i = 0; i < 7; i++) {
+      const a = i / 6 * 2 - 1, r = (0.075 + 0.03 * Math.abs(jit())) * HL
+      b.mass({ on: head, at: P(a * VW * 0.92 + jit(0.03), 0.33 + jit(0.03), 0.98 - a * a * 0.42 + jit(0.03)), r: [r * 1.3, r * 0.8, r], blend: 0.04 * HL })
+    }
+    for (let i = 0; i < 4; i++) b.carve({ on: head, shape: 'crease', at: P(VW * 0.75, 0.48 - i * 0.015, 0.75 - i * 0.14 + jit(0.03)), to: P(-VW * 0.7, 0.48 - i * 0.015, 0.73 - i * 0.14 + jit(0.03)), r: 0.035 * HL, depth: 0.022 * HL * FD })
+    // shadow line under the rim
+    b.carve({ on: head, shape: 'crease', at: P(VW * 0.85, 0.18, 0.92), to: P(-VW * 0.85, 0.18, 0.92), r: 0.07 * HL, depth: 0.05 * HL })
+    // the face under the visor: a deep block, folded vertically, hollow at the temples
+    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.56), r: [0.4 * HL, 0.3 * HL, 0.36 * HL], round: 0.24 * HL, blend: 0.14 * HL })
+    b.mass({ on: head, at: P(0, -0.06, 0.82), r: [0.34 * HL, 0.36 * HL, 0.26 * HL], blend: 0.12 * HL })
+    for (const x of [-0.2, -0.08, 0.08, 0.2]) b.carve({ on: head, shape: 'crease', at: P(x, 0.14, 1.0), to: P(x * 1.15, -0.32, 0.98), r: 0.035 * HL, depth: 0.024 * HL * FD })
+    b.pair(s => b.carve({ on: head, at: P(s * 0.46, 0.1, 0.34), r: [0.08 * HL, 0.12 * HL, 0.14 * HL], blend: 0.06 * HL }))
 
-    const temper = { cover: 0.42, lower: 0.86, tilt: 0.12, arch: 0.7, brow: 1 }
-    const hc = { b, P, V, L: HL, head, temper }
-    const eyeR = 0.062 * g('eyes.size') * (allo.eye / REF.eye) ** 0.3
-    const eyes = b.pair((s, n) => cameraEye(hc, s, n, [0.44, 0.13, 0.74], [0.84, -0.1, 0.54], eyeR, 'bar', true))
-    // heavy bags under the eyes and a crease below each
+    // small old eyes buried under folded lids
+    const eyeR = 0.05 * g('eyes.size') * (allo.eye / REF.eye) ** 0.3
+    const hc = { b, P, V, L: HL, head, temper: { cover: 0.42, lower: 0.84, tilt: 0.04, arch: 0.75, brow: 1.3 } }
+    const eyes = b.pair((s, n) => cameraEye(hc, s, n, [0.42, 0.12, 0.74], [0.84, -0.12, 0.52], eyeR, 'bar', true))
     b.pair(s => {
-      b.mass({ on: head, shape: 'capsule', at: P(s * 0.42, 0.01, 0.62), to: P(s * 0.42, 0.02, 0.86), r: 0.07 * HL, blend: 0.05 * HL })
-      b.carve({ on: head, shape: 'crease', at: P(s * 0.44, -0.05, 0.54), to: P(s * 0.42, -0.06, 0.86), r: 0.03 * HL, depth: 0.02 * HL })
+      // the heavy fold over each eye, a bag under it and the creases that ring the orbit
+      b.mass({ on: head, shape: 'capsule', at: P(s * 0.34, 0.25, 0.6), to: P(s * 0.46, 0.2, 0.86), r: [0.07 * HL, 0.06 * HL], blend: 0.04 * HL })
+      b.mass({ on: head, shape: 'capsule', at: P(s * 0.4, 0.0, 0.62), to: P(s * 0.42, 0.01, 0.86), r: 0.065 * HL, blend: 0.05 * HL })
+      for (const [y, d] of [[-0.06, 0.02], [-0.12, 0.016], [0.3, 0.016]]) b.carve({ on: head, shape: 'crease', at: P(s * 0.44, y, 0.54), to: P(s * 0.43, y - 0.01, 0.88), r: 0.03 * HL, depth: d * HL * FD })
     })
 
-    // jowls: separate hanging pleats in an accordion, each one a heavy roll of skin
-    const JW = g('jowls.size')
+    // ---- the curtains: broad overlapping sheets of skin draped from the cheeks, across the throat and down the chest
+    const JW = g('jowls.size'), DW = g('dewlap.size')
+    const drape = (on, top, low, face, wide, thick) => {
+      const d = norm(sub(low, top)), f = norm(face), side = norm(cross(f, d))
+      slab(b, on, top, low, { wide, thick, face: f, blend: thick * 0.7 })
+      // the shadowed edge where this sheet lies over the next one
+      b.carve({ on, shape: 'crease', at: mad(mad(top, side, wide * 0.8), f, thick * 0.4), to: mad(mad(low, side, wide * 0.6), f, thick * 0.4), r: Math.max(thick * 0.5, 0.018), depth: thick * 0.35 * FD })
+    }
     b.pair(s => {
-      const n = 5
-      for (let i = 0; i < n; i++) {
-        const f = i / (n - 1), z = lerp(0.12, 0.86, f), x = (lerp(0.54, 0.42, f) + (i % 2 ? -0.05 : 0.03)) * (0.92 + JW * 0.08)
-        const low = -0.48 - JW * 0.62 * Math.sin((0.18 + f * 0.6) * Math.PI) + (i % 2 ? 0.08 : 0)
-        b.mass({ on: head, shape: 'capsule', at: P(s * x, -0.04, z - 0.04), to: P(s * x * 0.94, low, z + 0.07), r: [0.075 * HL, 0.1 * HL], blend: 0.03 * HL })
-        if (i) b.carve({ on: head, shape: 'crease', at: P(s * (x + 0.1), -0.02, z - 0.13), to: P(s * (x + 0.06), low + 0.12, z - 0.05), r: 0.05 * HL, depth: 0.05 * HL * FD })
+      for (let i = 0; i < 4; i++) {
+        const z = 0.86 - i * 0.25, x = 0.4 + i * 0.035, k = (1 + jit(0.08)) * JW
+        drape(head, P(s * x, -0.02, z + 0.02), P(s * (x - 0.03), -0.55 - 0.3 * k * Math.sin((0.3 + i * 0.2) * Math.PI), z + 0.06), V(s * 0.9, 0, 0.5 - i * 0.25), (0.15 + i * 0.015) * HL, 0.1 * HL)
       }
-      b.mass({ on: head, at: P(s * 0.3, -0.34 - JW * 0.16, 0.48), r: [0.18 * HL, 0.36 * HL * JW, 0.32 * HL], blend: 0.08 * HL })
+    })
+    const throatTop = sk[1] - 0.08, throatLow = Y(0.3 - DW * 0.12)
+    b.mass({ on: neck, at: [0, lerp(throatTop, throatLow, 0.45), sk[2] - 0.08], r: [0.16 * B, (throatTop - throatLow) * 0.55, 0.12], blend: 0.1 })
+    for (let i = 0; i < 5; i++) {
+      const f = i / 4 - 0.5, x = f * 0.32 * B, z = sk[2] + 0.02 - Math.abs(f) * 0.14 + (i % 2) * 0.02
+      drape(neck, [x * 0.7, throatTop, z - 0.06], [x, throatLow + f * f * 0.25 + jit(0.02), z], [f * 1.6, 0.1, 1], 0.065 * B, 0.045)
+    }
+    // the bellows down each side of the neck and chest
+    b.pair(s => {
+      for (let i = 0; i < 3; i++) {
+        const f = i / 2, z = sk[2] - 0.22 + f * 0.13
+        drape(neck, [s * 0.2 * B, sk[1] + 0.12 - f * 0.06, z], [s * 0.25 * B, Y(0.32 + f * 0.04) - DW * 0.05 + jit(0.02), z + 0.03], [s, 0, 0.25], 0.07 * Math.sqrt(DW), 0.045)
+      }
     })
 
-    // jaw: small and hidden behind the jowls, modelled barely open
+    // jaw: small and hidden behind the curtains, modelled barely open
     const open = 0.2
     const jp = [[-0.2, 0.18], [-0.34, 0.45], [-0.36, 0.7]].map(([y, z]) => {
       const dy = y + 0.2, dz = z - 0.18, c = Math.cos(open), si = Math.sin(open)
@@ -172,80 +199,58 @@ export default defineClade({
     b.rest(jaw.base, [-open, 0, 0])
     b.carve({ on: head, all: true, at: P(0, -0.27, 0.6), r: [0.12 * HL, 0.04 * HL, 0.16 * HL], region: 'mouth', blend: 0.02 * HL })
 
-    // trunk: short, thick and ringed, flaring into a trumpet
+    // trunk: thick, tightly ringed, flaring into a trumpet with a wet rim
     const TL = g('snout.length'), FL = g('snout.flare')
     const tp = [[0, -0.14, 0.88], [0, -0.22 - 0.05 * TL, 1.06 + 0.2 * TL], [0, -0.38 - 0.16 * TL, 1.14 + 0.38 * TL], [0, -0.44 - 0.24 * TL, 1.24 + 0.56 * TL]].map(q => P(...q))
-    const trunk = b.chain({ name: 'trunk', role: 'trunk', on: head, at: 1, joints: 5, points: tp, radius: [0.22 * HL, 0.17 * HL, 0.145 * HL, 0.135 * HL], width: 1.05, height: 0.95, blend: 0.12 * HL,
+    const trunk = b.chain({ name: 'trunk', role: 'trunk', on: head, at: 1, joints: 5, points: tp, up: [0, 1, 0], radius: [0.22 * HL, 0.17 * HL, 0.145 * HL, 0.135 * HL], width: 1.05, height: 0.95, blend: 0.24 * HL,
       limits: [{ max: 0.45 }], style: { ignoreSize: true } })
     const tipDir = norm(sub(tp[3], tp[2])), tipAt = mad(tp[3], tipDir, 0.02 * HL)
     b.mass({ on: trunk, at: tipAt, r: [0.27 * HL * FL, 0.26 * HL * FL, 0.1 * HL], rot: qLook(tipDir), blend: 0.1 * HL })
     b.carve({ on: trunk, at: mad(tipAt, tipDir, 0.1 * HL), r: [0.2 * HL * FL, 0.19 * HL * FL, 0.11 * HL], rot: qLook(tipDir), region: 'mouth', blend: 0.04 * HL })
     b.carve({ on: trunk, at: tipAt, r: [0.07 * HL, 0.07 * HL, 0.14 * HL], rot: qLook(tipDir), region: 'nostril', blend: 0.02 * HL })
-    for (let i = 1; i < 10; i++) {
-      const t = 0.08 + i * 0.075, c = trunk.frame(t), r = trunk.radiusAt(t) * 1.02
-      for (const a of [-1, 1]) b.mass({ on: trunk, shape: 'crease', at: mad(mad(c.pos, c.up, r), c.side, a * r * 0.05), to: mad(mad(c.pos, c.up, -r * 0.2), c.side, a * r * 0.98), r: 0.045 * HL, depth: 0.028 * HL * FD })
+    for (let i = 0; i < 13; i++) {
+      const t = 0.06 + i * 0.065, c = trunk.frame(t), r = trunk.radiusAt(t) * 1.02
+      for (const a of [-1, 1]) b.mass({ on: trunk, shape: 'crease', at: mad(mad(c.pos, c.up, r), c.side, a * r * 0.05), to: mad(mad(c.pos, c.up, -r * 0.3), c.side, a * r * 0.98), r: 0.03 * HL, depth: 0.022 * HL * FD })
     }
 
-    // tusks: a low plough fork from under the shelf corners
+    // tusks: a low plough fork from under the visor corners, the left a little longer
     const TU = g('tusks.size')
     if (TU > 0.08) b.pair(s => {
-      const at = P(s * 0.34, -0.16, 0.88)
-      b.mass({ on: head, at, r: 0.11 * HL * (0.6 + TU * 0.4), blend: 0.06 * HL })
-      b.part('tusk', { on: head, at, dir: V(s * 0.35, -0.5, 0.8), bend: V(0, 1, 0.2), length: (0.4 + TU * 0.7) * HL, radius: (0.07 + TU * 0.05) * HL, curve: 0.9, fork: TU > 0.55, forkAt: 0.7, forkSpread: 0.45 })
+      const at = P(s * 0.34, -0.16, 0.86)
+      b.mass({ on: head, at, r: 0.12 * HL * (0.6 + TU * 0.4), blend: 0.06 * HL })
+      b.part('tusk', { on: head, at: mad(at, V(s * 0.3, -0.5, 0.8), -0.06 * HL), dir: V(s * 0.35, -0.5, 0.8), bend: V(0, 1, 0.2), length: (0.4 + TU * 0.7) * HL * (s > 0 ? 1.04 : 0.97), radius: (0.07 + TU * 0.05) * HL, curve: 0.9,
+        fork: TU > 0.55, forkAt: 0.7, forkSpread: 0.45, sink: 0.5 })
     })
 
-    // ---- throat: a curtain of pleats hanging between the head and the chest, down between the forelegs
-    const DW = g('dewlap.size'), throatTop = sk[1] - 0.08, throatLow = Y(0.3 - DW * 0.12)
-    b.mass({ on: neck, at: [0, lerp(throatTop, throatLow, 0.45), sk[2] - 0.08], r: [0.17 * B, (throatTop - throatLow) * 0.55, 0.12], blend: 0.1 })
-    {
-      const n = 8
-      for (let i = 0; i < n; i++) {
-        const f = i / (n - 1) - 0.5, x = f * 0.36 * B, z = sk[2] + 0.04 - f * f * 0.5 + (i % 2 ? -0.025 : 0)
-        const low = throatLow + f * f * 0.3 + (i % 2 ? 0.05 : 0) + (rng.next() - 0.5) * 0.03
-        b.mass({ on: neck, shape: 'capsule', at: [x * 0.85, throatTop, z - 0.05], to: [x, low, z], r: [0.035, 0.045], blend: 0.02 })
-        if (i) b.carve({ on: neck, shape: 'crease', at: [x - 0.026 * B, throatTop, z - 0.01], to: [x - 0.026 * B, low + 0.05, z + 0.04], r: 0.022, depth: 0.02 * FD })
-      }
-    }
-
-    // drapes down the sides of the neck and chest, the bellows that give the animal its name
-    b.pair(s => {
-      const n = 4
-      for (let i = 0; i < n; i++) {
-        const f = i / (n - 1), z = sk[2] - 0.2 + f * 0.16, x = s * (0.21 + f * 0.02) * B
-        const top = sk[1] + 0.12 - f * 0.08, low = Y(0.3 + f * 0.06) - DW * 0.05
-        b.mass({ on: neck, shape: 'capsule', at: [x, top, z], to: [x * 1.12, low, z + 0.03], r: [0.035, 0.05 * Math.sqrt(DW)], blend: 0.03 })
-        b.carve({ on: neck, shape: 'crease', at: [x * 1.05, top, z - 0.045], to: [x * 1.2, low + 0.04, z - 0.02], r: 0.022, depth: 0.018 * FD })
-      }
-    })
-
-    // ---- legs: columns under the mass, elbows and stifles out, pads with nails
+    // ---- legs: columns under the mass, elbows and stifles out, round feet with short worn nails
     const thick = TK, foreZ = 0.72 * SL, hindZ = 0.0
     b.pair((s, n) => {
       const fw = 0.36 * B, hw = 0.28 * B
-      const fore = [[s * 0.3 * B, Y(0.56), foreZ], [s * fw * 1.02, 0.42 * LL, foreZ - 0.05], [s * fw * 1.02, 0.17 * LL, foreZ + 0.01], [s * fw * 1.04, 0.105 * thick, foreZ + 0.03]]
-      const hind = [[s * 0.23 * B, Y(0.46), hindZ], [s * hw * 1.04, 0.35 * LL, hindZ + 0.07], [s * hw * 1.02, 0.16 * LL, hindZ - 0.05], [s * hw * 1.04, 0.095 * thick, hindZ - 0.03]]
-      const fl = b.chain({ name: 'fore' + n, role: 'leg', on: spine, at: 0.86, points: fore, radius: [0.18, 0.15, 0.13, 0.105].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(fore), order: 0 })
-      const hl = b.chain({ name: 'hind' + n, role: 'leg', on: spine, at: 0.2, points: hind, radius: [0.16, 0.13, 0.112, 0.095].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(hind), order: 1 })
+      const fore = [[s * 0.3 * B, Y(0.56), foreZ], [s * fw * 1.02, 0.42 * LL, foreZ - 0.05], [s * fw * 1.02, 0.17 * LL, foreZ + 0.01], [s * fw * 1.03, 0.11 * thick, foreZ + 0.02]]
+      const hind = [[s * 0.23 * B, Y(0.46), hindZ], [s * hw * 1.04, 0.35 * LL, hindZ + 0.07], [s * hw * 1.02, 0.16 * LL, hindZ - 0.05], [s * hw * 1.03, 0.1 * thick, hindZ - 0.04]]
+      const fl = b.chain({ name: 'fore' + n, role: 'leg', on: spine, at: 0.86, points: fore, radius: [0.18, 0.15, 0.128, 0.11].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(fore), order: 0 })
+      const hl = b.chain({ name: 'hind' + n, role: 'leg', on: spine, at: 0.2, points: hind, radius: [0.16, 0.13, 0.11, 0.1].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(hind), order: 1 })
       // upper arm: the deltoid cap and the triceps filling the angle back to the elbow
       belly(b, fl, [s * 0.32 * B, Y(0.56), foreZ + 0.03], [s * 0.15, -1, 0.1], [0, 0, 1], [0.07 * thick, 0.08 * thick, 0.13], 0.07)
       slab(b, fl, [s * 0.26 * B, Y(0.66), foreZ - 0.15], [s * fw, 0.46 * LL, foreZ - 0.1], { wide: 0.11 * thick, thick: 0.09 * thick, face: [s, 0, -0.5], blend: 0.06 })
       b.mass({ on: fl, at: [s * fw * 1.03, 0.43 * LL, foreZ - 0.15 * thick], r: [0.07, 0.08, 0.07].map(r => r * thick), blend: 0.03 })
-      // forearm: flat in front, the flexors swelling behind, a wrist that narrows before the pad
-      b.mass({ on: fl, at: [s * fw, 0.32 * LL, foreZ - 0.06 * thick], r: [0.115 * thick, 0.1 * LL, 0.09 * thick], blend: 0.05 })
+      // the groove between triceps and forearm, and the flat front plane of the forearm
+      b.carve({ on: fl, shape: 'crease', at: [s * fw * 1.18, 0.52 * LL, foreZ - 0.04], to: [s * fw * 1.16, 0.4 * LL, foreZ - 0.13], r: 0.025, depth: 0.014 * FD })
+      b.mass({ on: fl, shape: 'box', at: [s * fw, 0.3 * LL, foreZ - 0.01], r: [0.11 * thick, 0.12 * LL, 0.1 * thick], round: 0.07 * thick, blend: 0.05 })
       // thigh: a deep slab from the hip crest to the stifle, and the hamstrings behind
       slab(b, hl, [s * 0.19 * B, Y(0.66), -0.02], [s * 0.28 * B, 0.37 * LL, 0.08], { wide: 0.16 * thick, thick: 0.11 * thick, face: [s, 0.05, 0], blend: 0.08, extra: 1.05 })
       slab(b, hl, [s * 0.11 * B, Y(0.55), -0.2 * SL], [s * 0.24 * B, 0.37 * LL, -0.05], { wide: 0.11 * thick, thick: 0.09 * thick, face: [s * 0.4, 0, -1], blend: 0.07 })
+      b.carve({ on: hl, shape: 'crease', at: [s * hw * 1.2, Y(0.5), -0.06], to: [s * hw * 1.16, 0.38 * LL, -0.02], r: 0.03, depth: 0.016 * FD })
       b.mass({ on: hl, at: [s * hw * 1.1, 0.35 * LL, hindZ + 0.12], r: [0.06, 0.065, 0.055].map(r => r * thick), blend: 0.035 })
       b.mass({ on: hl, at: [s * hw, 0.26 * LL, hindZ - 0.08], r: [0.1 * thick, 0.09 * LL, 0.08 * thick], blend: 0.045 })
-      footOf(b, fl, fore, s, thick, g('nails.size'), FD)
-      footOf(b, hl, hind, s, thick * 0.88, g('nails.size'), FD)
-      // elephantine rings of skin round the lower legs
-      for (const [c, pts] of [[fl, fore], [hl, hind]]) {
-        const w = pts[2], r = c.radiusAt(0.67) * 1.05
-        for (let i = 0; i < 3; i++) {
-          const y = w[1] + (i - 0.4) * 0.05 * LL
-          fold(b, c, [c], [[w[0] - s * r * 0.3, y, w[2]], [w[0], y + 0.01, w[2] + r * 0.3], [w[0] + s * r * 0.3, y, w[2]]], [[-s, 0, 0.3], [0, 0, 1], [s, 0, 0.3]], { width: 0.026, depth: 0.012 * FD })
-        }
+      footOf(b, fl, fore, s, thick, g('nails.size'), FD, rng)
+      footOf(b, hl, hind, s, thick * 0.92, g('nails.size'), FD, rng)
+      // compression rings: a stack at each wrist and ankle, a pair behind each elbow and knee
+      for (const [c, pts, rings] of [[fl, fore, 4], [hl, hind, 3]]) {
+        const w = pts[2]
+        for (let i = 0; i < rings; i++) ring(b, c, [w[0], w[1] + (i - 0.6) * 0.038 * LL + jit(0.006), w[2]], c.radiusAt(0.66) * 0.5, { width: 0.018, depth: 0.011 * FD })
+        const k = pts[1]
+        for (let i = 0; i < 2; i++) ring(b, c, [k[0], k[1] - 0.03 - i * 0.04, k[2]], c.radiusAt(0.33) * 0.5, { width: 0.02, depth: 0.012 * FD, arc: [Math.PI * 0.6, Math.PI * 1.4] })
       }
     })
 
@@ -255,7 +260,7 @@ export default defineClade({
       fold(b, spine, [spine], [[0, Y(0.92 + rise * 0.12), 0.44 * SL], [0, Y(0.66), 0.45 * SL], [0, Y(0.46), 0.5 * SL], [0, Y(0.34), 0.58 * SL]], out, { width: 0.055, depth: 0.03 * FD })
       fold(b, spine, [spine], [[0, Y(0.76), 0.33 * SL], [0, Y(0.55), 0.34 * SL], [0, Y(0.38), 0.4 * SL]], out, { width: 0.04, depth: 0.018 * FD })
       for (let i = 0; i < 3; i++) {
-        const z = (0.08 + i * 0.12) * SL, y = 0.44 + i * 0.03
+        const z = (0.08 + i * 0.12 + jit(0.02)) * SL, y = 0.44 + i * 0.03
         fold(b, spine, [spine], [[0, Y(y + 0.1), z - 0.06], [0, Y(y), z + 0.04], [0, Y(y - 0.08), z + 0.14]], [[s, 0.2, 0], [s, 0, 0], [s, -0.5, 0]], { width: 0.04, depth: 0.02 * FD })
       }
       fold(b, spine, [spine], [[0, Y(0.7), 0.1 * SL], [0, Y(0.52), 0.12 * SL], [0, Y(0.36), 0.17 * SL]], [s, 0, 0.15], { width: 0.05, depth: 0.025 * FD })
@@ -265,48 +270,59 @@ export default defineClade({
       }
     })
 
-    // ---- tail: short and heavy, clubbed in some lines
+    // ---- tail: heavy and tapering, about a third of the body long, clubbed in some lines
     const TLen = g('tail.length'), CL = g('tail.club')
     const t0 = [0, Y(0.5), -0.2 * SL]
-    const tailPts = [t0, [0, Y(0.44), -0.32 * SL], [0, Y(0.33 - TLen * 0.06), -0.2 * SL - 0.2 * TLen], [0, Y(0.22 - TLen * 0.1), -0.2 * SL - 0.27 * TLen]]
-    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: tailPts, radius: [0.15 * B, 0.115, 0.08, 0.05 + CL * 0.03], width: [1.1, 1, 0.95, 1], height: [1.1, 1, 1, 1], blend: 0.1,
+    const tailPts = [t0, [0, Y(0.43), -0.2 * SL - 0.13 * TLen], [0, Y(0.33) - 0.05 * TLen, -0.2 * SL - 0.28 * TLen], [0, Y(0.25) - 0.1 * TLen, -0.2 * SL - 0.41 * TLen]]
+    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: tailPts, radius: [0.15 * B, 0.11, 0.075, 0.04 + CL * 0.03], width: [1.1, 1, 0.95, 1], height: [1.1, 1, 1, 1], blend: 0.1,
       limits: [{ max: 0.35, twist: 0.1 }], style: { ignoreSize: true } })
+    for (let i = 0; i < 5; i++) {
+      const t = 0.12 + i * 0.15, c = tail.frame(t), r = tail.radiusAt(t)
+      for (const a of [-1, 1]) b.mass({ on: tail, shape: 'crease', at: mad(c.pos, c.up, r), to: mad(mad(c.pos, c.up, -r * 0.2), c.side, a * r), r: 0.02, depth: 0.01 * FD })
+    }
     if (CL > 0.08) {
       const e = tailPts[3], d = norm(sub(tailPts[3], tailPts[2]))
       b.mass({ on: tail, at: mad(e, d, 0.01), r: [0.08 * CL + 0.03, 0.07 * CL + 0.03, 0.1 * CL + 0.04], rot: qLook(d), blend: 0.04 })
       for (let i = 0; i < 6; i++) {
         const a = i / 6 * Math.PI * 2, out = norm([Math.cos(a), Math.sin(a) * 0.9 + 0.2, 0])
-        b.part('horn', { on: tail, at: add(mad(e, d, 0.02), scale(out, 0.06 * CL + 0.02)), dir: norm(add(out, scale(d, 0.3))), length: 0.05 * CL + 0.02, radius: 0.025 * CL + 0.01, blunt: 0.6, curve: 0.1 })
+        b.part('horn', { on: tail, at: add(mad(e, d, 0.02), scale(out, 0.05 * CL + 0.015)), dir: norm(add(out, scale(d, 0.3))), length: 0.05 * CL + 0.02, radius: 0.025 * CL + 0.01, blunt: 0.6, curve: 0.1, sink: 0.5 })
       }
     }
 
-    // ---- the domes: graduated fluted bladders along the back, tallest over the shoulder
+    // ---- the domes: graduated ribbed bladders seated in craters of hide, tallest over the shoulder
     const DC = g('domes.count'), DS = g('domes.size') * allo.appendage ** 0.5 * allo.ornament ** 0.5
     const prof = [0.46, 0.64, 1, 0.56], domes = []
     for (let i = 0; i < DC; i++) {
       const f = DC > 1 ? i / (DC - 1) : 0.66, z = lerp(0.3, 0.86, f) * SL
       const k = DC > 1 ? sampleList(prof, f) : 1, h = 0.3 * k * DS * (DC > 4 ? 4 / DC : 1) ** 0.5, r = h * 0.56
       const inside = [0, Y(0.5), z], top = skinHit(b, [spine, neck], inside, [0, 1, 0], 1)
-      const dir = norm([0, 1, 0.12 - f * 0.12])
-      b.mass({ on: spine, at: mad(top, [0, 1, 0], -r * 0.12), r: [r * 1.12, r * 0.34, r * 1.12], blend: r * 0.35 })
-      const base = mad(top, dir, r * 0.05)
-      // a glowing core under a lantern of pale membrane ribs; the light shows in the seams
-      domes.push(b.part('horn', { on: spine, at: base, dir, length: h * 0.97, radius: r * 0.84, blunt: 0.4, thin: -0.35, base: 0.2, curve: 0, sides: 16, rings: 8, flat: 1, slot: 'gel',
-        collar: { width: 0.6, height: 0.32 }, dome: i }))
-      const lobes = 11, x0 = norm(cross(dir, [0, 0, 1])), y0 = cross(x0, dir)
-      for (let k = 0; k < lobes; k++) {
-        const a = (k + 0.5) / lobes * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
-        b.part('horn', { on: spine, at: mad(mad(base, out, r * 0.8), dir, -r * 0.12), dir: norm(mad(dir, out, 0.08)), bend: scale(out, -1), length: h * 1.02, radius: r * 0.17, blunt: 0.85, base: 0, curve: 1.25, curl: 1.1,
-          sides: 6, rings: 10, flat: 0.7, sink: 0.6, slot: 'membrane', collar: false, dome: i })
+      const dir = norm([jit(0.05), 1, 0.12 - f * 0.12])
+      // the crater: a raised rim of hide round a shallow dish the bladder rises from
+      b.mass({ on: spine, at: mad(top, [0, 1, 0], -r * 0.15), r: [r * 1.2, r * 0.32, r * 1.2], blend: r * 0.35 })
+      const x0 = norm(cross(dir, [0, 0, 1])), y0 = cross(x0, dir)
+      for (let k2 = 0; k2 < 10; k2++) {
+        const a = k2 / 10 * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
+        b.mass({ on: spine, at: mad(mad(top, out, r * 1.0), dir, r * 0.08), r: [r * 0.22, r * 0.16, r * 0.3], rot: qLook(cross(out, dir), dir), blend: r * 0.12 })
+      }
+      b.carve({ on: spine, at: mad(top, dir, r * 0.12), r: [r * 0.88, r * 0.2, r * 0.88], blend: r * 0.08 })
+      const base = mad(top, dir, r * 0.02)
+      // a glowing core low in the bladder under a lantern of smoky ribs; the light shows between them
+      domes.push(b.part('horn', { on: spine, at: base, dir, length: h * 0.86, radius: r * 0.82, blunt: 0.4, thin: -0.35, base: 0.2, curve: 0, sides: 16, rings: 8, flat: 1, slot: 'gel',
+        collar: false, dome: i }))
+      const ribs = 16
+      for (let k2 = 0; k2 < ribs; k2++) {
+        const a = (k2 + 0.5) / ribs * Math.PI * 2, out = add(scale(x0, Math.cos(a)), scale(y0, Math.sin(a)))
+        b.part('horn', { on: spine, at: mad(mad(base, out, r * 0.8), dir, -r * 0.12), dir: norm(mad(dir, out, 0.08)), bend: scale(out, -1), length: h * 1.02, radius: r * 0.085, blunt: 0.85, base: 0, curve: 1.25, curl: 1.1,
+          sides: 5, rings: 10, flat: 0.7, sink: 0.6, slot: 'membrane', collar: false, dome: i })
       }
       if (i === Math.round((DC - 1) * 0.66)) b.socket('core', { on: spine, at: mad(top, dir, h * 0.4), t: 0.8, dir })
     }
 
-    // ---- vertebral bosses along the ridge between the domes
+    // ---- vertebral bosses along the ridge behind the domes
     const RG = g('ridges.size')
     if (RG > 0.1) for (let i = 0; i < 10; i++) {
       const z = lerp(-0.15, 0.25, i / 9) * SL, top = skinHit(b, [spine], [0, Y(0.45), z], [0, 1, 0], 1)
-      b.mass({ on: spine, at: mad(top, [0, 1, 0], -0.01), r: [0.03 * RG, 0.025 * RG, 0.035 * RG], blend: 0.02 })
+      b.mass({ on: spine, at: mad(top, [0, 1, 0], -0.01), r: [0.03 * RG, 0.025 * RG, 0.035 * RG].map(v => v * (1 + jit(0.15))), blend: 0.02 })
     }
 
     b.focus(P(0, 0, 0.6), 1.2 * HL, 2)
@@ -327,40 +343,57 @@ export default defineClade({
       return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')
     }
     const S = SKINS[type] ?? SKINS.stonebellow
-    return { covering: 'hide', pattern: S.pattern, palette: { ...S.palette, glow: glowHex(S.glow, glow), accent: glowHex(S.glow, glow) } }
+    return {
+      covering: { base: 'hide', roughness: 0.86 }, pattern: S.pattern,
+      reliefs: [{ map: 'cracked', repeat: 6, depth: 0.9, mask: 0 }, { map: 'fold', repeat: 8, depth: 0.8, mask: 1 }, { map: 'pore', repeat: 16, depth: 0.4, mask: 2 }],
+      palette: { ...S.palette, glow: glowHex(S.glow, glow), accent: glowHex(S.glow, glow) }
+    }
   }
 })
 
 // Painted schemes, one per archetype. The stonebellow matches the reference painting.
 const SKINS = {
-  stonebellow: { glow: 0xa85418, pattern: { kind: 'reticulated', coverage: 0.25, size: 0.55, color: 'mark2', invert: true },
-    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#5e5244', hardTip: '#8f7d62', inner: '#a85a4c', mark: '#2c2723', mark2: '#7b7166', callus: '#776d62', iris: '#b8702a', sclera: '#2e2622', membrane: '#b88a52', dust: '#5c554d' } },
+  stonebellow: { glow: 0x96441a, pattern: 'none',
+    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#a85a4c', mark: '#3e3732', mark2: '#5a5148', callus: '#655c53', iris: '#8a6030', sclera: '#2e2622', membrane: '#4e4238', dust: '#5c554d' } },
   emberback: { glow: 0xb8380c, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.5, color: 'mark', invert: true },
-    palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#3a322c', hardTip: '#7a6a5a', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#9a5a36', dust: '#3a3430' } },
+    palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#5e4434', dust: '#3a3430' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
-    palette: { dorsal: '#6f675d', flank: '#81786c', ventral: '#9a9184', limb: '#6a6258', extremity: '#4e4740', hard: '#5a5045', hardTip: '#a09276', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#9cbab2', dust: '#7a7266' } },
+    palette: { dorsal: '#6f675d', flank: '#81786c', ventral: '#9a9184', limb: '#6a6258', extremity: '#4e4740', hard: '#4a4238', hardTip: '#786c5c', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#7a847e', dust: '#7a7266' } },
   mirewallow: { glow: 0x6a8a1c, pattern: { kind: 'marbling', coverage: 0.35, size: 0.9, color: 'mark' },
-    palette: { dorsal: '#2c3024', flank: '#3a3e2f', ventral: '#666650', limb: '#33372a', extremity: '#25281e', hard: '#4e4838', hardTip: '#8a8064', inner: '#94564a', mark: '#22251c', mark2: '#52543f', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#a2aa6c', dust: '#45473a' } },
-  tuskwarden: { glow: 0x4a62a8, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.5, color: 'mark2', invert: true },
-    palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#6e624f', hardTip: '#ad9e82', inner: '#94544e', mark: '#26272a', mark2: '#66686c', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#8e9cc4', dust: '#4e4e4c' } }
+    palette: { dorsal: '#2c3024', flank: '#3a3e2f', ventral: '#666650', limb: '#33372a', extremity: '#25281e', hard: '#3e3a2e', hardTip: '#6c6450', inner: '#94564a', mark: '#22251c', mark2: '#52543f', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#686a4c', dust: '#45473a' } },
+  tuskwarden: { glow: 0x2e4a8a, pattern: { kind: 'marbling', coverage: 0.35, size: 0.5, color: 'mark' },
+    palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#5a5042', hardTip: '#9a8c72', inner: '#94544e', mark: '#2a2b2e', mark2: '#4e5054', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#62666e', dust: '#4e4e4c' } }
 }
 
-// An elephantine foot: a broad flat cushion, toes round the front of the rim, a domed nail on each.
-function footOf(b, chain, pts, s, k, nails, FD) {
-  const tip = pts[pts.length - 1], R = 0.165 * k, c = [tip[0], 0, tip[2] + R * 0.06]
-  const fwd = [0, 0, 1], lat = [s, 0, 0]
-  b.mass({ on: chain, shape: 'box', at: [c[0], R * 0.3, c[2]], r: [R * 0.96, R * 0.34, R * 0.98], round: R * 0.3, blend: R * 0.3 })
-  const n = 4, spread = 1.45
+// A fold of skin laid round a limb at a height: a ring of crease, or part of one with `arc` [from, to]
+// (radians, 0 in front, increasing to the outside).
+function ring(b, chain, c, r, { width, depth, arc = [0, Math.PI * 2] }) {
+  const n = 9, path = [], out = []
   for (let i = 0; i < n; i++) {
-    const a = lerp(-spread / 2, spread / 2, i / (n - 1)) + s * 0.1, d = norm(add(scale(fwd, Math.cos(a)), scale(lat, Math.sin(a))))
-    const at = add([c[0], R * 0.3, c[2]], scale(d, R * 0.86))
-    b.mass({ on: chain, at, r: [R * 0.27, R * 0.3, R * 0.26], rot: qLook(d), blend: R * 0.1 })
-    const nl = R * 0.5 * nails * (1 - Math.abs(i - 1.5) * 0.1)
-    b.part('nail', { on: chain, at: mad(mad(at, d, R * 0.14), [0, 1, 0], -R * 0.05), dir: norm(add(d, [0, -0.3, 0])), bend: [0, -1, 0], length: nl, radius: nl * 0.34, curve: 0.35, blunt: 0.9, sink: 0.45, joint: chain.tip, rings: 5, sides: 10 })
+    const a = lerp(arc[0], arc[1], i / (n - 1)), d = [Math.sin(a), 0, Math.cos(a)]
+    path.push(mad(c, d, r)); out.push(d)
+  }
+  fold(b, chain, [chain], path, out, { width, depth })
+}
+
+// An elephantine foot: a column that barely flares, a flat sole, and short dark nails tucked
+// under a lip of skin round the front of the rim.
+function footOf(b, chain, pts, s, k, nails, FD, rng) {
+  const tip = pts[pts.length - 1], R = 0.135 * k, c = [tip[0], 0, tip[2] + R * 0.04]
+  b.mass({ on: chain, shape: 'box', at: [c[0], R * 0.3, c[2]], r: [R * 1.02, R * 0.3, R * 1.04], round: R * 0.22, blend: R * 0.3 })
+  const n = 4, spread = 1.25
+  for (let i = 0; i < n; i++) {
+    const a = lerp(-spread / 2, spread / 2, i / (n - 1)) + s * 0.1, d = [Math.sin(a) * s, 0, Math.cos(a)]
+    const at = add([c[0], R * 0.2, c[2]], scale(d, R * 0.96)), nl = R * 0.3 * nails * (1 - Math.abs(i - 1.5) * 0.1) * (1 + (rng.next() - 0.5) * 0.2)
+    // the nail sits low in the rim, worn short, under an overhanging lip of skin
+    b.part('nail', { on: chain, at: mad(at, d, -R * 0.06), dir: norm(add(d, [0, -0.2, 0])), bend: [0, -1, 0], length: nl, radius: nl * 0.4, curve: 0.25, blunt: 0.95, sink: 0.6, joint: chain.tip, rings: 4, sides: 9, collar: false })
+    const lat = [d[2], 0, -d[0]]
+    b.mass({ on: chain, shape: 'capsule', at: add(mad(at, lat, -R * 0.2), [0, R * 0.2, 0]), to: add(mad(at, lat, R * 0.2), [0, R * 0.2, 0]), r: R * 0.1, blend: R * 0.08 })
     if (i) {
-      const m = norm(add(scale(fwd, Math.cos(a - spread / (n - 1) / 2)), scale(lat, Math.sin(a - spread / (n - 1) / 2))))
-      b.carve({ on: chain, shape: 'crease', at: add([c[0], R * 0.62, c[2]], scale(m, R * 0.86)), to: add([c[0], R * 0.08, c[2]], scale(m, R * 1.04)), r: R * 0.08, depth: R * 0.07 })
+      const m = (a + lerp(-spread / 2, spread / 2, (i - 1) / (n - 1)) + s * 0.1) / 2, dm = [Math.sin(m) * s, 0, Math.cos(m)]
+      b.carve({ on: chain, shape: 'crease', at: add([c[0], R * 0.7, c[2]], scale(dm, R * 0.9)), to: add([c[0], R * 0.02, c[2]], scale(dm, R * 1.06)), r: R * 0.07, depth: R * 0.06 })
     }
   }
   b.foot(chain, { radius: tip[1], kind: 'pillar', toes: n })
+  void FD
 }
