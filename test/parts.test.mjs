@@ -205,3 +205,9 @@ test('hard parts are rooted in the flesh, even when placed a little off it', () 
   const far = body(({ b, spine }) => b.part('spike', { on: spine, at: [0, 2.5, 0], dir: [0, 1, 0], length: 0.05, radius: 0.01 }))
   assert.deepEqual(looseParts(far, buildBody(far, 'game'), HARD), [0])
 })
+
+test('the body validator finds no loose, unrooted or broken parts', async () => {
+  const { validateBody } = await import('../src/body/validate.js')
+  const mesh = buildBody(plan, 'game'), bad = validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind))
+  assert.deepEqual(bad.map(p => `${p.kind} ${plan.parts[p.part]?.kind ?? ''}: ${p.message}`), [])
+})

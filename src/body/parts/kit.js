@@ -193,8 +193,9 @@ const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a
  * Points packed over the body's own surface by Poisson spacing, on one chain between t = from..to and
  * within `spread` radians of theta. Returns [{ pos, normal, t, theta, skin, edge }] where edge runs
  * from 0 at the middle of the patch to 1 at its rim. spacing(t, edge) may vary with place.
+ * ridge > 0 weights the draw towards convex skin.
  */
-export function scatter(ctx, { chain, from = 0, to = 1, theta = 0, spread = TAU, spacing, max = 400, rng, round = true }) {
+export function scatter(ctx, { chain, from = 0, to = 1, theta = 0, spread = TAU, spacing, max = 400, rng, round = true, ridge = 0 }) {
   const { sink } = ctx, I = sink.tris[SLOT.flesh], end = ctx.flesh.tris[SLOT.flesh], full = spread >= TAU - 1e-3
   const tc = (from + to) / 2, ht = Math.max(1e-6, Math.abs(to - from) / 2), hs = spread / 2
   const where = v => {
@@ -210,8 +211,10 @@ export function scatter(ctx, { chain, from = 0, to = 1, theta = 0, spread = TAU,
     const a = I[i], b = I[i + 1], c = I[i + 2]
     if (where(a) < 0 || where(b) < 0 || where(c) < 0 || where(a) > 1 || where(b) > 1 || where(c) > 1) continue
     const P = k => [sink.position[k * 3], sink.position[k * 3 + 1], sink.position[k * 3 + 2]]
-    const ar = len(cross(sub(P(b), P(a)), sub(P(c), P(a)))) / 2
+    let ar = len(cross(sub(P(b), P(a)), sub(P(c), P(a)))) / 2
     if (ar <= 0) continue
+    // ridge > 0 favours convex skin (field curvature), where encrusting things gather
+    if (ridge) { const k = Math.max(0, (sink.field[a * 4 + 1] + sink.field[b * 4 + 1] + sink.field[c * 4 + 1]) / 3); ar *= (0.15 + k * 4) ** ridge }
     total += ar; tris.push(i); areas.push(total)
   }
   if (!tris.length) return []
