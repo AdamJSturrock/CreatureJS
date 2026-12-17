@@ -271,7 +271,7 @@ export function govern(lch, S = {}) {
     let cap = GOVERNOR[r] * (bold ? 2.2 : 1)
     if (BODY.includes(r) || r === 'membrane') cap = Math.min(cap, Math.max(0.012, 0.07 - Math.max(0, c[0] - 0.6) * 0.25))
     // Violet and magenta skins read as toys unless they stay close to grey.
-    if ((BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.02)
+    if ((BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
     c[1] = Math.min(c[1], cap)
   }
   // Pale bodies keep room for shading: the back stays below 0.66, flanks and limbs below 0.72.

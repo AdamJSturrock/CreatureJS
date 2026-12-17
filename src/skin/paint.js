@@ -186,6 +186,16 @@ export function paint(plan, mesh, opts = {}) {
         patternGlow[v] = f < 0.4 ? L?.glow ?? 0 : 0
       } else set(mark, base)
       pattern[v] = f
+      // Arthropod legs: pale soft membrane at each joint, each hard segment darkening towards its far end.
+      if (cover.name === 'chitin' && limb > 0.5) {
+        const c = plan.chains[coords.chA[v]], t = coords.tA[v], jt = c.jt
+        let j = 0
+        while (j < jt.length - 2 && t >= jt[j + 1]) j++
+        const sg = clamp((t - jt[j]) / Math.max(1e-6, jt[j + 1] - jt[j])), edge = smoothstep(0.14, 0.02, Math.min(sg, 1 - sg))
+        mul(base, 1 - smoothstep(0.45, 0.95, sg) * 0.16); mixTo(base, G.ventral, edge * 0.4)
+        mul(mark, 1 - smoothstep(0.45, 0.95, sg) * 0.16); mixTo(mark, G.ventral, edge * 0.35)
+        rough += edge * 0.15
+      }
       // Knees and knuckles: darker in the fold, worn pale on the point.
       const jc = jointWear(joints, I[v4] | 0, px, py, pz, N[v3], N[v3 + 1], N[v3 + 2])
       if (jc.callus > 0) { mixTo(base, G.callus, jc.callus * 0.5); mixTo(mark, G.callus, jc.callus * 0.4); rough += jc.callus * 0.08; detail += jc.callus * 0.3 }
