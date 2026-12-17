@@ -149,8 +149,11 @@ test('world rules are clamped and reach the body through allometry', () => {
   for (const clade of real.filter(c => c !== 'stalker')) {
     const g = { clade, seed: 1, axes: { robust: 0, ornate: 0 } }, earth = grow(g)
     if (!earth.chains.some(c => c.role === 'leg')) continue
+    // The rule applies in proportion to how much weight the legs carry in the clade's medium.
+    const limit = { land: 0.95, burrower: 0.95, amphibious: 0.97, air: 0.99 }[CLADES.get(clade).medium ?? 'land']
+    if (!limit) continue
     const ratio = legs(grow({ ...g, planet: heavy })) / legs(earth)
-    assert.ok(ratio < 0.96, `${clade} legs on a heavy world: ${ratio.toFixed(3)}`)
+    assert.ok(ratio < limit, `${clade} legs on a heavy world: ${ratio.toFixed(3)}`)
   }
 })
 

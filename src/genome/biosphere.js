@@ -81,7 +81,7 @@ export function createBiosphere({ seed = 1, world = 'garden', count = 10, clades
     const eco = ecologyOf(c)
     const domains = eco.domains.filter(d => d !== 'air' || W.air >= eco.airNeeds || c.medium === 'air')
     return { clade: c, eco, domains }
-  }).filter(p => p.domains.length)
+  }).filter(p => p.domains.length && (!p.eco.placeholder || clades?.includes(p.clade.id)))
   if (!pool.length) throw new Error('No clades are registered. Import the clades before creating a biosphere')
 
   // How much of the fauna lives in each domain.

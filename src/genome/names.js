@@ -34,10 +34,10 @@ const decline = ([stem, type], gender) => stem + END[type][gender]
 // Body parts: the adjective for "X-ed" and epithets for high or low values.
 // Keys are words that may appear in a gene id. long/short for lengths, big/small for sizes, many/none for counts.
 const PARTS = {
-  leg: { word: 'legged', long: ['Long-legged', ['longipes', 'inv']], short: ['Short-legged', ['brevipes', 'inv']] },
-  stilt: { word: 'legged', long: ['Stilt-legged', ['longipes', 'inv']], short: ['Short-legged', ['brevipes', 'inv']] },
+  leg: { word: 'legged', long: ['Long-legged', ['longipes', 'inv']], short: ['Short-legged', ['brevipes', 'inv']], big: ['Thick-legged', ['crassipes', 'inv']], small: ['Thin-legged', ['tenuipes', 'inv']] },
+  stilt: { word: 'legged', long: ['Stilt-legged', ['longipes', 'inv']], short: ['Short-legged', ['brevipes', 'inv']], big: ['Thick-legged', ['crassipes', 'inv']], small: ['Thin-legged', ['tenuipes', 'inv']] },
   arm: { word: 'armed', long: ['Long-armed', ['longimanus', 'inv']], short: ['Short-armed', ['brevimanus', 'inv']], big: ['Heavy-armed', ['crassimanus', 'inv']] },
-  neck: { word: 'necked', long: ['Long-necked', ['longicoll', 'is']], short: ['Thick-necked', ['brevicoll', 'is']] },
+  neck: { word: 'necked', long: ['Long-necked', ['longicoll', 'is']], short: ['Short-necked', ['brevicoll', 'is']], big: ['Thick-necked', ['crassicoll', 'is']] },
   tail: { word: 'tailed', long: ['Whip-tailed', ['longicaudat', 'a']], short: ['Stub-tailed', ['brevicaudat', 'a']], big: ['Broad-tailed', ['laticaud', 'a']] },
   horn: { word: 'horned', many: ['Many-horned', ['multicorn', 'is']], none: ['Hornless', ['mutic', 'a']], big: ['Great-horned', ['megacer', 'a']], long: ['Long-horned', ['longicorn', 'is']] },
   spines: { word: 'spined', many: ['Spine-backed', ['spinos', 'a']], none: ['Smooth-backed', ['lev', 'is']], big: ['Spine-backed', ['spinos', 'a']] },
@@ -72,6 +72,8 @@ const PARTS = {
   tuft: { word: 'tufted', big: ['Tufted', ['penicillat', 'a']], long: ['Tufted', ['penicillat', 'a']] }
 }
 const PART_KEYS = Object.keys(PARTS)
+// Parts whose size and length mean the same thing to an observer; others never swap one for the other.
+const FLEX = new Set(['horn', 'crest', 'ear', 'tusk', 'mane', 'tuft', 'fin', 'frill', 'plume', 'gill', 'dome', 'claw', 'beak', 'wing', 'tentacle', 'tendril', 'spines', 'spike', 'glow', 'lure', 'casque', 'hood', 'sail'])
 const singular = w => w.replace(/(ies)$/, 'y').replace(/([^s])s$/, '$1')
 
 const SCHEME = {
@@ -108,7 +110,7 @@ const EYES = { 2: ['Four-eyed', ['tetrophthalm', 'a']], 3: ['Six-eyed', ['hexoph
 
 /** Tracks names in use on one planet, so none repeats. */
 export class NameBook {
-  constructor(seed = 1) { this.seed = seed; this.common = new Set(); this.binomial = new Set(); this.genus = new Map(); this.genera = new Set() }
+  constructor(seed = 1) { this.seed = seed; this.common = new Set(); this.binomial = new Set(); this.genus = new Map(); this.genera = new Set(); this.words = new Map() }
   /** The genus for a clade on this planet: sister species share it. */
   genusFor(clade) {
     if (this.genus.has(clade.id)) return this.genus.get(clade.id)
@@ -143,7 +145,7 @@ export function nameTraits(genome) {
     if (/^(count|number|pair|row)$/.test(attr)) key = real === 0 ? 'none' : hi ? 'many' : null
     else if (/^(length|long|reach|height|span|tall)$/.test(attr)) key = hi ? 'long' : 'short'
     else key = hi ? 'big' : 'small'
-    const entry = key && (PARTS[part][key] ?? (key === 'long' ? PARTS[part].big : key === 'big' ? PARTS[part].long : null))
+    const entry = key && (PARTS[part][key] ?? (!FLEX.has(part) ? null : key === 'long' ? PARTS[part].big : key === 'big' ? PARTS[part].long : null))
     if (entry) out.push({ common: entry[0], latin: entry[1], kind: 'body', part, score: score + (key === 'none' ? 0.1 : 0) })
   }
   out.sort((a, b) => b.score - a.score)
@@ -193,12 +195,16 @@ export function nameSpecies(genome, book = new NameBook()) {
   for (const t of other) add(`${pickWord(t)}${t.kind === 'blood' ? '-throated' : ''} ${noun}`)
   if (size) for (const t of body) add(`${size.common} ${t.common} ${noun}`)
   for (const n of w.nouns) for (const t of [...body, ...other]) add(`${pickWord(t)}${t.kind === 'blood' ? '-throated' : ''} ${n}`)
-  let common = candidates.find(c => !book.common.has(c) && cleanWord(c))
+  // Prefer a leading word the planet has not used yet, so ten species are not all "Great-eyed".
+  const opener = c => c.split(' ')[0]
+  const ranked = candidates.map((c, i) => [c, i + (book.words.get(opener(c)) ?? 0) * 6]).sort((a, b) => a[1] - b[1]).map(x => x[0])
+  let common = ranked.find(c => !book.common.has(c) && cleanWord(c))
   for (let i = 0; !common && i < 40; i++) {
     const c = `${capital(inventWord(rng, { syllables: 2 }))}'s ${noun}`
     if (!book.common.has(c) && cleanWord(c)) common = c
   }
   book.common.add(common)
+  book.words.set(opener(common), (book.words.get(opener(common)) ?? 0) + 1)
 
   const genus = book.genusFor(clade), gender = w.gender
   const lat = traits.filter(t => t.kind !== 'habitat' || traits.length < 3)

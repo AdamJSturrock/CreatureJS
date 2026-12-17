@@ -18,7 +18,8 @@ export const ECOLOGY = {
   casquewing: { domains: ['air'], niches: ['hunter', 'browser', 'scavenger'], covering: 'feather', biomes: ['sky', 'forest', 'cliff'], trophic: 2 },
   lanternbell: { domains: ['sea', 'air'], niches: ['filterer', 'ambusher'], covering: 'gel', biomes: ['open sea', 'deep', 'sky'], trophic: 1.5, airNeeds: 2.5 },
   abyssarch: { domains: ['sea'], niches: ['filterer', 'hunter'], covering: 'slick', biomes: ['deep', 'open sea'], trophic: 2 },
-  stalker: { domains: ['land'], niches: ['hunter'], covering: 'hide', biomes: ['plain', 'forest'], trophic: 2 }
+  // A placeholder used in tests; a biosphere includes it only when asked by name.
+  stalker: { domains: ['land'], niches: ['hunter'], covering: 'hide', biomes: ['plain', 'forest'], trophic: 2, placeholder: true }
 }
 
 const FROM_MEDIUM = { land: ['land'], sea: ['sea'], air: ['air'], amphibious: ['amphibious'], burrower: ['burrower', 'land'] }
@@ -32,7 +33,8 @@ export function ecologyOf(clade) {
     covering: e.covering ?? clade.covering ?? 'hide',
     biomes: e.biomes ?? [],
     trophic: e.trophic ?? 1,
-    airNeeds: e.airNeeds ?? 0
+    airNeeds: e.airNeeds ?? 0,
+    placeholder: !!e.placeholder
   }
 }
 
