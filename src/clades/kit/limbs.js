@@ -75,7 +75,8 @@ const fit = (k, v) => v === undefined ? v : clamp(v, ...LIMB_RANGES[k])
  * @param {import('../../core/plan.js').PlanBuilder} b
  * @param {object} body  the result of torso()
  * @param {object} o  type (see LIMBS), side (+1 left, -1 right), at ('fore', 'hind', 'mid' or a girdle t),
- *   thick, crouch, splay, yaw, reach (free limbs, in body lengths), muscle, knobs, foot (a foot type,
+ *   thick, crouch, splay, yaw, reach (free limbs, in body lengths), muscle, knobs, segments (length
+ *   multipliers for the upper, middle and lower bones, 0.5 to 1.8), foot (a foot type,
  *   { type, ... } or false), name, order, root ({ pos, t } to override the girdle)
  * @returns {object} { chain, points, joints, foot, marks }
  */
@@ -89,7 +90,9 @@ export function limb(b, body, o = {}, ctx = {}) {
   const crouch = fit('crouch', o.crouch) ?? (1 - upright) * 0.5, splay = fit('splay', o.splay) ?? 0.2
   const muscle = fit('muscle', o.muscle) ?? 1
   if (type === 'tentacle') return tentacle(b, body, { ...o, s, root, name, L, thick, where }, ctx)
-  const segs = (spec[where] ?? spec.hind ?? spec.fore).map(g => ({ ...g, d: g.d.slice() }))
+  // segment proportions: [upper, middle, lower...] multipliers, each kept inside a safe range;
+  // the last value carries on to any further segments (the foot)
+  const prop = o.segments ?? [1], segs = (spec[where] ?? spec.hind ?? spec.fore).map((g, i) => ({ ...g, d: g.d.slice(), l: g.l * clamp(prop[Math.min(i, prop.length - 1)] ?? 1, 0.5, 1.8) }))
   const free = spec.free?.[where], grounded = o.grounded ?? !free, role = o.role ?? (grounded ? 'leg' : spec.role ?? 'arm')
   const yaw = fit('yaw', o.yaw) ?? spec.yaw?.[where] ?? 0
   const bulk = ['stilt', 'shell'].includes(spec.dress) ? 1 : body.bulk?.[where === 'fore' ? 'fore' : 'hind'] ?? 1
@@ -164,7 +167,8 @@ export function limb(b, body, o = {}, ctx = {}) {
   if (dress && build === 'field' && muscle > 0) dress(b, body, out, muscle, ctx)
   if (build === 'field' && ['mammal', 'reptile', 'stilt'].includes(spec.dress)) joints(b, out, ctx)
   const ft = o.foot === undefined ? (where === 'hind' && spec.hindFoot) || spec.foot : o.foot
-  if (ft) out.foot = makeFoot(b, out, typeof ft === 'string' ? { type: ft } : ft, ctx)
+  const own = (where === 'hind' && spec.hindFoot) || spec.foot
+  if (ft) out.foot = makeFoot(b, out, typeof ft === 'string' ? { type: ft } : { type: own || 'clawed', ...ft }, ctx)
   else if (grounded) b.foot(chain, { radius: endR, kind: 'point' })
   return out
 }
@@ -220,6 +224,8 @@ const DRESS = {
       // hamstrings: the rear curve from the seat bone to behind the stifle
       const seat = [hip[0] * 0.6, crest[1] - 0.06 * L, hip[2] - 0.17 * L]
       slab(b, chain, seat, mad(mad(knee, sh.d, 0.12 * sh.l), sh.front, -0.03 * L), { wide: 0.06 * R * m, thick: 0.065 * R * m, face: [s, 0, -0.4], blend: 0.045 * L })
+      // the knee sits near the front of the leg: the heads of the calf fill in behind it
+      belly(b, chain, mad(mad(knee, sh.front, -0.045 * R), sh.d, 0.02 * L), norm(add(th.d, sh.d)), sh.front, [0.042 * R * m, 0.04 * R * m, 0.07 * R], 0.03 * L)
       // quadriceps over the front of the femur to the kneecap
       belly(b, chain, mad(mix(hip, knee, 0.55), th.front, 0.045 * R), th.d, th.front, [0.05 * R * m, 0.05 * R * m, th.l * 0.34], 0.035 * L)
       // calf and the tendon that stands off the shin to the point of the hock

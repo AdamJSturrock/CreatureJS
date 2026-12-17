@@ -28,7 +28,8 @@ export const FOOT_RANGES = { toes: [1, 6], spread: [0, 2], toe: [0.6, 1.6], claw
  * Put a foot on the end of a limb and register it as a contact.
  * @param {import('../../core/plan.js').PlanBuilder} b
  * @param {object} leg  the result of limb(): { chain, points, dirs, s, L, R }
- * @param {object} o  type (see FEET), toes, spread, toe (toe length), claw, curve, size, chains (toes as chains)
+ * @param {object} o  type (see FEET), toes, spread, toe (toe length), claw, curve, size, clawK and spreadK
+ *   (multipliers on the type's own claw and spread)
  * @returns {object} { radius, kind, toes: [{ base, tip, dir, chain? }] }
  */
 export function foot(b, leg, o = {}, ctx = {}) {
@@ -36,6 +37,9 @@ export function foot(b, leg, o = {}, ctx = {}) {
   if (!base) throw new RangeError(`Unknown foot "${type}". Known: ${Object.keys(FEET).join(', ')}`)
   const p = { ...base }
   for (const k in o) if (o[k] !== undefined) p[k] = FOOT_RANGES[k] ? clamp(o[k], ...FOOT_RANGES[k]) : o[k]
+  // multipliers on the type's own claws and spread, as limbOptions() gives them
+  if (p.claw !== undefined) p.claw = clamp(p.claw * (o.clawK ?? 1), ...FOOT_RANGES.claw)
+  if (p.spread !== undefined) p.spread = clamp(p.spread * (o.spreadK ?? 1), ...FOOT_RANGES.spread)
   const { chain, points, s, L } = leg, n = points.length - 1
   const tip = points[n], ball = points[n - 1], size = p.size ?? 1
   const r = chain.radiusAt(1) * size, fwd = norm([tip[0] - ball[0], 0, tip[2] - ball[2]])

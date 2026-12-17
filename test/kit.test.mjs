@@ -164,3 +164,30 @@ test('forms() dresses hand-built limbs and leaves kit limbs alone', () => {
   assert.equal(owned(kitLeg.id), kitBefore, 'kit limbs are already dressed')
   assert.ok(owned(leg.id) > 0)
 })
+
+test('the shared limb genes: any genome stands, proportions move as designed, knees sit forward', async () => {
+  const { readGene } = await import('../src/genome/genome.js')
+  const { Rng } = await import('../src/core/rng.js')
+  const defs = kit.limbGenes({ pairs: ['fore', 'hind'] }), rng = new Rng(7)
+  const make = (values, done = true) => {
+    const g = id => readGene(defs[id], values[id] ?? 0.5), b = new PlanBuilder()
+    const fore = kit.limbOptions(g, 'fore'), hind = kit.limbOptions(g, 'hind')
+    const o = kit.build(b, { fore: { type: 'digitigrade', ...fore }, hind: { type: 'digitigrade', ...hind }, legs: 0.85 * hind.length }, ctx)
+    return { b, o, plan: done ? b.finish({ size: 2 }) : null }
+  }
+  for (let i = 0; i < 12; i++) {
+    const values = Object.fromEntries(Object.keys(defs).map(k => [k, rng.next()]))
+    const { plan } = make(values)
+    assert.ok(finite(plan), `genome ${i}`)
+    const floor = Math.min(...plan.contacts.map(c => plan.joints[c.joint].pos[1] - c.radius))
+    assert.ok(Math.abs(floor) < 1e-6 && plan.contacts.length === 4, `genome ${i} stands`)
+  }
+  // the lower bones carry the variety: long feet against short ones
+  const ratio = v => { const leg = make({ 'limbs.lower': v }).o.hind[0].points, l = k => Math.hypot(...leg[k + 1].map((x, j) => x - leg[k][j])); return l(2) / l(0) }
+  assert.ok(ratio(1) > ratio(0) * 1.6, 'lower bones lengthen')
+  // the stifle sits towards the front of the leg: more flesh behind it than in front
+  // measured on the unfinished plan, in builder units
+  const { b, o } = make({}, false), hind = o.hind[0], knee = hind.points[1], front = [0, 0, 1]
+  const reach = dir => { let k = 0; while (k < 0.5 && kit.depthAt(b, [hind.chain], knee.map((x, j) => x + dir[j] * k)) < 0) k += 0.002; return k }
+  assert.ok(reach([0, 0, -1]) > reach(front) * 1.8, `behind ${reach([0, 0, -1]).toFixed(3)} vs front ${reach(front).toFixed(3)}`)
+})

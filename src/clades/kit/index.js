@@ -8,6 +8,7 @@ export { tail, TAILS, TAIL_TYPES, TAIL_RANGES } from './tails.js'
 export { horns, crest, spines, sail, plates, throatSac, dewlap, mane, ruff, glow, dress, HORN_SETS, ORNAMENTS } from './ornaments.js'
 export { slab, belly, fold, hollow, ruck, skinHit, depthAt, side } from './shape.js'
 export { forms, heroCell } from './forms.js'
+export { limbGenes, limbOptions } from './genes.js'
 
 import { limb, webs } from './limbs.js'
 import { torso } from './torso.js'
