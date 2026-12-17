@@ -92,9 +92,9 @@ export default defineClade({
     b.mass({ on: spine, at: sp(0.6, 0.63 + rise * 0.1), r: [0.33 * B, 0.33 + rise * 0.05, 0.3 * SL], rot: qEuler(0.12, 0, 0), blend: 0.1 })
     b.mass({ on: spine, at: sp(0.5, 0.8 + rise * 0.15), r: [0.21 * B, 0.16 + rise * 0.05, 0.3 * SL], rot: qEuler(-0.12, 0, 0), blend: 0.12 })
     // barrel, widest high on the ribs, a narrower belly hanging below; rump and chest
-    b.mass({ on: spine, at: sp(0.3, 0.58), r: [0.3 * B, 0.2, 0.34 * SL], rot: qEuler(-0.15, 0, 0), blend: 0.12 })
+    b.mass({ on: spine, at: sp(0.32, 0.6), r: [0.28 * B, 0.2, 0.32 * SL], rot: qEuler(-0.18, 0, 0), blend: 0.12 })
     b.mass({ on: spine, at: sp(0.3, 0.45 - (sag - 1) * 0.06), r: [0.22 * B, 0.15 + (sag - 1) * 0.05, 0.3 * SL], blend: 0.12 })
-    b.mass({ on: spine, at: sp(-0.03, 0.5), r: [0.23 * B, 0.19, 0.2 * SL], rot: qEuler(-0.25, 0, 0), blend: 0.1 })
+    b.mass({ on: spine, at: sp(-0.03, 0.5), r: [0.21 * B, 0.18, 0.19 * SL], rot: qEuler(-0.25, 0, 0), blend: 0.1 })
     b.mass({ on: spine, at: sp(0.8, 0.46), r: [0.15 * B, 0.2, 0.13], blend: 0.08 })
     b.pair(s => {
       b.mass({ on: spine, at: [s * 0.18 * B, Y(0.64), 0.02 * SL], r: [0.05, 0.045, 0.06], blend: 0.05 })
@@ -148,17 +148,17 @@ export default defineClade({
       b.carve({ on: head, shape: 'crease', at: P(s * 0.44, -0.05, 0.54), to: P(s * 0.42, -0.06, 0.86), r: 0.03 * HL, depth: 0.02 * HL })
     })
 
-    // jowls: vertical pleated curtains hanging from the cheeks past the jaw
+    // jowls: separate hanging pleats in an accordion, each one a heavy roll of skin
     const JW = g('jowls.size')
     b.pair(s => {
       const n = 5
       for (let i = 0; i < n; i++) {
-        const f = i / (n - 1), z = lerp(0.14, 0.84, f), x = lerp(0.52, 0.42, f) * (0.92 + JW * 0.08)
-        const low = -0.5 - JW * 0.62 * Math.sin((0.18 + f * 0.6) * Math.PI)
-        b.mass({ on: head, shape: 'capsule', at: P(s * x, -0.06, z - 0.04), to: P(s * x * 0.9, low, z + 0.06), r: [0.1 * HL, 0.125 * HL], blend: 0.045 * HL })
-        if (i) b.carve({ on: head, shape: 'crease', at: P(s * (x + 0.08), -0.06, z - 0.12), to: P(s * (x + 0.04), low + 0.1, z - 0.03), r: 0.06 * HL, depth: 0.05 * HL * FD })
+        const f = i / (n - 1), z = lerp(0.12, 0.86, f), x = (lerp(0.54, 0.42, f) + (i % 2 ? -0.05 : 0.03)) * (0.92 + JW * 0.08)
+        const low = -0.48 - JW * 0.62 * Math.sin((0.18 + f * 0.6) * Math.PI) + (i % 2 ? 0.08 : 0)
+        b.mass({ on: head, shape: 'capsule', at: P(s * x, -0.04, z - 0.04), to: P(s * x * 0.94, low, z + 0.07), r: [0.075 * HL, 0.1 * HL], blend: 0.03 * HL })
+        if (i) b.carve({ on: head, shape: 'crease', at: P(s * (x + 0.1), -0.02, z - 0.13), to: P(s * (x + 0.06), low + 0.12, z - 0.05), r: 0.05 * HL, depth: 0.05 * HL * FD })
       }
-      b.mass({ on: head, at: P(s * 0.32, -0.36 - JW * 0.18, 0.48), r: [0.2 * HL, 0.4 * HL * JW, 0.34 * HL], blend: 0.1 * HL })
+      b.mass({ on: head, at: P(s * 0.3, -0.34 - JW * 0.16, 0.48), r: [0.18 * HL, 0.36 * HL * JW, 0.32 * HL], blend: 0.08 * HL })
     })
 
     // jaw: small and hidden behind the jowls, modelled barely open
@@ -194,16 +194,16 @@ export default defineClade({
       b.part('tusk', { on: head, at, dir: V(s * 0.35, -0.5, 0.8), bend: V(0, 1, 0.2), length: (0.4 + TU * 0.7) * HL, radius: (0.07 + TU * 0.05) * HL, curve: 0.9, fork: TU > 0.55, forkAt: 0.7, forkSpread: 0.45 })
     })
 
-    // ---- throat: a curtain of pleats hanging between the head and the chest
-    const DW = g('dewlap.size'), throatTop = sk[1] - 0.1, throatLow = Y(0.32 - DW * 0.13)
-    b.mass({ on: neck, at: [0, lerp(throatTop, throatLow, 0.45), sk[2] - 0.07], r: [0.15 * B, (throatTop - throatLow) * 0.55, 0.13], blend: 0.1 })
+    // ---- throat: a curtain of pleats hanging between the head and the chest, down between the forelegs
+    const DW = g('dewlap.size'), throatTop = sk[1] - 0.08, throatLow = Y(0.3 - DW * 0.12)
+    b.mass({ on: neck, at: [0, lerp(throatTop, throatLow, 0.45), sk[2] - 0.08], r: [0.17 * B, (throatTop - throatLow) * 0.55, 0.12], blend: 0.1 })
     {
-      const n = 7
+      const n = 8
       for (let i = 0; i < n; i++) {
-        const f = i / (n - 1) - 0.5, x = f * 0.3 * B, z = sk[2] + 0.02 - Math.abs(f) * 0.16
-        const low = throatLow + Math.abs(f) * 0.1 + (rng.next() - 0.5) * 0.03
-        b.mass({ on: neck, shape: 'capsule', at: [x * 0.9, throatTop, z - 0.03], to: [x, low, z], r: [0.04, 0.05], blend: 0.03 })
-        if (i) b.carve({ on: neck, shape: 'crease', at: [x - 0.032 * B, throatTop, z + 0.02], to: [x - 0.032 * B, low + 0.04, z + 0.05], r: 0.022, depth: 0.016 * FD })
+        const f = i / (n - 1) - 0.5, x = f * 0.36 * B, z = sk[2] + 0.04 - f * f * 0.5 + (i % 2 ? -0.025 : 0)
+        const low = throatLow + f * f * 0.3 + (i % 2 ? 0.05 : 0) + (rng.next() - 0.5) * 0.03
+        b.mass({ on: neck, shape: 'capsule', at: [x * 0.85, throatTop, z - 0.05], to: [x, low, z], r: [0.035, 0.045], blend: 0.02 })
+        if (i) b.carve({ on: neck, shape: 'crease', at: [x - 0.026 * B, throatTop, z - 0.01], to: [x - 0.026 * B, low + 0.05, z + 0.04], r: 0.022, depth: 0.02 * FD })
       }
     }
 
@@ -216,9 +216,9 @@ export default defineClade({
       const fl = b.chain({ name: 'fore' + n, role: 'leg', on: spine, at: 0.86, points: fore, radius: [0.18, 0.15, 0.13, 0.105].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(fore), order: 0 })
       const hl = b.chain({ name: 'hind' + n, role: 'leg', on: spine, at: 0.2, points: hind, radius: [0.16, 0.13, 0.112, 0.095].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(hind), order: 1 })
       // upper arm: the deltoid cap and the triceps filling the angle back to the elbow
-      belly(b, fl, [s * 0.33 * B, Y(0.52), foreZ + 0.04], [s * 0.15, -1, 0.1], [0, 0, 1], [0.08 * thick, 0.09 * thick, 0.14], 0.07)
+      belly(b, fl, [s * 0.32 * B, Y(0.56), foreZ + 0.03], [s * 0.15, -1, 0.1], [0, 0, 1], [0.07 * thick, 0.08 * thick, 0.13], 0.07)
       slab(b, fl, [s * 0.26 * B, Y(0.66), foreZ - 0.15], [s * fw, 0.46 * LL, foreZ - 0.1], { wide: 0.11 * thick, thick: 0.09 * thick, face: [s, 0, -0.5], blend: 0.06 })
-      b.mass({ on: fl, at: [s * fw * 1.03, 0.43 * LL, foreZ - 0.14 * thick], r: [0.065, 0.075, 0.06].map(r => r * thick), blend: 0.035 })
+      b.mass({ on: fl, at: [s * fw * 1.03, 0.43 * LL, foreZ - 0.15 * thick], r: [0.07, 0.08, 0.07].map(r => r * thick), blend: 0.03 })
       // forearm: flat in front, the flexors swelling behind, a wrist that narrows before the pad
       b.mass({ on: fl, at: [s * fw, 0.32 * LL, foreZ - 0.06 * thick], r: [0.115 * thick, 0.1 * LL, 0.09 * thick], blend: 0.05 })
       // thigh: a deep slab from the hip crest to the stifle, and the hamstrings behind
@@ -238,14 +238,19 @@ export default defineClade({
       }
     })
 
-    // ---- folds on the trunk: behind the shoulder, before the thigh, under the belly
+    // ---- folds on the trunk: behind the shoulder, sagging across the flank, before the thigh, under the belly
     b.pair(s => {
-      fold(b, spine, [spine], [[0, Y(0.8 + rise * 0.1), 0.42 * SL], [0, Y(0.58), 0.44 * SL], [0, Y(0.36), 0.52 * SL]], [s, 0.1, 0], { width: 0.035, depth: 0.018 * FD })
-      fold(b, spine, [spine], [[0, Y(0.72), 0.36 * SL], [0, Y(0.5), 0.38 * SL], [0, Y(0.3), 0.44 * SL]], [s, 0, 0], { width: 0.025, depth: 0.01 * FD })
-      fold(b, spine, [spine], [[0, Y(0.66), 0.12 * SL], [0, Y(0.45), 0.14 * SL], [0, Y(0.28), 0.18 * SL]], [s, 0, 0.1], { width: 0.03, depth: 0.012 * FD })
+      const out = [s, 0.1, 0]
+      fold(b, spine, [spine], [[0, Y(0.92 + rise * 0.12), 0.44 * SL], [0, Y(0.66), 0.45 * SL], [0, Y(0.46), 0.5 * SL], [0, Y(0.34), 0.58 * SL]], out, { width: 0.055, depth: 0.03 * FD })
+      fold(b, spine, [spine], [[0, Y(0.76), 0.33 * SL], [0, Y(0.55), 0.34 * SL], [0, Y(0.38), 0.4 * SL]], out, { width: 0.04, depth: 0.018 * FD })
       for (let i = 0; i < 3; i++) {
-        const z = (0.12 + i * 0.13) * SL
-        fold(b, spine, [spine], [[0, Y(0.36), z], [0, Y(0.26), z + 0.02], [0, Y(0.2), z + 0.03]], [[s, 0, 0], [s, -0.6, 0], [s * 0.3, -1, 0]], { width: 0.025, depth: 0.01 * FD })
+        const z = (0.08 + i * 0.12) * SL, y = 0.44 + i * 0.03
+        fold(b, spine, [spine], [[0, Y(y + 0.1), z - 0.06], [0, Y(y), z + 0.04], [0, Y(y - 0.08), z + 0.14]], [[s, 0.2, 0], [s, 0, 0], [s, -0.5, 0]], { width: 0.04, depth: 0.02 * FD })
+      }
+      fold(b, spine, [spine], [[0, Y(0.7), 0.1 * SL], [0, Y(0.52), 0.12 * SL], [0, Y(0.36), 0.17 * SL]], [s, 0, 0.15], { width: 0.05, depth: 0.025 * FD })
+      for (let i = 0; i < 3; i++) {
+        const z = (0.16 + i * 0.13) * SL
+        fold(b, spine, [spine], [[0, Y(0.4), z], [0, Y(0.32), z + 0.02], [0, Y(0.26), z + 0.03]], [[s, 0, 0], [s, -0.6, 0], [s * 0.3, -1, 0]], { width: 0.035, depth: 0.018 * FD })
       }
     })
 
@@ -317,8 +322,8 @@ export default defineClade({
 
 // Painted schemes, one per archetype. The stonebellow matches the reference painting.
 const SKINS = {
-  stonebellow: { glow: 0xa85418, pattern: { kind: 'reticulated', coverage: 0.35, size: 0.32, color: 'mark2', invert: true },
-    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#968b7f', limb: '#433c36', extremity: '#36302b', hard: '#6e604f', hardTip: '#a8936f', inner: '#a85a4c', mark: '#2c2723', mark2: '#7b7166', callus: '#776d62', iris: '#b8702a', sclera: '#2e2622', membrane: '#b88a52', dust: '#6e665c' } },
+  stonebellow: { glow: 0xa85418, pattern: { kind: 'reticulated', coverage: 0.25, size: 0.55, color: 'mark2', invert: true },
+    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#5e5244', hardTip: '#8f7d62', inner: '#a85a4c', mark: '#2c2723', mark2: '#7b7166', callus: '#776d62', iris: '#b8702a', sclera: '#2e2622', membrane: '#b88a52', dust: '#5c554d' } },
   emberback: { glow: 0xb8380c, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.6, color: 'mark' },
     palette: { dorsal: '#2a2624', flank: '#36302c', ventral: '#6e625a', limb: '#2c2725', extremity: '#1f1b19', hard: '#4a3f38', hardTip: '#a8907a', inner: '#9a3b2c', mark: '#5a3424', mark2: '#4a413b', callus: '#5d544e', iris: '#e08a2a', sclera: '#2a201c' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.35, size: 0.7, color: 'mark' },
