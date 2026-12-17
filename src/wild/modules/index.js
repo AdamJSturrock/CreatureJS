@@ -20,6 +20,9 @@
 //       style: ['flat', 'keeled'],  a choice (or { pick: [...] })
 //     },
 //     why: 'it ploughs soft ground for roots',   optional one line for fieldGuide, or why(design, params)
+//     excludes: ['horned', 'brow-ridge'],        optional ids or tags this module never shares an animal with
+//                                               (either side's list is enough). fits() also sees the modules
+//                                               chosen so far in design.modules, in slot order
 //     grow(b, parts, design, ctx) { ... }        build it (below)
 //   })
 //
@@ -86,6 +89,7 @@ export function defineModule(m) {
   }
   if (MODULES.has(m.id) && MODULES.get(m.id) !== m) throw new Error(`${where}: id is taken`)
   if (m.fills && !(Array.isArray(m.fills) && m.fills.every(f => SLOTS.includes(f)))) throw new TypeError(`${where}: fills must be a list of slots`)
+  if (m.excludes && !(Array.isArray(m.excludes) && m.excludes.every(x => typeof x === 'string'))) throw new TypeError(`${where}: excludes must be a list of module ids or tags`)
   const out = Object.freeze({ tags: [], params: {}, ...(m.slot === 'whole' && !m.fills ? { fills: BODY } : {}), ...m })
   MODULES.set(m.id, out)
   return out

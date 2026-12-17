@@ -337,11 +337,13 @@ function tailOf(A, L, shape, hero, pace, why) {
   const type = choose(A, domain === 'marsh' ? { paddle: 0.7, rudder: 0.3 } : plan === 'biped' ? { rudder: 0.75, whip: 0.25 }
     : pace === 'heavy' ? { club: 0.35, whip: 0.4, rudder: 0.25 }
     : { whip: 0.35, rudder: 0.2, plume: size < 0.7 ? 0.3 : 0.1, prehensile: size < 0.7 ? 0.15 : 0.04, club: 0.1, split: 0.06 })
+  // Allen's rule: cold animals carry short tails, necks and ears that lose little heat
+  const chill = HOMES[L.home].heat < 0.2 ? 0.75 : 1
   if (hero === 'tail') return { type, length: A.range(0.55, 1.05) * 1.7 }
   if (plan === 'biped') why.tail = 'a long tail balances it over its hips'
   if (type === 'club') why.tail = 'a clubbed tail swings at attackers'
   if (type === 'prehensile') why.tail = 'it hangs and steadies itself by its tail'
-  return { type, length: A.range(0.55, 1.05) * (hero === 'tail' ? 1.7 : plan === 'biped' ? 1.3 : 1) }
+  return { type, length: A.range(0.55, 1.05) * (plan === 'biped' ? 1.3 : chill) }
 }
 
 function ornamentsOf(O, L, shape, hero, why) {
@@ -362,8 +364,13 @@ function skinOf(C, L, shape, hero, why, wish) {
     : plan === 'bell' ? 'gel' : plan === 'radial' ? (domain === 'sea' ? 'gel' : 'slick')
     : domain === 'sea' ? choose(C, { slick: 0.6, scale: 0.3, gel: H.light < 0.15 ? 0.5 : 0.05 })
     : domain === 'marsh' ? 'slick'
-    : choose(C, { hide: big ? 0.65 : 0.22, scale: H.heat > 0.6 ? 0.45 : 0.2, fur: H.heat < 0.6 && !big && plan !== 'serpent' ? 0.5 : 0.03, feather: plan === 'flier' && shape.form !== 'membrane' ? 0.4 : plan === 'biped' ? 0.12 : 0.03, plate: defend === 'armour' ? 0.4 : 0.03 }))
-  if (covering === 'fur' && H.heat < 0.2) why.skin = 'thick fur against the cold'
+    // traits that go together: armour wears plates or scales, cold wears fur, heat never does
+    : choose(C, {
+      hide: big ? 0.65 : 0.22, scale: (H.heat > 0.6 ? 0.45 : 0.2) + (defend === 'armour' ? 0.6 : 0),
+      fur: H.heat > 0.8 || plan === 'serpent' ? 0 : H.heat < 0.2 ? 1.6 : H.heat < 0.6 && !big ? 0.5 : 0.03,
+      feather: plan === 'flier' && shape.form !== 'membrane' ? 0.4 : plan === 'biped' ? 0.12 : 0.03, plate: defend === 'armour' ? 1 : 0.03 }))
+  if (covering === 'fur' && H.heat < 0.2) why.skin = 'thick fur and short extremities against the cold'
+  else if ((covering === 'plate' || covering === 'scale') && defend === 'armour') why.skin = `${covering === 'plate' ? 'bony plates' : 'heavy scales'} turn teeth`
   const scheme = defend === 'warning' && C.chance(0.6) ? 'warning' : C.pick(H.schemes)
   if (scheme === 'warning') why.colour = 'bright colours warn that it is poisonous'
   else if (defend === 'camouflage') why.colour = `coloured like the ${H.about.replace(/^(the|open|closed|hot|warm|frozen) /, '')} it hides in`
@@ -374,11 +381,20 @@ function skinOf(C, L, shape, hero, why, wish) {
 
 // Modules from the registry for the slots this design leaves open, chosen by how well they fit.
 function chooseModules(r, design) {
-  const out = [], take = (slot, odds) => {
+  // Modules know about each other: each fits() sees the modules chosen before it in design.modules,
+  // and a module never joins one it excludes or that excludes it (by id or tag).
+  const out = [], seen = () => ({ ...design, modules: out })
+  const clash = m => out.some(u => {
+    const o = MODULES.get(u.id)
+    return o && ((m.excludes ?? []).some(x => x === o.id || o.tags.includes(x)) || (o.excludes ?? []).some(x => x === m.id || m.tags.includes(x)))
+  })
+  const exclude = slot => modulesFor(slot).filter(clash).map(m => m.id)
+  const take = (slot, odds) => {
     // a module made for exactly this kind of animal is always used; weaker fits only sometimes
-    const sure = modulesFor(slot).some(m => fitOf(m, design) >= 0.8)
+    const now = seen(), skip = exclude(slot)
+    const sure = modulesFor(slot).some(m => !skip.includes(m.id) && fitOf(m, now) >= 0.8)
     if (!r.fork(slot).chance(odds) && !sure) return
-    const m = pickModule(slot, design, r.fork(slot + '/pick'), sure ? { floor: 0.8 } : {})
+    const m = pickModule(slot, now, r.fork(slot + '/pick'), { exclude: skip, ...(sure ? { floor: 0.8 } : {}) })
     if (m) out.push({ slot, id: m.id, params: rollParams(m, r.fork(slot + '/params')) })
   }
   take('whole', 0.5)
@@ -387,9 +403,9 @@ function chooseModules(r, design) {
   for (const slot of ['torso', 'head', 'tail', 'limb', 'foot', 'covering']) if (!filled.has(slot)) take(slot, 0.45)
   // armour, crests and organs are loud: one at most, and it becomes the animal's hero
   const loud = ['armour', 'crest', 'organ'], pickLoud = r.fork('loud')
-  const first = pickLoud.int(0, loud.length - 1), sure = loud.some(slot => modulesFor(slot).some(m => fitOf(m, design) >= 0.8))
+  const first = pickLoud.int(0, loud.length - 1), sure = loud.some(slot => modulesFor(slot).some(m => !clash(m) && fitOf(m, seen()) >= 0.8))
   if (pickLoud.chance(0.4) || sure) for (const slot of [...loud.slice(first), ...loud.slice(0, first)]) {
-    const m = pickModule(slot, design, r.fork(slot + '/pick'), { floor: sure ? 0.8 : 0.3 })
+    const m = pickModule(slot, seen(), r.fork(slot + '/pick'), { floor: sure ? 0.8 : 0.3, exclude: exclude(slot) })
     if (m) { out.push({ slot, id: m.id, params: rollParams(m, r.fork(slot + '/params')), hero: true }); break }
   }
   return out
