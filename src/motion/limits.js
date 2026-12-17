@@ -44,22 +44,32 @@ export function clampRotation(q, limit, bone = [0, 0, 1]) {
   return qNorm(qMul(limitAngle(swing, max), t))
 }
 
-/** The limits layer. */
-export function createLimits(m) {
-  const { joints } = m.plan, skip = m.solved ?? new Set(), list = []
-  for (const j of joints) {
-    if (!j.limit || skip.has(j.id)) continue
+/** Limit entries { j, limit, bone } for the joints in `ids` that have a limit. */
+export function limitsFor(plan, ids) {
+  const { joints } = plan, list = []
+  for (const id of ids) {
+    const j = joints[id]
+    // the root joint's rotation is the attitude of the whole body, not a joint of it
+    if (!j.limit || j.parent < 0) continue
     const child = joints.find(c => c.parent === j.id && c.chain === j.chain)
     const bone = child ? norm(sub(child.pos, j.pos)) : j.parent >= 0 ? norm(sub(j.pos, joints[j.parent].pos)) : [0, 0, 1]
     list.push({ j: j.id, limit: j.limit, bone })
   }
-  if (!list.length) return null
-  const pose = m.pose
-  return {
-    name: 'limits',
-    update() {
-      for (const { j, limit, bone } of list) pose.set(j, clampRotation(pose.get(j), limit, bone))
-    }
-  }
+  return list
 }
 
+/** Clamp every listed joint of a pose to its limit. */
+export function applyLimits(pose, list) {
+  for (const { j, limit, bone } of list) pose.set(j, clampRotation(pose.get(j), limit, bone))
+}
+
+/**
+ * The limits layer. Joints the leg IK solves, and the joints the legs hang from
+ * (which the feet layer clamps before it solves), are left alone here.
+ */
+export function createLimits(m) {
+  const skip = m.solved ?? new Set()
+  const list = limitsFor(m.plan, m.plan.joints.map(j => j.id).filter(id => !skip.has(id)))
+  if (!list.length) return null
+  return { name: 'limits', update() { applyLimits(m.pose, list) } }
+}

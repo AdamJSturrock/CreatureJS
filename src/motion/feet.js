@@ -11,6 +11,7 @@
 
 import { clamp, lerp, smooth, add, scale, qAxis, qMul, qFromTo, qRotate, qNorm, qSlerp } from '../core/math.js'
 import { solveLimb } from './ik.js'
+import { limitsFor, applyLimits } from './limits.js'
 
 const minJerk = t => { t = clamp(t); return t * t * t * (10 - 15 * t + 6 * t * t) }
 const yawRot = (h, v) => { const c = Math.cos(h), s = Math.sin(h); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c] }
@@ -187,10 +188,14 @@ export function createFeet(m) {
   const { legs } = g.analysis, solved = m.solved ??= new Set()
   for (const l of legs) for (const j of l.joints) solved.add(j)
   const above = m.pose.path(...legs.map(l => m.plan.joints[l.joints[0]].parent))
+  // the body the legs hang from is limited before the legs are solved, so nothing moves a hip afterwards
+  const early = limitsFor(m.plan, above)
+  for (const j of above) solved.add(j)
   return {
     name: 'feet', slack: true,
     update() {
       const pose = m.pose, feet = g.footing.feet, slack = clamp(m.state.slack ?? 0)
+      applyLimits(pose, early)
       pose.fkList(above)
       for (let i = 0; i < legs.length; i++) {
         const l = legs[i], f = feet[i], loose = 1 - (1 - slack) * (1 - clamp(f.free))

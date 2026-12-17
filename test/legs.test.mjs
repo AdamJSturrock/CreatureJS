@@ -21,7 +21,7 @@ function hinges(points) {
 }
 
 function trunk(b, y, len = 0.8) {
-  const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, y, -len / 2], [0, y + 0.03, 0], [0, y + 0.05, len / 2]], radius: 0.14 })
+  const spine = b.chain({ name: 'spine', role: 'spine', joints: 4, points: [[0, y, -len / 2], [0, y + 0.03, 0], [0, y + 0.05, len / 2]], radius: 0.14, limits: [{ max: 0.02, twist: 0.02 }] })
   const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2, points: [[0, y + 0.05, len / 2], [0, y + 0.3, len / 2 + 0.2]], radius: 0.06 })
   b.chain({ name: 'head', role: 'head', on: neck, at: 1, points: [[0, y + 0.3, len / 2 + 0.2], [0, y + 0.3, len / 2 + 0.4]], radius: 0.07 })
   b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4, points: [[0, y, -len / 2], [0, y - 0.05, -len / 2 - 0.5]], radius: 0.05 })
@@ -92,8 +92,9 @@ export function stilt(size = 8) {
 
 function run(plan, { speed = 'walk', seconds = 4, turn = 0, dt = 1 / 60, each, env } = {}) {
   const m = new Motion(plan, env), v = typeof speed === 'string' ? m.gears[speed] : speed
+  let aim = 0
   for (let t = 0; t < seconds; t += dt) {
-    const h = m.state.heading + turn * dt
+    const h = aim += turn * dt
     m.update(dt, { velocity: v ? [Math.sin(h) * v, 0, Math.cos(h) * v] : [0, 0, 0], heading: v ? null : h })
     each?.(m, t)
   }
@@ -142,6 +143,18 @@ test('planted feet hold their stations: under 2 mm per metre of leg', () => {
       const d = drift(plan, { speed, seconds: 5 })
       assert.ok(d < 0.002, `${name} ${speed}: ${(d * 1000).toFixed(2)} mm/m`)
     }
+  }
+})
+
+test('feet stay planted while turning on hills, with a limited spine', () => {
+  const hills = (x, z) => {
+    const k = 2 * Math.PI / 4, h = 0.1 * Math.sin(x * k * 0.7 + 1) * Math.cos(z * k)
+    const dx = 0.1 * k * 0.7 * Math.cos(x * k * 0.7 + 1) * Math.cos(z * k), dz = -0.1 * k * Math.sin(x * k * 0.7 + 1) * Math.sin(z * k), n = [-dx, 1, -dz], l = Math.hypot(...n)
+    return { height: h, normal: n.map(v => v / l) }
+  }
+  for (const [name, plan] of [['biped', biped()], ['quadruped', quadruped()], ['octopod', octopod()]]) {
+    const d = drift(plan, { speed: 'walk', seconds: 5, turn: 0.5, env: { ground: hills } })
+    assert.ok(d < 0.002, `${name}: ${(d * 1000).toFixed(2)} mm/m`)
   }
 })
 
