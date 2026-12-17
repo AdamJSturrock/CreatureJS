@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// Drive the Studio in real Chrome: load, click, drag, type, and take screenshots.
+//   node studio/check.mjs --out ~/xeno/out/studio --steps load,evolve,phone
+// Run it under the GPU slot on shared machines. three is served from node_modules
+// in place of the CDN, so it runs offline and fast.
+import http from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { extname, join, normalize, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const args = {}
+for (let i = 2; i < process.argv.length; i++) {
+  const k = process.argv[i].replace(/^--/, ''), v = process.argv[i + 1]
+  if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++ }
+}
+const out = resolve(String(args.out ?? '/tmp/studio-check'))
+const steps = String(args.steps ?? 'load').split(',')
+const hash = args.hash ? '#' + args.hash : ''
+await mkdir(out, { recursive: true })
+
+const MIME = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x')
+  const file = normalize(join(root, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)))
+  if (!file.startsWith(root)) { res.writeHead(403); res.end(); return }
+  try { const body = await readFile(file); res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }); res.end(body) }
+  catch { res.writeHead(404); res.end() }
+})
+await new Promise(r => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}/`
+
+const browser = await chromium.launch({
+  channel: 'chrome', headless: !args.headed,
+  args: ['--use-angle=metal', '--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-features=WebGPU', '--disable-gpu-sandbox']
+})
+const errors = [], log = []
+const report = {}
+async function page(viewport, opts = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: opts.dpr ?? 1, hasTouch: !!opts.touch, isMobile: !!opts.touch, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' })
+  await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@0\.187\.0\/(.*)$/, async route => {
+    const rel = route.request().url().replace(/^.*three@0\.187\.0\//, '')
+    try { await route.fulfill({ body: await readFile(join(root, 'node_modules/three', rel)), contentType: 'text/javascript' }) } catch { await route.fulfill({ status: 404 }) }
+  })
+  if (args.offline) await ctx.route(/fonts|fontsource/, r => r.fulfill({ body: '', contentType: 'text/css' }))
+  const p = await ctx.newPage()
+  p.on('console', m => { const t = m.text(); if (m.type() === 'error') errors.push(t); else if (args.verbose || m.type() === 'warning') log.push(m.type() + ': ' + t) })
+  p.on('pageerror', e => errors.push(String(e.stack ?? e)))
+  p.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) errors.push(`HTTP ${r.status()} ${r.url()}`) })
+  await p.goto(base + (opts.query ?? '') + (opts.hash ?? hash))
+  await p.waitForFunction(() => window.studio?.creature || document.querySelector('#fail:not([hidden])'), null, { timeout: 60000 })
+  const failed = await p.evaluate(() => !document.querySelector('#fail').hidden && document.querySelector('#fail').textContent)
+  if (failed) throw new Error('Studio failed: ' + failed)
+  return p
+}
+const shot = async (p, name) => { const f = join(out, name + '.png'); await p.screenshot({ path: f }); console.log('wrote', f); return f }
+const settle = (p, ms) => p.waitForTimeout(ms)
+const stats = p => p.evaluate(() => ({ fps: Math.round(studio.stats.fps), name: document.querySelector('#name').textContent, genome: studio.genome.clade + '/' + studio.genome.seed, tris: studio.stats.build.triangles, quality: studio.stats.build.quality, ms: studio.stats.build.ms, motionMs: +studio.stats.motionMs.toFixed(3), backend: studio.stage.backend, material: studio.creature.materialKind }))
+
+// Screen position of a body part, from the creature's hit capsules.
+const partXY = (p, role) => p.evaluate(role => {
+  const c = studio.creature, cam = studio.stage.camera, V = studio.THREE.Vector3
+  const h = c.worldHitVolumes().filter(v => v.role === role).sort((a, b) => b.radius - a.radius)[0]
+  if (!h) return null
+  const m = h.a.clone().add(h.b).multiplyScalar(0.5).project(cam), r = studio.stage.renderer.domElement.getBoundingClientRect()
+  void V
+  return { x: r.left + (m.x + 1) / 2 * r.width, y: r.top + (1 - m.y) / 2 * r.height }
+}, role)
+
+try {
+  for (const step of steps) {
+    const t0 = Date.now()
+    try { await run(step) } catch (e) { errors.push(`[${step}] ` + String(e.stack ?? e)); for (const c of browser.contexts()) await c.close().catch(() => {}) }
+    console.log(step, 'done in', Date.now() - t0, 'ms')
+  }
+} catch (e) {
+  errors.push(String(e.stack ?? e))
+} finally {
+  await browser.close()
+  server.close()
+}
+
+async function run(step) {
+    if (step === 'load') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 3500)
+      report.load = await stats(p)
+      await shot(p, 'desktop')
+      await p.close()
+    } else if (step === 'evolve') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 1500)
+      for (let i = 0; i < 3; i++) {
+        await p.keyboard.press('Space')
+        await settle(p, 250); await shot(p, `evolve-${i}-a`)
+        await settle(p, 700); await shot(p, `evolve-${i}-b`)
+        await settle(p, 2600); await shot(p, `evolve-${i}-c`)
+        report['evolve' + i] = await stats(p)
+      }
+      await p.keyboard.press('Control+z'); await settle(p, 2500)
+      report.undo = await stats(p)
+      await shot(p, 'undo')
+      await p.close()
+    } else if (step === 'phone') {
+      const p = await page({ width: 390, height: 844 }, { touch: true, dpr: 2 })
+      await settle(p, 3500)
+      report.phone = await stats(p)
+      await shot(p, 'phone')
+      await p.tap('#tabs button[data-tab="shape"]'); await settle(p, 1500)
+      await shot(p, 'phone-shape')
+      await p.close()
+    } else if (step === 'pick') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 2500)
+      for (const role of ['head', 'leg', 'tail', 'spine']) {
+        const xy = await partXY(p, role)
+        if (!xy) continue
+        await p.mouse.move(xy.x, xy.y); await settle(p, 400)
+        await shot(p, 'hover-' + role)
+        await p.mouse.click(xy.x, xy.y); await settle(p, 1800)
+        await shot(p, 'select-' + role)
+        report['select-' + role] = await p.evaluate(() => ({ selected: studio.pick?.selected?.id, handles: studio.handles?.list?.map(h => h.id) }))
+      }
+      await p.close()
+    } else if (step === 'drag') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 2500)
+      const xy = await partXY(p, 'leg')
+      await p.mouse.click(xy.x, xy.y); await settle(p, 2000)
+      const h = await p.evaluate(() => studio.handles?.screen?.()[0])
+      if (!h) throw new Error('no handle to drag')
+      const before = await p.evaluate(() => JSON.stringify(studio.genome.genes))
+      // Count long frames while dragging.
+      await p.evaluate(() => { window.__frames = []; let last = performance.now(); const f = t => { window.__frames.push(t - last); last = t; if (window.__frames.length < 400) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await p.mouse.move(h.x, h.y); await p.mouse.down()
+      for (let i = 1; i <= 30; i++) { await p.mouse.move(h.x + h.dx * i * 4, h.y + h.dy * i * 4); await settle(p, 30) }
+      await shot(p, 'drag-mid')
+      await p.mouse.up(); await settle(p, 2500)
+      const after = await p.evaluate(() => JSON.stringify(studio.genome.genes))
+      const frames = await p.evaluate(() => window.__frames)
+      report.drag = { changed: before !== after, handle: h.id, long: frames.filter(f => f > 50).length, worst: Math.round(Math.max(...frames)), frames: frames.length }
+      await shot(p, 'drag-after')
+      await p.close()
+    } else if (step === 'tabs') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 2000)
+      for (const tab of String(args.tabs ?? 'shape,skin,motion,size,breed,planet,share,inside').split(',')) {
+        await p.click(`#tabs button[data-tab="${tab}"]`); await settle(p, +(args.wait ?? 2500))
+        await shot(p, 'tab-' + tab)
+      }
+      await p.close()
+    } else if (step === 'webgl') {
+      const p = await page({ width: 1280, height: 800 }, { query: '?webgl' })
+      await settle(p, 3000)
+      report.webgl = await stats(p)
+      await shot(p, 'webgl')
+      await p.close()
+    } else if (step === 'reduced') {
+      const p = await page({ width: 1280, height: 800 }, { reduced: true })
+      await settle(p, 2000)
+      await p.keyboard.press('Space'); await settle(p, 2500)
+      report.reduced = await stats(p)
+      await shot(p, 'reduced')
+      await p.close()
+    } else if (step.startsWith('size')) {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 1500)
+      await p.click('#tabs button[data-tab="size"]'); await settle(p, 800)
+      for (const v of [0, 0.35, 0.7, 1]) {
+        await p.evaluate(v => studio.setSizeFraction?.(v), v); await settle(p, 3500)
+        await shot(p, `size-${v}`)
+      }
+      await p.close()
+    } else if (step === 'script') {
+      const p = await page({ width: 1440, height: 900 })
+      await settle(p, 1500)
+      report.script = await p.evaluate(String(args.js))
+      await settle(p, +(args.wait ?? 2500))
+      await shot(p, 'script')
+      await p.close()
+    }
+}
+await writeFile(join(out, 'report.json'), JSON.stringify({ report, errors, log }, null, 1))
+console.log(JSON.stringify(report, null, 1))
+for (const l of new Set(log)) console.log(l)
+for (const e of new Set(errors)) console.error('\x1b[31mERROR:\x1b[0m', e)
+process.exit(errors.length ? 1 : 0)

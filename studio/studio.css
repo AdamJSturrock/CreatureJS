@@ -1,0 +1,132 @@
+:root {
+  --ink: #ebe4d6;
+  --mute: #9a9488;
+  --faint: #5f5b54;
+  --brass: #d7b27c;
+  --glass: rgba(13, 15, 18, 0.62);
+  --line: rgba(235, 228, 214, 0.09);
+  --serif: 'Fraunces Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: #0b0d10; color: var(--ink); font: 13px/1.4 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+button:disabled { opacity: 0.3; cursor: default }
+:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px }
+kbd { font: 10px/1 var(--sans); letter-spacing: 0.08em; color: var(--mute); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px }
+
+#stage { position: fixed; inset: 0; touch-action: none }
+#stage canvas { display: block; width: 100%; height: 100%; outline: none }
+#stage.pointing canvas { cursor: pointer }
+#stage.grabbing canvas { cursor: grabbing }
+
+#title { position: fixed; left: 32px; top: 26px; max-width: min(46vw, 640px); pointer-events: none; text-shadow: 0 1px 18px rgba(0, 0, 0, 0.6) }
+#name { margin: 0; font: 400 clamp(34px, 4.8vw, 68px)/0.98 var(--serif); font-variation-settings: 'opsz' 144; letter-spacing: -0.012em; text-wrap: balance }
+#binomial { margin: 10px 0 0; font: italic 300 clamp(15px, 1.4vw, 19px)/1.2 var(--serif); color: var(--mute) }
+#facts { margin: 12px 0 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute) }
+#facts span + span::before { content: ''; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--faint); margin: 0 10px 2px }
+#name.fresh { animation: rise 0.9s cubic-bezier(.2, .7, .2, 1) both }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); filter: blur(4px) } }
+
+#tabs { position: fixed; right: 26px; top: 28px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px }
+#tabs button { font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--mute); padding: 7px 0 7px 14px; position: relative; transition: color 0.2s }
+#tabs button:hover { color: var(--ink) }
+#tabs button.on { color: var(--ink) }
+#tabs button.on::before { content: ''; position: absolute; left: 0; top: 50%; width: 7px; height: 1px; background: var(--brass) }
+#tabs button.quiet { color: var(--faint); margin-top: 8px }
+
+#panel { position: fixed; right: 132px; top: 26px; width: 292px; max-height: calc(100vh - 150px); overflow: auto; overscroll-behavior: contain;
+  background: var(--glass); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 18px; scrollbar-width: thin }
+#panel h2 { margin: 0 0 12px; font: 400 21px/1.1 var(--serif); letter-spacing: -0.005em }
+#panel h3 { margin: 18px 0 8px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); font-weight: 500 }
+#panel p.note { margin: 0 0 10px; color: var(--mute); font-size: 12px }
+
+.row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; margin: 8px 0 }
+.row label { font-size: 12px; color: var(--ink) }
+.row output { font: 11px var(--sans); color: var(--mute); font-variant-numeric: tabular-nums }
+.row input[type=range] { grid-column: 1 / -1 }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; margin: 0 }
+input[type=range]::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--brass) var(--fill, 50%), rgba(235, 228, 214, 0.14) var(--fill, 50%)); border-radius: 2px }
+input[type=range]::-moz-range-track { height: 2px; background: rgba(235, 228, 214, 0.14) }
+input[type=range]::-moz-range-progress { height: 2px; background: var(--brass) }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50%; background: var(--ink); border: 0; box-shadow: 0 0 0 4px rgba(215, 178, 124, 0.12) }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 0 }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--mute); transition: all 0.15s }
+.chip:hover { color: var(--ink); border-color: rgba(235, 228, 214, 0.25) }
+.chip.on { color: #16140f; background: var(--ink); border-color: var(--ink) }
+
+.thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+.thumb { position: relative; aspect-ratio: 16 / 11; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, 0.025) }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block }
+.thumb span { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: var(--mute); text-shadow: 0 1px 4px #000 }
+.thumb.on { border-color: var(--brass) }
+.thumb:hover span { color: var(--ink) }
+.thumb.wait img { opacity: 0 }
+
+.parts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.btn { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; text-align: left; font-size: 12px; transition: all 0.15s }
+.btn:hover { border-color: rgba(235, 228, 214, 0.28) }
+.btn.wide { grid-column: 1 / -1 }
+.btn.primary { border-color: rgba(215, 178, 124, 0.5); color: var(--brass) }
+
+#dock { position: fixed; left: 50%; bottom: calc(26px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px }
+#evolve { display: flex; align-items: center; gap: 14px; padding: 13px 18px 13px 26px; border-radius: 999px; background: rgba(13, 15, 18, 0.55); border: 1px solid rgba(235, 228, 214, 0.22);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 19px/1 var(--serif); letter-spacing: 0.005em; transition: border-color 0.2s, background 0.2s, transform 0.1s }
+#evolve:hover { border-color: rgba(215, 178, 124, 0.7); background: rgba(20, 22, 26, 0.7) }
+#evolve:active { transform: scale(0.98) }
+#evolve.busy span { opacity: 0.55 }
+.round { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: rgba(13, 15, 18, 0.4) }
+.round svg { width: 17px; height: 17px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+
+#lineage { position: fixed; left: 32px; bottom: calc(24px + var(--safe-b)); display: flex; gap: 4px; align-items: flex-end; max-width: calc(50vw - 230px); overflow-x: auto; scrollbar-width: none }
+#lineage .gen { flex: none; width: 58px; height: 42px; border-radius: 6px; border: 1px solid var(--line); background: rgba(13, 15, 18, 0.5); overflow: hidden; position: relative }
+#lineage .gen img { width: 100%; height: 100%; object-fit: contain }
+#lineage .gen.on { border-color: var(--brass) }
+#lineage .gen + .gen::before { content: ''; position: absolute; left: -5px; top: 50%; width: 4px; height: 1px; background: var(--faint) }
+
+#hint { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translateX(-50%); font-size: 12px; color: var(--mute); letter-spacing: 0.02em; transition: opacity 0.6s; pointer-events: none; white-space: nowrap; text-shadow: 0 1px 10px #000 }
+#hint:empty { opacity: 0 }
+#tip { position: fixed; pointer-events: none; font-size: 12px; padding: 5px 9px; border-radius: 6px; background: rgba(10, 11, 13, 0.78); border: 1px solid var(--line); transform: translate(14px, -50%); white-space: nowrap }
+#tip b { font-weight: 500 }
+#tip i { font-style: normal; color: var(--mute); margin-left: 6px; font-variant-numeric: tabular-nums }
+
+#fail { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 32px; background: #0b0d10 }
+#fail h2 { font: 400 34px/1.1 var(--serif); margin: 0 0 12px }
+#fail p { color: var(--mute); max-width: 460px; margin: 0 auto 8px }
+
+.card-sheet { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5, 6, 8, 0.7); backdrop-filter: blur(6px) }
+.card-sheet canvas { max-width: min(92vw, 720px); max-height: 80vh; border-radius: 6px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6) }
+.card-sheet .bar { position: absolute; bottom: 30px; display: flex; gap: 8px }
+
+.size-ruler { margin: 8px 0 2px; position: relative; height: 26px }
+.size-ruler .ticks { position: absolute; inset: 14px 0 0; display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums }
+.big-number { font: 300 38px/1 var(--serif); letter-spacing: -0.01em; margin: 4px 0 2px }
+.big-number small { font: 12px var(--sans); color: var(--mute); margin-left: 6px; letter-spacing: 0.04em }
+.versus { color: var(--mute); font-size: 12px; min-height: 17px }
+
+@media (max-width: 760px) {
+  #title { left: 18px; top: 16px; max-width: calc(100vw - 36px) }
+  #name { font-size: clamp(28px, 8.5vw, 40px) }
+  #binomial { font-size: 14px; margin-top: 6px }
+  #facts { font-size: 10px; margin-top: 8px }
+  #tabs { top: auto; right: 0; left: 0; bottom: calc(82px + var(--safe-b)); flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 0; padding: 0 10px; scrollbar-width: none }
+  #tabs::-webkit-scrollbar { display: none }
+  #tabs button { padding: 10px 10px; flex: none }
+  #tabs button.on::before { left: 50%; top: auto; bottom: 4px; transform: translateX(-50%); width: 12px }
+  #tabs button.quiet { margin-top: 0 }
+  #panel { right: 10px; left: 10px; top: auto; bottom: calc(124px + var(--safe-b)); width: auto; max-height: 44vh; padding: 14px }
+  #dock { bottom: calc(18px + var(--safe-b)) }
+  #evolve { font-size: 17px; padding: 12px 16px 12px 22px }
+  #evolve kbd { display: none }
+  #lineage { left: 10px; right: 10px; max-width: none; bottom: calc(126px + var(--safe-b)) }
+  #hint { bottom: calc(128px + var(--safe-b)) }
+  body.panel-open #lineage, body.panel-open #hint { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}

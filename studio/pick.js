@@ -1,0 +1,139 @@
+// Hover and select body parts. Rays are tested against the creature's hit
+// capsules and small spheres round each attached part (horns, eyes, claws), all
+// in the current pose. The chosen part glows softly on the skin itself.
+
+import * as THREE from 'three/webgpu'
+import { attribute, uniform, float, mix, normalView, positionViewDirection, dot, sin, time } from 'three/tsl'
+import { GROUPS, BY_ID, groupOfRole, groupOfPart, vertexGroups, groupsOf } from './parts.js'
+
+const ray = new THREE.Ray(), v3 = new THREE.Vector3(), q = new THREE.Vector3()
+
+export class Picker {
+  constructor(app) {
+    this.app = app
+    this.selected = null
+    this.hovered = null
+    this.tip = document.getElementById('tip')
+    this.raycaster = new THREE.Raycaster()
+    this.strength = uniform(1)
+    const glow = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const hi = attribute('hi', 'float'), rim = float(1).sub(dot(normalView, positionViewDirection).abs().clamp(0, 1)).pow(1.6)
+    const breathe = sin(time.mul(3)).mul(0.12).add(0.88)
+    glow.colorNode = mix(uniform(new THREE.Color(0xd7b27c)), uniform(new THREE.Color(0xfff1d6)), rim).mul(hi.mul(rim.mul(0.85).add(0.12)).mul(breathe).mul(this.strength))
+    this.material = glow
+    app.on('creature', c => this.attach(c))
+    if (app.creature) this.attach(app.creature)
+  }
+
+  attach(c) {
+    this.overlay?.removeFromParent()
+    const g = c.mesh.geometry, plan = c.plan
+    const info = g.userData.info, part = g.userData.part
+    this.c = c
+    this.groups = groupsOf(plan)
+    this.vg = info && part ? vertexGroups(plan, info, part) : null
+    if (!g.attributes.hi) g.setAttribute('hi', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1))
+    // An overlay that shares geometry and skeleton, drawn only when something is lit.
+    const o = this.overlay = new THREE.SkinnedMesh(g, this.material)
+    o.bind(c.skeleton, c.mesh.bindMatrix)
+    o.bindMode = c.mesh.bindMode
+    o.frustumCulled = false
+    o.renderOrder = 2
+    o.raycast = () => {}
+    c.mesh.add(o)
+    // A small sphere round each attached part, in bind space, tied to its main joint.
+    this.parts = []
+    if (part) {
+      const pos = g.attributes.position.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, acc = new Map()
+      for (let v = 0; v < part.length; v++) {
+        const p = part[v]
+        if (p < 0) continue
+        let a = acc.get(p)
+        if (!a) acc.set(p, a = { n: 0, c: [0, 0, 0], joint: si[v * 4], w: 0, verts: [] })
+        a.n++; a.c[0] += pos[v * 3]; a.c[1] += pos[v * 3 + 1]; a.c[2] += pos[v * 3 + 2]
+        if (sw[v * 4] > a.w) { a.w = sw[v * 4]; a.joint = si[v * 4] }
+        if (a.verts.length < 64 || v % 7 === 0) a.verts.push(v)
+      }
+      for (const [p, a] of acc) {
+        const c0 = a.c.map(x => x / a.n)
+        let r = 0
+        for (const v of a.verts) r = Math.max(r, Math.hypot(pos[v * 3] - c0[0], pos[v * 3 + 1] - c0[1], pos[v * 3 + 2] - c0[2]))
+        const kind = plan.parts[p]?.kind ?? ''
+        this.parts.push({ part: p, kind, group: groupOfPart(kind, plan.chains[plan.parts[p]?.chain]?.role), joint: a.joint, at: c0, r: Math.max(r * 0.8, plan.size * 0.012) })
+      }
+    }
+    this.paint()
+  }
+
+  /** What is under a pointer: { group, point, distance } or null. */
+  hit(P) {
+    const c = this.c, app = this.app
+    if (!c || !P?.ndc || !c.parent || app.hideMain) return null
+    this.raycaster.setFromCamera(P.ndc, app.stage.camera)
+    ray.copy(this.raycaster.ray)
+    let best = null
+    const consider = (group, t, point) => { if (t > 0 && (!best || t < best.t)) best = { group, t, point } }
+    for (const h of c.worldHitVolumes()) {
+      const r = h.radius * 1.05, d2 = ray.distanceSqToSegment(h.a, h.b, v3, q)
+      if (d2 > r * r) continue
+      const t = v3.distanceTo(ray.origin) - Math.sqrt(r * r - d2)
+      consider(groupOfRole(h.role), t, v3.clone())
+    }
+    c.updateWorldMatrix(true, true)
+    const bind = c.plan.joints
+    for (const p of this.parts) {
+      const b = c.bones[p.joint]
+      if (!b) continue
+      const j = bind[p.joint].pos
+      v3.set(p.at[0] - j[0], p.at[1] - j[1], p.at[2] - j[2]).applyMatrix4(b.matrixWorld)
+      const r = p.r * c.scale.x, toC = v3.clone().sub(ray.origin), along = toC.dot(ray.direction)
+      const d2 = toC.lengthSq() - along * along
+      // Parts sit on the surface; give them a small lead over the body behind them.
+      if (d2 <= r * r) consider(p.group, along - Math.sqrt(r * r - d2) - r * 0.6, v3.clone())
+    }
+    return best
+  }
+
+  hover(P) {
+    const other = P && this.app.planetTip ? this.app.planetTip(P) : null
+    if (this.app.planetTip) {
+      document.getElementById('stage').classList.toggle('pointing', !!other)
+      this.tip.hidden = !other
+      if (other) { this.tip.innerHTML = `<b>${other}</b>`; this.tip.style.left = P.x + 'px'; this.tip.style.top = P.y + 'px' }
+      return
+    }
+    const h = P ? this.hit(P) : null, id = h?.group ?? null
+    document.getElementById('stage').classList.toggle('pointing', !!id)
+    if (id !== this.hovered) { this.hovered = id; this.paint() }
+    if (id && P && !this.app.handles?.dragging) {
+      this.tip.hidden = false
+      this.tip.innerHTML = `<b>${BY_ID[id].label}</b>`
+      this.tip.style.left = P.x + 'px'; this.tip.style.top = P.y + 'px'
+    } else if (!this.app.handles?.dragging) this.tip.hidden = true
+  }
+
+  click() {
+    const P = this.app.pointer, h = this.hit(P)
+    this.select(h?.group ?? null)
+  }
+
+  /** Select a group by id, or null. Opens the Shape tool on it. */
+  select(id) {
+    if (id && !this.groups.some(g => g.id === id)) id = null
+    this.selected = id
+    this.paint()
+    this.app.emit('select', id)
+    if (id && this.app.tab !== 'shape') import('./main.js').then(m => m.openTab('shape'))
+  }
+
+  /** Light the hovered and selected parts on the overlay. */
+  paint() {
+    if (!this.overlay) return
+    const a = this.overlay.geometry.attributes.hi, hi = a.array, vg = this.vg
+    const sel = GROUPS.findIndex(g => g.id === this.selected), hov = GROUPS.findIndex(g => g.id === this.hovered)
+    if (vg) for (let v = 0; v < hi.length; v++) hi[v] = vg[v] === sel ? 1 : vg[v] === hov ? 0.55 : 0
+    a.needsUpdate = true
+    this.overlay.visible = sel >= 0 || hov >= 0
+  }
+}
+

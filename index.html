@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Xenofauna Studio</title>
+  <meta name="description" content="Grow, shape and breed procedural alien creatures in the browser. Xenofauna for three.js.">
+  <meta name="theme-color" content="#0b0d10">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5.2.5/index.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5.2.5/wght-italic.css">
+  <link rel="stylesheet" href="studio/studio.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "xenofauna": "./src/index.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="stage" aria-label="Creature stage"></main>
+
+  <header id="title">
+    <h1 id="name">Xenofauna</h1>
+    <p id="binomial"></p>
+    <p id="facts"></p>
+  </header>
+
+  <nav id="tabs" aria-label="Tools">
+    <button data-tab="shape">Shape</button>
+    <button data-tab="skin">Skin</button>
+    <button data-tab="motion">Motion</button>
+    <button data-tab="size">Size</button>
+    <button data-tab="breed">Breed</button>
+    <button data-tab="planet">Planet</button>
+    <button data-tab="share">Take home</button>
+    <button data-tab="inside" class="quiet">Inside</button>
+  </nav>
+  <aside id="panel" hidden></aside>
+
+  <div id="dock">
+    <button id="undo" class="round" title="Undo (Ctrl Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg></button>
+    <button id="evolve"><span>New species</span><kbd>Space</kbd></button>
+    <button id="redo" class="round" title="Redo (Shift Ctrl Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5m5-5H10a6 6 0 0 0 0 12h2" transform="translate(0 -3)"/></svg></button>
+  </div>
+
+  <div id="lineage" hidden></div>
+  <div id="hint" role="status" aria-live="polite"></div>
+  <div id="tip" hidden></div>
+  <div id="fail" hidden></div>
+
+  <script type="module" src="studio/main.js"></script>
+</body>
+</html>
