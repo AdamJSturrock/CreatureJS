@@ -48,7 +48,7 @@ export default defineClade({
     'fins.pleats': gene(0.6, 1.5, 1),
     'tail.length': gene(0.8, 1.4, 1),
     'tail.whip': gene(0.5, 1.6, 1),
-    'horns.size': gene(0, 1, 0.25, 'Brow horns')
+    'horns.size': gene(0, 1, 0, 'Brow horns')
   },
   archetypes: [
     { name: 'veil', genes: {} },
@@ -73,25 +73,26 @@ export default defineClade({
 
     // --- trunk on the ground in a deep S: rump at t 0, the base of the raised neck at t 1
     const tz = [-0.86, -0.68, -0.48, -0.28, -0.12, 0].map(z => z * BL), tx = [0.1, 0.34, 0.3, -0.06, -0.16, 0].map(x => x * CV)
+    const TR = [0.9, 1, 1, 0.98, 0.94, 0.9]
     const spine = b.chain({
-      name: 'spine', role: 'spine', joints: 12, points: tz.map((z, i) => [tx[i], lie, z]),
-      radius: [0.9, 1, 1, 0.98, 0.94, 0.9].map(r => r * R), width: 1.18, height: 0.85, square: 0.15, soft: 1
+      name: 'spine', role: 'spine', joints: 12, points: tz.map((z, i) => [tx[i], TR[i] * lie, z]),
+      radius: TR.map(r => r * R), width: 1.18, height: 0.85, square: 0.15, soft: 1
     })
 
     // --- raised forebody: an S that leaves the ground forward, swings back, then carries the head forward
-    const H = 0.86 * NR * NL, n = [[0, lie, 0], [0, lie + 0.02 * H, 0.1], [0, 0.34 * H, 0.18], [0, 0.6 * H, 0.08], [0, 0.8 * H, -0.03], [0, 0.94 * H, 0.02], [0, H, 0.1]]
+    const H = 0.86 * NR * NL, n = [[0, lie, 0], [0, lie + 0.012 * H, 0.14], [0, 0.3 * H, 0.21], [0, 0.6 * H, 0.08], [0, 0.8 * H, -0.03], [0, 0.94 * H, 0.02], [0, H, 0.1]]
     const neck = b.chain({
       name: 'neck', role: 'neck', on: spine, at: 1, joints: 10, points: n.map(p => [p[0], p[1], p[2] * NL]),
-      radius: [0.9, 0.86, 0.8, 0.74, 0.68, 0.64, 0.6].map(r => r * R), width: [1.18, 1.22, 1.3, 1.35, 1.35, 1.3, 1.2], height: 0.82,
+      radius: [0.9, 0.84, 0.78, 0.74, 0.74, 0.72, 0.6].map(r => r * R), width: [1.18, 1.22, 1.3, 1.38, 1.52, 1.56, 1.3], height: 0.8,
       up: [0, 0.42, -0.906], blend: 0.05, soft: 1, limits: [{ max: 0.6, twist: 0.3 }]
     })
 
     // --- tail: on back in a long curve, thinning to a whip that lifts off the ground at the tip
     const TL = g('tail.length'), W = g('tail.whip'), z0 = tz[0]
-    const tp = [[tx[0], lie, z0], [-0.14 * CV, lie * 0.92, z0 - 0.22 * TL], [-0.26 * CV, lie * 0.8, z0 - 0.46 * TL], [-0.1 * CV, lie * 0.62, z0 - 0.68 * TL], [0.14 * CV, 0.045, z0 - (0.82 + 0.08 * W) * TL], [0.24 * CV, 0.1 + 0.04 * W, z0 - (0.92 + 0.16 * W) * TL]]
+    const tp = [[tx[0], TR[0] * lie, z0], [-0.14 * CV, lie * 0.92, z0 - 0.22 * TL], [-0.26 * CV, lie * 0.8, z0 - 0.46 * TL], [-0.1 * CV, lie * 0.62, z0 - 0.68 * TL], [0.14 * CV, 0.045, z0 - (0.82 + 0.08 * W) * TL], [0.24 * CV, 0.1 + 0.04 * W, z0 - (0.92 + 0.16 * W) * TL]]
     const tail = b.chain({
       name: 'tail', role: 'tail', on: spine, at: 0, joints: 12, points: tp,
-      radius: [0.9 * R, 0.76 * R, 0.54 * R, 0.34 * R, 0.14 * R, 0.04 * R], width: [1.18, 1.14, 1.06, 1, 1, 1], height: [0.85, 0.85, 0.9, 0.95, 1, 1],
+      radius: [0.92 * R, 0.8 * R, 0.62 * R, 0.44 * R, 0.24 * R, 0.07 * R], width: [1.18, 1.14, 1.06, 1, 1, 1], height: [0.85, 0.85, 0.9, 0.95, 1, 1],
       blend: 0.04, soft: 1, limits: [{ max: 0.5, twist: 0.15 }]
     })
 
@@ -101,35 +102,39 @@ export default defineClade({
     const zf = z => z <= 0.45 ? z : 0.45 + (z - 0.45) * SL
     const P = (x, y, z) => fr.P(x * HW, y, zf(z)), V = fr.V
     const hd = b.chain({ name: 'head', role: 'head', on: neck, at: 1, joints: 1,
-      points: [P(0, -0.01, 0), P(0, 0.0, 0.35), P(0, -0.02, 0.7), P(0, -0.05, 1.0)],
-      radius: [0.19, 0.17, 0.135, 0.075].map(r => r * HL), width: [1.25, 1.15, 0.95, 0.8].map(w => w * HW), height: [0.82, 0.8, 0.78, 0.68],
-      square: 0.45, blend: 0.1 * HL, limits: [{ max: 0.5, twist: 0.3 }] })
-    // flat crown between the brows
-    b.mass({ on: hd, shape: 'box', at: P(0, 0.095, 0.48), r: [0.12 * HL * HW, 0.035 * HL, 0.42 * HL], rot: qEuler(0.16, 0, 0), round: 0.03 * HL, blend: 0.05 * HL })
-    // jaw angles and the venom glands behind the eyes make the wedge wide at the back
-    b.pair(s => b.mass({ on: hd, at: P(s * 0.15, -0.05, 0.2), r: [0.075 * HL, 0.1 * HL, 0.15 * HL], blend: 0.06 * HL }))
-    const open = 5 * D
+      points: [P(0, -0.01, 0), P(0, 0.0, 0.35), P(0, -0.025, 0.7), P(0, -0.055, 1.0)],
+      radius: [0.18, 0.16, 0.11, 0.055].map(r => r * HL), width: [1.3, 1.15, 0.95, 0.75].map(w => w * HW), height: [0.78, 0.72, 0.7, 0.62],
+      square: 0.5, blend: 0.1 * HL, limits: [{ max: 0.5, twist: 0.3 }] })
+    // crown plates: two bevelled slabs whose outer edges converge on the snout, so the skull is an arrowhead from above
+    b.pair(s => b.mass({ on: hd, shape: 'box', at: P(s * 0.1, 0.075, 0.5), r: [0.11 * HL * HW, 0.03 * HL, 0.5 * HL], rot: qEuler(0.13, -s * 0.2, s * 0.08), round: 0.022 * HL, blend: 0.035 * HL }))
+    // flat cheek planes falling outward from the brow to the jaw line
+    b.pair(s => b.mass({ on: hd, shape: 'box', at: P(s * 0.14, -0.04, 0.38), r: [0.035 * HL, 0.09 * HL, 0.36 * HL], rot: qEuler(0.1, -s * 0.24, -s * 0.22), round: 0.02 * HL, blend: 0.04 * HL }))
+    // jaw angles and venom glands: the wedge is widest at the back
+    b.pair(s => b.mass({ on: hd, at: P(s * 0.17, -0.05, 0.18), r: [0.08 * HL, 0.1 * HL, 0.15 * HL], blend: 0.05 * HL }))
+    // the groove under each brow, so the eye sits in shadow
+    b.pair(s => b.carve({ on: hd, shape: 'crease', at: P(s * 0.15, 0.06, 0.78), to: P(s * 0.2, 0.08, 0.3), r: 0.02 * HL, depth: 0.012 * HL }))
+    const open = 3 * D
     const swing = ([x, y, z]) => { const dy = y + 0.09, dz = z - 0.1, c = Math.cos(open), si = Math.sin(open); return [x, -0.09 + dy * c - dz * si, 0.1 + dy * si + dz * c] }
     const Q = (x, y, z) => P(...swing([x, y, z]))
-    const jaw = b.chain({ name: 'jaw', role: 'jaw', on: hd, at: 0.2, joints: 1, points: [Q(0, -0.09, 0.1), Q(0, -0.13, 0.55), Q(0, -0.105, 0.93)],
-      radius: [0.14, 0.1, 0.055].map(r => r * HL), width: [1.35, 1.15, 0.95].map(w => w * HW), height: [0.62, 0.58, 0.58], square: 0.3, blend: 0.05 * HL,
+    const jaw = b.chain({ name: 'jaw', role: 'jaw', on: hd, at: 0.2, joints: 1, points: [Q(0, -0.09, 0.1), Q(0, -0.12, 0.52), Q(0, -0.095, 0.84)],
+      radius: [0.13, 0.09, 0.04].map(r => r * HL), width: [1.35, 1.12, 0.9].map(w => w * HW), height: [0.6, 0.56, 0.56], square: 0.35, blend: 0.05 * HL,
       style: { open }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 1.1 }] })
     b.rest(jaw.base, [-open, 0, 0])
     b.carve({ on: hd, all: true, at: P(0, -0.1, 0.3), r: [0.04 * HL, 0.015 * HL, 0.14 * HL], region: 'mouth', blend: 0.01 * HL })
-    // the pointed tip of the snout overhangs the lower jaw
-    b.mass({ on: hd, shape: 'capsule', at: P(0, -0.02, 0.88), to: P(0, -0.065, 1.04), r: [0.055 * HL, 0.012 * HL], blend: 0.03 * HL })
+    // the rostrum: a hard point that overhangs the lower jaw
+    b.mass({ on: hd, shape: 'capsule', at: P(0, -0.02, 0.84), to: P(0, -0.075, 1.1), r: [0.05 * HL, 0.006 * HL], blend: 0.025 * HL })
     b.pair(s => {
-      // brow ridge over the eye, running back into a crest that meets the hood
-      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.1, 0.1, 0.72), to: P(s * 0.15, 0.2, 0.12), r: [0.03 * HL * BR, 0.045 * HL * BR], blend: 0.025 * HL })
-      // mouth line, falling slightly to the corner
-      b.carve({ on: hd, shape: 'crease', at: P(s * 0.06, -0.075, 0.95), to: P(s * 0.15, -0.1, 0.2), r: 0.012 * HL, depth: 0.007 * HL, region: 'lip' })
-      // a red slash from the corner of the mouth back under the hood
-      b.carve({ on: hd, at: P(s * 0.04, 0.0, 0.95), r: [0.012 * HL, 0.009 * HL, 0.02 * HL], region: 'nostril', blend: 0.004 * HL })
-      // fangs fold back along the palate, tips just showing below the lip
-      b.part('tooth', { on: hd, at: P(s * 0.06, -0.08, 0.8), dir: V(s * 0.05, -1, 0.35), length: 0.09 * HL * g('fangs.size'), radius: 0.012 * HL, curve: 0.5, bend: V(0, 0, -1), sink: 0.4 })
+      // a sharp brow ridge over the eye, running back into a crest that meets the hood
+      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.11, 0.11, 0.76), to: P(s * 0.17, 0.16, 0.14), r: [0.018 * HL * BR, 0.032 * HL * BR], blend: 0.015 * HL })
+      // the gape: a red line from the snout back past the corner of the mouth and up under the hood
+      b.carve({ on: hd, shape: 'crease', at: P(s * 0.05, -0.08, 0.95), to: P(s * 0.15, -0.1, 0.24), r: 0.012 * HL, depth: 0.007 * HL, region: 'lip' })
+      b.carve({ on: hd, shape: 'crease', at: P(s * 0.175, -0.08, 0.2), to: P(s * 0.2, -0.03, 0.04), r: 0.008 * HL, depth: 0.005 * HL, region: 'mouth' })
+      b.carve({ on: hd, at: P(s * 0.035, -0.01, 0.96), r: [0.01 * HL, 0.008 * HL, 0.018 * HL], region: 'nostril', blend: 0.004 * HL })
+      // fangs folded back along the palate, hidden behind the lip until the mouth opens
+      b.part('tooth', { on: hd, at: P(s * 0.05, -0.06, 0.8), dir: V(s * 0.05, -0.55, -1), length: 0.07 * HL * g('fangs.size'), radius: 0.01 * HL, curve: 0.4, bend: V(0, -1, 0), sink: 0.4, joint: hd.base })
     })
-    const temper = { ...TEMPERS.menacing, cover: 0.36 }
-    const eyes = b.pair((s, n) => cameraEye({ b, P, V, L: HL, head: hd, temper }, s, n, [0.135, 0.055, 0.6], [0.72, 0.12, 0.68], 0.045 * g('eyes.size') * allo.eye ** 0.5, 'slit', true))
+    const temper = { ...TEMPERS.menacing, cover: 0.4 }
+    const eyes = b.pair((s, n) => cameraEye({ b, P, V, L: HL, head: hd, temper }, s, n, [0.13, 0.06, 0.62], [0.74, 0.12, 0.66], 0.038 * g('eyes.size') * allo.eye ** 0.5, 'slit', true))
     const HN = g('horns.size') * allo.ornament
     if (HN > 0.05) b.pair(s => b.part('horn', { on: hd, at: P(s * 0.15, 0.19, 0.14), dir: V(s * 0.35, 0.45, -1), length: 0.22 * HL * HN, radius: 0.03 * HL, curve: 0.4, bend: V(0, 1, 0) }))
     b.socket('mouth', { on: jaw, at: P(0, -0.1, 0.95), dir: fr.F })
@@ -141,17 +146,17 @@ export default defineClade({
     // --- soft parts
     const FH = g('fins.height'), FL = g('fins.lower'), PL = g('fins.pleats'), HO = g('hood.size') * allo.appendage, SPAN = g('hood.span')
     // the hood: a pleated fan round the nape, cupped forward round the head
-    b.part('frill', { on: neck, t: 0.9, theta: 0, span: 2.6 * SPAN, length: [0.2, 0.3, 0.34, 0.3, 0.2].map(l => l * HO), tilt: g('hood.cup'), rays: Math.round(10 * PL), scallop: 0.14, pleat: 0.08 })
-    b.part('frill', { on: neck, from: 0.52, to: 0.97, theta: 1.75, length: [0.04, 0.16, 0.3, 0.38, 0.36, 0.22].map(l => l * HO * SPAN), cup: g('hood.cup'), rays: Math.round(8 * PL), scallop: 0.14, pleat: 0.06 })
+    b.part('frill', { on: neck, t: 0.76, theta: 0, span: 4.6 * SPAN, length: [0.3, 0.42, 0.48, 0.5, 0.52, 0.5, 0.48, 0.42, 0.3].map(l => l * HO), tilt: 0.25 + g('hood.cup') * 0.75,
+      rays: Math.round(24 * PL), scallop: 0.1, pleat: 0.03 })
     // curtains: one along the back from the hood to the whip, one under the neck, two skirts along the trunk's lower flanks
-    b.part('fin', { on: neck, from: 0.05, to: 0.84, theta: 0, height: [0.12, 0.14, 0.16, 0.18].map(v => v * FH), lean: 0.25, pleats: Math.round(14 * PL), pleat: 0.1, scallop: 0.12 })
-    b.part('fin', { on: spine, from: 0, to: 1, theta: 0, height: [0.16, 0.2, 0.19, 0.15].map(v => v * FH), lean: 0.3, pleats: Math.round(22 * PL), pleat: 0.1, scallop: 0.12 })
-    b.part('fin', { on: tail, from: 0, to: 0.82, theta: 0, height: [0.15, 0.12, 0.07, 0.02].map(v => v * FH), lean: 0.4, pleats: Math.round(16 * PL), pleat: 0.08, scallop: 0.1 })
+    b.part('fin', { on: neck, from: 0.05, to: 0.84, theta: 0, height: [0.12, 0.14, 0.16, 0.18].map(v => v * FH), lean: 0.25, pleats: Math.round(14 * PL), pleat: 0.035, scallop: 0.06 })
+    b.part('fin', { on: spine, from: 0, to: 1, theta: 0, height: [0.16, 0.2, 0.19, 0.15].map(v => v * FH), lean: 0.3, pleats: Math.round(22 * PL), pleat: 0.035, scallop: 0.06 })
+    b.part('fin', { on: tail, from: 0, to: 0.82, theta: 0, height: [0.15, 0.12, 0.07, 0.02].map(v => v * FH), lean: 0.4, pleats: Math.round(16 * PL), pleat: 0.03, scallop: 0.05 })
     if (FL > 0.05) {
-      b.part('fin', { on: neck, from: 0.3, to: 0.78, theta: Math.PI, height: [0.12, 0.17, 0.14, 0.05].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.1, scallop: 0.12 })
+      b.part('fin', { on: neck, from: 0.3, to: 0.78, theta: Math.PI, height: [0.12, 0.17, 0.14, 0.05].map(v => v * FL), lean: 0.2, pleats: Math.round(12 * PL), pleat: 0.035, scallop: 0.06 })
       for (const s of [1, -1]) {
-        b.part('fin', { on: spine, from: 0, to: 0.96, theta: s * 1.58, height: [0.13, 0.17, 0.15, 0.1].map(v => v * FL), lean: 0.35, pleats: Math.round(20 * PL), pleat: 0.09, scallop: 0.12 })
-        b.part('fin', { on: tail, from: 0, to: 0.5, theta: s * 1.75, height: [0.08, 0.05, 0.015].map(v => v * FL), lean: 0.4, pleats: Math.round(9 * PL), pleat: 0.08, scallop: 0.1 })
+        b.part('fin', { on: spine, from: 0, to: 0.96, theta: s * 1.58, height: [0.13, 0.17, 0.15, 0.1].map(v => v * FL), lean: 0.35, pleats: Math.round(20 * PL), pleat: 0.035, scallop: 0.06 })
+        b.part('fin', { on: tail, from: 0, to: 0.5, theta: s * 1.75, height: [0.08, 0.05, 0.015].map(v => v * FL), lean: 0.4, pleats: Math.round(9 * PL), pleat: 0.03, scallop: 0.05 })
       }
     }
 
@@ -176,10 +181,11 @@ export default defineClade({
     return {
       covering: { base: 'scale', iridescence: 0.35, roughness: 0.4 },
       palette: {
-        dorsal: '#221e46', flank: '#332e5e', ventral: '#cbc2ad', extremity: '#1b1838', mark: '#15132f', mark2: '#4a4380',
-        accent: '#d2481e', inner: '#c4401f', membrane: '#dca37c', hard: '#b8924a', hardTip: '#e8d6a8', iris: '#d99a2b', socket: '#17152e'
+        dorsal: '#1d1a3a', flank: '#2b2752', ventral: '#a39883', extremity: '#171530', mark: '#141230', mark2: '#3e3870',
+        accent: '#d2481e', inner: '#c23d1c', membrane: '#cf9f72', hard: '#b8924a', hardTip: '#e8d6a8', iris: '#d99a2b', socket: '#17152e'
       },
-      patterns: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }]
+      patterns: [{ kind: 'bellyLine', coverage: 0.5, color: 'mark2' }],
+      reliefs: [{ map: 'shingle', repeat: 8, depth: 0.7, mask: 0 }, { map: 'scute', repeat: 4, depth: 0.6, mask: 1 }]
     }
   }
 })

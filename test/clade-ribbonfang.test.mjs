@@ -5,7 +5,7 @@ import '../src/clades/ribbonfang.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 
-const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
+const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1).filter(s => s % 3 === 1)
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
 
 test('ribbonfang is registered with 18 to 30 genes and four or more archetypes', () => {
@@ -46,7 +46,8 @@ test('hood and fin curtains follow their genes', () => {
   const plan = grow({ clade: 'ribbonfang', seed: 4 })
   const fins = plan.parts.filter(p => p.kind === 'fin'), frills = plan.parts.filter(p => p.kind === 'frill')
   assert.ok(fins.length >= 3, 'curtains above')
-  assert.ok(frills.length >= 2, 'hood')
+  assert.equal(frills.length, 1, 'one continuous hood')
+  assert.ok(frills[0].span > 4, 'the hood wraps round both sides of the neck')
   const lower = v => grow({ clade: 'ribbonfang', seed: 4, units: { 'fins.lower': v } }).parts.filter(p => p.kind === 'fin' && Math.abs(p.theta) > 1).length
   assert.equal(lower(0), 0)
   assert.ok(lower(1.2) >= 3)

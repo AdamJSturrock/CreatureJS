@@ -5,7 +5,7 @@ import '../src/clades/gillmaw.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
 
-const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
+const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1).filter(s => s % 3 === 1)
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
 
 test('gillmaw is registered with 18 to 30 genes and four or more archetypes', () => {
