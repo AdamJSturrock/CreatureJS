@@ -9,7 +9,7 @@
 import * as kit from '../../clades/kit/index.js'
 import { face } from '../plans.js'
 import { add, sub, scale, mad, mix, norm, cross, len, lerp, clamp, qEuler, sampleCurve } from '../../core/math.js'
-import { palette } from '../../skin/palette.js'
+import { livingPalette } from '../../skin/palette.js'
 import { oklch, toOklch, toHex } from '../../skin/color.js'
 import { hash } from '../../core/rng.js'
 import './sheets.js'
@@ -17,13 +17,14 @@ import './sheets.js'
 const TAU = Math.PI * 2
 
 /**
- * A membrane colour that belongs to this animal: its own palette (the same one paint() will make),
+ * A membrane colour that belongs to this animal: its own living palette (the one wild.js paints with),
  * darkened and warmed for thin skin over blood ('skin'), greyed to smoky glass for stiff insect blades
  * ('glass'), or a pale parchment for the windowed margins of a living wing ('parchment').
  * Returns skin overrides to merge into the plan's skin: { palette: { membrane } }.
  */
 export function membraneSkin(d, ctx, kind = 'skin') {
-  const pal = palette({ scheme: d.skin?.scheme, seed: hash(`${ctx.genome?.seed ?? 1}:wild:skin`), medium: 'air' })
+  // the same living palette wild.js paints the animal with, so the membrane belongs to this body
+  const pal = livingPalette(d, { planet: ctx.genome?.planet, seed: hash(`wild/${d.seed}/colour`) })
   const [L, C, H] = pal.lch.limb ?? pal.lch.flank, [, , Hb] = pal.lch.inner
   const lch = kind === 'glass' ? [clamp(L * 0.6 + 0.2, 0.4, 0.52), 0.014, 75] : kind === 'parchment' ? [clamp(L * 0.5 + 0.34, 0.5, 0.64), Math.min(C, 0.025), H] : [clamp(L * 0.6, 0.18, 0.32), clamp(C * 0.6 + 0.015, 0.015, 0.045), H + ((((Hb - H) % 360) + 540) % 360 - 180) * 0.25]
   return { palette: { membrane: '#' + toHex(oklch(...lch)).toString(16).padStart(6, '0') } }
@@ -85,7 +86,7 @@ export function landingLegs(b, body, d, g, ctx, o = {}) {
   const hunter = ['meat', 'carrion', 'insect'].includes(d.diet)
   // bird toes are chains (about 11 joints a foot): only raptors that hunt with them get them
   const foot = o.foot ?? (hunter && d.diet !== 'insect' && o.talons !== false ? 'bird3' : 'clawed')
-  return kit.pair(b, body, { at: 'hind', type: 'digitigrade', thick: (o.thick ?? 0.75) * g('legs.thick'), crouch: 0.35, splay: 0.15, foot: { type: foot, claw: hunter ? 2.6 : 1.4 }, order: 2 }, ctx)
+  return kit.pair(b, body, { at: 'hind', type: 'digitigrade', thick: (o.thick ?? 0.75) * g('legs.thick'), crouch: 0.35, splay: 0.15, foot: { type: foot, claw: hunter ? 2.6 : 1.4, toes: foot === 'clawed' ? 3 : undefined }, order: 2 }, ctx)
 }
 
 /** The design's neck and head on a flier's shoulders. */
@@ -102,7 +103,8 @@ export function flierTail(b, body, d, g, ctx, o = {}) {
   const t = d.tail
   if (!t) return null
   const type = t.type === 'fan' ? 'whip' : t.type, length = t.length * g('tail.length') * (o.length ?? 1)
-  const got = kit.tail(b, body, { type, length: type === 'whip' && t.type === 'fan' ? length * 0.75 : length, ignoreSize: true, droop: o.droop, lift: o.lift }, ctx)
+  // six bones are plenty for a flier's tail and leave joints for the wings
+  const got = kit.tail(b, body, { type, length: type === 'whip' && t.type === 'fan' ? length * 0.75 : length, ignoreSize: true, droop: o.droop, lift: o.lift, joints: 6 }, ctx)
   if (t.type === 'fan') {
     const c = got.chain, d1 = norm(sub(c.point(1), c.point(0.85)))
     b.part('featherfan', { on: c, t: 1, dir: d1, plane: o.plane ?? [0, 1, 0], length: 0.32 * (o.fan ?? 1) * Math.sqrt(length), spread: 1.5, rays: 11, scallop: 0.12, cup: 0.1, slot: 'hard' })

@@ -2,12 +2,15 @@
 // flank, legs that land on talons, the design's head and tail. Bats, pterosaurs and their kin.
 import { defineModule } from './index.js'
 import { membraneSkin, flierTrunk, landingLegs, flierHead, flierTail, skinWings } from './flight.js'
+import { hasWingModule } from './wingkit.js'
 import { clamp } from '../../core/math.js'
 
 const flies = d => d.plan === 'flier' || (d.limbs ?? []).some(l => l.job === 'fly')
 
 export default defineModule({
-  id: 'skin-wing', slot: 'whole', tags: ['flier', 'membrane', 'wing'],
+  id: 'skin-wing', slot: 'whole',
+  // the body, legs, neck, head and tail; the limb slot stays open so a wing module can give it wings of its kind
+  fills: ['torso', 'foot', 'neck', 'head', 'tail'], tags: ['flier', 'membrane', 'wing'],
   fits(d) {
     if (!flies(d)) return 0
     const form = d.body?.form
@@ -25,10 +28,11 @@ export default defineModule({
     const legs = landingLegs(b, body, d, g, ctx, { thick: 0.8, talons: false })
     const rw = ctx.rng('skin-wing'), wins = []
     for (let i = 0; i < p.windows; i++) wins.push([0.55 + 0.12 * i + rw.range(-0.03, 0.03), 0.62 + rw.range(-0.08, 0.08), 0.03 + rw.range(0, 0.02), 0.018 + rw.range(0, 0.01)])
-    const wings = skinWings(b, body, d, ctx, { span: p.span * (size > 3 ? 1.1 : 1), sweep: p.sweep, raise: p.raise, fingers: p.fingers, windows: wins })
+    // a wing module in the design grows the wings (bird, bat, pterosaur); otherwise this body grows skin wings itself
+    const own = !hasWingModule(d), wings = own ? skinWings(b, body, d, ctx, { span: p.span * (size > 3 ? 1.1 : 1), sweep: p.sweep, raise: p.raise, fingers: p.fingers, windows: wins }).map(w => ({ ...w, dressed: true })) : []
     const { neck, head } = flierHead(b, body, d, g, ctx, { neck: 0.9 })
     const tail = flierTail(b, body, d, g, ctx, { length: 0.85 })
-    b.drive('flap', { chains: wings.map(w => w.chain.name), up: 0.9, down: 0.7, power: 0.55, fold: 1, upfold: 1, soar: size > 2 ? 0.7 : 0.4 })
+    if (own) b.drive('flap', { chains: wings.map(w => w.chain.name), up: 0.9, down: 0.7, power: 0.55, fold: 1, upfold: 1, soar: size > 2 ? 0.7 : 0.4 })
     b.socket('saddle', { on: body.spine, t: 0.6, dir: [0, 1, 0] })
     return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {}, skin: membraneSkin(d, ctx, 'skin') }
   }

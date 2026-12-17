@@ -65,6 +65,9 @@ export function emitSheet2(sink, P, H, rows, cols, opts) {
  *   and row instead, crisp at any detail), ribH (their height), veinShade (how much darker they are),
  *   wedge, wedgeTo (per station): a thick wedge from the leading edge to wedgeTo of the chord, painted with the spar,
  *   so a fleshy wing root thins smoothly into the membrane.
+ *   thickness: the light-through value for the whole sheet (0 clear .. 1 thick), instead of one from its own thickness.
+ *   across { chain, t }: the trailing edge's own chain (t per station); skin weights move from the leading chain to it
+ *   across the chord, so a panel between two fingers follows both.
  *   sag: the free outer edge bows in towards the root by this share of the chord (gliding skins).
  *   helm { edge, reach, dome }: a thick blade instead of a membrane, spar giving the half thickness at the base and edge at the rim
  *   (dome: an exponent for a rounded section instead of a linear fall),
@@ -149,6 +152,8 @@ function wingsheet(ctx, spec) {
     const { s, v } = info[key], t = sampleList(spec.t, s), bm = clamp(sampleList(bodyMix, s) * lerp(0.75, 1.2, v))
     const own = ctx.skinAt(chain, t)
     w = bm > 0.01 && spec.body !== undefined ? ctx.mixSkin([[own, 1 - bm], [ctx.skinAt(spec.body, lerp(spec.bodyT[0], spec.bodyT[1], v)), bm]]) : own
+    // a panel between two bones: the weight moves across the chord, so the panel closes with them like an umbrella
+    if (spec.across) w = ctx.mixSkin([[w, 1 - v], [ctx.skinAt(spec.across.chain, sampleList(spec.across.t, s)), v]])
     skins.set(key, w)
     return w
   }
@@ -161,7 +166,7 @@ function wingsheet(ctx, spec) {
     meta: (i, k) => {
       const f = info[i * cols + k], ao = lerp(0.72, 1, smoothstep(0, 0.35, f.s)) * (1 - (spec.veinShade ?? 0.4) * f.vein)
       return { uv: [f.v, f.s], chainT: [sampleList(spec.t, f.s), 0, 0, 0], info: [chain.id, 0, 0, 0],
-        field: [ao, f.vein * 0.5, clamp(H[i * cols + k] / R0), along ? lerp(along[0], along[1], f.v) : f.s] }
+        field: [ao, f.vein * 0.5, spec.thickness ?? clamp(H[i * cols + k] / R0), along ? lerp(along[0], along[1], f.v) : f.s] }
     },
     wall: (i, k, ni, nk) => helm ? true : ni >= 0 && nk >= 0 && ni < NS && nk < NC
   })

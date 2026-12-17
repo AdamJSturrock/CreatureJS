@@ -125,7 +125,7 @@ export default defineModule({
     b.socket('core', { on: spine, t: 0.55, dir: [0, 1, 0] })
     b.socket('saddle', { on: spine, t: 0.55, dir: [0, 1, 0] })
     b.drive('ray', { chains: wings.map(w => w.name), amplitude: 0.5, wavelength: 1.3, glide: 0.7 })
-    return { body: { spine, L: 1 }, head, tail, limbs: wings.map(w => ({ chain: w, job: 'fly', at: 'fore' })), end: { ground: false, measure: 'span' }, skin: membraneSkin(d, ctx, 'parchment') }
+    return { body: { spine, L: 1 }, head, tail, limbs: wings.map(w => ({ chain: w, job: 'fly', at: 'fore', dressed: true })), end: { ground: false, measure: 'span' }, skin: membraneSkin(d, ctx, 'parchment') }
   }
 })
 
