@@ -19,6 +19,14 @@ createCreature(genome) -> THREE.Object3D   src/runtime/creature.js
 
 The JSDoc in `src/core/plan.js` and `src/body/sink.js` is the authority for fields.
 
+## Fine print
+
+- **Groups.** One vertex buffer and one skeleton, up to six material groups (`SLOT` in `src/body/sink.js`): flesh, hard, membrane, eye, gel, strand. Membrane and gel may be transparent. A finished creature uses at most four draw calls.
+- **Limits.** A joint limit is a turn away from the bind pose, in the parent bone’s axes. With `axis` it is a hinge from `min` to `max` radians; without, a cone of `max` radians about the bone, plus `twist` about it. A `b.rest()` pose must lie inside the limits.
+- **Size.** `size` is metres along the clade’s `measure` (length, height or span). Chains with `style.ignoreSize` (whip tails, streamers, beards) do not count.
+- **Age.** 0 newborn, 0.35 grown, 0.6 adult, 1 elder. It reaches clades through `ctx.age` and `ctx.allo`.
+- **Joints.** At most 96. Fine skirts, barbs and tendrils beyond that share the joints of their neighbours.
+
 ## Rules that keep it fast, stable and good looking
 
 1. **Seeded only.** `Rng` from `src/core/rng.js`, forked by label. Never `Math.random` or the clock.
@@ -44,6 +52,8 @@ The JSDoc in `src/core/plan.js` and `src/body/sink.js` is the authority for fiel
 11. Membranes and gills glow when lit from behind.
 12. Bioluminescence is an organ or a marking, under 15% of the body.
 13. Spine lines are curves with counter-curves. A creature should have a gesture even when it stands still.
+
+The numbers behind rules 3, 5 and 13 are in [ART.md](ART.md).
 
 ## Look at your work
 
