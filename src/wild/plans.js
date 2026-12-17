@@ -85,9 +85,11 @@ export function legged(b, d, g, ctx) {
     if (d.plan === 'biped') { t.slope = t.slope ?? 0.08; t.tuck = t.tuck ?? 0.7 }
     body = kit.torso(b, { ...t, hip: legs }, ctx)
     limbs.push(...kit.pair(b, body, { at: 'hind', order: 2, ...opt(by('hind')) }, ctx))
-    if (arms) limbs.push(...kit.pair(b, body, { at: 'fore', order: 0, ...opt(by('hind')), thick: by('hind').thick * leg * 0.92 }, ctx))
+    if (arms) limbs.push(...kit.pair(b, body, { at: 'fore', order: 0, ...opt(by('hind')), thick: by('hind').thick * leg * 0.92, ...(ctx.lean ? { muscle: 0 } : {}) }, ctx))
   }
-  mids.forEach((l, i) => limbs.push(...kit.pair(b, body, { ...opt(l), at: l.at, name: 'mid' + (i || ''), order: 1 }, ctx)))
+  // a lean body keeps the muscle dressing on its main walking legs only
+  const spare = ctx.lean ? { muscle: 0 } : {}
+  mids.forEach((l, i) => limbs.push(...kit.pair(b, body, { ...opt(l), ...spare, at: l.at, name: 'mid' + (i || ''), order: 1 }, ctx)))
   let neckOn = body, out = { body, limbs }
   if (arms) {
     // a centaur: the chest rises from the shoulders, carries the arms, then the neck and head
@@ -99,7 +101,7 @@ export function legged(b, d, g, ctx) {
     if (!ctx.lean) b.mass({ on: chest, at: mad(chest.point(0.5), [0, 0, 1], r0 * 0.4), r: [r0 * 1.1, r0 * 1.0, r0 * 0.75], blend: r0 * 0.5 })
     const at = (t, s) => { const f = chest.frame(t); return { pos: mad(mad(f.pos, f.side, s * chest.radiusAt(t) * chest.widthAt(t) * 0.82), f.up, chest.radiusAt(t) * 0.1), t, r: chest.radiusAt(t) * 0.5 } }
     const cb = { ...pseudoBody(chest, L, at), shoulder: s => ({ ...at(0.8, s), pos: add(chest.point(0.8), [s * r0 * 1.4, -r0 * 0.15, 0]) }) }
-    limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type: arms.type, thick: arms.thick * leg * (arms.type === 'knuckle' ? 0.85 : 1.25), reach: arms.reach ?? 1, order: 0 }, ctx))
+    limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type: arms.type, thick: arms.thick * leg * (arms.type === 'knuckle' ? 0.85 : 1.25), reach: arms.reach ?? 1, order: 0, ...spare }, ctx))
     neckOn = { ...body, spine: chest, neck: { pos: chest.point(1), dir: chest.dir(1), r: r0 * 0.6, t: 1 } }
   }
   const nopt = { ...d.neck, length: d.neck.length * g('neck.length'), pleats: 0, folds: ctx.lean ? 0 : Math.min(d.neck.folds ?? 0.3, 0.3), ...(ctx.lean ? { crest: 0 } : {}) }
