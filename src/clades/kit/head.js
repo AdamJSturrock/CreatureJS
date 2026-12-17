@@ -57,10 +57,10 @@ export const TEMPERS = {
 //   gape     share of the skull length the mouth opens along
 const FAMILIES = {
   predator: {
-    skull: [[0.06, -0.02, 0.17, 1.05, 0.95], [0.075, 0.25, 0.19, 1.2, 0.92], [0.065, 0.5, 0.15, 1.0, 0.88], [0.04, 0.75, 0.115, 0.85, 0.9], [0.02, 0.92, 0.1, 0.85, 0.88]],
+    skull: [[0.06, -0.02, 0.17, 1.05, 0.95], [0.08, 0.25, 0.19, 1.2, 0.92], [0.07, 0.52, 0.155, 1.0, 0.9], [0.045, 0.76, 0.125, 0.85, 0.92], [0.025, 0.9, 0.108, 0.85, 0.92]],
     square: 0.6, jawSquare: 0.6, pitch: 0.22,
-    jaw: [[-0.1, 0.16, 0.1, 1.5, 1.1], [0, 0.55, 0.075, 1.15, 0.85], [0, 0.9, 0.06, 1.05, 0.8]],
-    eye: { z: 0.47, theta: 0.72, gaze: [0.42, 0.04, 0.9], radius: 0.045, depth: 0.45 },
+    jaw: [[-0.1, 0.16, 0.1, 1.5, 1.1], [0, 0.55, 0.08, 1.15, 0.88], [0, 0.9, 0.065, 1.05, 0.82]],
+    eye: { z: 0.5, theta: 0.72, gaze: [0.42, 0.04, 0.9], radius: 0.047, depth: 0.45 },
     gape: 0.62, brow: 1, cheek: 1.1, temple: 1, masseter: 1.2, crest: 0.6, muzzle: 'planes', nostril: { z: 0.97, theta: 0.55 }, ear: { z: 0.12, theta: 1.35 }
   },
   grazer: {
@@ -78,18 +78,18 @@ const FAMILIES = {
     gape: 0.85, brow: 0.8, cheek: 0.35, temple: 0, masseter: 0.6, crest: 0, muzzle: 'flat', nostril: { z: 0.93, theta: 0.25 }, ear: null
   },
   serpent: {
-    skull: [[0.02, 0, 0.125, 0.95, 0.9], [0.045, 0.26, 0.15, 1.22, 0.7], [0.04, 0.55, 0.135, 1.2, 0.64], [0.015, 0.82, 0.1, 1.02, 0.62], [-0.008, 1, 0.07, 0.88, 0.6]],
-    square: 0.35, pitch: 0.1,
-    jaw: [[-0.045, 0.12, 0.09, 1.7, 0.6], [-0.075, 0.55, 0.075, 1.4, 0.5], [-0.07, 0.96, 0.045, 1.1, 0.55]],
-    eye: { z: 0.6, theta: 0.85, gaze: [0.7, 0.28, 0.66], radius: 0.036, depth: 0.45 },
-    gape: 0.88, brow: 1.15, cheek: 0.4, temple: 0.2, masseter: 0.7, crest: 0, muzzle: 'planes', nostril: { z: 0.97, theta: 0.6 }, ear: null, pits: true
+    skull: [[0.03, 0, 0.13, 1.4, 0.75], [0.05, 0.25, 0.15, 1.45, 0.62], [0.045, 0.55, 0.12, 1.3, 0.62], [0.02, 0.8, 0.09, 1.1, 0.66], [0.0, 0.94, 0.07, 1.0, 0.66]],
+    square: 0.45, jawSquare: 0.4, pitch: 0.05,
+    jaw: [[-0.06, 0.12, 0.1, 1.8, 0.55], [0, 0.55, 0.075, 1.5, 0.55], [0, 0.92, 0.05, 1.2, 0.6]],
+    eye: { z: 0.6, theta: 1.0, gaze: [0.85, 0.2, 0.5], radius: 0.04, depth: 0.4 },
+    gape: 0.88, brow: 1.4, cheek: 0.5, temple: 0.2, masseter: 0.8, crest: 0, occiput: 0, muzzle: 'planes', nostril: { z: 0.96, theta: 0.8 }, ear: null, pits: true
   },
   flat: {
     skull: [[0.08, 0, 0.21, 1.05, 0.95], [0.12, 0.26, 0.25, 1.1, 0.92], [0.08, 0.6, 0.22, 1.06, 0.86], [0.0, 0.86, 0.17, 0.98, 0.78], [-0.05, 1, 0.13, 0.95, 0.75]],
     square: 0.3, pitch: 0.12,
     jaw: [[-0.08, 0.34, 0.12, 1.5, 0.8], [-0.17, 0.66, 0.1, 1.3, 0.72], [-0.19, 0.92, 0.08, 1.15, 0.8]],
-    eye: { z: 0.74, theta: 0.72, gaze: [0.3, 0.02, 0.95], radius: 0.05, depth: 0.5 },
-    gape: 0.5, brow: 1.2, cheek: 1.2, temple: 0.5, masseter: 0.8, crest: 0, muzzle: 'soft', nostril: { z: 0.985, theta: 0.5 }, ear: { z: 0.3, theta: 1.4 }
+    eye: { z: 0.74, theta: 0.72, gaze: [0.3, 0.02, 0.95], radius: 0.043, depth: 0.5 },
+    gape: 0.5, brow: 1.45, cheek: 1.2, temple: 0.5, masseter: 0.8, crest: 0, muzzle: 'soft', nostril: { z: 0.985, theta: 0.5 }, ear: { z: 0.3, theta: 1.4 }
   },
   casque: {
     skull: [[0.06, 0, 0.14, 0.92, 1], [0.11, 0.2, 0.155, 0.9, 1.04], [0.09, 0.42, 0.13, 0.84, 1.04], [0.02, 0.6, 0.1, 0.8, 1], [-0.04, 0.72, 0.075, 0.8, 1]],
@@ -196,7 +196,7 @@ export function head(b, spec) {
   const c = { b, F, P, V, fr, L, W, M, H, temper, diet, rng: spec.rng, allo: spec.allo ?? { eye: 1 }, open: spec.open ?? 12 * D, family, spec }
 
   const head = b.chain({ name: spec.name ?? 'head', role: 'head', on: spec.on, at: spec.at ?? 1, joints: 1, points: F.skull.map(([y, z]) => P(0, y, z)),
-    radius: F.skull.map(s => s[2] * L), width: F.skull.map(s => s[3] * W / H), height: F.skull.map(s => s[4]), square: F.square, blend: spec.blend ?? 0.22 * L })
+    radius: F.skull.map(s => s[2] * L), width: F.skull.map(s => s[3] * W / H), height: F.skull.map(s => s[4]), square: F.square, blend: spec.blend ?? 0.12 * L })
   c.head = head
   // t on the head chain for a local z, so landmarks follow the skull whatever its proportions.
   const tz = [], nz = 48
@@ -245,9 +245,11 @@ function skull(c, eyes) {
     // Temporal hollow behind the eye, above the arch, where the jaw muscle runs.
     if (F.temple) {
       const z = (F.eye.z + (F.jaw?.[0][1] ?? 0.2)) / 2 - 0.04
-      b.carve({ on: head, at: c.surf(z, s * 1.05, 1.0), r: [R * 0.9, R * 1.1, R * 1.6], rot: qLook(fwd), blend: R * 0.9 * F.temple })
+      b.carve({ on: head, at: c.surf(z, s * 1.1, 1.08), r: [R * 0.7, R * 0.9, R * 2], rot: qLook(fwd), blend: R * 0.6 * F.temple })
     }
   }
+  // Occiput: the bony back of the skull stands proud of the neck.
+  if (F.occiput !== 0) b.mass({ on: head, at: c.surf(0.04, 0, 0.72), r: [0.12 * L * c.W, 0.08 * L, 0.1 * L], blend: 0.06 * L })
   if (F.crest) b.mass({ on: head, shape: 'capsule', at: c.surf(0.02, 0, 0.92), to: c.surf(F.eye.z - 0.1, 0, 0.94), r: [0.026 * F.crest * L, 0.012 * F.crest * L], blend: 0.03 * L })
   if (F.boss) b.mass({ on: head, shape: 'box', at: c.surf(0.42, 0, 0.92), r: [0.17 * L, 0.06 * L, 0.2 * L], rot: qAxis([1, 0, 0], 0.25), round: 0.05 * L, blend: 0.05 * L })
   muzzle(c)
@@ -280,8 +282,8 @@ function muzzle(c) {
 
 function casque(c) {
   const { b, L, head } = c
-  b.mass({ on: head, shape: 'capsule', at: c.surf(0.1, 0, 1), to: c.surf(0.6, 0, 1), r: [0.05 * L, 0.025 * L], blend: 0.05 * L })
-  b.mass({ on: head, shape: 'box', at: c.surf(0.25, 0, 1.6), r: [0.025 * L, 0.11 * L, 0.18 * L], rot: qAxis([1, 0, 0], -0.35), round: 0.02 * L, blend: 0.05 * L })
+  b.mass({ on: head, shape: 'capsule', at: c.surf(0.1, 0, 0.95), to: c.surf(0.6, 0, 0.95), r: [0.05 * L, 0.025 * L], blend: 0.05 * L })
+  b.part('casque', { on: head, from: c.tAt(0.08), to: c.tAt(0.68), height: (c.spec.casque ?? 0.32) * L, peak: 0.35, lean: 0.5, crest: 0.2 })
 }
 
 function hood(c, eyes) {
@@ -343,7 +345,13 @@ function singleJaw(c, kind) {
   b.rest(jaw.base, [-open, 0, 0])
   c.jaw = jaw
   // Jaw angle and the chewing muscle behind the mouth corner.
-  if (F.masseter) b.pair(s => b.mass({ on: jaw, at: jaw.skin(0.12, s * 1.4, 0.75), r: [0.04 * L, 0.07 * F.masseter * L, 0.075 * F.masseter * L], rot: qAxis([1, 0, 0], -0.6), blend: 0.035 * L }))
+  // Jaw angle and the chewing muscle that fills the cheek behind the mouth corner: they break the
+  // line from chin to neck, so the head reads as a head and leaves a notch under the throat.
+  const hy = J[0][0], hz = J[0][1], hw = J[0][2] * J[0][3] * c.W
+  if (F.masseter) b.pair(s => {
+    b.mass({ on: jaw, at: c.Q(s * hw * 0.62, hy - J[0][2] * J[0][4] * 0.55, hz - 0.02), r: [0.05 * L, 0.05 * L, 0.075 * L], rot: qAxis([1, 0, 0], 0.5), blend: 0.04 * L })
+    b.mass({ on: jaw, at: c.Q(s * hw * 0.78, hy - 0.02, hz + 0.1), r: [0.045 * L, 0.095 * F.masseter * L, 0.1 * F.masseter * L], rot: qAxis([1, 0, 0], -0.55), blend: 0.045 * L })
+  })
   // Chin.
   b.mass({ on: jaw, at: jaw.skin(0.9, Math.PI, 0.6), r: [0.04 * L, 0.025 * L, 0.05 * L], blend: 0.025 * L })
   lips(c, kind)
@@ -365,8 +373,8 @@ function lips(c, kind) {
     if (F.gape < 0.55) b.mass({ on: head, shape: 'capsule', at: c.surf(J[0][1] + 0.06, s * 1.95, 0.85), to: c.surf(corner, s * 2.15, 0.8), r: [0.05 * L, 0.03 * L], blend: 0.03 * L })
   })
   // Inside: palate and tongue bed marked as mouth so an open mouth is dark and wet.
-  b.carve({ on: head, shape: 'crease', at: c.surf(corner + 0.02, Math.PI, 1), to: c.surf(last - 0.05, Math.PI, 1), r: 0.018 * L, depth: 0.005 * L, region: 'mouth' })
-  b.carve({ on: jaw, shape: 'crease', at: jaw.skin(0.25, 0, 1), to: jaw.skin(0.85, 0, 1), r: 0.014 * L, depth: 0.005 * L, region: 'mouth' })
+  b.carve({ on: head, shape: 'crease', at: c.surf(corner + 0.04, Math.PI, 1), to: c.surf(last - 0.14, Math.PI, 1), r: 0.012 * L, depth: 0.004 * L, region: 'mouth' })
+  b.carve({ on: jaw, shape: 'crease', at: jaw.skin(0.3, 0, 1), to: jaw.skin(0.7, 0, 1), r: 0.01 * L, depth: 0.004 * L, region: 'mouth' })
   // Throat: a dark pocket behind the tongue where the gape ends.
   b.carve({ on: head, all: true, at: c.Q(0, J[0][0] + 0.03, J[0][1] + 0.1), r: [0.04 * L, 0.03 * L, 0.07 * L], region: 'mouth', blend: 0.012 * L })
 }
@@ -376,19 +384,22 @@ function teeth(c, T) {
   if (!T.count) return
   const corner = lerp(1, J[0][1] + 0.08, F.gape), last = F.skull[F.skull.length - 1][1]
   const n = T.count + (rng ? rng.int(-1, 1) : 0)
+  // No tooth may be longer than the jaw it closes into is deep, or it would show through the skin.
+  const lap = (F.lap ?? 0.035) * L, room = (ch, t) => Math.max(0.2 * ch.radiusAt(t), (2 * ch.radiusAt(t) * ch.heightAt(t) - lap) * 0.6)
   b.pair(s => {
     for (let i = 0; i < n; i++) {
       const f = i / Math.max(1, n - 1), z = lerp(last - 0.035, corner, f), fang = i === 1 ? T.fang : 1
-      b.part('tooth', { on: head, at: c.surf(z, s * lerp(2.95, 2.75, f), 0.97), dir: c.V(s * 0.12, -1, 0.15), length: T.upper * fang * L * (1 - f * 0.3), radius: T.upper * 0.28 * fang ** 0.5 * L,
+      const lt = clamp((z - J[0][1]) / (J[J.length - 1][1] - J[0][1]))
+      const up = Math.min(T.upper * fang * L * (1 - f * 0.3), room(jaw, lt))
+      b.part('tooth', { on: head, at: c.surf(z, s * lerp(2.95, 2.75, f), 0.97), dir: c.V(s * 0.12, -1, 0.15), length: up, radius: Math.min(T.upper * 0.28 * fang ** 0.5 * L, up * 0.45),
         curve: T.curve, flat: T.flat, blunt: T.blunt, sink: 0.35, bend: c.V(0, 0, -1) })
       if (i === n - 1) continue
       // Lower teeth sit inside the upper row, so the upper lip and teeth close over them.
-      const lt = clamp((z - J[0][1]) / (J[2][1] - J[0][1]))
-      b.part('tooth', { on: jaw, at: jaw.skin(lt, s * lerp(0.3, 0.45, f), 0.97), dir: c.QV(s * 0.08, 1, 0.12), length: T.lower * (i === 0 ? T.fang * 0.75 : 1) * L * (1 - f * 0.25), radius: T.lower * 0.28 * L,
+      const lo = Math.min(T.lower * (i === 0 ? T.fang * 0.75 : 1) * L * (1 - f * 0.25), room(head, c.tAt(z)))
+      b.part('tooth', { on: jaw, at: jaw.skin(lt, s * lerp(0.3, 0.45, f), 0.97), dir: c.QV(s * 0.08, 1, 0.12), length: lo, radius: Math.min(T.lower * 0.28 * L, lo * 0.45),
         curve: T.curve * 0.6, flat: T.flat, blunt: T.blunt, sink: 0.35, bend: c.V(0, 0, -1) })
     }
   })
-  void head
 }
 
 function tongue(c) {
@@ -399,14 +410,11 @@ function tongue(c) {
 }
 
 function beak(c) {
-  const { b, F, P, L, head, jaw } = c, last = F.skull[F.skull.length - 1]
-  // Upper bill: a hooked keratin sheath grown from the muzzle, marked 'beak' along its edges.
-  const base = c.surf(last[1] - 0.12, 0, 0.6), mid = P(0, last[0] - 0.01, 0.9), hook = P(0, last[0] - 0.11, 1.0)
-  b.mass({ on: head, shape: 'capsule', at: base, to: mid, r: [0.075 * L, 0.05 * L], blend: 0.035 * L })
-  b.mass({ on: head, shape: 'capsule', at: mid, to: hook, r: [0.048 * L, 0.012 * L], blend: 0.025 * L })
-  b.carve({ on: head, shape: 'crease', at: c.surf(last[1] - 0.15, 1.3, 1), to: c.surf(last[1] - 0.15, -1.3, 1), r: 0.02 * L, depth: 0.004 * L, region: 'beak' })
-  b.pair(s => b.carve({ on: head, shape: 'crease', at: c.surf(last[1] - 0.12, s * 2.0, 1), to: P(s * 0.025, last[0] - 0.06, 0.95), r: 0.01 * L, depth: 0.005 * L, region: 'beak' }))
-  b.carve({ on: jaw, shape: 'crease', at: jaw.skin(0.55, 1.4, 1), to: jaw.skin(0.55, -1.4, 1), r: 0.02 * L, depth: 0.004 * L, region: 'beak' })
+  const { b, F, L, head, jaw } = c, last = F.skull[F.skull.length - 1][1]
+  // Keratin bills sheath the ends of the skull and the jaw; the lower half sits inside the upper.
+  const t0 = c.tAt(last * 0.55 + 0.25)
+  b.part('beak', { on: head, t: t0, length: (1.08 - (last * 0.55 + 0.25)) * c.M * L, hook: c.spec.hook ?? 0.9, cere: { region: 'beak' } })
+  b.part('beak', { on: jaw, t: 0.42, lower: true, length: (1.02 - lerp(c.J[0][1], c.J[c.J.length - 1][1], 0.42)) * c.M * L, hook: 0.1 })
 }
 
 function baleen(c) {
@@ -442,15 +450,16 @@ function splitJaw(c) {
 
 function mandibles(c) {
   const { b, F, P, L, head, open } = c, last = F.skull[F.skull.length - 1]
-  // Two hard jaws that close sideways in front of the mouth, like shears.
+  // Two hard jaws that close sideways in front of the mouth, like shears. Each is a hard part bound
+  // to its own bone, which turns about the vertical to open and close them.
   return b.pair((s, n) => {
-    const a = open * 1.6, base = [s * 0.1, last[0] - 0.1, last[1] - 0.06]
-    const shape = [[0, 0, 0], [0.035, -0.02, 0.1], [0.0, -0.03, 0.19], [-0.07, -0.035, 0.24]]
-    const pts = shape.map(([x, y, z]) => { const xx = x * Math.cos(a) + z * Math.sin(a), zz = z * Math.cos(a) - x * Math.sin(a); return P(base[0] + s * xx, base[1] + y, base[2] + zz) })
-    const m = b.chain({ name: 'mandible' + n, role: 'jaw', on: head, at: 0.95, joints: 2, points: pts, radius: [0.04 * L, 0.032 * L, 0.022 * L, 0.006 * L], width: 0.85, height: 1.25, blend: 0.02 * L,
+    const a = open * 1.6, base = P(s * 0.11, last[0] - 0.1, last[1] - 0.08)
+    const dir = c.V(s * (Math.sin(a) * 0.9 + 0.1), -0.25, Math.cos(a)), tip = mad(base, dir, 0.3 * L)
+    const m = b.chain({ name: 'mandible' + n, role: 'jaw', build: 'bones', on: head, at: 0.95, points: [base, tip],
       style: { open: a, axis: [0, s, 0], mandible: s }, limits: [{ axis: [0, 1, 0], min: -0.7, max: 0.5 }] })
     b.rest(m.base, [0, -s * a, 0])
-    for (let i = 0; i < 3; i++) b.part('tooth', { on: m, t: 0.42 + i * 0.17, theta: -s * Math.PI / 2, dir: c.V(-s, -0.15, 0.2), length: 0.026 * L, radius: 0.009 * L, sink: 0.4, curve: 0.2 })
+    b.mass({ on: head, at: base, r: [0.05 * L, 0.04 * L, 0.05 * L], blend: 0.02 * L })
+    b.part('mandible', { on: head, at: base, dir, bend: c.V(-s, 0, 0), length: (c.spec.mandible ?? 0.3) * L, radius: 0.045 * L, joint: m.base, teeth: 4 })
     return m
   })
 }
@@ -515,14 +524,14 @@ function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   b.carve({ on: head, at: mad(C, gaze, 0.08 * R), r: [1.03 * R, 0.96 * R, 1.03 * R], rot: qLook(gaze), region: 'socket', blend: 0.16 * R })
   b.focus(C, 2.4 * R, 2.5)
   const eye = b.chain({ name: 'eye' + suffix, role: 'eye', build: 'bones', on: head, at: 0.5, points: [C, mad(C, gaze, R)], limits: [{ max: 0.45 }] })
-  const iris = 0.62, top = iris * (1 - 2 * temper.cover) * 90 * D, bottom = -iris * temper.lower * 90 * D
+  const iris = c.iris ?? 0.66, top = iris * (1 - 2 * temper.cover) * 90 * D, bottom = -iris * temper.lower * 90 * D
   let L = null
   if (lids) {
     const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), meet = lerp(bottom, top, 0.3)
     region(b, 'lid')
     const U = b.chain({ name: 'lidU' + suffix, role: 'lid', build: 'bones', on: head, at: 0.5, points: [C, mad(C, up, R)], style: { blink: { axis: x, angle: top - meet }, eye: eye.id } })
     const Lo = b.chain({ name: 'lidD' + suffix, role: 'lid', build: 'bones', on: head, at: 0.5, points: [C, mad(C, up, -R)], style: { blink: { axis: x, angle: -(meet - bottom) }, eye: eye.id } })
-    L = { upper: U.base, lower: Lo.base, top, bottom, tilt: temper.tilt, arch: temper.arch }
+    L = { upper: U.base, lower: Lo.base, top, bottom, tilt: temper.tilt, arch: temper.arch, iris }
   }
   const part = b.part('eye', { on: head, at: C, dir: gaze, radius: R, joint: eye.base, side: s, form: 'camera', iris, pupil, lids: L })
   return { at: C, dir: gaze, radius: R, eye, lids: L, side: s, part }

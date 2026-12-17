@@ -20,7 +20,7 @@
 //   side              +1 left, -1 right. Mirrors the lid slant
 //   form              'camera' (default) | 'compound' | 'ocellus'
 //   pupil, iris, pupilSize
-//   lids              { upper, lower, top, bottom, tilt, arch }: lid joints, margin elevations at the
+//   lids              { upper, lower, top, bottom, tilt, arch, iris, corner }: lid joints, margin elevations at the
 //                     middle of the eye (radians above and below the gaze), slant of the upper lid
 //                     towards the outer corner and how domed the upper margin is (1 round, 0.5 flat)
 //   collar            a rim of flesh round the back of the ball (stalk eyes)
@@ -122,7 +122,8 @@ function ball(ctx, spec) {
  * which: 1 upper, -1 lower. Beyond the corners the margins cross, so the lids overlap there.
  */
 export function margin(L, az, which) {
-  const corner = L.corner ?? Math.max(55 * D, (L.top - L.bottom) * 0.95 + 18 * D)
+  // The corners sit just past the iris edge, so the iris fills the opening and the white hardly shows.
+  const corner = L.corner ?? Math.max(40 * D, (L.iris ?? 0.62) * 90 * D * 1.12)
   const w = Math.cos(Math.PI / 2 * clamp(az / corner, -1.6, 1.6)), mid = L.canthus ?? lerp(L.bottom, L.top, 0.42)
   if (which > 0) {
     const arch = L.arch ?? 1, ww = Math.sign(w) * Math.abs(w) ** arch
@@ -155,7 +156,7 @@ function lid(ctx, spec, which) {
   const centre = spec.at, joint = which > 0 ? L.upper : L.lower
   const skin = { joints: [joint], weights: [1] }, region = Math.max(0, plan.regions.indexOf('lid'))
   const loc = field.along(spec.chain, ...centre), chainT = [loc.t, loc.theta, 0, 0]
-  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.085, which > 0 ? 1.1 : 0.9)
+  const rows = profile(ctx.detail, which > 0 ? 0.11 : 0.085, which > 0 ? 1.85 : 1.3)
   const span = 115 * D, cols = Math.max(14, Math.round(26 * ctx.detail)), start = sink.count, xl = scale(x, side)
   const P = (az, el, r) => {
     const ce = Math.cos(el)
