@@ -5,7 +5,8 @@
 // { type: 'slither',
 //   mode: 'serpentine' | 'sidewind' | 'concertina',
 //   amplitude: 0.08,     sideways reach of the path, in body lengths
-//   wavelength: 0.45,    length of one S of the path, in body lengths
+//   wavelength: 0.45,    length of one S of the path, in body lengths. Thick bodies stretch the S so the
+//                        sharpest bend stays above 2.5 times their thickness
 //   raise: 0,            share of the body length held off the ground at the front (0.3 is a cobra)
 //   rear: 1.2,           steepest angle of the raised forebody, radians
 //   sway: 1 }            how much a raised forebody sways and hunts
@@ -28,7 +29,12 @@ export function createSlither(motion) {
   if (!d) return null
   const ax = bodyAxis(plan), L = ax.length, n = ax.joints.length
   if (n < 4) return null
-  const mode = d.mode ?? 'serpentine', A = (d.amplitude ?? 0.08) * L, lam = (d.wavelength ?? 0.45) * L
+  const mode = d.mode ?? 'serpentine'
+  // a thick body cannot bend tighter than a few times its own thickness without folding its flesh:
+  // keep the shape of the S and stretch it until the sharpest bend fits
+  const thick = Math.max(...ax.joints.map(j => { const J = plan.joints[j], c = plan.chains[J.chain]; return c.radiusAt(J.t) * Math.max(c.widthAt(J.t), c.heightAt(J.t)) }))
+  const shape = (d.amplitude ?? 0.08) / (d.wavelength ?? 0.45)
+  const lam = Math.max((d.wavelength ?? 0.45) * L, 4 * Math.PI * Math.PI * shape * 2.5 * thick), A = shape * lam
   const seed = (plan.genome?.seed ?? 1) + ':slither', wob = drift(seed + ':w'), amp = drift(seed + ':a'), sway = drift(seed + ':s'), hunt = drift(seed + ':h')
   // how far each joint's centre line sits above the belly
   const clear = ax.joints.map(j => { const J = plan.joints[j], c = plan.chains[J.chain]; return c.radiusAt(J.t) * c.heightAt(J.t) })
@@ -37,7 +43,7 @@ export function createSlither(motion) {
   const headLen = head ? Math.max(0, ...ax.joints.map((j, i) => plan.joints[j].chain === head.id ? ax.s[i] : 0)) : 0
   const raise = clamp(d.raise ?? 0, 0, 0.6), sLead = Math.min(L * 0.7, Math.max(headLen, raise * L))
   const lead = ax.s.findIndex(s => s >= sLead - 1e-9)
-  const zLead = bind[lead][2]
+  const zLead = bind[lead][2], zMid = bind.reduce((a, p) => a + p[2], 0) / bind.length
   for (const c of plan.chains) if (c.role === 'tail' && ax.joints.includes(c.tip)) claim(motion, c, { weight: 0, owner: 'slither' })
 
   // the trail: world x, z at fixed spacing, newest at `top`
@@ -92,6 +98,8 @@ export function createSlither(motion) {
     name: 'slither',
     update(dt) {
       const t = motion.time, speed = state.speed ?? 0
+      // in water the swim layer has the body; start a fresh trail on the way out
+      if ((state.swim ?? 0) > 0.5) { ready = false; anchor = null; last = null; return }
       if (mode === 'sidewind') return sidewind(dt, speed, t)
       if (mode === 'concertina') return concertina(dt, speed, t)
       if (!ready) seedTrail()
@@ -151,9 +159,12 @@ export function createSlither(motion) {
     const gain = Math.max(L * 0.5 * (bunched(ext) - bunched(folds)), L * 0.05)
     const r = pose.root.pos, [fx, fz] = yaw()
     // keep the body centred on the travel position by running slightly faster or slower
-    let err = 0
-    if (last) { let cx = 0, cz = 0; for (const p of last) { cx += p[0]; cz += p[1] } err = ((r[0] - cx / n) * fx + (r[2] - cz / n) * fz) / L }
-    cycle += speed * dt / gain * clamp(1 + 2 * err, 0.3, 2) * (1 + 0.1 * wob(t * 0.3))
+    let err = 0, ex = 0, ez = 0
+    if (last) {
+      let cx = 0, cz = 0; for (const p of last) { cx += p[0]; cz += p[1] }
+      ex = r[0] + fx * zMid - cx / n; ez = r[2] + fz * zMid - cz / n; err = (ex * fx + ez * fz) / L
+    }
+    cycle += speed * dt / gain * clamp(1 + 2 * err, 0.3, 3) * (1 + 0.1 * wob(t * 0.3))
     const c = cycle - Math.floor(cycle), front = c < 0.5
     const fr = front ? lerp(folds, ext, smoothstep(0, 0.5, c)) : lerp(ext, folds, smoothstep(0.5, 1, c))
     const rr = front ? folds : lerp(folds, ext, Math.sin(Math.PI * smoothstep(0.5, 1, c)))
@@ -161,6 +172,11 @@ export function createSlither(motion) {
     for (let i = 1; i < n; i++) {
       const u = ax.s[i] / L, th = lerp(fr, rr, smoothstep(0.35, 0.65, u)) * Math.sin(TAU * ax.s[i] / lamC), ds = ax.s[i] - ax.s[i - 1]
       pos.push([pos[i - 1][0] + Math.sin(th) * ds, pos[i - 1][1] - Math.cos(th) * ds])
+    }
+    // the folds lean the body a little off its line; turn it so head and tail lie on the heading
+    {
+      const cx = pos[n - 1][0] - pos[0][0], cz = pos[n - 1][1] - pos[0][1], a = Math.atan2(cx, -cz), ca = Math.cos(a), sa = Math.sin(a)
+      for (const p of pos) { const x = p[0], z = p[1]; p[0] = x * ca + z * sa; p[1] = -x * sa + z * ca }
     }
     // the holding end stays where it is in the world
     const hold = front ? n - 1 : 0
@@ -173,6 +189,9 @@ export function createSlither(motion) {
       }
       held = hold
     }
+    // asked to go faster than folds can carry it: the holding part slides rather than fall behind
+    const off = Math.hypot(ex, ez) / L, over = off > 0.25 ? (off - 0.25) / off * Math.min(1, dt * 6) : 0
+    if (over) anchor = [anchor[0] + ex * over, anchor[1] + ez * over]
     last = last ?? pos.map(() => [0, 0])
     for (let i = 0; i < n; i++) {
       const bx = pos[i][0] - pos[hold][0], bz = pos[i][1] - pos[hold][1]

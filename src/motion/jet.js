@@ -3,11 +3,14 @@
 // plan.drives entries read here (all fields optional):
 //
 // { type: 'jet',
-//   chain: 'bell',          the chain that squeezes. Default: the first 'bell' chain, else the root chain
+//   chain: 'bell',          the chain that squeezes (also read as `bell` or `chamber`).
+//                           Default: the first 'bell' chain, else the root chain
+//   skirt: ['rib0', ...],   chains that close and flare with it. Default: frills, tentacles, arms and fins on it
+//   trail: ['arm0', ...],   chains that stream behind while it jets
 //   lead: [0, 1, 0],        body direction that leads when jetting. Default: away from the tentacles
 //   squeeze: 0.28,          how much the bell narrows at the margin
 //   stretch: 0.12,          how much it lengthens as it narrows, in bell lengths
-//   power: 0.3,             share of the pulse spent contracting; the rest refills slowly
+//   power: 0.22,            share of the pulse spent snapping shut; the rest drifts open
 //   stroke: 0.7 }           body lengths travelled per pulse at speed
 //
 // { type: 'drift',
@@ -15,8 +18,8 @@
 //   sway: 0.07 }            roll and pitch sway, radians
 //
 // Skirts, frills and tentacles on the bell close with the squeeze and flare on the refill a moment late;
-// the surge of each pulse moves the body, so the springs layer trails them behind. Bodies that also walk on
-// arms jet only when submerged and moving fast; state.jet (0..1) tells the arms layer to let go.
+// the surge of each pulse moves the body, so the springs layer trails them behind. Bodies that also walk (on
+// feet or arms) jet only when submerged and moving fast; state.jet (0..1) tells the arms layer to let go.
 
 import { qAxis, qFromTo, qSlerp, qRotate, qInv, cross, norm, sub, dot, clamp, smoothstep, lerp } from '../core/math.js'
 import { drift as noise, claim, attitude, turnBody, centreOf } from './springs.js'
@@ -29,17 +32,19 @@ export function createJet(motion) {
   if (!jd && !dd) return null
   const size = plan.size || 1, seed = (plan.genome?.seed ?? 1) + ':jet', lag = plan.allo?.lag ?? Math.pow(size / 1.5, 0.45)
   const wob = noise(seed + ':f'), bobN = noise(seed + ':b'), swayA = noise(seed + ':s'), swayB = noise(seed + ':r'), sideN = noise(seed + ':x')
-  const centre = centreOf(plan), walker = plan.drives.some(d => d.type === 'arms')
+  const centre = centreOf(plan), walker = plan.drives.some(d => d.type === 'arms') || plan.contacts.length > 0
   const owner = attitude(motion, 'jet').owner === 'jet'
 
   let J = null
   if (jd) {
-    const bell = plan.chains.find(c => c.name === jd.chain) ?? plan.chains.find(c => c.role === 'bell') ?? plan.chains[0]
-    const kids = plan.chains.filter(c => c.parent === bell.id)
+    const named = jd.chain ?? jd.bell ?? jd.chamber, byName = n => plan.chains.find(c => c.name === n)
+    const bell = byName(named) ?? plan.chains.find(c => c.role === 'bell') ?? plan.chains[0]
+    const kids = jd.skirt ? jd.skirt.map(byName).filter(Boolean) : plan.chains.filter(c => c.parent === bell.id)
     const base = bell.point(0), tip = bell.point(1), mid = bell.point(0.5)
     let lead = jd.lead
     if (!lead) {
-      const hang = kids.filter(c => ['tentacle', 'frill', 'arm'].includes(c.role))
+      // the limbs that trail when it jets: named ones, else anything hanging from the chamber
+      const hang = jd.trail ? jd.trail.map(byName).filter(Boolean) : plan.chains.filter(c => c.parent === bell.id && ['tentacle', 'frill', 'arm', 'leg'].includes(c.role))
       if (hang.length) {
         const g = [0, 0, 0]
         for (const c of hang) { const p = c.point(1); g[0] += p[0] / hang.length; g[1] += p[1] / hang.length; g[2] += p[2] / hang.length }
@@ -53,15 +58,18 @@ export function createJet(motion) {
     const joints = bell.joints.map((j, i) => ({ j, m: marginAtBase ? 1 - i / Math.max(1, n - 1) : i / Math.max(1, n - 1) }))
     // children that open and close with the bell
     const skirts = kids.filter(c => ['frill', 'tentacle', 'arm', 'fin'].includes(c.role)).map(c => {
-      const b = c.point(0), dir = norm(sub(c.point(Math.min(1, 0.3)), b)), off = sub(b, mid)
+      // the radial direction from the chain's far end: ribs that start on the axis still know which way is out
+      const b = c.point(0), dir = norm(sub(c.point(Math.min(1, 0.3)), b)), off = sub(c.point(1), mid)
       const radial = sub(off, lead.map(v => v * dot(off, lead)))
       const rl = Math.hypot(...radial)
       if (rl < 1e-6) return null
       const axis = cross(dir, radial.map(v => v / rl)), al = Math.hypot(...axis)
       return al > 1e-3 ? { c, j: c.base, axis: axis.map(v => v / al), role: c.role } : null
     }).filter(Boolean)
+    // named trailing chains stream behind when it jets
+    for (const n of jd.trail ?? []) { const c = byName(n); if (c && !skirts.some(s => s.c === c)) claim(motion, c, { stream: 0.8, drag: 2 }) }
     for (const s of skirts) claim(motion, s.c, s.role === 'frill' ? { hz: 1.2, zeta: 0.9, drag: 1, sag: 0.05 } : { hz: 0.55, zeta: 1.1, drag: 1.5, sag: 0.08 })
-    J = { bell, lead, joints, skirts, bellLen, phase: 0, align: [0, 0, 0, 1], k: 0, squeeze: jd.squeeze ?? 0.28, stretch: jd.stretch ?? 0.12, power: jd.power ?? 0.3, stroke: jd.stroke ?? 0.7 }
+    J = { bell, lead, joints, skirts, bellLen, phase: 0, align: [0, 0, 0, 1], k: 0, squeeze: jd.squeeze ?? 0.28, stretch: jd.stretch ?? 0.12, power: jd.power ?? 0.22, stroke: jd.stroke ?? 0.7 }
   }
   let weight = walker ? 0 : 1
 
@@ -75,7 +83,8 @@ export function createJet(motion) {
     update(dt) {
       const t = motion.time, v = state.vel ?? [0, 0, 0], speed = Math.hypot(v[0], v[1], v[2])
       if (walker) {
-        const wet = motion.water ? state.submerged : state.submerged ?? 0
+        if (motion.water) { const w = motion.water(state.pos[0], state.pos[2]); state.submerged = w == null ? 0 : clamp((w - state.pos[1]) / (size * 0.3)) }
+        const wet = state.submerged ?? 0
         const want = wet > 0.5 ? smoothstep(0.25, 0.7, speed / size) : 0
         weight += (want - weight) * (dt > 0 ? 1 - Math.exp(-dt / 0.4) : 1)
         state.jet = weight

@@ -287,3 +287,23 @@ test('drives: deterministic, finite at any step, and cheap', () => {
     }
   }
 })
+
+test('slither and undulate on one body: it slithers on land and swims in water', () => {
+  const make = () => { const plan = snakePlan(); plan.drives.push({ type: 'undulate', plane: 'side', from: 0.1 }); return plan }
+  const dry = new Motion(make()), wet = new Motion(make(), { water: () => 5 })
+  for (let i = 0; i < 120; i++) { dry.update(1 / 60, { velocity: [0, 0, 0.5] }); wet.update(1 / 60, { velocity: [0, 0, 0.5] }) }
+  assert.ok((dry.state.swim ?? 0) < 0.01, 'on land the swim layer stays out')
+  assert.ok(wet.state.swim > 0.99, `in water it swims (${wet.state.swim})`)
+})
+
+test('flap: small fliers hover nose up when slow, big ones keep nearly level', () => {
+  const pitch = size => {
+    const m = new Motion(flierPlan({ size, legs: false }))
+    for (let i = 0; i < 300; i++) m.update(1 / 60, { velocity: [0, 0, 0.05 * size] })
+    const f = m.pose.worldQ(0), q = f, fwd = [2 * (q[0] * q[2] + q[3] * q[1]), 2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])]
+    return Math.atan2(fwd[1], Math.hypot(fwd[0], fwd[2]))
+  }
+  const small = pitch(0.4), big = pitch(8)
+  assert.ok(small > 0.3, `small flier pitches ${small.toFixed(2)} rad`)
+  assert.ok(big < 0.25, `big flier pitches ${big.toFixed(2)} rad`)
+})

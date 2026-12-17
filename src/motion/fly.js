@@ -9,6 +9,7 @@
 //   fold: 1,                   how far the wings fold at rest (0 never, 1 fully)
 //   upfold: 1,                 how much the outer wing folds in on the upstroke (0 stiff insect wings)
 //   hover: 0.5,                body pitch when hovering, radians (nose up)
+//   canHover,                  0..1. Default from wingspan: full below 0.8 m, none above 3.3 m
 //   soar: 0.5,                 0 always flaps, 1 glides and soars whenever it can
 //   tandem: 0.25,              phase of the hind pair ahead of the fore pair in forward flight, cycles
 //   cruise }                   cruise speed in m/s. Default from size and gravity
@@ -45,6 +46,8 @@ export function createFly(motion) {
   const owner = attitude(motion, 'fly').owner === 'fly'
   const U = d.up ?? 0.8, D = d.down ?? 0.65, P = d.power ?? 0.55, fold = d.fold ?? 1
   const upfold = d.upfold ?? (wings[0].n >= 3 ? 1 : 0.15), hoverPitch = d.hover ?? 0.5, soar = d.soar ?? 0.5
+  // only small wings can hover; big fliers at low speed beat hard with the body nearly level
+  const canHover = d.canHover ?? clamp(1 - (span - 0.8) / 2.5)
   let phase = 0, spread = legged ? 0 : 1, glide = 0, hover = 0, effort = 0.6, air = legged ? 0 : 1
 
   return {
@@ -69,9 +72,10 @@ export function createFly(motion) {
       }
       const h = Math.hypot(v[0], v[2]), sp = Math.hypot(h, v[1]), rel = sp / cruise
       const climb = clamp(v[1] / (0.25 * cruise)), sink = clamp(-v[1] / (0.25 * cruise))
-      hover += (1 - smoothstep(0.12, 0.55, rel) - hover) * (dt > 0 ? 1 - Math.exp(-dt * 2.5) : 1)
+      const slow = 1 - smoothstep(0.12, 0.55, rel)
+      hover += (slow * canHover - hover) * (dt > 0 ? 1 - Math.exp(-dt * 2.5) : 1)
       // effort: hover and climb cost most, fast level flight least
-      const wantEffort = clamp(0.55 + 0.35 * hover + 0.5 * climb - 0.35 * sink + 0.15 * smoothstep(1, 1.6, rel), 0.3, 1.2)
+      const wantEffort = clamp(0.55 + 0.35 * slow + 0.5 * climb - 0.35 * sink + 0.15 * smoothstep(1, 1.6, rel), 0.3, 1.2)
       effort += (wantEffort - effort) * (dt > 0 ? 1 - Math.exp(-dt * 3) : 1)
       // glide and soar in bouts; never while hovering or climbing
       const g0 = clamp(soar * smoothstep(0.6, 1.1, rel) * (0.6 + 0.4 * clamp(span / 3)) + sink * 0.9 - climb * 2 - hover * 3, 0, 0.95)
@@ -83,7 +87,7 @@ export function createFly(motion) {
       const tn = clamp((state.turn ?? 0) / 1.2, -1, 1), A = effort * (1 + 0.06 * amp(phase * 0.9))
 
       if (owner) {
-        const att = steer(motion, dt, { bank: 0.9, lag: 0.25 * Math.pow(size, 0.3), hold: hover * hoverPitch * spread })
+        const att = steer(motion, dt, { bank: 0.9, lag: 0.25 * Math.pow(size, 0.3), hold: (hover * hoverPitch + slow * (1 - canHover) * 0.18) * spread })
         turnBody(pose, att.q, centre)
       }
       // the body answers the wings: up on the downstroke, a little pitch, less on big bodies

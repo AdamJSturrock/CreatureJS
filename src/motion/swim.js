@@ -20,18 +20,18 @@
 //   lag: 0.5,                    hind pair behind the fore pair, in cycles (also read as `phase`)
 //   level: 0.15,                 the stroke centres this far below level, whatever the resting droop
 //   glide: 0.5,                  most of a slow cycle spent gliding
-//   heave: 0.55, sweep: 0.35, feather: 0.6,   stroke angles in radians
+//   heave: 0.45, sweep: 0.35, feather: 0.6,   stroke angles in radians
 //   power: 0.42,                 share of the stroke spent in the downstroke
 //   stride: 1.2 }                body lengths travelled per stroke at cruise
 //
 // { type: 'ray',                 a wave along a broad wing from front to back, larger at the tips
 //   chains: [...],               default: paired fin and wing chains on the trunk
-//   amplitude: 0.55,             tip angle in radians at cruise
+//   amplitude: 0.75,             tip angle in radians at cruise, shared out along the wing
 //   wavelength: 1.4,             in wing chords at cruise; shorter (more waves) when slow
-//   glide: 0.5 }                 0 always beats, 1 mostly glides and soars at cruise
+//   glide: 0.5 }                 0 always beats; higher glides in more and longer bouts at cruise
 //
-// Bodies with feet only swim when state.submerged is above 0.5 (set here from motion.water when there is
-// one); legless bodies always swim. state.swim (0..1) says how much this layer is swimming, so leg layers
+// Bodies with feet, or that also slither or crawl on arms, only swim when state.submerged is above 0.5 (set
+// here from motion.water when there is one); other bodies always swim. state.swim (0..1) says how much this layer is swimming, so leg layers
 // can fold the legs away.
 
 import { qAxis, qMul, clamp, smoothstep, cross, norm, sub, dot } from '../core/math.js'
@@ -79,8 +79,9 @@ export function createSwim(motion) {
   const { plan, pose, state } = motion
   const und = plan.drives.find(d => d.type === 'undulate'), rowD = plan.drives.find(d => d.type === 'row'), rayD = plan.drives.find(d => d.type === 'ray')
   if (!und && !rowD && !rayD) return null
-  const legged = plan.contacts.length > 0, size = plan.size || 1, lag = plan.allo?.lag ?? Math.pow(size / 1.5, 0.45)
-  const seed = (plan.genome?.seed ?? 1) + ':swim', wob = drift(seed + ':f'), amp = drift(seed + ':a'), turnNoise = drift(seed + ':t')
+  // a body that can also walk, slither or crawl only swims in water
+  const legged = plan.contacts.length > 0 || plan.drives.some(d => d.type === 'slither' || d.type === 'arms'), size = plan.size || 1, lag = plan.allo?.lag ?? Math.pow(size / 1.5, 0.45)
+  const seed = (plan.genome?.seed ?? 1) + ':swim', wob = drift(seed + ':f'), amp = drift(seed + ':a'), turnNoise = drift(seed + ':t'), bout = drift(seed + ':g')
   const centre = centreOf(plan)
   const owner = attitude(motion, 'swim').owner === 'swim'
   let weight = legged ? 0 : 1
@@ -126,7 +127,7 @@ export function createSwim(motion) {
           const d = norm(sub(c.point(1), c.point(0))), droop = Math.asin(clamp(-d[1], -1, 1))
           return { c, axes: limbAxes(plan, c), hind: zmax - zmin > size * 0.05 && c.point(0)[2] < (zmax + zmin) / 2, centre: clamp(droop - (rowD.level ?? 0.15), -0.3, 1.3) }
         }),
-        heave: rowD.heave ?? 0.55, sweep: rowD.sweep ?? 0.35, feather: rowD.feather ?? 0.6, power: rowD.power ?? 0.42,
+        heave: rowD.heave ?? 0.45, sweep: rowD.sweep ?? 0.35, feather: rowD.feather ?? 0.6, power: rowD.power ?? 0.42,
         lag: rowD.lag ?? rowD.phase ?? 0.5, stride: rowD.stride ?? 1.2, maxGlide: clamp(rowD.glide ?? 0.5, 0, 0.8)
       }
     }
@@ -142,8 +143,8 @@ export function createSwim(motion) {
       const chord = Math.max(zf - zb + span * 0.15, span * 0.3)
       W = {
         phase: 0, glide: 0, span, chord,
-        wings: chains.map(c => ({ c, axes: limbAxes(plan, c), x: (zf - c.point(0)[2]) / chord })),
-        amp: rayD.amplitude ?? 0.55, lambda: rayD.wavelength ?? 1.4, soar: rayD.glide ?? 0.5
+        wings: chains.map(c => { const n = c.joints.length - 1; let shares = 0; for (let k = 1; k <= n; k++) shares += 0.2 + 0.8 * k / n; return { c, axes: limbAxes(plan, c), x: (zf - c.point(0)[2]) / chord, shares } }),
+        amp: rayD.amplitude ?? 0.75, lambda: rayD.wavelength ?? 1.4, soar: rayD.glide ?? 0.5
       }
     }
   }
@@ -228,23 +229,25 @@ export function createSwim(motion) {
       if (W) {
         const cruise = clamp(0.8 * Math.pow(W.span, -0.3), 0.15, 3), rel = speed / (cruise * W.span)
         const flap = smoothstep(0, 1, rel)
-        // soaring: at cruise and gliding downhill, the wings hold and only trim
+        // beat, beat, then glide: bouts come more often at cruise and downhill, never when climbing
         const down = v[1] < -0.05 * speed ? 0.4 : 0, climb = clamp(v[1] / Math.max(speed, 1e-3) * 2, 0, 1)
-        const want = clamp(W.soar * smoothstep(0.6, 1.2, rel) + down - climb, 0, 0.92) * (0.6 + 0.4 * (wob(t * 0.07 + 3) * 0.5 + 0.5))
-        W.glide += (want - W.glide) * (dt > 0 ? 1 - Math.exp(-dt * 0.8) : 1)
+        const odds = clamp(W.soar * smoothstep(0.5, 1.2, rel) + down - climb, 0, 0.95)
+        const gate = (bout(t * 0.11) * 0.5 + 0.5) < odds ? 1 : 0
+        W.glide += (gate - W.glide) * (dt > 0 ? 1 - Math.exp(-dt / 0.7) : 1)
         const f = (0.3 + 0.55 * flap) * 1.25 / Math.sqrt(W.span) * (1 + 0.06 * wob(t * 0.3 + 5))
-        W.phase += TAU * f * dt * (1 - W.glide * 0.7)
+        W.phase += TAU * f * dt * (1 - W.glide * 0.6)
         // slow bodies send several waves back along the wing; fast ones flap it like a wing
-        const lambda = W.lambda * (0.45 + 0.55 * flap), A = W.amp * (0.35 + 0.65 * flap) * (1 - W.glide * 0.85)
+        const lambda = W.lambda * (0.45 + 0.55 * flap), A = W.amp * (0.45 + 0.55 * flap) * (1 - W.glide * 0.8)
         const tn = clamp(turn / 1, -1, 1)
         for (const w of W.wings) {
           const ph = W.phase - TAU * w.x / lambda, n = w.axes.length
           w.axes.forEach((ax, k) => {
-            const r = (k + 1) / n
-            // more at the tips; the downstroke is the power stroke so it is quicker
+            const r = (k + 1) / n, share = (0.2 + 0.8 * r) / w.shares
+            // more at the tips, which lag; the downstroke is the power stroke so it is quicker
             const psi = warp(ph / TAU - r * 0.08, 0.45) * TAU
-            let lift = A * (0.2 + 0.8 * r) / n * 1.6 * Math.cos(psi)
-            const trim = W.glide * (0.06 + 0.05 * turnNoise(t * 0.6 + w.x * 3 + k)) * (k === 0 ? 1 : 0.3)
+            let lift = A * share * Math.cos(psi)
+            // gliding: a slight dihedral, small trims, and the inner wing dipped into a turn
+            const trim = W.glide * (0.05 + 0.04 * turnNoise(t * 0.6 + w.x * 3 + k)) * (k === 0 ? 1 : 0.3)
             lift += trim + (k === 0 ? -tn * w.c.side * 0.12 * W.glide : 0)
             const pitch = k === n - 1 ? 0.25 * A * Math.sin(psi) : 0
             pose.turn(ax.j, limbTurn(ax, lift * weight, 0, pitch * weight))
