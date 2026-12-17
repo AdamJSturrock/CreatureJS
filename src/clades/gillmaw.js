@@ -8,7 +8,7 @@
 import { defineClade, gene, count } from '../genome/genome.js'
 import { qEuler, qLook, add, sub, scale, mad, norm, cross, mix, lerp, clamp } from '../core/math.js'
 import { headFrame, cameraEye, TEMPERS } from './kit/head.js'
-import { belly, skinHit } from './kit/shape.js'
+import { belly, skinHit, fold } from './kit/shape.js'
 
 const D = Math.PI / 180
 
@@ -143,72 +143,92 @@ export default defineClade({
       radius: [0.25, 0.23, 0.2, 0.17].map(r => r * HL), width: [1.45, 1.8, 2.1, 2.3].map(w => w * HW), height: [0.72, 0.66, 0.66, 0.66],
       square: 0.35, blend: 0.1 * HL, limits: [{ max: 0.4, twist: 0.25 }]
     })
-    // the spade: a broad flat blade overhanging the jaw like a brim, square-shouldered at the front
-    b.mass({ on: head, at: P(0, -0.07, 0.62), r: [1.05 * HW * HL, 0.085 * HL, 0.42 * HL * SL], rot: qEuler(0.08, 0, 0), blend: 0.12 * HL })
-    b.pair(s => b.mass({ on: head, at: P(s * 0.68 * HW, -0.08, 0.74), r: [0.34 * HW * HL, 0.085 * HL, 0.24 * HL * SL], rot: qEuler(0.08, s * 0.25, 0), blend: 0.08 * HL }))
-    // the upper lip drops in a soft point over the cleft of the chin, so the mouth line undulates
-    b.mass({ on: head, at: P(0, -0.15, 0.9), r: [0.2 * HL, 0.08 * HL, 0.11 * HL], blend: 0.06 * HL })
-    b.pair(s => b.mass({ on: head, at: P(s * 0.62 * HW, -0.14, 0.6), r: [0.26 * HL, 0.06 * HL, 0.22 * HL], blend: 0.06 * HL }))
+    const asym = ctx.rng('asym'), wob = k => 1 + (asym.next() - 0.5) * k
+    // the spade: two bevelled slabs meeting at the midline, their front edges swept back to the
+    // corners, flat above and below with a hard rounded rim
+    b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.46 * HW, -0.075, 0.66), r: [0.54 * HW * HL, 0.058 * HL, 0.36 * HL * SL],
+      rot: qEuler(0.08, s * 0.22, -s * 0.05), round: 0.05 * HL, blend: 0.07 * HL }))
+    b.mass({ on: head, shape: 'box', at: P(0, -0.07, 0.68), r: [0.36 * HW * HL, 0.065 * HL, 0.36 * HL * SL], rot: qEuler(0.08, 0, 0), round: 0.055 * HL, blend: 0.08 * HL })
+    // the lip: a thick roll under the rim, dropping in a soft point over the cleft of the chin
+    b.pair(s => b.mass({ on: head, shape: 'capsule', at: P(s * 0.86 * HW, -0.12, 0.66), to: P(s * 0.18, -0.135, 0.99), r: [0.042 * HL, 0.05 * HL], blend: 0.03 * HL }))
+    b.mass({ on: head, at: P(0, -0.15, 0.95), r: [0.16 * HL, 0.07 * HL, 0.08 * HL], blend: 0.05 * HL })
+    // the crown of the spade: thick down the middle, falling to thin edges, so the top slopes up to the eyes
+    b.mass({ on: head, at: P(0, -0.02, 0.6), r: [0.56 * HW * HL, 0.1 * HL, 0.38 * HL * SL], rot: qEuler(0.2, 0, 0), blend: 0.1 * HL })
     // the snout in front of the skull bones, under the spade
-    b.mass({ on: head, at: P(0, -0.07, 0.78), r: [0.36 * HW * HL, 0.1 * HL, 0.24 * HL * SL], blend: 0.08 * HL })
+    b.mass({ on: head, at: P(0, -0.07, 0.78), r: [0.34 * HW * HL, 0.09 * HL, 0.22 * HL * SL], blend: 0.08 * HL })
     // wedges that carry the top of the skull straight down to the lip, so the spade is one piece with the head
-    b.pair(s => b.mass({ on: head, at: P(s * 0.5 * HW, -0.02, 0.5), r: [0.38 * HW * HL, 0.1 * HL, 0.3 * HL], rot: qEuler(0.12, s * 0.3, -s * 0.12), blend: 0.1 * HL }))
-    // cheek wings behind the spade, where the gills take root
-    b.pair(s => b.mass({ on: head, at: P(s * 0.62 * HW, -0.08, 0.2), r: [0.24 * HL, 0.14 * HL, 0.2 * HL], rot: qEuler(0, s * 0.4, 0), blend: 0.08 * HL }))
-    // a low midline ridge from between the eyes down to the nostrils
-    b.mass({ on: head, shape: 'capsule', at: P(0, 0.1, 0.5), to: P(0, 0.02, 0.93), r: [0.07 * HL, 0.05 * HL], blend: 0.05 * HL })
+    b.pair(s => b.mass({ on: head, at: P(s * 0.48 * HW, -0.02, 0.46), r: [0.36 * HW * HL, 0.1 * HL, 0.28 * HL], rot: qEuler(0.14, s * 0.3, -s * 0.14), blend: 0.1 * HL }))
+    // cheek wings behind the spade, where the gills take root, with a hard back edge
+    b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.6 * HW, -0.09, 0.2), r: [0.22 * HL, 0.11 * HL, 0.16 * HL], rot: qEuler(0.1, s * 0.45, -s * 0.15), round: 0.07 * HL, blend: 0.08 * HL }))
+    // hollows: a dish between the eye turrets, the temples behind them, the cheek under the brim
+    b.carve({ on: head, at: P(0, 0.14, 0.56), r: [0.12 * HL, 0.045 * HL, 0.17 * HL], blend: 0.05 * HL })
     b.pair(s => {
-      b.carve({ on: head, at: P(s * 0.075, 0.015, 0.95), r: [0.03 * HL, 0.022 * HL, 0.04 * HL], rot: qEuler(0.3, s * 0.4, 0), region: 'nostril', blend: 0.01 * HL })
-      b.mass({ on: head, at: P(s * 0.09, 0.03, 0.9), r: [0.05 * HL, 0.035 * HL, 0.06 * HL], blend: 0.03 * HL })
+      b.carve({ on: head, at: P(s * 0.42, 0.07, 0.3), r: [0.1 * HL, 0.06 * HL, 0.12 * HL], blend: 0.05 * HL })
+      b.carve({ on: head, at: P(s * 0.55 * HW, -0.19, 0.42), r: [0.16 * HL, 0.05 * HL, 0.2 * HL], blend: 0.05 * HL })
+    })
+    // a low midline ridge from between the eyes down to the nostrils, which sit on top near the front
+    b.mass({ on: head, shape: 'capsule', at: P(0, 0.06, 0.62), to: P(0, 0.0, 0.88), r: [0.045 * HL, 0.035 * HL], blend: 0.04 * HL })
+    b.pair(s => {
+      b.mass({ on: head, at: P(s * 0.1, 0.0, 0.88), r: [0.06 * HL, 0.035 * HL, 0.06 * HL], blend: 0.04 * HL })
+      b.carve({ on: head, at: P(s * 0.1, 0.035, 0.9), r: [0.022 * HL, 0.02 * HL, 0.03 * HL], rot: qEuler(-0.3, s * 0.3, 0), region: 'nostril', blend: 0.015 * HL })
     })
     // horny keel down the snout (archetype ornament)
     const HK = g('horns.size') * allo.ornament
     if (HK > 0.05) b.mass({ on: head, shape: 'capsule', at: P(0, 0.12 + 0.05 * HK, 0.42), to: P(0, 0.06 + 0.04 * HK, 0.84), r: [0.045 * HL * (0.6 + HK), 0.025 * HL], blend: 0.03 * HL })
 
-    // lower jaw: two deep lobes that meet in a cleft at the chin
+    // lower jaw: two mandible halves with a rolled lip along the top, meeting in a deep cleft at the chin
     const JD = g('jaw.depth'), open = 12 * D
     const jaws = b.pair((s, n) => {
-      const pts = [P(s * 0.36, -0.19, 0.15), P(s * 0.3, -0.34 * JD, 0.52), P(s * 0.13, -0.37 * JD, 0.9)]
+      const pts = [P(s * 0.4, -0.2, 0.15), P(s * 0.34, -0.33 * JD, 0.54), P(s * 0.14, -0.35 * JD, 0.95)]
       const jaw = b.chain({ name: 'jaw' + n, role: 'jaw', on: head, at: 0.2, joints: 1, points: pts,
-        radius: [0.18, 0.21, 0.16].map(r => r * HL), width: [1.05, 1.0, 0.9], height: [1, 1.05 * JD, 1.1 * JD], square: 0.2, blend: 0.06 * HL,
+        radius: [0.17, 0.19, 0.145].map(r => r * HL), width: [1.12, 1.08, 1.0], height: [0.88, 0.95 * JD, 1.0 * JD], square: 0.35, blend: 0.05 * HL,
         style: { open, split: s }, limits: [{ max: 0.85, twist: 0.3 }] })
       b.rest(jaw.base, [-open, 0, 0])
-      // the pointed chin flap that hangs at the front of each lobe
-      b.mass({ on: jaw, shape: 'capsule', at: P(s * 0.1, -0.38 * JD, 0.95), to: P(s * 0.07, -0.6 * JD, 0.99), r: [0.09 * HL, 0.02 * HL], blend: 0.05 * HL })
+      b.mass({ on: jaw, shape: 'capsule', at: P(s * 0.46, -0.2, 0.3), to: P(s * 0.16, -0.21, 1.0), r: [0.034 * HL, 0.028 * HL], blend: 0.02 * HL })
+      // the chin point hangs at the front of each half
+      b.mass({ on: jaw, shape: 'capsule', at: P(s * 0.11, -0.37 * JD, 0.99), to: P(s * 0.08, -0.53 * JD, 1.02), r: [0.06 * HL, 0.016 * HL], blend: 0.035 * HL })
+      // the underside line of the mandible and a fold across each half
+      b.carve({ on: jaw, shape: 'crease', at: P(s * 0.33, -0.43 * JD, 0.3), to: P(s * 0.13, -0.47 * JD, 0.86), r: 0.03 * HL, depth: 0.012 * HL })
+      b.carve({ on: jaw, shape: 'crease', at: P(s * 0.34, -0.26, 0.62), to: P(s * 0.2, -0.42 * JD, 0.68), r: 0.022 * HL, depth: 0.01 * HL })
       return jaw
     })
-    b.carve({ on: head, all: true, at: P(0, -0.32 * JD, 0.92), r: [0.03 * HL, 0.12 * HL * JD, 0.07 * HL], region: 'mouth', blend: 0.01 * HL })
+    b.carve({ on: head, all: true, at: P(0, -0.3 * JD, 0.98), r: [0.03 * HL, 0.12 * HL * JD, 0.08 * HL], region: 'mouth', blend: 0.01 * HL })
+    // the mouth line: a dark recess under the brim all the way round to the corners
+    b.carve({ on: head, all: true, at: P(0, -0.165, 0.68), r: [0.8 * HW * HL, 0.018 * HL, 0.3 * HL], region: 'mouth', blend: 0.008 * HL })
+    // throat folds
+    for (let i = 0; i < 3; i++) {
+      const z = -0.06 - i * 0.12, y = -0.5 + i * 0.02
+      fold(b, neck, [neck], [P(-0.3, y, z), P(0, y - 0.04, z - 0.02), P(0.3, y, z)], [0, -1, 0], { width: 0.022 * HL, depth: 0.009 * HL })
+    }
 
-    // eyes: small, high on the flat skull, under a nodular brow
-    const temper = { ...TEMPERS.menacing, cover: 0.34 }
+    // eyes: on low turrets high on the skull, under an angry nodular brow
+    const temper = { ...TEMPERS.menacing, cover: 0.3 }
     const c = { b, P, V, L: HL, head, temper }
-    const ER = 0.05 * g('eyes.size') * allo.eye ** 0.5, BR = g('brow.size')
-    const eyes = b.pair((s, n) => cameraEye(c, s, n, [0.3, 0.12, 0.52], [0.55, 0.3, 0.78], ER, 'slit', true))
+    const ER = 0.068 * g('eyes.size') * allo.eye ** 0.5, BR = g('brow.size')
+    b.pair(s => b.mass({ on: head, at: P(s * 0.3, 0.06, 0.52), r: [0.15 * HL, 0.1 * HL, 0.18 * HL].map(r => r * wob(0.08)), blend: 0.06 * HL }))
+    const eyes = b.pair((s, n) => cameraEye(c, s, n, [0.3, 0.135, 0.53], [0.62, 0.28, 0.74], ER, 'slit', true))
     b.pair(s => {
-      // the eye sits on a low turret of flesh, so it can watch above the water line
-      b.mass({ on: head, at: P(s * 0.3, 0.07, 0.5), r: [0.14 * HL, 0.08 * HL, 0.17 * HL], blend: 0.06 * HL })
-      b.mass({ on: head, shape: 'capsule', at: P(s * 0.2, 0.15, 0.62), to: P(s * 0.4, 0.13, 0.4), r: [0.05 * HL * BR, 0.035 * HL * BR], blend: 0.03 * HL })
+      b.mass({ on: head, shape: 'capsule', at: P(s * 0.18, 0.16, 0.62), to: P(s * 0.44, 0.215, 0.45), r: [0.042 * HL * BR, 0.05 * HL * BR], blend: 0.025 * HL })
       for (let i = 0; i < 4; i++) {
         const f = i / 3
-        b.mass({ on: head, at: P(s * lerp(0.22, 0.42, f), 0.17 - f * 0.03, lerp(0.6, 0.36, f)), r: 0.032 * HL * BR * (1 - f * 0.3), blend: 0.015 * HL })
+        b.mass({ on: head, at: P(s * lerp(0.24, 0.44, f), 0.235 - f * 0.01, lerp(0.58, 0.38, f)), r: 0.03 * HL * BR * (1 - f * 0.25) * wob(0.3), blend: 0.012 * HL })
       }
     })
 
-    // --- gills: plumes fanned behind each cheek, crimson stalks
+    // --- gills: on each side a fan of plumes rooted behind the cheek, swept back over the shoulders
+    // and drooping at the tips, each a soft stalk lined with long curved filaments
     const GN = g('gills.count'), GLn = g('gills.length') * allo.appendage, GS = g('gills.spread')
     b.pair((s, n) => {
       for (let i = 0; i < GN; i++) {
-        const f = GN > 1 ? i / (GN - 1) : 0.5, el = lerp(-30, 80, f) * D * GS
-        const root = P(s * (0.74 * HW - 0.06 * f), lerp(-0.24, 0.1, f), lerp(0.14, 0.02, f))
-        const out = norm([s * Math.cos(el), Math.sin(el), -0.3 - 0.25 * f])
-        const Lg = (0.3 + 0.1 * Math.sin(f * Math.PI) + 0.06 * f) * GLn * HS
-        // each frond curls up and back towards its tip
-        const p1 = mad(root, out, Lg * 0.34), p2 = mad(mad(root, out, Lg * 0.66), [0, 1, -0.3], Lg * 0.12), tip = mad(mad(root, out, Lg * 0.86), [0, 1, -0.45], Lg * 0.36)
+        const f = GN > 1 ? i / (GN - 1) : 0.5, el = lerp(-35, 72, f) * D * GS
+        const root = P(s * (0.7 * HW - 0.08 * f), lerp(-0.24, 0.12, f), lerp(0.14, 0.02, f))
+        const out = norm([s * Math.cos(el) * 0.75, Math.sin(el) * 0.8, -0.8])
+        const Lg = (0.32 + 0.1 * Math.sin(f * Math.PI) + 0.06 * f) * GLn * HS * wob(0.14)
+        const p1 = mad(root, out, Lg * 0.36), p2 = mad(mad(root, out, Lg * 0.68), [0, -1, -0.2], Lg * 0.06), tip = mad(mad(root, out, Lg * 0.92), [0, -1, -0.3], Lg * 0.2)
         const stalk = b.chain({ name: `gill${i}${n}`, role: 'frill', on: head, at: 0.1, build: 'sweep', joints: 1, points: [root, p1, p2, tip],
-          radius: [0.02, 0.016, 0.011, 0.004].map(r => r * HS), blend: 0.02, limits: [{ max: 0.6 }], style: { slot: 'membrane', sides: 6 } })
-        // the feathery filaments: two rows of fine barbs along the stalk, longest at mid length
-        b.part('quills', { on: stalk, from: 0.06, to: 0.99, rows: 3, spread: Math.PI * 0.9, theta: Math.PI / 2, count: Math.round(22 + 10 * GLn), slot: 'membrane',
-          length: [0.1, 0.16, 0.17, 0.13, 0.06].map(l => l * HS * GLn ** 0.5), radius: 0.005 * HS, lean: -0.6, curve: 0.8, jitter: 0.4, fan: 0.9, collar: false, sides: 4, rings: 4 })
+          radius: [0.02, 0.015, 0.01, 0.004].map(r => r * HS), blend: 0.02, limits: [{ max: 0.6 }], style: { slot: 'membrane', sides: 6 } })
+        b.part('quills', { on: stalk, from: 0.05, to: 0.99, rows: 3, spread: Math.PI * 0.9, theta: Math.PI / 2, count: Math.round(26 + 10 * GLn), slot: 'membrane',
+          length: [0.1, 0.17, 0.18, 0.14, 0.07].map(l => l * HS * GLn ** 0.5), radius: 0.0045 * HS, lean: -0.75, curve: 1.1, bend: [0, -1, 0], jitter: 0.45, fan: 1, collar: false, sides: 4, rings: 4 })
       }
     })
 
@@ -280,9 +300,9 @@ export default defineClade({
       scheme: 'marsh', covering: wet,
       palette: {
         dorsal: '#33362a', flank: '#40442f', ventral: '#b4b0a4', limb: '#3b3e2f', extremity: '#2c2e24', mark: '#50532f', mark2: '#6e6e45',
-        accent: '#b3262e', membrane: '#a3202c', inner: '#7a1e26', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
+        accent: '#b3262e', membrane: '#7c1a26', inner: '#6a1820', hard: '#594a3e', hardTip: '#9a8a74', iris: '#c98a24', socket: '#1d1e17'
       },
-      patterns: [{ kind: 'marbling', size: 0.6, coverage: 0.34 }, { kind: 'speckle', size: 0.7, coverage: 0.25, color: 'mark' }]
+      patterns: [{ kind: 'marbling', size: 0.45, coverage: 0.3 }, { kind: 'speckle', size: 0.7, coverage: 0.25, color: 'mark' }]
     }
   }
 })
