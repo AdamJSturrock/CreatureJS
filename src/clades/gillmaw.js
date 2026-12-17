@@ -62,7 +62,7 @@ export default defineClade({
     'gills.spread': gene(0.6, 1.3, 1),
     'tail.length': gene(0.75, 1.3, 1),
     'tail.height': gene(0.6, 1.45, 1, 'Paddle depth'),
-    'tail.lift': gene(0.65, 1.25, 1, 'Tail sweep'),
+    'tail.lift': gene(0.85, 1.3, 1, 'Tail sweep'),
     'warts.size': gene(0, 1.6, 1, 'Dorsal warts'),
     'horns.size': gene(0, 1, 0, 'Nasal keel')
   },
@@ -104,7 +104,7 @@ export default defineClade({
 
     // --- tail: round where it leaves the hips, a tall thin paddle that sweeps up
     const TL = g('tail.length'), TH = g('tail.height') * 1.2, lift = g('tail.lift'), seg = 0.245 * TL
-    const arc = [], ang = [0, 5, 14, 27, 40].map(a => a * D * lift)
+    const arc = [], ang = [0, 6, 17, 32, 48].map(a => a * D * lift)
     let q = [0, Y0 + 0.03, zs[0] + 0.02]
     arc.push(q)
     for (let i = 1; i < 5; i++) { const a = (ang[i - 1] + ang[i]) / 2; q = [0, q[1] + Math.sin(a) * seg, q[2] - Math.cos(a) * seg]; arc.push(q) }
@@ -146,11 +146,11 @@ export default defineClade({
     const asym = ctx.rng('asym'), wob = k => 1 + (asym.next() - 0.5) * k
     // the spade: two bevelled slabs meeting at the midline, their front edges swept back to the
     // corners, flat above and below with a hard rounded rim
-    b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.46 * HW, -0.075, 0.66), r: [0.54 * HW * HL, 0.058 * HL, 0.36 * HL * SL],
+    b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.5 * HW, -0.075, 0.66), r: [0.6 * HW * HL, 0.058 * HL, 0.36 * HL * SL],
       rot: qEuler(0.08, s * 0.22, -s * 0.05), round: 0.05 * HL, blend: 0.07 * HL }))
     b.mass({ on: head, shape: 'box', at: P(0, -0.07, 0.68), r: [0.36 * HW * HL, 0.065 * HL, 0.36 * HL * SL], rot: qEuler(0.08, 0, 0), round: 0.055 * HL, blend: 0.08 * HL })
     // the lip: a thick roll under the rim, dropping in a soft point over the cleft of the chin
-    b.pair(s => b.mass({ on: head, shape: 'capsule', at: P(s * 0.86 * HW, -0.12, 0.66), to: P(s * 0.18, -0.135, 0.99), r: [0.042 * HL, 0.05 * HL], blend: 0.03 * HL }))
+    b.pair(s => b.mass({ on: head, shape: 'capsule', at: P(s * 0.96 * HW, -0.12, 0.64), to: P(s * 0.18, -0.135, 0.99), r: [0.042 * HL, 0.05 * HL], blend: 0.03 * HL }))
     b.mass({ on: head, at: P(0, -0.15, 0.95), r: [0.16 * HL, 0.07 * HL, 0.08 * HL], blend: 0.05 * HL })
     // the crown of the spade: thick down the middle, falling to thin edges, so the top slopes up to the eyes
     b.mass({ on: head, at: P(0, -0.02, 0.6), r: [0.56 * HW * HL, 0.1 * HL, 0.38 * HL * SL], rot: qEuler(0.2, 0, 0), blend: 0.1 * HL })
@@ -194,7 +194,7 @@ export default defineClade({
     })
     b.carve({ on: head, all: true, at: P(0, -0.3 * JD, 0.98), r: [0.03 * HL, 0.12 * HL * JD, 0.08 * HL], region: 'lip', blend: 0.01 * HL })
     // the mouth line: a dark recess under the brim all the way round to the corners
-    b.carve({ on: head, all: true, at: P(0, -0.165, 0.68), r: [0.8 * HW * HL, 0.018 * HL, 0.3 * HL], region: 'lip', blend: 0.008 * HL })
+    b.carve({ on: head, all: true, at: P(0, -0.165, 0.68), r: [0.9 * HW * HL, 0.018 * HL, 0.3 * HL], region: 'lip', blend: 0.008 * HL })
     // throat folds
     for (let i = 0; i < 3; i++) {
       const z = -0.06 - i * 0.12, y = -0.5 + i * 0.02
