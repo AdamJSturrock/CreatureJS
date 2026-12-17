@@ -1,0 +1,1 @@
+import{a,b,c,d,e,f}from"./part-DN4RFQEE.js";import"./part-CFT36SDR.js";import"./part-FHELC66L.js";import"./part-RKTXGDUK.js";import"./part-XL67AKGS.js";import"./part-UGE2NOY3.js";import"./part-7UD4Z6MW.js";export{f as createFly,c as flight,d as neckBase,b as topFlight,e as trunkIncline,a as wingKind};
