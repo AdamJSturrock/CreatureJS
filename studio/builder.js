@@ -23,11 +23,17 @@ export class Builder {
     this.lanes = new Map()
     this.next = 0
     this.times = { far: [], herd: [], game: [], hero: [] }
+    this.size = size
+    this.retried = false
+    this._start()
+  }
+
+  _start() {
     try {
-      for (let i = 0; i < size; i++) {
+      for (let i = 0; i < this.size; i++) {
         const w = new Worker(workerURL(), { type: 'module' })
         w.onmessage = e => this._done(e.data)
-        w.onerror = e => this._fail(e)
+        w.onerror = e => { if (this.workers.includes(w)) this._fail(e) }
         this.workers.push(w)
       }
     } catch (e) {
@@ -36,13 +42,16 @@ export class Builder {
     }
   }
 
+  // One file that fails to arrive stops a worker from starting. Start the pool again once and send
+  // the waiting jobs again; if that fails too, they and all later ones run on the main thread.
   _fail(e) {
-    console.error('Studio: build worker failed', e.message ?? e)
-    // Reject everything sent so far; later jobs go to the main thread.
-    for (const [, p] of this.pending) p.reject(new Error(e.message ?? 'Build worker failed'))
+    console.warn('Studio: build worker failed', e.message ?? e)
+    const waiting = [...this.pending.values()]
     this.pending.clear()
     for (const w of this.workers) w.terminate()
     this.workers = []
+    if (!this.retried) { this.retried = true; this._start() }
+    for (const p of waiting) this.workers.length ? this._post(p) : this._local(p.job).then(p.resolve, p.reject)
   }
 
   _done(msg) {
@@ -70,11 +79,13 @@ export class Builder {
    */
   send(job) {
     if (!this.workers.length) return this._local(job)
+    return new Promise((resolve, reject) => this._post({ resolve, reject, quality: job.quality, job }))
+  }
+
+  _post(p) {
     const id = ++seq
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, quality: job.quality })
-      this._worker(job.lane).postMessage({ ...job, id })
-    })
+    this.pending.set(id, p)
+    this._worker(p.job.lane).postMessage({ ...p.job, id })
   }
 
   /** Typical milliseconds a build of this quality takes here, or null before the first one. */

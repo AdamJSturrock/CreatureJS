@@ -29,10 +29,11 @@ const entryOf = (r, name) => {
 }
 
 // The worker. By itself it rewrites imports as it starts, because import maps do not reach workers; packed, it has nothing to rewrite.
+const BODY = '../body/build.js', REMAP = './remap.js'
 const keep = { name: 'keep-mesh', setup (b) {
-  b.onLoad({ filter: /studio\/worker\.js$/ }, async a => ({ loader: 'js', contents: swap(await readFile(a.path, 'utf8'), "import('./remap.js').then(m => m.importMapped(entry, map, { [build]: shim }))", "import('../src/runtime/creature.js')", a.path) }))
+  b.onLoad({ filter: /studio\/worker\.js$/ }, async a => ({ loader: 'js', contents: swap(await readFile(a.path, 'utf8'), `import('${REMAP}').then(m => m.importMapped(entry, map, { [build]: shim }))`, "import('../src/runtime/creature.js')", a.path) }))
   b.onResolve({ filter: /body\/build\.js$/ }, a => a.importer.endsWith('src/runtime/creature.js') ? { path: 'kept-build', namespace: 'kept' } : undefined)
-  b.onLoad({ filter: /.*/, namespace: 'kept' }, () => ({ loader: 'js', resolveDir: join(root, 'src/runtime'), contents: "import { buildBody as b } from '../body/build.js'\nexport * from '../body/build.js'\nexport function buildBody (...a) { const m = b(...a); self.__studioKeep?.(m); return m }" }))
+  b.onLoad({ filter: /.*/, namespace: 'kept' }, () => ({ loader: 'js', resolveDir: join(root, 'src/runtime'), contents: `import { buildBody as b } from '${BODY}'\nexport * from '${BODY}'\nexport function buildBody (...a) { const m = b(...a); self.__studioKeep?.(m); return m }` }))
 } }
 const worker = entryOf(await build({ ...common, splitting: true, entryPoints: [join(root, 'studio/worker.js')], alias: three('webgl'), plugins: [keep] }), 'worker')
 const named = { name: 'worker-name', setup (b) {
@@ -54,8 +55,8 @@ async function page (file) {
   // What the entry needs before it can start is asked for at once, not when it is discovered.
   const first = Object.entries(r.metafile.outputs).find(([k]) => k.endsWith(entry))[1].imports.filter(i => i.kind === 'import-statement').map(i => i.path.split('/').pop())
   const links = [...new Set(first)].map(f => `<link rel="modulepreload" href="${base}${f}">`).join('\n')
-  html = html.replace(map?.[0] ?? '', () => '\n' + links).replace(tag[0], () => `<script type="module" src="${base}${entry}"></script>`)
-  html = swap(html, '</body>', `<script>setTimeout(() => { if (document.querySelector('canvas')) return
+  html = html.replace(map?.[0] ?? '', () => '\n' + links).replace(tag[0], () => `<script type="module" src="${base}${entry}" onerror="const k = 'again' + location.pathname, n = +(sessionStorage[k] ?? 0); if (n < 2) { sessionStorage[k] = n + 1; location.reload() }"></script>`)
+  html = swap(html, '</body>', `<script>setTimeout(() => { if (document.querySelector('canvas')) return sessionStorage.removeItem('again' + location.pathname)
 const p = document.createElement('p'); p.style.cssText = 'position:fixed;inset:auto 0 45% 0;margin:auto;text-align:center;color:#eceae4;font:16px system-ui;z-index:99'
 p.innerHTML = 'This is taking longer than it should. <a href="" style="color:inherit">Reload the page</a>'; document.body.append(p) }, 12000)</script></body>`, file)
   await mkdir(dirname(join(out, file)), { recursive: true }); await writeFile(join(out, file), html)
