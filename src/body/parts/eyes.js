@@ -143,7 +143,9 @@ function ball(ctx, spec) {
   for (let i = 0; i <= rings; i++) {
     // Rings crowd towards the iris edge, where the shape changes.
     const f = (i / rings) ** 1.25 * reach, c = Math.cos(f), s = Math.sin(f), u = f / (Math.PI / 2)
-    const bulge = 1 + 0.07 * (1 - smoothstep(0, iris * 1.05, u) ** 1.0) * (1 - (u / (iris * 1.05)) ** 2 * 0.5)
+    // the cornea: a clear dome over the iris, curved more tightly than the ball, so a highlight forms
+    // near its apex where the brow's shadow does not reach
+    const bulge = 1 + 0.12 * Math.max(0, 1 - (u / (iris * 1.05)) ** 2) ** 1.5
     for (let k = 0; k <= sides; k++) {
       const th = k / sides * TAU, n = add(scale(z, c), add(scale(x, s * Math.cos(th)), scale(y, s * Math.sin(th))))
       // How far under the upper lid this point is: shade it so the lid casts a soft shadow.
@@ -153,7 +155,9 @@ function ball(ctx, spec) {
         const top = margin(L, az, 1), under = smoothstep(top - 14 * D, top + 4 * D, el)
         ao *= 1 - 0.55 * under
       }
-      const nb = norm(add(n, scale(z, (bulge - 1) * 0.6 * Math.min(1, u * 3))))
+      // normal of the dome: tilted away from the gaze in step with the slope of the bulge
+      const slope = u < iris * 1.05 ? 0.12 * 1.5 * Math.max(0, 1 - (u / (iris * 1.05)) ** 2) ** 0.5 * 2 * u / (iris * 1.05) ** 2 / (Math.PI / 2) : 0
+      const nb = norm(add(n, scale(sub(n, scale(z, c)), slope)))
       sink.vert(mad(a.pos, n, R * bulge), nb, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], chainT: ch, info: [spec.chain, 0, 0, 0], field: [ao, 0, 0.5, u] })
     }
   }

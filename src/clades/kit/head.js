@@ -868,12 +868,14 @@ function eyePlan(c, opts, def) {
 
 /**
  * Eye radius in head lengths, kept where an eye reads as an animal's: a ball much bigger than
- * about 7% of the skull is a cartoon, one under 3.2% disappears. The ceiling is soft, so a clade
+ * about 7% of the skull is a cartoon, one under 3.8% disappears. The ceiling is soft, so a clade
  * that wants big eyes still gets bigger ones. size (metres, optional) moves both bounds: small
  * animals have relatively big eyes, colossal ones small eyes.
  */
 export function eyeSize(radius, size) {
-  const k = size ? clamp((size / 2) ** -0.18, 0.6, 1.6) : 1, hi = 0.07 * k, lo = 0.032 * Math.min(1, k)
+  // the floor holds at every size: below it an eye cannot show a pupil or a highlight in a
+  // three-quarter close-up, however big the animal
+  const k = size ? clamp((size / 2) ** -0.18, 0.6, 1.6) : 1, hi = 0.07 * k, lo = 0.038
   return radius > hi ? hi + (radius - hi) * 0.35 : Math.max(lo, radius)
 }
 
@@ -972,7 +974,9 @@ function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   // Both eyes must be found from a three-quarter view of the face, the far one across the bridge of
   // the nose. If the head hides this eye from the far side, move it up and forward on the face.
   if (c.across !== false) C = across(b, c, C, gaze, R, s, c.recess === false ? 0.6 : c.recess ?? 0.6)
-  const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), out = scale(x, s), front = mad(C, gaze, 0.7 * R)
+  // the brow stands a little back from the front of the ball, so it shades the upper lid but leaves
+  // the wet ball in the light: an eye with no highlight reads as dead
+  const x = norm(cross(perp([0, 1, 0], gaze), gaze)), up = cross(gaze, x), out = scale(x, s), front = mad(C, gaze, 0.45 * R)
   // The orbital fossa: a hollow cut in front of the ball along the gaze. Its walls are the socket
   // the lids grow into, its upper rim carries the brow.
   b.carve({ on: head, all: true, at: mad(C, gaze, 0.75 * R), r: [1.22 * R, 1.0 * R, 1.25 * R], rot: qLook(gaze, up), region: 'socket', blend: 0.22 * R })
@@ -980,7 +984,7 @@ function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
   // ball and shades its top. A menacing brow is heavier and drops at the inner end.
   const brow = (c.brow ?? 1) * temper.brow
   if (brow > 0) {
-    const inner = mad(mad(front, up, R * (1.12 - temper.tilt * 1.5)), out, -R * 0.8), outer = mad(mad(mad(front, up, R * 0.92), out, R * 0.95), gaze, -R * 0.4)
+    const inner = mad(mad(front, up, R * (1.22 - temper.tilt * 1.5)), out, -R * 0.8), outer = mad(mad(mad(front, up, R * 1.02), out, R * 0.95), gaze, -R * 0.4)
     b.mass({ on: head, shape: 'capsule', at: inner, to: outer, r: [R * 0.34 * brow, R * 0.24 * brow], blend: R * 0.3 })
   }
   // Infraorbital rim: a low shelf under the fossa that the lower lid rests on.
