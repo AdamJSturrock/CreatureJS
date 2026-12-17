@@ -52,7 +52,7 @@ async function page(viewport, opts = {}) {
   p.on('pageerror', e => errors.push(String(e.stack ?? e)))
   p.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) errors.push(`HTTP ${r.status()} ${r.url()}`) })
   await p.goto(base + (opts.query ?? '') + (opts.hash ?? hash))
-  await p.waitForFunction(() => window.studio?.creature || document.querySelector('#fail:not([hidden])'), null, { timeout: 60000 })
+  await p.waitForFunction(() => window.studio?.creature || document.querySelector('#fail:not([hidden])'), null, { timeout: args.soft ? 240000 : 60000 })
   const failed = await p.evaluate(() => !document.querySelector('#fail').hidden && document.querySelector('#fail').textContent)
   if (failed) throw new Error('Studio failed: ' + failed)
   return p
@@ -201,10 +201,14 @@ async function run(step) {
       await p.close()
     } else if (step.startsWith('size')) {
       const p = await page({ width: W, height: H })
-      await settle(p, 1500)
-      await p.click('#tabs button[data-tab="size"]'); await settle(p, 800)
+      await settle(p, args.soft ? 8000 : 1500)
+      await p.click('#tabs button[data-tab="size"]', { timeout: args.soft ? 120000 : 30000 }); await settle(p, 800)
       for (const v of [0, 0.35, 0.7, 1]) {
-        await p.evaluate(v => studio.setSizeFraction?.(v), v); await settle(p, 3500)
+        // Waits for the rebuilt body at the new size before the picture.
+        await p.evaluate(v => studio.setSizeFraction?.(v), v)
+        await p.waitForFunction(() => studio.creature.genome.size === studio.genome.size && studio.stats.build.quality === 'game', null, { timeout: 120000 })
+        await settle(p, args.soft ? 5000 : 3500)
+        report['size-' + v] = await p.evaluate(() => ({ size: studio.genome.size, figure: studio.figures.group.children.find(o => o.visible)?.name ?? null, versus: document.querySelector('.versus')?.textContent }))
         await shot(p, `size-${v}`)
       }
       await p.close()

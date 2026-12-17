@@ -28,10 +28,10 @@ The renderer is three.js `WebGPURenderer`, with its WebGL 2 backend when WebGPU 
 | The address | Always holds the whole genome. Copy it to share the animal. |
 | **Edit** | Every part with its job (leg, arm, wing, flipper, tentacle). Longer, thicker, more bent, another job, move a pair, remove, roll this part, add limbs, segments and ornaments. **Keep** a part, then press Space: a new animal grows round it. |
 | **Skin** | Colour scheme, markings, covering, hue. |
-| **Motion** | Pace from standing to running, actions (call, strike, sleep and others), voice. Its voice plays on the first click. |
+| **Motion** | Pace from standing to running, actions (call, strike, sleep and others), temper from calm to fierce, voice. Its voice plays on the first click. |
 | **Size** | One control from 3 cm to 100 m. A coin, a person, a bus or a tower stands beside it, and the body changes with size: thicker legs, smaller eyes, slower steps. Age from newborn to old. |
 | **Breed** | A mate and six living children. Click a child to carry the line on; the family line runs along the bottom. |
-| **Planet** | Choose or tune a world (gravity, air, light, star, warmth, water). Its species walk past at true scale; click one to study it, or bring yours to that world. |
+| **Planet** | Move the animal to another home (forest, desert, tundra, reef and more): its body and colours adapt. Choose or tune a world (gravity, air, light, star, warmth, water); its species walk past at true scale. Click one to study it, or bring yours to that world. |
 | **Take home** | Link, code, JSON, GLB with walk, run, call and strike clips, picture, field-guide card. |
 | **Inside** | Skeleton, foot targets, limited joints, weights, wireframe, occlusion, curvature, thickness and pattern fields, detail levels and timings. |
 
