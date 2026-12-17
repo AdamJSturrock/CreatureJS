@@ -355,13 +355,13 @@ export default defineClade({
 const SKINS = {
   stonebellow: { glow: 0x96441a, pattern: 'none',
     palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#a85a4c', mark: '#3e3732', mark2: '#5a5148', callus: '#655c53', iris: '#8a6030', sclera: '#2e2622', membrane: '#4e4238', dust: '#5c554d' } },
-  emberback: { glow: 0xb8380c, pattern: { kind: 'reticulated', coverage: 0.3, size: 0.5, color: 'mark', invert: true },
+  emberback: { glow: 0xa8340c, pattern: 'none',
     palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#5e4434', dust: '#3a3430' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
-    palette: { dorsal: '#6f675d', flank: '#81786c', ventral: '#9a9184', limb: '#6a6258', extremity: '#4e4740', hard: '#4a4238', hardTip: '#786c5c', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#7a847e', dust: '#7a7266' } },
-  mirewallow: { glow: 0x6a8a1c, pattern: { kind: 'marbling', coverage: 0.35, size: 0.9, color: 'mark' },
-    palette: { dorsal: '#2c3024', flank: '#3a3e2f', ventral: '#666650', limb: '#33372a', extremity: '#25281e', hard: '#3e3a2e', hardTip: '#6c6450', inner: '#94564a', mark: '#22251c', mark2: '#52543f', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#686a4c', dust: '#45473a' } },
-  tuskwarden: { glow: 0x2e4a8a, pattern: { kind: 'marbling', coverage: 0.35, size: 0.5, color: 'mark' },
+    palette: { dorsal: '#5a534a', flank: '#6a6257', ventral: '#857c70', limb: '#5a5249', extremity: '#423c35', hard: '#4a4238', hardTip: '#786c5c', inner: '#9a6458', mark: '#5a534a', mark2: '#9c9488', callus: '#a0978a', iris: '#4a7a76', sclera: '#3e3832', membrane: '#7a847e', dust: '#7a7266' } },
+  mirewallow: { glow: 0x5a7a18, pattern: { kind: 'speckle', coverage: 0.35, size: 0.35, color: 'mark' },
+    palette: { dorsal: '#2d2e25', flank: '#3a3b30', ventral: '#5e5c4a', limb: '#33342b', extremity: '#25281e', hard: '#3e3a2e', hardTip: '#6c6450', inner: '#94564a', mark: '#2a2b22', mark2: '#4a4a3c', callus: '#5e5f4c', iris: '#a8842a', sclera: '#26241c', membrane: '#686a4c', dust: '#45473a' } },
+  tuskwarden: { glow: 0x2c3466, pattern: { kind: 'marbling', coverage: 0.35, size: 0.5, color: 'mark' },
     palette: { dorsal: '#2f3134', flank: '#3f4145', ventral: '#75736f', limb: '#36383c', extremity: '#28292c', hard: '#5a5042', hardTip: '#9a8c72', inner: '#94544e', mark: '#2a2b2e', mark2: '#4e5054', callus: '#6e6e6a', iris: '#7a8fc0', sclera: '#262629', membrane: '#62666e', dust: '#4e4e4c' } }
 }
 
