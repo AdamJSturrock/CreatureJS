@@ -12,10 +12,13 @@
 //   canHover,                  0..1. Default from wingspan: full below 0.8 m, none above 3.3 m
 //   soar: 0.5,                 0 always flaps, 1 glides and soars whenever it can
 //   tandem: 0.25,              phase of the hind pair ahead of the fore pair in forward flight, cycles
+//   takeoff: 'run',            'run' flies when asked to run; 'climb' only when asked to climb
 //   cruise }                   cruise speed in m/s. Default from size and gravity
 //
 // The layer decides when the body is airborne: legless fliers always are; a body with feet takes off when
-// asked to climb (input.velocity[1] > 0) and lands when it reaches the ground. It writes state.airborne,
+// asked to climb (input.velocity[1] > 0), or to run faster than it trots (unless takeoff is 'climb'), and
+// lands when it reaches the ground. Flying because it was asked to run, it holds a cruising height and comes
+// down to land when asked to walk. It writes state.airborne,
 // and state.fly (0 folded .. 1 wings spread) so leg layers can tuck the legs.
 
 import { qAxis, qMul, clamp, smoothstep, lerp } from '../core/math.js'
@@ -48,17 +51,32 @@ export function createFly(motion) {
   const upfold = d.upfold ?? (wings[0].n >= 3 ? 1 : 0.15), hoverPitch = d.hover ?? 0.5, soar = d.soar ?? 0.5
   // only small wings can hover; big fliers at low speed beat hard with the body nearly level
   const canHover = d.canHover ?? clamp(1 - (span - 0.8) / 2.5)
-  let phase = 0, spread = legged ? 0 : 1, glide = 0, hover = 0, effort = 0.6, air = legged ? 0 : 1
+  let phase = 0, spread = legged ? 0 : 1, glide = 0, hover = 0, effort = 0.6, air = legged ? 0 : 1, auto = false, height = 0, autoY = null, autoVy = 0
+  const runToFly = (d.takeoff ?? 'run') === 'run'
 
   return {
     name: 'fly',
     update(dt) {
       const t = motion.time, v = state.vel ?? [0, 0, 0], want = input.velocity ?? [0, 0, 0]
-      // airborne: legless fliers always; others take off when asked to climb and land on the ground
+      // airborne: legless fliers always; others take off when asked to climb, or to run, and land on the ground
       if (legged) {
-        const floor = motion.sample(state.pos[0], state.pos[2]).height
-        if (!air && (want[1] > 0.02 * size || state.airborne > 0.5)) { air = 1; state.vel[1] = Math.max(state.vel[1], 0.3 * Math.sqrt(g * size)) }
-        else if (air && state.pos[1] <= floor + 1e-4 && v[1] <= 0) { air = 0; state.pos[1] = floor; state.vel[1] = 0 }
+        const floor = motion.sample(state.pos[0], state.pos[2]).height, ws = Math.hypot(want[0], want[2]), gr = motion.gears ?? {}
+        const steered = Math.abs(want[1]) > 0.02 * size
+        if (!air && (want[1] > 0.02 * size || state.airborne > 0.5)) { air = 1; auto = false; state.vel[1] = Math.max(state.vel[1], 0.3 * Math.sqrt(g * size)) }
+        else if (!air && runToFly && !steered && ws > (gr.trot ?? size) * 1.2) { air = 1; auto = true; height = Math.max(1.5, size * 1.5) }
+        else if (air && state.pos[1] <= floor + 1e-4 && v[1] <= 0) { air = 0; auto = false; state.pos[1] = floor; state.vel[1] = 0 }
+        if (steered) auto = false
+        // flying because it was asked to run: hold a cruising height, come down when asked to walk
+        if (air && auto && dt > 0) {
+          // its own height and climb rate: travel would ease them back to the host's level request
+          if (autoY === null) { autoY = state.pos[1]; autoVy = state.vel[1] }
+          const down = ws < (gr.walk ?? size * 0.5) * 1.5, goal = down ? floor - size * 0.05 : floor + height
+          const vy = clamp((goal - autoY) / 0.9, -0.6 * Math.sqrt(g * size), 0.5 * Math.sqrt(g * size))
+          autoVy += (vy - autoVy) * (1 - Math.exp(-dt / 0.3))
+          autoY = Math.max(floor, autoY + autoVy * dt)
+          state.pos[1] = autoY; state.vel[1] = down && autoY <= floor + 1e-4 ? 0 : autoVy
+          pose.root.pos = [...state.pos]
+        } else autoY = null
         if (air && state.pos[1] < floor) { state.pos[1] = floor; if (state.vel[1] < 0) state.vel[1] = 0; pose.root.pos = [...state.pos] }
         state.airborne = air
       } else state.airborne = 1

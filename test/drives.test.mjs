@@ -307,3 +307,16 @@ test('flap: small fliers hover nose up when slow, big ones keep nearly level', (
   assert.ok(small > 0.3, `small flier pitches ${small.toFixed(2)} rad`)
   assert.ok(big < 0.25, `big flier pitches ${big.toFixed(2)} rad`)
 })
+
+test('flap: asked to run, a flier with feet takes off and holds its height; asked to walk, it lands and folds', () => {
+  const plan = flierPlan(), m = new Motion(plan), tip = tipOf(plan, 'forewing.L')
+  for (let i = 0; i < 60; i++) m.update(1 / 60, { velocity: [0, 0, m.gears.walk] })
+  assert.equal(m.state.airborne, 0, 'walking keeps it on the ground')
+  for (let i = 0; i < 360; i++) m.update(1 / 60, { velocity: [0, 0, m.gears.run] })
+  assert.equal(m.state.airborne, 1)
+  assert.ok(m.state.pos[1] > plan.size, `cruising at ${m.state.pos[1].toFixed(2)} m`)
+  for (let i = 0; i < 600; i++) m.update(1 / 60, { velocity: [0, 0, m.gears.walk * 0.5] })
+  assert.equal(m.state.airborne, 0, 'landed')
+  const r = m.pose.root.pos, p = m.pose.worldP(tip)
+  assert.ok(Math.abs(p[0] - r[0]) < Math.abs(plan.joints[tip].pos[0]) * 0.6, 'wings folded again')
+})
