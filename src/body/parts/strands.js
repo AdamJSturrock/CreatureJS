@@ -16,11 +16,17 @@ function flowOf(chain, t, spec) {
 }
 
 /** One lock: a three-sided tapered ribbon along a path. Returns nothing; writes to the sink. */
-function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin, chain, t, theta, slot = SLOT.strand, flat = 0.35, target, pull = 0 }) {
+function lock(ctx, root, n, dir, { length, width, lift, droop, curl, rows, skin, chain, t, theta, slot = SLOT.strand, flat = 0.35, target, pull = 0, lie = null }) {
   const P = [], M = []
-  let p = mad(root, n, -width * 0.6), d = norm(mad(perp(dir, n), n, Math.tan(lift)))
+  let p = mad(root, n, -width * 0.6), d = norm(mad(perp(dir, n), n, Math.tan(lift))), prev = p
   const ds = length / rows
   for (let i = 0; i <= rows; i++) {
+    // with `lie`, a lock never dips back into a curving body: it keeps a floor that rises to the tip
+    if (lie && i) {
+      const floor = width * 0.45 + length * Math.tan(lift) * 0.3 * (i / rows) ** 1.5, h = ctx.sdf(p, lie)
+      if (h < floor && h > -length) { const g = ctx.grad(p, lie); p = mad(p, g, floor - h); d = norm(sub(p, prev)) }
+    }
+    prev = p
     const s = i / rows, up = perp(n, d), lat = cross(d, up), w = width * Math.max(0, 1 - s) ** 0.75 * (i === rows ? 0 : 1)
     P.push(mad(p, lat, w), mad(p, up, w * flat), mad(p, lat, -w))
     M.push(s)
@@ -66,7 +72,8 @@ export function tuft(ctx, spec) {
     lock(ctx, q.pos, q.normal, q.dir, {
       length: q.len, width: W * (0.7 + r.next() * 0.6) * (q.len / L0) ** 0.3, lift: (spec.lift ?? 0.55) * (0.6 + r.next() * 0.8) + spray * 0.8,
       droop: (spec.droop ?? 0.15) * q.len / L0, curl: (spec.curl ?? 0.25) * (0.6 + r.next() * 0.8), rows, skin: q.skin,
-      chain: chain.id, t: q.t, theta: q.theta, slot: SLOT[spec.slot ?? 'strand'], flat: spec.flat ?? 0.5, target: q.clump.tip, pull: clump
+      chain: chain.id, t: q.t, theta: q.theta, slot: SLOT[spec.slot ?? 'strand'], flat: spec.flat ?? 0.5, target: q.clump.tip, pull: clump,
+      lie: { chain: chain.id, R: chain.radiusAt(clamp(q.t)), work: ctx.workAt(chain, clamp(q.t)), tubes: ctx.tubesNear(q.pos, q.len * 1.5), ground: true }
     })
   }
 }
