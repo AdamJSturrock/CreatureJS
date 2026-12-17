@@ -76,7 +76,10 @@ export async function filmstrip(opts) {
     }
   }
   // camera
-  const b = plan.bounds, ext = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]
+  // frame the flesh as built: masses and parts can reach well past the chains
+  const b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+  for (let i = 0; i < mesh.position.length; i++) { const k = i % 3; b.min[k] = Math.min(b.min[k], mesh.position[i]); b.max[k] = Math.max(b.max[k], mesh.position[i]) }
+  const ext = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]
   const dir = VIEWS[view] ?? VIEWS.side, [tw, th] = (opts.tile ?? '360x300').split('x').map(Number)
   const across = Math.max(ext[2], ext[0]) * 1.25, height = Math.max(ext[1] * 1.5, across * th / tw)
   const mid = [(b.max[0] + b.min[0]) / 2, (b.max[1] + b.min[1]) / 2 * 1.1, (b.max[2] + b.min[2]) / 2]
