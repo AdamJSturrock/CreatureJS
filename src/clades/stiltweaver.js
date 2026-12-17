@@ -282,7 +282,7 @@ const SKINS = {
   veilstrider: { glow: 0x9c7a52, pattern: 'none',
     palette: { dorsal: '#2e251f', flank: '#45392f', ventral: '#5a4e44', limb: '#7a6b5c', extremity: '#4e4238', socket: '#3c3129', hard: '#4a3f37', hardTip: '#6a5c50', inner: '#8a4a3a', membrane: '#c9ab84', callus: '#56483c', iris: '#b86a22', sclera: '#2a221c', dust: '#5e554c', mark: '#3a2f28', mark2: '#a08a70' } },
   saltmast: { glow: 0x2a9a8a, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
-    palette: { socket: '#8a8276', dorsal: '#a39a8e', flank: '#b4aca0', ventral: '#c8c0b4', limb: '#a8a094', extremity: '#7a7268', hard: '#5c544a', hardTip: '#8a8276', inner: '#9a6458', membrane: '#cfe0d8', callus: '#cac2b6', iris: '#3a7a76', sclera: '#4a443e', dust: '#8a8278', mark: '#827a70', mark2: '#c4bcb0' } },
+    palette: { socket: '#6e665c', dorsal: '#857d71', flank: '#958d81', ventral: '#aaa296', limb: '#8c8478', extremity: '#625a51', hard: '#5c544a', hardTip: '#8a8276', inner: '#9a6458', membrane: '#cfe0d8', callus: '#cac2b6', iris: '#3a7a76', sclera: '#4a443e', dust: '#8a8278', mark: '#827a70', mark2: '#c4bcb0' } },
   mirelamp: { glow: 0x6a9a1a, pattern: { kind: 'marbling', coverage: 0.35, size: 0.8, color: 'mark' },
     palette: { socket: '#2a2a22', dorsal: '#33342a', flank: '#434536', ventral: '#57594a', limb: '#4d4f40', extremity: '#2e3027', hard: '#2a2b22', hardTip: '#55574a', inner: '#7a4a36', membrane: '#c8d090', callus: '#666a56', iris: '#a88a2a', sclera: '#22241c', dust: '#45473a', mark: '#25271f', mark2: '#5c5e4c' } },
   spirecomb: { glow: 0x6a48b8, pattern: { kind: 'speckle', coverage: 0.35, size: 0.5, color: 'mark2' },

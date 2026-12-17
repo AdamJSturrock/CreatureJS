@@ -75,10 +75,10 @@ export default defineClade({
 
   grow(b, g, ctx) {
     const { allo } = ctx, rng = ctx.rng('body'), jit = (k = 1) => (rng.next() - 0.5) * 2 * k
-    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length') * 1.35, rise = g('shoulder.height') - 1
+    const B = g('body.bulk') * allo.bulk / REF.bulk, SL = g('body.length') * 1.6, rise = g('shoulder.height') - 1
     const LL = g('legs.length') * allo.limbLength, TK = g('legs.thick') * (allo.limb / REF.limb) ** 0.6
     const sag = g('belly.sag'), FD = g('folds.depth') * (0.7 + allo.fold * 0.4)
-    const lift = (LL - 1) * 0.4 + 0.05, Y = y => y + lift
+    const lift = (LL - 1) * 0.4 + 0.08, Y = y => y + lift
 
     // ---- trunk: a low rump climbing to the shoulder massif
     const zs = [-0.2, 0, 0.22, 0.44, 0.64, 0.82].map(z => z * SL)
@@ -128,10 +128,10 @@ export default defineClade({
     const P = fr.P, V = fr.V
     const head = b.chain({
       name: 'head', role: 'head', on: neck, at: 1, joints: 2, points: [P(0, 0.08, 0), P(0, 0.08, 0.4), P(0, -0.02, 0.7)],
-      radius: [0.44 * HL, 0.43 * HL, 0.34 * HL], width: [1.08, 1.06, 1.0], height: [1.12, 1.1, 1.05], square: 0.3, blend: 0.16 * HL,
+      radius: [0.42 * HL, 0.4 * HL, 0.32 * HL], width: [1.04, 1.01, 0.96], height: [1.1, 1.08, 1.02], square: 0.3, blend: 0.16 * HL,
       limits: [{ max: 0.4, twist: 0.2 }]
     })
-    const BR = g('brow.size'), VW = 0.5 * (0.88 + BR * 0.12)
+    const BR = g('brow.size'), VW = 0.45 * (0.88 + BR * 0.12)
     // the visor: a thick lid of bone and callus, tipped down at the front and running back up into the hump
     b.mass({ on: head, at: P(0, 0.36, 0.48), r: [VW * HL, 0.15 * HL, 0.46 * HL * (0.92 + BR * 0.1)], rot: qEuler(0.2, 0, 0), blend: 0.14 * HL })
     b.mass({ on: neck, shape: 'capsule', at: P(0, 0.38, 0.3), to: mad(hump, [0, 0, 1], 0.04), r: [0.34 * HL, 0.15 * B], blend: 0.1 })
@@ -144,7 +144,7 @@ export default defineClade({
     // shadow line under the rim
     b.carve({ on: head, shape: 'crease', at: P(VW * 0.85, 0.18, 0.84), to: P(-VW * 0.85, 0.18, 0.84), r: 0.07 * HL, depth: 0.05 * HL })
     // the face under the visor: a deep block, folded vertically, hollow at the temples
-    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.5), r: [0.4 * HL, 0.3 * HL, 0.32 * HL], round: 0.24 * HL, blend: 0.14 * HL })
+    b.mass({ on: head, shape: 'box', at: P(0, 0.0, 0.5), r: [0.34 * HL, 0.28 * HL, 0.32 * HL], round: 0.22 * HL, blend: 0.14 * HL })
     b.mass({ on: head, at: P(0, -0.06, 0.7), r: [0.32 * HL, 0.34 * HL, 0.2 * HL], blend: 0.12 * HL })
     for (const x of [-0.2, -0.08, 0.08, 0.2]) b.carve({ on: head, shape: 'crease', at: P(x, 0.14, 0.86), to: P(x * 1.15, -0.32, 0.84), r: 0.035 * HL, depth: 0.024 * HL * FD })
     b.pair(s => b.carve({ on: head, at: P(s * 0.46, 0.1, 0.34), r: [0.08 * HL, 0.12 * HL, 0.14 * HL], blend: 0.06 * HL }))
@@ -226,8 +226,8 @@ export default defineClade({
     const thick = TK, foreZ = 0.72 * SL, hindZ = 0.0
     b.pair((s, n) => {
       const fw = 0.36 * B, hw = 0.28 * B
-      const fore = [[s * 0.3 * B, Y(0.56), foreZ], [s * fw * 1.02, 0.42 * LL, foreZ - 0.05], [s * fw * 1.02, 0.17 * LL, foreZ + 0.01], [s * fw * 1.03, 0.11 * thick, foreZ + 0.02]]
-      const hind = [[s * 0.23 * B, Y(0.46), hindZ], [s * hw * 1.04, 0.35 * LL, hindZ + 0.07], [s * hw * 1.02, 0.16 * LL, hindZ - 0.05], [s * hw * 1.03, 0.1 * thick, hindZ - 0.04]]
+      const fore = [[s * 0.3 * B, Y(0.56), foreZ], [s * fw * 1.06, 0.44 * LL, foreZ - 0.05], [s * fw * 1.16, 0.18 * LL, foreZ + 0.02], [s * fw * 1.2, 0.11 * thick, foreZ + 0.04]]
+      const hind = [[s * 0.23 * B, Y(0.46), hindZ], [s * hw * 1.08, 0.37 * LL, hindZ + 0.07], [s * hw * 1.16, 0.17 * LL, hindZ - 0.07], [s * hw * 1.2, 0.1 * thick, hindZ - 0.07]]
       const fl = b.chain({ name: 'fore' + n, role: 'leg', on: spine, at: 0.86, points: fore, radius: [0.18, 0.15, 0.128, 0.11].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(fore), order: 0 })
       const hl = b.chain({ name: 'hind' + n, role: 'leg', on: spine, at: 0.2, points: hind, radius: [0.16, 0.13, 0.11, 0.1].map(r => r * thick), height: [1.05, 1.05, 1.0, 1], blend: 0.1, limits: legLimits(hind), order: 1 })
       // upper arm: the deltoid cap and the triceps filling the angle back to the elbow
@@ -293,8 +293,8 @@ export default defineClade({
     const DC = g('domes.count'), DS = g('domes.size') * allo.appendage ** 0.5 * allo.ornament ** 0.5
     const prof = [0.46, 0.64, 1, 0.56], domes = []
     for (let i = 0; i < DC; i++) {
-      const f = DC > 1 ? i / (DC - 1) : 0.66, z = lerp(0.3, 0.86, f) * SL
-      const k = DC > 1 ? sampleList(prof, f) : 1, h = 0.23 * k * DS * (DC > 4 ? 4 / DC : 1) ** 0.5, r = h * 0.6
+      const f = DC > 1 ? i / (DC - 1) : 0.66, z = lerp(0.3, 0.76, f) * SL
+      const k = DC > 1 ? sampleList(prof, f) : 1, h = 0.23 * k * DS * (DC > 4 ? 4 / DC : 1) ** 0.5, r = h * 0.5
       const inside = [0, Y(0.5), z], top = skinHit(b, [spine, neck], inside, [0, 1, 0], 1)
       const dir = norm([jit(0.05), 1, 0.12 - f * 0.12])
       // the crater: a raised rim of hide round a shallow dish the bladder rises from
@@ -362,7 +362,7 @@ export default defineClade({
 // Painted schemes, one per archetype. The stonebellow matches the reference painting.
 const SKINS = {
   stonebellow: { glow: 0x96441a, pattern: 'none',
-    palette: { dorsal: '#37312c', flank: '#4b443d', ventral: '#9c8a7e', limb: '#433c36', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#8e5a4e', socket: '#3a322c', mark: '#3e3732', mark2: '#5a5148', callus: '#4a433c', iris: '#8a6030', sclera: '#2e2622', membrane: '#b0581a', dust: '#5c554d' } },
+    palette: { dorsal: '#4f4741', flank: '#665d54', ventral: '#aa9b8e', limb: '#5c544c', extremity: '#36302b', hard: '#3e3630', hardTip: '#6a5e50', inner: '#8e5a4e', socket: '#3a322c', mark: '#3e3732', mark2: '#5a5148', callus: '#4a433c', iris: '#8a6030', sclera: '#2e2622', membrane: '#b0581a', dust: '#5c554d' } },
   emberback: { glow: 0xa8340c, pattern: 'none',
     palette: { dorsal: '#252120', flank: '#312c29', ventral: '#5a514a', limb: '#28231f', extremity: '#1d1917', hard: '#2e2824', hardTip: '#5a4e44', inner: '#8a3a2c', mark: '#6a3018', mark2: '#3e3833', callus: '#55504a', iris: '#d0802a', sclera: '#221a16', membrane: '#b8401a', dust: '#3a3430' } },
   saltstrider: { glow: 0x2c8a80, pattern: { kind: 'speckle', coverage: 0.3, size: 0.6, color: 'mark' },
