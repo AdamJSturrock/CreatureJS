@@ -4,6 +4,7 @@ import { grow, resolveGenome, CLADES } from '../src/genome/genome.js'
 import '../src/clades/hexhorn.js'
 import { buildBody } from '../src/body/build.js'
 import { paint } from '../src/skin/paint.js'
+import { validateBody } from '../src/body/validate.js'
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1)
 const chain = (plan, name) => plan.chains.find(c => c.name === name)
@@ -31,6 +32,8 @@ test('24 seeds grow at game and herd quality with six feet on the ground', () =>
       const mesh = buildBody(plan, q)
       assert.ok(mesh.triangles > 1000)
       for (const v of mesh.position) assert.ok(Number.isFinite(v))
+      // no part floats free or sits on the skin without a root
+      assert.deepEqual(validateBody(plan, mesh).filter(p => ['island', 'root', 'finite'].includes(p.kind)).map(p => p.message), [], `seed ${seed} ${q}`)
       // the trunk must stay flesh: a trunk that turns into a tube loses its masses and plates float
       assert.ok(!mesh.stats.swept.includes(chain(plan, 'spine').id), `seed ${seed} ${q}: the spine was swept`)
     }

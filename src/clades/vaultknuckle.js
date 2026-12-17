@@ -80,6 +80,9 @@ export default defineClade({
       // pectorals and the deltoid cap that the arm hangs from
       E(spine, [s * 0.15 * broad, shY - 0.1, 0.8 * BL], [0.14 * broad, 0.13, 0.08], qEuler(-0.3, 0, 0), 0.05)
       E(spine, [s * 0.34 * broad * bulk, shY + 0.02, 0.72 * BL], [0.15 * armT, 0.16, 0.15], qEuler(0, 0, -s * 0.3), 0.06)
+      // hollows: the tucked flank under the ribs and the groove between deltoid and chest
+      b.mass({ on: spine, shape: 'hollow', at: [s * 0.2 * bulk, lerp(hipY, shY, 0.32), 0.24 * BL], r: [0.06, 0.1, 0.1], depth: 0.03, dir: [0, 1, 0], lean: 0.4 })
+      b.mass({ on: spine, shape: 'hollow', at: [s * 0.27 * broad * bulk, shY - 0.08, 0.8 * BL], r: [0.04, 0.08, 0.05], depth: 0.02 })
       // lats sweeping from the armpit down to the waist
       b.mass({ on: spine, shape: 'capsule', at: [s * 0.27 * broad * bulk, shY - 0.06, 0.62 * BL], to: [s * 0.15 * bulk, lerp(hipY, shY, 0.25), 0.16 * BL], r: [0.08, 0.05], blend: 0.06 })
     })
@@ -189,7 +192,9 @@ export default defineClade({
       b.carve({ on: hd, shape: 'crease', at: P(s * 0.01, -0.17, 0.85), to: P(s * 0.17, -0.22, 0.74), r: 0.012 * L, depth: 0.01 * L })
       b.carve({ on: hd, shape: 'crease', at: P(s * 0.09, -0.04, 0.83), to: P(s * 0.19, -0.17, 0.73), r: 0.02 * L, depth: 0.01 * L })
       // the brow ridge: a heavy bar over the eyes
-      b.mass({ on: hd, shape: 'capsule', at: P(s * 0.02, 0.15, 0.8), to: P(s * 0.26, 0.13, 0.7), r: [0.07 * L, 0.06 * L], blend: 0.03 * L })
+      b.mass({ on: hd, shape: 'wedge', at: P(s * 0.0, 0.13, 0.8), to: P(s * 0.27, 0.12, 0.69), r: [0.07 * L, 0.06 * L, 0.05 * L, 0.045 * L], up: V(0, 0.6, 1), round: 0.012 * L, blend: 0.025 * L })
+      // temple and the hollow under the cheekbone
+      b.mass({ on: hd, shape: 'hollow', at: P(s * 0.27, 0.06, 0.55), r: [0.05 * L, 0.08 * L, 0.1 * L], depth: 0.03 * L, dir: V(0, 1, 0), lean: 0.4 })
     })
     // the chin and the lower jaw
     const open = 6 * D, hinge = [-0.08, 0.42]

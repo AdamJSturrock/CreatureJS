@@ -93,9 +93,9 @@ export default defineClade({
       // shoulder blades, sloping back from the point of the shoulder to under the hump
       b.mass({ on: spine, shape: 'capsule', at: [s * 0.2 * bulk, at(top, 0.68 * BL) - 0.08, 0.68 * BL], to: [s * 0.24 * bulk, shY - 0.04, 0.88 * BL], r: [0.07, 0.06], blend: 0.06 })
       // hollows: the flank in front of the hind leg, behind the shoulder, and under the spine of the scapula
-      b.carve({ on: spine, at: [s * at(hw, 0.14 * BL) * 1.02, at(cy, 0.14 * BL) + 0.04, 0.14 * BL], r: [0.05, 0.09, 0.08], blend: 0.05 })
-      b.carve({ on: spine, at: [s * at(hw, 0.68 * BL) * 1.04, at(cy, 0.68 * BL) - 0.02, 0.68 * BL], r: [0.045, 0.1, 0.05], blend: 0.05 })
-      b.carve({ on: spine, at: [s * 0.24 * bulk, at(top, 0.78 * BL) - 0.12, 0.8 * BL], r: [0.035, 0.05, 0.06], blend: 0.04 })
+      b.mass({ on: spine, shape: 'hollow', at: [s * at(hw, 0.14 * BL), at(cy, 0.14 * BL) + 0.04, 0.14 * BL], r: [0.06, 0.1, 0.09], depth: 0.03, dir: [0, 0, 1], lean: 0.4 })
+      b.mass({ on: spine, shape: 'hollow', at: [s * at(hw, 0.66 * BL), at(cy, 0.66 * BL) - 0.02, 0.66 * BL], r: [0.05, 0.12, 0.06], depth: 0.025, dir: [0, 0, -1], lean: 0.5 })
+      b.mass({ on: spine, shape: 'hollow', at: [s * 0.24 * bulk, at(top, 0.76 * BL) - 0.12, 0.78 * BL], r: [0.04, 0.06, 0.07], depth: 0.02 })
     })
     // skin folds: deep creases behind the forelegs, in front of the hind legs and across the belly
     b.pair(s => {
@@ -202,9 +202,9 @@ export default defineClade({
       limits: [{ max: 0.5, twist: 0.3 }] })
     // the armoured roof of the skull: two facets meeting in a keel, like a ship's prow
     b.pair(s => b.mass({ on: head, shape: 'box', at: P(s * 0.1, 0.22, 0.46), r: [0.13 * L, 0.045 * L, 0.5 * L], rot: qLook(V(0, -0.1, 1), V(s * 0.5, 1, 0)), round: 0.03 * L, blend: 0.03 * L }))
-    b.mass({ on: head, shape: 'capsule', at: P(0, 0.33, 0.0), to: P(0, 0.2, 0.95), r: [0.055 * L, 0.04 * L], blend: 0.03 * L })
+    b.mass({ on: head, shape: 'wedge', at: P(0, 0.27, 0.0), to: P(0, 0.17, 0.95), r: [0.12 * L, 0.08 * L, 0.07 * L, 0.05 * L], up: V(0, 1, 0), round: 0.012 * L, blend: 0.02 * L })
     // the nasal shaft: the keel runs down the face into the middle of the horn
-    b.mass({ on: head, shape: 'capsule', at: P(0, 0.08, 0.84), to: P(0, -0.19, 0.98), r: [0.085 * L, 0.1 * L], blend: 0.05 * L })
+    b.mass({ on: head, shape: 'wedge', at: P(0, 0.06, 0.84), to: P(0, -0.19, 0.98), r: [0.1 * L, 0.08 * L, 0.12 * L, 0.07 * L], up: V(0, 0.4, 1), round: 0.015 * L, blend: 0.03 * L })
     // back of the skull, carried into the neck under the hump plate
     E(head, P(0, 0.16, 0.1), [0.26 * L, 0.16 * L, 0.22 * L], [0, 0, 0, 1], 0.07 * L)
     b.pair(s => {
@@ -224,6 +224,8 @@ export default defineClade({
     b.pair(s => {
       b.mass({ on: head, shape: 'capsule', at: P(s * 0.1, ey + 0.15, ez + 0.08), to: P(s * (ex + 0.08), ey + 0.1, ez - 0.1), r: [0.065 * L * brow, 0.05 * L * brow], blend: 0.03 * L })
       b.mass({ on: head, shape: 'box', at: P(s * (ex - 0.01), ey + 0.11, ez - 0.02), r: [0.085 * L, 0.03 * L * brow, 0.12 * L], rot: qLook(V(0, 0, 1), V(s * 0.6, 1, 0)), round: 0.02 * L, blend: 0.02 * L })
+      // temple hollow behind the eye, steep under the brow
+      b.mass({ on: head, shape: 'hollow', at: P(s * (ex + 0.02), ey + 0.02, ez - 0.16), r: [0.06 * L, 0.08 * L, 0.1 * L], depth: 0.025 * L, dir: V(0, 1, 0), lean: 0.5 })
       // skin wrinkles in arcs behind and below the eye
       for (let i = 0; i < 3; i++) {
         const r = 0.09 + i * 0.045
@@ -285,7 +287,7 @@ export default defineClade({
     if (club > 0.1) {
       const tip = tail.point(0.92)
       E(tail, tip, [0.06 * club + 0.02, 0.05 * club + 0.02, 0.07 * club + 0.02], [0, 0, 0, 1], 0.025)
-      b.pair(s => b.part('spike', { on: tail, at: add(tip, [s * 0.05 * club, 0.02, 0]), dir: [s, 0.3, -0.3], length: 0.06 * club, radius: 0.025 * club, curve: 0.1 }))
+      if (club > 0.3) b.pair(s => b.part('spike', { on: tail, at: add(tip, [s * (0.06 * club + 0.02) * 0.85, 0.01, 0]), dir: [s, 0.3, -0.3], length: 0.06 * club + 0.03, radius: 0.022 * club + 0.008, curve: 0.1 }))
     }
 
     // ---- dorsal armour ----------------------------------------------------------
