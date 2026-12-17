@@ -4,14 +4,39 @@
   "description": "Procedural alien creatures for three.js: body, skin, rig, voice and movement from one genome",
   "type": "module",
   "license": "MIT",
-  "exports": { ".": "./src/index.js", "./*": "./src/*.js" },
-  "files": ["src", "README.md", "LICENSE", "THIRD_PARTY.md"],
+  "exports": {
+    ".": "./src/index.js",
+    "./*": "./src/*.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY.md"
+  ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "peek": "node tools/peek.mjs"
   },
-  "peerDependencies": { "three": ">=0.180.0" },
-  "devDependencies": { "three": "0.187.0" },
-  "repository": { "type": "git", "url": "git+https://github.com/AdamJSturrock/xenofauna.git" },
-  "keywords": ["three", "threejs", "procedural", "creature", "alien", "animation", "gamedev", "webgpu"]
+  "peerDependencies": {
+    "three": ">=0.180.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "three": "0.187.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdamJSturrock/xenofauna.git"
+  },
+  "keywords": [
+    "three",
+    "threejs",
+    "procedural",
+    "creature",
+    "alien",
+    "animation",
+    "gamedev",
+    "webgpu"
+  ]
 }
