@@ -337,7 +337,7 @@ export function gliderPlan({ size = 0.5 } = {}) {
 
 test('flap: the wing beats at the rate Pennycuick gives for its mass, span and area', () => {
   const plan = flierPlan({ legs: false }), m = new Motion(plan), F = m.gears.fly
-  const want = F.mass ** 0.375 * Math.sqrt(m.gravity) * F.span ** (-23 / 24) * F.area ** (-1 / 3) * 1.225 ** -0.375 * (F.kind === 'insect' ? 1.9 : 1)
+  const want = F.mass ** 0.375 * Math.sqrt(m.gravity) * F.span ** (-23 / 24) * F.area ** (-1 / 3) * 1.225 ** -0.375 * (F.kind === 'insect' ? 1.5 : 1)
   assert.ok(Math.abs(F.beat - want) < 1e-9, 'published beat is the relation')
   const tip = tipOf(plan, 'forewing.L')
   let prev = 0, up = 0, beats = 0

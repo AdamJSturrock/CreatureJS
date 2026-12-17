@@ -50,7 +50,7 @@ const TAU = Math.PI * 2
 const KINDS = {
   bird: { ar: 7, beat: 1, cl: 0.6 },
   bat: { ar: 6, beat: 1, cl: 0.7 },
-  insect: { ar: 5, beat: 1.9, cl: 0.8 },
+  insect: { ar: 5, beat: 1.5, cl: 0.8 },
   butterfly: { ar: 2.5, beat: 1, cl: 0.9 },
   ray: { ar: 4, beat: 1, cl: 0.7 },
   glider: { ar: 1.6, beat: 0, cl: 0.7 }
@@ -81,10 +81,10 @@ export function flight(plan, { kind = 'bird', span, pairs = 1, gravity = 9.81, a
   // (Pennycuick's wing loading of about 47 W^(1/3) N/m^2), so wings far too small or large still fly sensibly
   const W = m * gravity, usual = Math.sqrt(2 * 47 * W ** (1 / 3) / (rho * 0.6))
   const cruise = clamp(Math.sqrt(2 * W / (rho * S * K.cl)), usual * 0.7, usual * 1.4), top = Math.max(topFlight(m, gravity), cruise * 1.3)
-  // nothing heavier than the great pterosaurs flies (about 250 kg in our air), nor anything heavier than the
-  // heaviest burst fliers of its span (a wild turkey: about 4 kg * span^2.6); denser air carries more, stronger
-  // gravity less
-  const carry = air / (gravity / 9.81), canFly = m <= Math.min(300, 4 * b ** 2.6 * Math.sqrt(pairs)) * carry
+  // nothing heavier than the great pterosaurs flies (about 250 kg in our air), nor anything far heavier than the
+  // heaviest burst fliers of its span (a wild turkey is about 4 kg * span^2.6); denser air carries more,
+  // stronger gravity less
+  const carry = air / (gravity / 9.81), canFly = m <= Math.min(300, 6 * b ** 2.6 * Math.sqrt(pairs)) * carry
   return { kind, mass: m, span: b, area: S, beat, cruise, top, stall: cruise * 0.55, canFly }
 }
 
