@@ -79,7 +79,9 @@ function flesh(plan, mesh, head, jaw, fails) {
     if (mesh.part[v] >= 0 || w[v] < 0.02) continue
     near++
     const p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], a = along(p)
-    if (a > corner + 0.12 && a < 1.05 && w[v] > 0.15 && w[v] < 0.85) split++
+    // only the lip half of the jaw: skin under the jaw shares with the throat and stretches, as it should
+    const f = jaw.frame(Math.min(1, Math.max(0, a))), top = dot(sub(p, f.pos), f.up) > 0
+    if (top && a > Math.max(corner + 0.15, 0.25) && a < 1.05 && w[v] > 0.15 && w[v] < 0.85) split++
   }
   const out = { split, jawSkin: near }
   if (near && split / near > 0.03) fails.push(`the lower lip is torn between jaw and skull: ${split} vertices in front of the corner share both`)

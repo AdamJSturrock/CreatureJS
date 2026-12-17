@@ -13,7 +13,7 @@
 //     to melt together.
 //   - The lower jaw closes a little inside the upper lip, which overhangs it: upper lip over lower.
 
-import { add, sub, scale, mad, norm, cross, mix, clamp, lerp, qAxis, qLook } from '../../../core/math.js'
+import { add, sub, scale, mad, norm, cross, mix, clamp, lerp, qAxis, qLook, qRotate } from '../../../core/math.js'
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
@@ -43,10 +43,11 @@ export const DIET_JAW = {
  *   cheek   cheek teeth: 'shear' blades, 'blunt' cusps, 'grind' flat plates, 'needle' many fine points
  */
 export const DIET_TEETH = {
-  meat: { count: 7, front: 'nip', canine: 0.05, gap: 0.0, cheek: 'shear', size: 0.03 },
-  omni: { count: 7, front: 'nip', canine: 0.045, gap: 0.02, cheek: 'blunt', size: 0.026 },
-  plant: { count: 5, front: 'nip', canine: 0, gap: 0.16, cheek: 'grind', size: 0.026 },
-  insect: { count: 11, front: 'needle', canine: 0.02, gap: 0, cheek: 'needle', size: 0.016 },
+  meat: { count: 7, front: 'nip', canine: 0.085, gap: 0.0, cheek: 'shear', size: 0.05 },
+  omni: { count: 7, front: 'nip', canine: 0.06, gap: 0.02, cheek: 'blunt', size: 0.042 },
+  plant: { count: 5, front: 'nip', canine: 0, gap: 0.16, cheek: 'grind', size: 0.04 },
+  insect: { count: 11, front: 'needle', canine: 0.04, gap: 0, cheek: 'needle', size: 0.034 },
+  gnaw: { count: 4, front: 'chisel', canine: 0, gap: 0.2, cheek: 'grind', size: 0.045 },
   filter: { count: 0 }
 }
 
@@ -99,9 +100,11 @@ export function hingedJaw(c, o = {}) {
   const reach = clamp((zc - zh) * 0.5, 0.07, 0.24), r0 = 0.04
   const rad = [r0, A.r, Mi.r, C.r], wid = [reach / r0, A.w, Mi.w, C.w]
   c.J = pts.map((p, i) => [p[0], p[1], rad[i], wid[i], 1])
-  const rot = swing([yh, zh], open)
-  c.Q = (x, y, z) => c.P(...rot(x, y, z))
-  c.QV = (x, y, z) => { const a = rot(x, y, z), o0 = rot(0, 0, 0); return c.V(a[0] - o0[0], a[1] - o0[1], a[2] - o0[2]) }
+  // Designed shut, modelled open: a rigid turn about the hinge in builder space, so the rest pose
+  // closes every point exactly where it was designed whatever stretch the head's frame has.
+  const rot = swing([yh, zh], open), hb = c.P(0, yh, zh), qo = qAxis(c.fr.S ?? [1, 0, 0], open)
+  c.Q = (x, y, z) => add(hb, qRotate(qo, sub(c.P(x, y, z), hb)))
+  c.QV = (x, y, z) => qRotate(qo, c.V(x, y, z))
   const gape = o.gape ?? D.gape
   const jaw = b.chain({
     name: 'jaw', role: 'jaw', on: head, at: 0.15, joints: 1, points: pts.map(([y, z]) => c.Q(0, y, z)),
@@ -120,6 +123,7 @@ export function hingedJaw(c, o = {}) {
   const a = c.P(0, yc, zc), e = c.P(0, seam(tipZ + 0.25), tipZ + 0.25), d = norm(sub(e, a)), up = norm(cross(d, c.fr.S)), ry = 0.2 * c.H * L
   b.carve({ on: head, shape: 'box', at: mad(mix(a, e, 0.5), up, -ry), r: [0.6 * c.W * L, ry, dist(a, e) / 2], rot: qLook(d, up), round: 0.012 * L, blend: 0.004 * L })
   const M = { b, c, D, L, head, jaw, under, half, seam, zh, yh, zc, zf, tipZ, zChin, tz, rot }
+  c.mouth = M
   lips(M)
   inside(M, o)
   muscles(M)
@@ -183,20 +187,23 @@ function muscles({ b, c, D, L, jaw, zh, yh }) {
 
 // Two rows per side that fit between each other: the lower teeth stand in the gaps of the upper row
 // and inside it, so the upper teeth close over them and the jaws never bite through their own teeth.
-function teethRows({ b, c, L, head, jaw, half, seam, zc, zf, tz }, T) {
+function teethRows({ b, c, L, head, jaw, half, seam, zh, zc, zf, tz }, T) {
   if (!T.count) return
-  const n = T.count + (c.rng ? c.rng.int(-1, 1) : 0), z0 = zf - 0.03, z1 = zc + 0.04
-  if (z0 - z1 < 0.08) return
-  const S = T.size, gum = { width: 0.6, height: 0.3, region: 'gum' }
+  // cheek teeth may run back past a short mouth's corner, hidden under the cheek as a grazer's are
+  const z0 = zf - 0.03, z1 = Math.max(T.cheek === 'grind' ? zh + 0.12 : Math.min(zc + 0.04, z0 - 0.12), zh + 0.1), S = T.size
+  if (z0 - z1 < 0.06) return
+  // as many teeth as the row has room for: each upper tooth has a lower one in the gap behind it
+  const room = 1 + Math.floor((z0 - z1 - (T.gap ?? 0)) / (S * 1.3))
+  const n = Math.max(2, Math.min(T.count + (c.rng ? c.rng.int(-1, 1) : 0), room)), gum = { width: 0.6, height: 0.3, region: 'gum' }
   const kind = (i, f) => i === 0 ? T.front : T.canine && i === 1 ? 'canine' : T.cheek
   const shape = {
-    nip: { len: 0.7, rad: 0.3, curve: 0.15, flat: 0.8 },
+    nip: { len: 0.85, rad: 0.3, curve: 0.15, flat: 0.8 },
     chisel: { len: 1.6, rad: 0.42, curve: 0.25, flat: 0.45, blunt: 0.9 },
     canine: { len: 1, rad: 0.3, curve: 0.4, flat: 0.75 },
-    shear: { len: 0.75, rad: 0.36, curve: 0.2, flat: 0.45 },
-    blunt: { len: 0.5, rad: 0.42, curve: 0.05, flat: 0.8, blunt: 0.7 },
-    grind: { len: 0.35, rad: 0.5, curve: 0, flat: 1, blunt: 1 },
-    needle: { len: 0.9, rad: 0.22, curve: 0.3, flat: 0.9 }
+    shear: { len: 1, rad: 0.34, curve: 0.25, flat: 0.45 },
+    blunt: { len: 0.7, rad: 0.4, curve: 0.05, flat: 0.8, blunt: 0.7 },
+    grind: { len: 0.5, rad: 0.46, curve: 0, flat: 1, blunt: 1 },
+    needle: { len: 1.2, rad: 0.26, curve: 0.3, flat: 0.9 }
   }
   // upper row positions, from the snout back; a gap (diastema) pushes the cheek teeth back
   const zs = Array.from({ length: n }, (_, i) => T.gap ? (i ? lerp(z0 - T.gap - 0.03, z1, (i - 1) / Math.max(1, n - 2)) : z0) : lerp(z0, z1, i / Math.max(1, n - 1)))
@@ -204,28 +211,31 @@ function teethRows({ b, c, L, head, jaw, half, seam, zc, zf, tz }, T) {
     for (let i = 0; i < n; i++) {
       const z = zs[i], k = shape[kind(i)], f = i / Math.max(1, n - 1)
       const len = (kind(i) === 'canine' ? T.canine : S * k.len) * (1 - f * 0.25)
-      const y = seam(z) + 0.01, x = s * half(z, y) * (kind(i) === 'canine' ? 0.72 : 0.78)
-      b.part('tooth', { on: head, at: c.P(x, y, z), dir: c.V(s * 0.06, -1, 0.1), length: len, radius: Math.min(S * k.rad, len * 0.5),
-        curve: k.curve, flat: k.flat, blunt: k.blunt, sink: 0.4, bend: c.V(0, 0, -1), collar: gum })
+      const y = seam(z) + 0.004, x = s * half(z, y) * (kind(i) === 'chisel' ? 0.28 : kind(i) === 'canine' ? 0.72 : 0.78)
+      b.part('tooth', { on: head, at: c.P(x, y, z), dir: c.V(s * 0.06, -1, 0.1), length: len * L, radius: Math.min(S * k.rad, len * 0.5) * L,
+        curve: k.curve, flat: k.flat, blunt: k.blunt, sink: 0.3, bend: c.V(0, 0, -1), collar: gum })
       if (i === n - 1) continue
       // lower tooth in the gap behind this one, inside the upper row
-      const zl = T.gap && i === 0 ? z - 0.03 : (z + zs[i + 1]) / 2, kl = shape[kind(i + 1) === 'canine' ? 'nip' : kind(i) === 'canine' ? 'canine' : kind(i + 1)]
-      const w = half(zl, seam(zl)) * 0.93
-      const ll = (kind(i) === 'canine' ? T.canine * 0.75 : S * kl.len * 0.8) * (1 - f * 0.3)
-      b.part('tooth', { on: jaw, at: c.Q(s * w * 0.6, seam(zl) + lapOf(c), zl), dir: c.QV(s * 0.05, 1, 0.08), length: ll, radius: Math.min(S * kl.rad, ll * 0.5),
-        curve: kl.curve * 0.6, flat: kl.flat, blunt: kl.blunt, sink: 0.4, bend: c.V(0, 0, -1), collar: gum })
+      const zl = T.gap && i === 0 ? z - (kind(i) === 'chisel' ? S * 1.1 : 0.03) : (z + zs[i + 1]) / 2, kl = shape[kind(i) === 'chisel' ? 'chisel' : kind(i + 1) === 'canine' ? 'nip' : kind(i) === 'canine' ? 'canine' : kind(i + 1)]
+      const w = half(zl, seam(zl)) * 0.93 * (kind(i) === 'chisel' ? 0.5 : 1)
+      const ll = (kind(i) === 'canine' ? T.canine * 0.75 : S * kl.len) * (1 - f * 0.3)
+      b.part('tooth', { on: jaw, at: c.Q(s * Math.max(w * 0.74, w - 0.05), seam(zl) + lapOf(c), zl), dir: c.QV(s * 0.05, 1, kind(i) === 'chisel' ? 0.25 : 0.08), length: ll * L, radius: Math.min(S * kl.rad, ll * 0.5) * L,
+        curve: kl.curve * 0.6, flat: kl.flat, blunt: kl.blunt, sink: 0.3, bend: c.V(0, 0, -1), collar: gum })
     }
   })
 }
 
-// The tongue lies in the floor of the mouth: a flat broad one, or a long narrow one folded back
-// on itself for an animal that shoots it out after insects.
+// The tongue lies in the floor of the mouth: a flat broad one, or for an insect eater a long one
+// with a sticky club at its tip, folded back on itself, that motion shoots out (style.shoot: reach
+// in head lengths beyond the snout).
 function tongue({ b, c, L, jaw, seam, zh, zc, zf }, kind) {
   const za = Math.max(zh + 0.08, zc - 0.04), zb = zf - 0.06
   const y = z => seam(z) + lapOf(c) - 0.01
   const a = c.Q(0, y(za), za), e = c.Q(0, y(zb), zb)
-  const r = kind === 'long' ? 0.03 : 0.042
-  b.chain({ name: 'tongue', role: 'tongue', on: jaw, at: 0.35, joints: kind === 'long' ? 4 : 2, points: [a, mix(a, e, 0.5), e],
-    radius: [r * L, r * 0.9 * L, r * 0.6 * L], width: kind === 'long' ? 1.1 : 1.4, height: 0.5, blend: 0.012 * L,
-    style: { reach: kind === 'long' ? 1.6 : 0.3 }, limits: [{ max: kind === 'long' ? 0.6 : 0.35 }] })
+  const long = kind === 'long', r = long ? 0.03 : 0.042
+  const t = b.chain({ name: 'tongue', role: 'tongue', on: jaw, at: 0.35, joints: long ? 4 : 2, points: [a, mix(a, e, 0.5), e],
+    radius: [r * L, r * 0.9 * L, r * 0.6 * L], width: long ? 1.2 : 1.8, height: 0.45, blend: 0.012 * L,
+    style: { shoot: long ? 1.8 : 0, sticky: long }, limits: [{ max: long ? 0.6 : 0.35 }] })
+  if (long) b.mass({ on: t, at: mad(e, c.QV(0, 0.2, -1), 0.02 * L), r: [0.032 * L, 0.022 * L, 0.035 * L], blend: 0.012 * L })
+  return t
 }

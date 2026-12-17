@@ -17,7 +17,9 @@
 // Skin regions written: mouth (palate, floor, throat), lip, gum (tooth collars), and the tongue's
 // own role paints it.
 
-import { mad, lerp, qAxis, TAU } from '../../../core/math.js'
+import { mad, sub, lerp, qAxis, TAU } from '../../../core/math.js'
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 import { hingedJaw, swing, DIET_JAW, DIET_TEETH } from './jaw.js'
 
 export { hingedJaw, DIET_JAW, DIET_TEETH }
@@ -37,24 +39,39 @@ export const FEEDING = {
   insect: { bite: { open: 0.6, snap: 0.06 }, chew: { rate: 3, swing: 0, open: 0.1 }, gulp: { open: 0.25, pulses: 1 }, sip: { open: 0.1, rate: 4 }, call: { open: 0.6, hold: 0.5 } },
   filter: { bite: { open: 0.5, snap: 0.3 }, chew: { rate: 0, swing: 0, open: 0 }, gulp: { open: 1, pulses: 1 }, sip: { open: 0.3, rate: 0.5 }, call: { open: 0.5, hold: 0.9 } },
   beak: { bite: { open: 0.7, snap: 0.07 }, chew: { rate: 2.5, swing: 0, open: 0.12 }, gulp: { open: 0.4, pulses: 3 }, sip: { open: 0.15, rate: 2 }, call: { open: 0.9, hold: 0.6 } },
+  gnawer: { bite: { open: 0.35, snap: 0.08 }, chew: { rate: 5, swing: 0.03, open: 0.08 }, gulp: { open: 0.15, pulses: 1 }, sip: { open: 0.06, rate: 4 }, call: { open: 0.4, hold: 0.4 } },
   pincer: { bite: { open: 1, snap: 0.06 }, chew: { rate: 4, swing: 0, open: 0.5 }, gulp: { open: 0.3, pulses: 1 }, sip: { open: 0.2, rate: 3 }, call: { open: 0.7, hold: 0.4 } }
 }
 
-const DIET_FEED = { meat: 'hunter', plant: 'grazer', omni: 'omnivore', insect: 'insect', filter: 'filter' }
+const DIET_FEED = { meat: 'hunter', carrion: 'hunter', plant: 'grazer', omni: 'omnivore', insect: 'insect', filter: 'filter' }
 
 /**
  * Grow the mouth of a head. c is the head context of kit/head.js; kind one of the kinds above.
  * Returns the jaw chains (empty when the mouth has none).
  */
 export function mouth(c, kind = 'single') {
+  kind = kindOf(c, kind)
   if (kind === 'mandibles') return tag(mandibles(c), 'pincer')
   if (kind === 'petal') return tag(petal(c), 'hunter')
   if (kind === 'split') return tag(splitJaw(c), 'hunter')
   if (kind === 'beak') { const j = hingedJaw(c, { teeth: false, lips: false }); beak(c); return tag([j], 'beak') }
-  if (kind === 'baleen') { const j = hingedJaw(c, { teeth: false, diet: DIET_JAW.filter }); baleen(c); return tag([j], 'filter') }
+  if (kind === 'baleen') { const j = hingedJaw(c, { teeth: false, diet: DIET_JAW.filter, tongue: 'flat' }); baleen(c); return tag([j], 'filter') }
+  if (kind === 'gnaw') return tag([hingedJaw(c, { teeth: DIET_TEETH.gnaw })], 'gnawer')
   const jaw = hingedJaw(c)
   if (kind === 'trunk') trunk(c)
   return tag([jaw], DIET_FEED[c.diet] ?? 'omnivore')
+}
+
+/**
+ * The kind a plain jaw takes from the animal's life: filter feeders strain through baleen, small
+ * plant and mixed eaters gnaw with front chisels about half the time. Other kinds stay as asked.
+ */
+export function kindOf(c, kind = 'single') {
+  if (kind !== 'single') return kind
+  if (c.diet === 'filter') return 'baleen'
+  const small = (c.size ?? 2) < 0.9
+  if (small && (c.diet === 'plant' || c.diet === 'omni') && c.rng && c.rng.fork('gnaw').chance(0.5)) return 'gnaw'
+  return kind
 }
 
 /**
@@ -92,9 +109,13 @@ function beak(c) {
   b.part('beak', { on: jaw, t: 0.5, lower: true, length: (1.02 - lerp(c.J[0][1], c.J[c.J.length - 1][1], 0.5)) * c.M * L, hook: 0.1 })
 }
 
+// Baleen combs hang from the edge of the palate along the whole lip line, inside the lips.
 function baleen(c) {
-  const { b, F, L, head } = c, J = c.J, last = F.skull[F.skull.length - 1][1]
-  b.pair(s => b.part('baleen', { on: head, at: c.surf(last - 0.06, s * 2.6, 0.95), row: c.V(s * 0.25, 0.05, -1), span: (last - J[0][1] - 0.15) * L, dir: c.V(s * 0.3, -1, 0), count: 22, length: 0.08 * L, width: 0.9, fringe: 0.4 }))
+  const { b, L, head } = c, M = c.mouth, z0 = M.zf - 0.04, z1 = M.zc + 0.02
+  b.pair(s => {
+    const at = c.P(s * M.half(z0, M.seam(z0)) * 0.72, M.seam(z0) + 0.006, z0), to = c.P(s * M.half(z1, M.seam(z1)) * 0.72, M.seam(z1) + 0.006, z1)
+    b.part('baleen', { on: head, at, row: sub(to, at), span: dist(at, to), dir: c.V(s * 0.15, -1, 0.1), count: 26, length: 0.07 * L, width: 0.9, fringe: 0.45 })
+  })
 }
 
 function trunk(c) {
