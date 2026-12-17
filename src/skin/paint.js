@@ -22,6 +22,7 @@ import { palette, SCHEMES } from './palette.js'
 import { bodyCoords, refRadius } from './coords.js'
 import { evalPatterns, layerSpec, PRIMARY, SECONDARY, PATTERNS, REGIONS } from './patterns.js'
 import { covering, HARD } from './coverings.js'
+import { oklch } from './color.js'
 import { FEATURES } from './textures.js'
 import { fbm3, noise3 } from './noise.js'
 import { Rng } from '../core/rng.js'
@@ -64,10 +65,22 @@ export function paint(plan, mesh, opts = {}) {
   // Animals nobody designed bring their way of life (home, covering, diet, defence, size): their colours are made by rule.
   const life = skin.life ?? skin.design ?? null
   const pal = palette({ scheme: life && !skin.keepScheme ? undefined : skin.scheme, life: life ? { ...life, covering: skin.covering ?? life.skin?.covering } : null, hueShift: skin.hueShift, planet: genome.planet ?? skin.planet, seed, medium, niche: skin.niche ?? genome.niche, roles: skin.palette, vary: skin.vary })
-  const cover = covering(skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide'), plan)
+  // Coverings: one main, and for animals nobody designed up to three more placed by use (coverings.js layoutFor).
+  const layout = skin.coverings ?? pal.layout ?? null, given = skin.covering ?? (pal.flags.sheen === 'iridescent' ? { base: 'slick', iridescence: 0.6 } : 'hide')
+  const cover = covering(layout ? (typeof given === 'object' && given.base === layout.main ? given : layout.main) : given, plan)
+  const zoneCovers = (layout?.zones ?? []).map(z => ({ zone: z.zone, c: covering(z.kind, plan) }))
   const layers = chooseLayers(skin, pal, seed)
+  // A material can bring its own marking: gold in porcelain's cracks, glowing cracks in obsidian, light that runs in bands.
+  if (cover.pattern && !layers.some(l => l.kind === cover.pattern.kind)) layers.unshift({ ...layerSpec(cover.pattern, seed, 3), glow: cover.pattern.glow ?? 0, strength: 1 })
+  // Animals that show off or warn wear bold, clean marks; glowing animals carry their light in their marks.
+  const purpose = pal.purpose ?? 'hide', CAMO = ['marbling', 'speckle', 'reticulated']
+  const DISPLAY = ['bands', 'saddle', 'mask', 'ocelli', 'bellyLine', 'spots', 'tailRings', 'stripes', 'socks']
+  if ((purpose === 'show' || purpose === 'warn' || purpose === 'mimic') && !cover.pattern && !layers.some(l => DISPLAY.includes(l.kind)))
+    layers.splice(0, layers.length ? 1 : 0, layerSpec({ kind: new Rng(seed).fork('display').pick(pal.patterns), coverage: 0.5 }, seed, 0))
+  if (purpose === 'glow') { if (!layers.length) layers.push(layerSpec({ kind: 'speckle', coverage: 0.35 }, seed, 0)); for (const l of layers) { l.glow = 0.85; l.color = 'glow'; l.coverage *= 0.6 } }
+  layers.splice(2)
   // Huge animals (over 8 m) carry fine mottling, stains and scars, never large blotches (a layer may insist with keep: true).
-  if ((plan.size ?? 1) > 8) for (let i = 0; i < layers.length; i++) {
+  if ((plan.size ?? 1) > 8 && !pal.flags.show) for (let i = 0; i < layers.length; i++) {
     const l = layers[i]
     if (!l.keep && ['spots', 'rosettes', 'marbling', 'reticulated', 'stripes', 'saddle', 'bands', 'ocelli', 'tailRings'].includes(l.kind) && !l.glow)
       layers[i] = { ...layerSpec({ kind: 'speckle', coverage: 0.55, size: 0.8, color: l.color }, seed, i), strength: 0.35 }
@@ -82,7 +95,7 @@ export function paint(plan, mesh, opts = {}) {
   for (const l of layers) if (GLOW_MARKS[pal.scheme]?.includes(l.kind)) { l.glow = 0.6; l.color = 'glow'; l.coverage *= 0.5 }
   if (pal.flags.markGlow) for (const l of layers) if (l.kind === 'reticulated' || l.kind === 'veins') { l.glow = pal.flags.markGlow; l.invert = l.kind === 'reticulated' }
   // A loud mark colour (warning, ember) is for thin lines and warning displays only: other marks take the quiet second colour.
-  for (const l of layers) if (pal.flags.bold && pal.scheme !== 'warning' && !l.glow && l.color === 'mark') l.color = 'mark2'
+  for (const l of layers) if (pal.flags.bold && !pal.flags.show && pal.purpose !== 'glow' && pal.scheme !== 'warning' && !l.glow && l.color === 'mark') l.color = 'mark2'
 
   const n = mesh.count, slotOf = new Uint8Array(n).fill(SLOT.flesh)
   for (const g of mesh.groups) for (let i = g.start; i < g.start + g.count; i++) slotOf[mesh.index[i]] = g.slot
@@ -136,7 +149,14 @@ export function paint(plan, mesh, opts = {}) {
   // Marks are quiet by default and quieter on big animals: contrast across a large body reads as paint.
   const hush = lerp(0.55, 0.36, smoothstep(2.5, 15, plan.size ?? 1))
   const flat = pal.flags.flat, quiet = layers.map(l => l.strength ?? (pal.flags.bold || l.color === 'glow' || l.glow ? 1 : hush))
-  const maskKinds = cover.reliefs.map(r => r.mask), s1 = (seed >>> 8) & 0xffff, s2 = (seed >>> 3) & 0xffff
+  // Relief layers: the main covering's first relief, one for each zone covering, then the main covering's others.
+  const relLayers = [{ ...cover.reliefs[0], zoneMain: zoneCovers.length > 0 }]
+  for (const z of zoneCovers) if (relLayers.length < 3 && z.c.reliefs[0]) relLayers.push({ ...z.c.reliefs[0], mask: 'zone:' + z.zone })
+  for (const r of cover.reliefs.slice(1)) if (relLayers.length < 3) relLayers.push(r)
+  const maskKinds = relLayers.map(r => r.mask), s1 = (seed >>> 8) & 0xffff, s2 = (seed >>> 3) & 0xffff
+  const finish = new Float32Array(n * 4), coat = new Float32Array(n * 2), hairy = cover.family === 'fur' || cover.family === 'feather'
+  const zoneTint = zoneCovers.map(z => z.c.palette?.dorsal ? oklch(...z.c.palette.dorsal).map(toGamma) : null)
+  const KER = mixed(G.hard, G.hardTip, 0.35)
   const roles = plan.chains.map(c => c.role), gills = plan.chains.map((c, i) => isGill(plan, i, null, skin))
 
   for (let v = 0; v < n; v++) {
@@ -258,7 +278,35 @@ export function paint(plan, mesh, opts = {}) {
       const folds = clamp(Math.max(jc.ring, neckRing, root, ankle, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
       const head = role === 'head' || role === 'jaw' ? 1 : role === 'neck' ? smoothstep(0.74, 0.8, coords.tA[v] + rag * 0.3) : 0
-      for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face, head)
+      // Zones for coverings placed by use: armour above, soft below, scaled legs, bare face and feet, a mane.
+      const zw = {
+        back: (1 - limb) * (1 - head) * smoothstep(0.36, 0.44, u2), belly,
+        legs: limb * smoothstep(0.5, 0.56, ext + rag * 0.1),
+        face: Math.max(head * smoothstep(0.62, 0.7, ext + rag * 0.1), limb * smoothstep(0.9, 0.95, ext)),
+        mane: (role === 'neck' || (role === 'spine' && coords.tA[v] > 0.6) ? 1 : 0) * smoothstep(0.4, 0.55, u2)
+      }
+      let taken = 0, hair = hairy ? 1 : 0, hairLen = 1
+      for (let z = 0; z < zoneCovers.length; z++) {
+        const Z = zoneCovers[z], w = zw[Z.zone] ?? 0
+        if (w <= 0) continue
+        taken = Math.max(taken, w)
+        rough = lerp(rough, Z.c.roughness, w)
+        // Colour follows the zone: strange materials bring their own; scaled legs are keratin; bare faces darker.
+        if (zoneTint[z]) { mixTo(base, zoneTint[z], w * 0.85); mixTo(mark, zoneTint[z], w * 0.85) }
+        else if (Z.zone === 'legs' && Z.c.family !== 'fur') { mixTo(base, KER, w * 0.6); mixTo(mark, KER, w * 0.6) }
+        else if (Z.zone === 'face') { mixTo(base, G.extremity, w * 0.45); pmask *= 1 - w * 0.6 }
+        else if (Z.zone === 'mane') { mixTo(base, G.mark, w * 0.3) }
+        if (Z.c.family === 'fur' || Z.c.family === 'feather') { hair = Math.max(hair, w); if (Z.zone === 'mane') hairLen = lerp(hairLen, 1.8, w) }
+        else hair *= 1 - w
+      }
+      for (let k = 0; k < 3; k++) {
+        const mk = maskKinds[k]
+        relief[v4 + k] = mk?.startsWith('zone:') ? zw[mk.slice(5)] ?? 0 : maskOf(mk, folds, belly, shin, face, head) * (k === 0 && relLayers[0].zoneMain ? 1 - taken : 1)
+      }
+      coat[v * 2] = hair; coat[v * 2 + 1] = hairLen
+      finish[v4] = lerp(cover.metalness ?? 0, zoneCovers.reduce((m, Z) => Math.max(m, (Z.c.metalness ?? 0) * (zw[Z.zone] ?? 0)), 0), taken)
+      finish[v4 + 1] = cover.clearcoat ?? 0; finish[v4 + 2] = cover.sheen ?? 0; finish[v4 + 3] = cover.transmission ?? 0
+      for (const Z of zoneCovers) { const w = zw[Z.zone] ?? 0; if (w > 0) { finish[v4 + 1] = lerp(finish[v4 + 1], Z.c.clearcoat ?? 0, w); finish[v4 + 2] = lerp(finish[v4 + 2], Z.c.sheen ?? 0, w); finish[v4 + 3] = lerp(finish[v4 + 3], Z.c.transmission ?? 0, w) } }
       wet = Math.max(wet, home === 'sea' ? 0.6 : 0)
     } else if (slot === SLOT.hard) {
       hardColor(spec?.kind, along, G, base, seed, px, py, pz)
@@ -309,14 +357,15 @@ export function paint(plan, mesh, opts = {}) {
   }
   // Relief layers with whole-number repeats per chart unit (0.14 of body length), so detail keeps its size in metres.
   const unit = 0.14 * (plan.bodyLength ?? plan.size ?? 1)
-  const reliefs = cover.reliefs.slice(0, 3).map((r, mask) => ({ map: r.map, repeat: Math.max(1, Math.round(unit / ((FEATURES[r.map] ?? 8) * r.size))), depth: r.depth, mask }))
+  const reliefs = relLayers.slice(0, 3).map((r, mask) => ({ map: r.map, repeat: Math.max(1, Math.round(unit / ((FEATURES[r.map] ?? 8) * r.size))), depth: r.depth, mask }))
   const [hm, hs, hd] = HARD.relief, hardRelief = { map: hm, size: hs * (plan.allo?.detail ?? 1), depth: hd }
   // Pattern edges break up at about 1.5% of body length.
   const patternMap = { map: 'breakup', repeat: Math.max(1, Math.round(unit / (FEATURES.breakup * 0.015 * (plan.bodyLength ?? 1)))), amount: 0.06, softness: 0.015 }
   return {
-    color, surface, pattern, patternColor, patternGlow, relief, reliefs, hardRelief, patternMap,
-    palette: pal, covering: cover, layers,
-    material: { glowMode: skin.glow ?? null, covering: cover.name, roughness: cover.roughness, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank, reliefs, hardRelief, patternMap }
+    color, surface, pattern, patternColor, patternGlow, relief, reliefs, hardRelief, patternMap, finish, coat,
+    palette: pal, covering: cover, coverings: [cover.name, ...zoneCovers.map(z => z.c.name)], layers, purpose,
+    material: { family: cover.family, families: [...new Set([cover.family, ...zoneCovers.map(z => z.c.family)])], metalness: cover.metalness ?? 0, transmission: cover.transmission ?? 0, ior: cover.ior ?? 1.45, emissive: cover.emissive ?? 0,
+      velvet: pal.flags.sheen === 'velvet' || cover.name === 'velvet', glowMode: skin.glow ?? (cover.glowMode ? { mode: cover.glowMode } : null), covering: cover.name, roughness: cover.roughness, sheen: cover.sheen, clearcoat: cover.clearcoat, iridescence: Math.max(cover.iridescence, pal.flags.sheen === 'iridescent' ? 0.6 : 0), translucency: cover.translucency, detail: cover.detail, detailSize: cover.size, detailDepth: cover.depth, glow: pal.linear.glow, sheenColor: pal.linear.flank, reliefs, hardRelief, patternMap }
   }
 }
 

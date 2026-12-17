@@ -278,6 +278,8 @@ export function govern(lch, S = {}) {
     if (!S.show && (BODY.includes(r) || r === 'membrane') && c[2] > 268 && c[2] < 352) cap = Math.min(cap, 0.012)
     c[1] = Math.min(c[1], cap)
   }
+  // Even the blackest skin keeps enough value to show its form: below about L 0.17 a body reads as a hole.
+  for (const k of ['dorsal', 'flank', 'limb', 'extremity']) if (lch[k]) lch[k][0] = Math.max(lch[k][0], k === 'extremity' ? 0.14 : 0.17)
   // One animal, one hand: limbs, feet and the dust on them stay near the body's own value and colour.
   const f = lch.flank
   for (const [k, dl, dc] of [['limb', 0.1, 0.02], ['extremity', 0.08, 0.02], ['dust', 0.07, 0.015]]) {
@@ -354,7 +356,7 @@ export function livingPalette(life = {}, opts = {}) {
   // Purpose: most animals hide; some warn, some show off, some glow in the dark. strange widens the choice.
   const strange = clamp(life.strange ?? opts.strange ?? 0.5), lay = layoutFor({ ...life, covering: cover }, { strange, seed })
   const material = ALL_COVERINGS[lay.main], purpose = life.purpose ?? purposeOf(life, T, r.fork('purpose'), strange)
-  if (purpose !== 'hide') dressFor(purpose, lch, r.fork('dress'), strange, { H, blood, T, cover })
+  if (purpose !== 'hide') dressFor(purpose, lch, r.fork('dress'), strange, { H, blood, T, cover, size })
   // A strange material brings its own body colours; purpose still decides the marks and the accent.
   for (const k in material?.palette ?? {}) lch[k] = material.palette[k].slice()
   const show = purpose === 'show' || purpose === 'warn' || purpose === 'mimic', S = { flat: !!T.flat || warning || show, bold: show || purpose === 'glow', show }
@@ -375,8 +377,9 @@ export function purposeOf(life, T, r, strange = 0.5) {
   if (life.defend === 'warning') return 'warn'
   if (T.dark) return r.chance(0.55) ? 'glow' : 'hide'
   if (life.defend === 'camouflage') return r.chance(0.04 + strange * 0.08) ? 'mimic' : 'hide'
-  const x = r.next()
-  return x < 0.12 + strange * 0.32 ? 'show' : x < 0.15 + strange * 0.34 ? 'mimic' : 'hide'
+  // Big animals rarely show off with their whole body: the chance falls with size.
+  const x = r.next(), big = 1 - smoothstep(2, 12, life.size ?? 1) * 0.7
+  return x < (0.12 + strange * 0.32) * big ? 'show' : x < (0.15 + strange * 0.34) * big ? 'mimic' : 'hide'
 }
 
 /*
@@ -399,8 +402,10 @@ const WARNS = [
   { A: [0.2, 0.01, 270], B: [0.8, 0.16, 92] }, { A: [0.18, 0.01, 30], B: [0.6, 0.18, 30] },
   { A: [0.5, 0.15, 250], B: [0.16, 0.01, 260] }, { A: [0.62, 0.16, 55], B: [0.16, 0.01, 40] }, { A: [0.2, 0.01, 140], B: [0.72, 0.16, 140] }
 ]
-function dressFor(purpose, lch, r, strange, { H, blood }) {
-  const set = (k, v) => { lch[k] = [clamp(v[0], 0.04, 0.95), Math.max(0, v[1]), wrap(v[2])] }
+function dressFor(purpose, lch, r, strange, { H, blood, size = 1 }) {
+  // A big body wears its display in the marks; the body itself stays closer to earth. Black keeps enough value to show form.
+  const calm = 1 - smoothstep(1.5, 8, size) * 0.65
+  const set = (k, v) => { const body = k === 'dorsal' || k === 'flank' || k === 'limb' || k === 'extremity'; lch[k] = [clamp(v[0], body ? 0.15 : 0.04, 0.95), Math.max(0, v[1] * (body ? calm : 1)), wrap(v[2])] }
   let A, B, C
   if (purpose === 'show') {
     const pool = SHOWS.filter(h => (h.strange ?? 0) <= strange + 0.05), total = pool.reduce((s, h) => s + h.w, 0)
