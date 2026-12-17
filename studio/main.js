@@ -392,6 +392,7 @@ export async function openTab(name) {
 // The frame
 
 const clock = { last: performance.now(), fps: 60 }
+const stagePace = now => app.stage.pace.tick(now, app.growing || app.leaving)
 const lookAt = new THREE.Vector3(), ray = new THREE.Raycaster(), plane = new THREE.Plane(), centre = new THREE.Vector3()
 
 // One bad frame must not stop the loop: report it once and keep drawing.
@@ -406,6 +407,7 @@ function frame() {
   clock.last = now
   clock.fps += ((1 / Math.max(real, 1e-3)) - clock.fps) * 0.05
   app.stats.fps = clock.fps
+  stagePace(now)
   const c = app.creature, stage = app.stage
   const t0 = performance.now()
   if (app.leaving) {
