@@ -62,7 +62,7 @@ function surfaceNodes(mat, look, u, kind) {
   const chart = attribute('chart', 'vec4'), relief = attribute('relief', 'vec4'), xtra = attribute('xtra', 'vec4')
   const pb = varying(positionGeometry), share = xtra.z, wet = relief.w
   const N0 = normalViewGeometry.normalize().mul(faceDirection).toVar('xN0')
-  const layers = kind === 'hard' ? [] : look.reliefs.map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
+  const layers = (kind === 'hard' ? look.hardReliefs ?? [] : look.reliefs).map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
   let dn = vec3(0), shade = float(1), tint = float(1), rough = float(0), vari = float(0), trans = float(0), fine = float(0)
   if (layers.length) {
     const [TA, BA] = chartFrame(chart.xy, N0), [TB, BB] = chartFrame(chart.zw, N0)
@@ -87,13 +87,13 @@ function surfaceNodes(mat, look, u, kind) {
   if (kind === 'hard') {
     // Hard parts carry no chart: a fine procedural relief in bind space, carried to screen space by the chain rule.
     const relief3 = RELIEF[DETAIL_KINDS.pores], q = pb.mul(look.body.detailScale * 1.8)
-    const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q)))).mul(surface.z), h0 = relief3(q), e = 0.08
+    const fade = float(1).sub(smoothstep(0.25, 0.7, length(fwidth(q)))).mul(surface.z).mul(float(1).sub(relief.x)), h0 = relief3(q), e = 0.08
     const g = vec3(relief3(q.add(vec3(e, 0, 0))), relief3(q.add(vec3(0, e, 0))), relief3(q.add(vec3(0, 0, e)))).sub(h0).div(e).mul(fade.mul(0.05))
     const dHx = dot(g, normalize(dFdx(pb))), dHy = dot(g, normalize(dFdy(pb)))
     const sX = normalize(dFdx(positionView)), sY = normalize(dFdy(positionView)), R1 = cross(sY, N0), R2 = cross(N0, sX)
-    dn = dHx.mul(R1).add(dHy.mul(R2)).negate().mul(dot(sX, R1).mul(faceDirection).sign())
-    shade = mix(float(1), h0.mul(0.3).add(0.7), fade)
-    vari = smoothstep(0.25, 0.7, length(fwidth(q))).mul(surface.z).mul(0.02)
+    dn = dn.add(dHx.mul(R1).add(dHy.mul(R2)).negate().mul(dot(sX, R1).mul(faceDirection).sign()))
+    shade = shade.mul(mix(float(1), h0.mul(0.3).add(0.7), fade))
+    vari = vari.add(smoothstep(0.25, 0.7, length(fwidth(q))).mul(surface.z).mul(0.02))
   }
   shade = shade.toVar('xShade'); rough = rough.toVar('xRough'); fine = fine.toVar('xFine')
 
@@ -102,8 +102,8 @@ function surfaceNodes(mat, look, u, kind) {
   let f = xtra.x, w
   if (breakup) {
     const br = mix(texture(breakup, chart.xy.mul(pm.repeat)), texture(breakup, chart.zw.mul(pm.repeat)), share)
-    f = f.add(br.x.sub(0.5).add(br.z.sub(0.5).mul(0.4)).mul(pm.amount).mul(surface.w))
-    w = max(fwidth(f).mul(0.9), pm.softness)
+    f = f.add(br.x.sub(0.5).mul(pm.amount))
+    w = fwidth(f).mul(0.9).add(pm.softness)
   } else {
     f = f.add(n01(pb.mul(38)).sub(0.5).mul(0.08).add(n01(pb.mul(97)).sub(0.5).mul(0.035)).mul(surface.w))
     w = max(fwidth(f).mul(0.9), 0.004)
@@ -116,7 +116,7 @@ function surfaceNodes(mat, look, u, kind) {
   mat.colorNode = color
   // Roughness and occlusion: the same formulas as glsl.js.
   const r0 = surface.x.add(rough).clamp(0.03, 1)
-  const r1 = mix(r0, r0.mul(0.55), wet)
+  const r1 = mix(r0, float(0.12), wet)
   mat.roughnessNode = min(r1.pow(4).add(vari).pow(0.25), 1)
   mat.aoNode = mix(float(0.45), float(1), smoothstep(0.1, 0.85, field.x)).mul(mix(float(0.7), float(1), shade))
   mat.normalNode = normalize(N0.add(dn))

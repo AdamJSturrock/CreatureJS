@@ -170,21 +170,21 @@ const FRAG_COLOR = /* glsl */`
   // Hard parts carry no chart: a fine procedural relief in bind space instead.
   {
     vec3 q = xBind * uHardDetail;
-    float fade = 1.0 - smoothstep(0.25, 0.7, length(fwidth(q)));
+    float fade = (1.0 - smoothstep(0.25, 0.7, length(fwidth(q)))) * (1.0 - xRelief.x);
     float h0 = xrelief(q, DETAIL_KIND), e = 0.08;
     vec3 g = (vec3(xrelief(q + vec3(e, 0, 0), DETAIL_KIND), xrelief(q + vec3(0, e, 0), DETAIL_KIND), xrelief(q + vec3(0, 0, e), DETAIL_KIND)) - h0) / e;
     vec3 gv = (viewMatrix * vec4(g, 0.0)).xyz;
     xDN -= (gv - N0 * dot(gv, N0)) * 0.05 * fade * xSurface.z;
     xShade *= mix(1.0, 0.7 + 0.3 * h0, fade * xSurface.z);
-    xVar += (1.0 - fade) * xSurface.z * 0.02;
+    xVar += smoothstep(0.25, 0.7, length(fwidth(q))) * xSurface.z * 0.02;
   }
 #endif
   // Pattern: the smooth field moved by the break-up map, then its edge found per pixel.
   float f = xXtra.x;
 #ifdef BREAKUP
   vec4 br = mix(texture2D(uBreakMap, xChart.xy * uBreak.x), texture2D(uBreakMap, xChart.zw * uBreak.x), xXtra.z);
-  f += ((br.r - 0.5) + (br.b - 0.5) * 0.4) * uBreak.y * xSurface.w;
-  float w = max(fwidth(f) * 0.9, uBreak.z);
+  f += (br.r - 0.5) * uBreak.y;
+  float w = fwidth(f) * 0.9 + uBreak.z;
 #else
   f += ((xn3(xBind * 38.0) - 0.5) * 0.08 + (xn3(xBind * 97.0) - 0.5) * 0.035) * xSurface.w;
   float w = max(fwidth(f) * 0.9, 0.004);
@@ -204,7 +204,7 @@ const FRAG_COLOR = /* glsl */`
 // Roughness: paint's value, the relief offsets and the relief lost below a pixel, then the wet film. Same in tsl.js.
 const FRAG_ROUGH = /* glsl */`
 roughnessFactor = clamp(xSurface.x + xRough, 0.03, 1.0);
-roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, xWet);
+roughnessFactor = mix(roughnessFactor, 0.12, xWet);
 roughnessFactor = min(1.0, pow(pow(roughnessFactor, 4.0) + xVar, 0.25));
 `
 
@@ -243,7 +243,7 @@ reflectedLight.indirectSpecular *= xAO;
 const ONE_HOT = i => new Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0)
 
 function common(look, uniforms, kind) {
-  const layers = kind === 'hard' ? [] : look.reliefs.map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
+  const layers = (kind === 'hard' ? look.hardReliefs ?? [] : look.reliefs).map(r => ({ ...r, tex: reliefTextures(r.map) })).filter(r => r.tex)
   const pad = i => layers[i] ?? layers[0]
   const u = {
     uTime: uniforms.time, uGlow: uniforms.glow, uFlush: uniforms.flush ?? { value: 0 }, uGlowDriven: uniforms.glowDriven ?? { value: 0 },

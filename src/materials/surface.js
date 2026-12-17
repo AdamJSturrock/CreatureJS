@@ -142,3 +142,25 @@ export function glowSpill(plan, mesh, surface, pattern, patternGlow) {
   }
   return out
 }
+
+/** Part kinds whose uv is [around, along over circumference], so a relief can run round and along them. */
+export const HORNLIKE = new Set(['horn', 'spike', 'spine', 'tusk', 'claw', 'tooth', 'nail'])
+
+/**
+ * Charts for hard parts shaped like horns: chart A and B = uv scaled to tiles of the hard relief,
+ * and relief mask 0 set so the hard material reads them. Other parts are left alone.
+ * tile: metres one tile of the hard relief spans.
+ */
+export function hardCharts(plan, mesh, chart, relief, tile) {
+  if (!(tile > 0)) return
+  for (let v = 0; v < mesh.count; v++) {
+    const i = mesh.part[v]
+    if (i < 0) continue
+    const spec = plan.parts[i]
+    if (!spec || !HORNLIKE.has(spec.kind)) continue
+    const k = TAU * (spec.radius ?? 0.02) * plan.unit / tile
+    chart[v * 4] = chart[v * 4 + 2] = mesh.uv[v * 2] * k
+    chart[v * 4 + 1] = chart[v * 4 + 3] = mesh.uv[v * 2 + 1] * k
+    relief[v * 4] = 1
+  }
+}

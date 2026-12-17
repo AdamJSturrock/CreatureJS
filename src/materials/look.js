@@ -52,9 +52,12 @@ export function resolveLook(plan, painted = {}) {
     iris, irisDark: iris.map(c => c * 0.16), sclera: rgb(pal.sclera, [0.3, 0.27, 0.22]).map(c => c * 0.55),
     scatter: rgb(pal.inner, [0.6, 0.12, 0.08]).map(c => c * 0.9 + 0.04),
     sheenColor: rgb(m.sheenColor ?? pal.flank, [0.5, 0.5, 0.5]),
-    patternMap: { repeat: 4, amount: 0.22, softness: 0.012, ...(painted.patternMap ?? {}) }
+    patternMap: { repeat: 4, amount: 0.06, softness: 0.015, ...(painted.patternMap ?? m.patternMap ?? {}) }
   }
   look.reliefs = reliefLayers(painted, look, plan, reliefName, featuresOf)
+  // Horns, claws and teeth: one relief (growth rings) read in their own chart, already in tiles.
+  const hr = painted.hardRelief ?? m.hardRelief
+  look.hardReliefs = hr && reliefName(hr.map) ? [{ map: hr.map, repeat: 1, depth: num(hr.depth, 0.6), mask: 0 }] : []
   return look
 }
 

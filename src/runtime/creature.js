@@ -14,7 +14,8 @@ import { DRAWS, stockMaterials } from '../materials/stock.js'
 import { resolveLook } from '../materials/look.js'
 import { glslMaterials } from '../materials/glsl.js'
 import { createVoicePlayer } from '../voice/player.js'
-import { fallbackChart, chartTables, splitSeams, reliefChannel, glowSpill } from '../materials/surface.js'
+import { fallbackChart, chartTables, splitSeams, reliefChannel, glowSpill, hardCharts } from '../materials/surface.js'
+import { featuresOf } from '../materials/detail.js'
 
 const { paint, bakeColor } = skinPaint
 
@@ -42,10 +43,11 @@ export function buildGeometry(plan, quality = 'game') {
   const xtra = new Float32Array(n * 4), spill = glowSpill(plan, mesh, skin.surface, pattern, patternGlow)
   for (let v = 0; v < n; v++) { xtra[v * 4] = pattern[v]; xtra[v * 4 + 1] = patternGlow[v]; xtra[v * 4 + 2] = mesh.info[v * 4 + 2]; xtra[v * 4 + 3] = spill[v] }
   let chart = mesh.chart && mesh.chart.some(x => x !== 0) ? mesh.chart : null, index = mesh.index
+  const relief = reliefChannel(skin, mesh, wet).slice()
   const named = {
     position: [mesh.position, 3], normal: [mesh.normal, 3], uv: [mesh.uv, 2], skinIndex: [Uint16Array.from(mesh.skinIndex), 4], skinWeight: [mesh.skinWeight, 4],
     field: [mesh.field, 4], chainT: [mesh.chainT, 4], groundColor: [skin.color, 3], color: [skin.pattern && bakeColor ? bakeColor(skin) : skin.color, 3],
-    patternColor: [skin.patternColor ?? skin.color, 3], surface: [skin.surface, 4], relief: [reliefChannel(skin, mesh, wet), 4], xtra: [xtra, 4]
+    patternColor: [skin.patternColor ?? skin.color, 3], surface: [skin.surface, 4], relief: [relief, 4], xtra: [xtra, 4]
   }
   const fromMesh = !!chart
   if (chart) {
@@ -59,6 +61,9 @@ export function buildGeometry(plan, quality = 'game') {
     const split = splitSeams(chart, (v, c) => mesh.part[v] >= 0 ? 0 : K[mesh.info[v * 4 + (c ? 1 : 0)] | 0], mesh.index, keys.map(k => ({ array: named[k][0], size: named[k][1] })), n)
     if (split.count !== n) { keys.forEach((k, i) => { named[k][0] = split.arrays[i].array }); chart = split.chart; index = split.index; n = split.count }
   }
+  // Horns, claws and teeth carry their own around-and-along chart for the hard relief (growth rings).
+  const hard = skin.hardRelief ?? skin.material?.hardRelief
+  if (hard && n === mesh.count) hardCharts(plan, mesh, chart, named.relief[0], featuresOf(hard.map) * hard.size)
   for (const k in named) g.setAttribute(k, new BufferAttribute(named[k][0], named[k][1]))
   g.setAttribute('chart', new BufferAttribute(chart, 4))
   // Reorder triangles so merged slots sit together, one group per draw.
@@ -72,7 +77,7 @@ export function buildGeometry(plan, quality = 'game') {
   })
   g.setIndex(n > 65535 ? new Uint32BufferAttribute(ordered, 1) : new Uint16BufferAttribute(ordered, 1))
   g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality, charts: fromMesh ? 'mesh' : 'chainT',
-    painted: { material: skin.material, palette: skin.palette, covering: skin.covering, reliefs: skin.reliefs, patternMap: skin.patternMap } }
+    painted: { material: skin.material, palette: skin.palette, covering: skin.covering, reliefs: skin.reliefs, hardRelief: hard, patternMap: skin.patternMap } }
   return g
 }
 
