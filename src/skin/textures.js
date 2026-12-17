@@ -9,13 +9,13 @@
 const cache = new Map()
 
 /** Relief names, see docs/SURFACE.md. */
-export const RELIEFS = ['pebble', 'shingle', 'scute', 'cracked', 'wart', 'pore', 'fold', 'pleat', 'chitin', 'facet', 'grain', 'barb', 'growth', 'bark']
+export const RELIEFS = ['pebble', 'shingle', 'scute', 'cracked', 'wart', 'pore', 'fold', 'pleat', 'chitin', 'facet', 'grain', 'barb', 'growth', 'bark', 'plate']
 
 /** Features across one tile of each relief (cells, rows or folds), to choose a repeat for an absolute size. */
-export const FEATURES = { pebble: 16, shingle: 8, scute: 4, cracked: 12, wart: 8, pore: 64, fold: 6, pleat: 10, chitin: 8, facet: 16, grain: 64, barb: 16, growth: 8, bark: 6, breakup: 4 }
+export const FEATURES = { pebble: 16, shingle: 8, scute: 4, cracked: 16, plate: 5, wart: 8, pore: 64, fold: 6, pleat: 10, chitin: 8, facet: 16, grain: 64, barb: 16, growth: 8, bark: 6, breakup: 4 }
 
 /** How steep each relief's normal is, and how strongly its cavity reads. */
-const STRENGTH = { pebble: 4, shingle: 4.5, scute: 3.5, cracked: 6, wart: 4, pore: 2.5, fold: 4, pleat: 3.5, chitin: 2.5, facet: 3, grain: 2, barb: 2.5, growth: 3, bark: 6 }
+const STRENGTH = { plate: 4.5, pebble: 4, shingle: 4.5, scute: 3.5, cracked: 6, wart: 4, pore: 2.5, fold: 4, pleat: 3.5, chitin: 2.5, facet: 3, grain: 2, barb: 2.5, growth: 3, bark: 6 }
 
 function hash2(x, y, seed) {
   let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ seed
@@ -138,28 +138,6 @@ const MAKERS = {
       o.c = (o.id - 0.5) * 0.08 + (1 - lip) * -0.35 + f * 0.06 - (1 - seam) * 0.15
       o.r = (1 - lip) * 0.25 - f * 0.08
       o.t = 0.08
-    }
-  },
-  // Elephant hide: a criss-cross lattice of deep crevices round bumpy, wrinkled islands, a few long creases across.
-  cracked(s) {
-    const Small = pts(16, s + 7, 1, 8), Big = pts(4, s, 0.9), W = octaves(4, s + 1, 3), M = octaves(32, s + 9, 2), R = lat(16, s + 11), L = lat(8, s + 13, 4)
-    return (x, y, o) => {
-      const wx = fbm(W, x, y) * 0.05, wy = fbm(W, x + 0.41, y + 0.23) * 0.05
-      // Two families of slanted creases make the diamond lattice; cells break it into islands of uneven size.
-      const l1 = fract((x + wx) * 6 + (y + wy) * 4), l2 = fract((x + wx) * 6 - (y + wy) * 4 + 0.5)
-      const d1 = Math.min(l1, 1 - l1) * 2, d2 = Math.min(l2, 1 - l2) * 2
-      const b = cells(Small, x + wx * 0.7, y + wy * 0.7, B), dc = (b.f2 - b.f1) * 0.5
-      const width = 0.07 + 0.05 * noise(R, x, y)
-      const g1 = smooth(d1 / width), g2 = smooth(d2 / width), g3 = smooth(dc / (width * 1.2))
-      const fade1 = smooth(noise(L, x, y) * 2 + 0.5), fade2 = smooth(noise(L, x + 0.5, y + 0.5) * 2 + 0.5)
-      const net = Math.min(1 - (1 - g1) * fade1, 1 - (1 - g2) * fade2, g3)
-      const a = cells(Big, x + wx, y + wy, A), crease = smooth((a.f2 - a.f1) / 0.04)
-      const wrinkle = fbm(M, x, y)
-      const top = 1 - b.f1 * b.f1 * 0.25
-      o.h = (0.08 + 0.92 * net ** 0.6) * (0.5 + 0.5 * crease ** 0.7) * top + wrinkle * 0.07
-      o.c = -(1 - net) * 0.32 - (1 - crease) * 0.3 + net * top * 0.06 + (b.id - 0.5) * 0.06
-      o.r = (1 - net) * 0.2 + (1 - crease) * 0.15
-      o.id = b.id; o.t = 0
     }
   },
   // Warts of many sizes, flattened and lumpy, crowded in clusters over a bumpy base (toads, salamanders).
@@ -330,6 +308,104 @@ const MAKERS = {
   }
 }
 
+/*
+ * Whole-grid reliefs. Cracks in elephant hide form in the valleys between tiny bumps, where the thickening
+ * outer skin bends (Martins and others, Nature Communications 2018); folded head plates of crocodiles form
+ * the same way at a larger scale (Santos-Duran and others, Nature 2025). Both start from a bump field and
+ * cut their grooves along its valley floors, found from the field's curvature, never from plain cells.
+ */
+function bumps(n, seed, { cells: P, radius, flat = 1, stretch = 0.35, undulate = 0.25 }) {
+  // Splat one elliptical bump per cell, so cost follows the bumps' area, not pixels times neighbours.
+  const B = new Float32Array(n * n), id = new Float32Array(n * n), best = new Float32Array(n * n), m = n - 1, cell = n / P
+  for (let cj = 0; cj < P; cj++) for (let ci = 0; ci < P; ci++) {
+    const h = hash2(ci, cj, seed), h2 = hash2(ci, cj, seed + 1)
+    const cx = (ci + 0.5 + ((h & 1023) / 1023 - 0.5) * 0.95) * cell, cy = (cj + 0.5 + ((h >>> 10 & 1023) / 1023 - 0.5) * 0.95) * cell
+    const v = (h >>> 20) / 4096, ang = (h2 & 1023) / 1023 * Math.PI, el = 1 + stretch * ((h2 >>> 10 & 1023) / 1023)
+    const r = radius * (0.7 + 0.6 * v) * cell, ra = r * el, rb = r / el, ca = Math.cos(ang), sa = Math.sin(ang), amp = 0.8 + 0.4 * v
+    const ex = Math.ceil(2.2 * Math.hypot(ra * ca, rb * sa)), ey = Math.ceil(2.2 * Math.hypot(ra * sa, rb * ca))
+    for (let dy = -ey; dy <= ey; dy++) for (let dx = -ex; dx <= ex; dx++) {
+      const X = Math.round(cx) + dx, Y = Math.round(cy) + dy, px = X + 0.5 - cx, py = Y + 0.5 - cy
+      const u = (px * ca + py * sa) / ra, w = (-px * sa + py * ca) / rb, q = u * u + w * w
+      if (q > 4.8) continue
+      const e = Math.exp(-(flat > 1 ? q * q : q)) * amp, k = (Y & m) * n + (X & m)
+      B[k] += e
+      if (e > best[k]) { best[k] = e; id[k] = v }
+    }
+  }
+  if (undulate) {
+    const U = octaves(2, seed + 2, 3)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) B[j * n + i] *= 1 + fbm(U, (i + 0.5) / n, (j + 0.5) / n) * undulate
+  }
+  return { B, id }
+}
+/** Bilinear upsample of a wrapped q by q field to n by n. */
+function upsample(F, q, n) {
+  const out = new Float32Array(n * n), m = q - 1, k = q / n
+  for (let j = 0; j < n; j++) {
+    const y = (j + 0.5) * k - 0.5, j0 = Math.floor(y), ty = y - j0
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * k - 0.5, i0 = Math.floor(x), tx = x - i0, a = (j0 & m) * q, b = ((j0 + 1) & m) * q
+      out[j * n + i] = (F[a + (i0 & m)] * (1 - tx) + F[a + ((i0 + 1) & m)] * tx) * (1 - ty) + (F[b + (i0 & m)] * (1 - tx) + F[b + ((i0 + 1) & m)] * tx) * ty
+    }
+  }
+  return out
+}
+/** Valley floors of a field: 1 on the floor line, falling to 0 at `width` pixels; weak curvature is ignored. */
+function valleys(B, n, width) {
+  const V = new Float32Array(n * n), L = new Float32Array(n * n), m = n - 1
+  let sum = 0, cnt = 0
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, l = j * n + ((i - 1) & m), r = j * n + ((i + 1) & m), u = ((j - 1) & m) * n + i, d = ((j + 1) & m) * n + i
+    const gx = (B[r] - B[l]) / 2, gy = (B[d] - B[u]) / 2
+    const hxx = B[r] - 2 * B[k] + B[l], hyy = B[d] - 2 * B[k] + B[u]
+    const hxy = (B[((j + 1) & m) * n + ((i + 1) & m)] - B[((j + 1) & m) * n + ((i - 1) & m)] - B[((j - 1) & m) * n + ((i + 1) & m)] + B[((j - 1) & m) * n + ((i - 1) & m)]) / 4
+    // Largest curvature and its direction: across the valley.
+    const tr = (hxx + hyy) / 2, det = Math.sqrt(((hxx - hyy) / 2) ** 2 + hxy * hxy), lam = tr + det
+    if (lam <= 0) continue
+    let ex = hxy, ey = lam - hxx
+    if (Math.abs(ex) + Math.abs(ey) < 1e-12) { ex = 1; ey = 0 }
+    const off = Math.abs((gx * ex + gy * ey) / Math.hypot(ex, ey)) / lam
+    V[k] = Math.exp(-((off / width) ** 2)); L[k] = lam; sum += lam; cnt++
+  }
+  const mean = sum / Math.max(1, cnt)
+  for (let k = 0; k < n * n; k++) if (V[k]) V[k] *= smooth((L[k] - mean * 0.25) / (mean * 0.6))
+  return V
+}
+const GRID = {
+  // Elephant hide: rounded islands (the bumps) split by deep cracks in their valleys, with a few longer creases.
+  cracked(n, s) {
+    const px = n / 256, A = bumps(n, s, { cells: 32, radius: 0.5, stretch: 0.6 }), q = n >> 2, Big = bumps(q, s + 3, { cells: 4, radius: 0.55, stretch: 0.8, undulate: 0.1 })
+    const Va = valleys(A.B, n, 1.1 * px), Vb = upsample(valleys(Big.B, q, 0.7 * px), q, n), M = octaves(64, s + 9, 2)
+    const h = new Float32Array(n * n), r = new Float32Array(n * n), c = new Float32Array(n * n)
+    let mx = 0
+    for (let k = 0; k < n * n; k++) mx = Math.max(mx, A.B[k])
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, top = A.B[k] / mx, crack = Math.min(1, Va[k] * 1.4), crease = Math.min(1, Vb[k] * 1.3)
+      const wr = fbm(M, (i + 0.5) / n, (j + 0.5) / n)
+      h[k] = 0.3 + top * 0.55 - crack * 0.42 - crease * 0.55 + wr * 0.05
+      c[k] = -crack * 0.38 - crease * 0.4 + top * 0.08
+      r[k] = crack * 0.25 + crease * 0.25
+    }
+    return { h, r, c, id: A.id }
+  },
+  // Folded head plates: few, large, irregular, flat-topped; grooves where folds meet, some dying out; sensory pits.
+  plate(n, s) {
+    const px = n / 256, A = bumps(n, s, { cells: 8, radius: 0.6, flat: 2, stretch: 0.9, undulate: 0.4 }), Pq = pts(64, s + 5, 1), Wf = octaves(32, s + 6, 2)
+    const V = valleys(A.B, n, 1.4 * px), h = new Float32Array(n * n), r = new Float32Array(n * n), c = new Float32Array(n * n)
+    let mx = 0
+    for (let k = 0; k < n * n; k++) mx = Math.max(mx, A.B[k])
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, x = (i + 0.5) / n, y = (j + 0.5) / n, top = Math.min(1, A.B[k] / mx * 1.4), groove = Math.min(1, V[k] * 1.6)
+      const p = cells(Pq, x, y, A_), pit = p.id > 0.82 ? smooth(1 - p.f1 / 0.18) * top : 0
+      h[k] = 0.3 + top * 0.6 - groove * 0.5 - pit * 0.12 + fbm(Wf, x, y) * 0.03
+      c[k] = -groove * 0.35 - pit * 0.15 + top * 0.05
+      r[k] = groove * 0.2 + pit * 0.15 - top * 0.05
+    }
+    return { h, r, c, id: A.id }
+  }
+}
+const A_ = {}
+
 const byte = x => (x < 0 ? 0 : x > 1 ? 1 : x) * 255 + 0.5 | 0
 const P0 = { h: 0, r: 0, c: 0, id: 0, t: 0 }
 
@@ -343,17 +419,28 @@ const P0 = { h: 0, r: 0, c: 0, id: 0, t: 0 }
 export function reliefMap(name, { size = 512, seed = 1 } = {}) {
   const key = `${name}:${size}:${seed}`
   if (cache.has(key)) return cache.get(key)
-  if (!MAKERS[name]) throw new RangeError(`Unknown relief "${name}". Known: ${RELIEFS.join(', ')}`)
-  const n = size, fn = MAKERS[name](seed * 7919 | 0), height = new Float32Array(n * n), extra = new Uint8Array(n * n * 4), o = P0
-  const rough = new Float32Array(n * n), value = new Float32Array(n * n)
+  if (!MAKERS[name] && !GRID[name]) throw new RangeError(`Unknown relief "${name}". Known: ${RELIEFS.join(', ')}`)
+  const n = size, height = new Float32Array(n * n), extra = new Uint8Array(n * n * 4), o = P0
+  let rough = new Float32Array(n * n), value = new Float32Array(n * n)
   let lo = Infinity, hi = -Infinity, mr = 0, mv = 0
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    o.h = 0; o.r = 0; o.c = 0; o.id = 0; o.t = 0
-    fn((i + 0.5) / n, (j + 0.5) / n, o)
-    const k = j * n + i
-    height[k] = o.h; if (o.h < lo) lo = o.h; if (o.h > hi) hi = o.h
-    rough[k] = o.r; value[k] = o.c; mr += o.r; mv += o.c
-    extra[k * 4 + 2] = byte(o.id); extra[k * 4 + 3] = byte(o.t)
+  if (GRID[name]) {
+    // Whole-grid reliefs (cracks grown from a bump field need neighbours).
+    const g = GRID[name](n, seed * 7919 | 0)
+    height.set(g.h); rough = g.r; value = g.c
+    for (let k = 0; k < n * n; k++) {
+      if (height[k] < lo) lo = height[k]; if (height[k] > hi) hi = height[k]
+      mr += rough[k]; mv += value[k]; extra[k * 4 + 2] = byte(g.id[k]); extra[k * 4 + 3] = byte(g.t ? g.t[k] : 0)
+    }
+  } else {
+    const fn = MAKERS[name](seed * 7919 | 0)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      o.h = 0; o.r = 0; o.c = 0; o.id = 0; o.t = 0
+      fn((i + 0.5) / n, (j + 0.5) / n, o)
+      const k = j * n + i
+      height[k] = o.h; if (o.h < lo) lo = o.h; if (o.h > hi) hi = o.h
+      rough[k] = o.r; value[k] = o.c; mr += o.r; mv += o.c
+      extra[k * 4 + 2] = byte(o.id); extra[k * 4 + 3] = byte(o.t)
+    }
   }
   // Offsets average to zero, so a relief seen from far away keeps the skin's colour and gloss.
   mr /= n * n; mv /= n * n

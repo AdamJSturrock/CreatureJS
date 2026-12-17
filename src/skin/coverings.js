@@ -9,6 +9,7 @@
 //   belly  belly, throat and plated shins        shins  the fronts of lower legs
 //   folds  rings where joints bend, necks, trunks, limb roots, throats
 //   face   head and thin skin                    all    everywhere
+//   head   head and jaw, fading down the neck: folded head plates meet the body's rows there
 
 export const COVERINGS = {
   fur: { roughness: 0.88, sheen: 0.65, clearcoat: 0, iridescence: 0, translucency: 0.12, wet: 0, detail: 'fur', size: 0.005, depth: 0.35,
@@ -16,7 +17,7 @@ export const COVERINGS = {
   hide: { roughness: 0.85, sheen: 0.06, clearcoat: 0, iridescence: 0, translucency: 0.18, wet: 0, detail: 'wrinkle', size: 0.035, depth: 0.55,
     reliefs: [['cracked', 0.009, 1, 'body'], ['fold', 0.045, 0.85, 'folds'], ['cracked', 0.045, 0.7, 'body']] },
   scale: { roughness: 0.58, sheen: 0.03, clearcoat: 0.1, iridescence: 0.04, translucency: 0.08, wet: 0, detail: 'pebble', size: 0.011, depth: 0.6,
-    reliefs: [['pebble', 0.009, 0.85, 'back'], ['scute', 0.028, 0.8, 'belly'], ['fold', 0.03, 0.5, 'folds']] },
+    reliefs: [['shingle', 0.01, 0.85, 'back'], ['scute', 0.028, 0.8, 'belly'], ['plate', 0.035, 0.9, 'head']] },
   plate: { roughness: 0.6, sheen: 0, clearcoat: 0.15, iridescence: 0, translucency: 0.02, wet: 0, detail: 'overlap', size: 0.03, depth: 0.7,
     reliefs: [['shingle', 0.03, 0.9, 'back'], ['scute', 0.05, 0.85, 'belly'], ['fold', 0.04, 0.6, 'folds']] },
   feather: { roughness: 0.8, sheen: 0.45, clearcoat: 0, iridescence: 0.12, translucency: 0.15, wet: 0, detail: 'barbs', size: 0.007, depth: 0.3,

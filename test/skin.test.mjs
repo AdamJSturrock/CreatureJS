@@ -181,13 +181,22 @@ test('relief masks: scutes under the belly, folds at joints, not on the back', (
   }
   assert.ok(nu > 20 && no > 20)
   assert.ok(under / nu > 0.5 && over / no < 0.1, `belly ${(under / nu).toFixed(2)} back ${(over / no).toFixed(2)}`)
-  // Fold rings sit next to knees.
+  // Scaled heads carry folded plates (layer 2), the trunk does not.
+  let hp = 0, nh = 0, tp = 0, nt = 0
+  for (let v = 0; v < n; v++) {
+    if (game.part[v] >= 0) continue
+    const role = plan.chains[game.info[v * 4] | 0].role
+    if (role === 'head') { hp += p.relief[v * 4 + 2]; nh++ } else if (role === 'spine') { tp += p.relief[v * 4 + 2]; nt++ }
+  }
+  assert.ok(hp / nh > 0.6 && tp / nt < 0.05, `head plates ${(hp / nh).toFixed(2)} trunk ${(tp / nt).toFixed(2)}`)
+  // Fold rings sit next to knees (hide: folds are layer 1).
+  const q = paint(plan, game, { covering: 'hide', pattern: 'none' })
   const leg = plan.chains.find(c => c.role === 'leg'), knee = plan.joints[leg.joints[1]].pos
   let near = 0, nn = 0, far = 0, nf = 0
   for (let v = 0; v < n; v++) {
     if (game.part[v] >= 0) continue
     const d = Math.hypot(game.position[v * 3] - knee[0], game.position[v * 3 + 1] - knee[1], game.position[v * 3 + 2] - knee[2])
-    if (d < leg.radiusAt(leg.jt[1]) * 0.9) { near += p.relief[v * 4 + 2]; nn++ } else if (d > 0.4 * plan.bodyLength) { far += p.relief[v * 4 + 2]; nf++ }
+    if (d < leg.radiusAt(leg.jt[1]) * 0.9) { near += q.relief[v * 4 + 1]; nn++ } else if (d > 0.4 * plan.bodyLength) { far += q.relief[v * 4 + 1]; nf++ }
   }
   assert.ok(nn > 3 && near / nn > far / nf + 0.2, `knee folds ${(near / nn).toFixed(2)} vs elsewhere ${(far / nf).toFixed(2)}`)
 })
@@ -199,4 +208,20 @@ test('the pigment governor tames clade overrides', () => {
   assert.ok(p.lch.membrane[1] <= 0.0601 && p.lch.iris[1] <= 0.0851 && p.lch.glow[1] <= 0.1301 && p.lch.accent[1] <= 0.1601)
   // Control: the raw override really was neon.
   assert.ok(toOklch(hex(0x00ff40))[1] > 0.2)
+})
+
+test('spots turn into rings as a part narrows, never the reverse', () => {
+  const p = paint(plan, game, { pattern: [{ kind: 'spots', size: 1.4 }] })
+  const share = role => {
+    const ci = plan.chains.findIndex(c => c.role === role), bins = new Map()
+    for (let v = 0; v < game.count; v++) if ((game.info[v * 4] | 0) === ci && game.part[v] < 0) {
+      const t = game.chainT[v * 4], b = Math.floor(t * 40), e = bins.get(b) ?? [0, 0, t]; e[0]++; if (p.pattern[v] < 0) e[1]++; bins.set(b, e)
+    }
+    return [...bins.values()]
+  }
+  // In slices that carry a mark, a ring marks most of the slice; a spot marks a small part of it.
+  const ringy = rows => { const m = rows.filter(([n, k]) => k > 0 && n >= 8); return m.length ? m.reduce((s, [n, k]) => s + k / n, 0) / m.length : 0 }
+  const tip = ringy(share('tail').filter(r => r[2] > 0.6)), trunk = ringy(share('spine'))
+  assert.ok(tip > 0.42 && tip > trunk + 0.15, `tail tip slices ${tip.toFixed(2)} marked, trunk ${trunk.toFixed(2)}`)
+  assert.ok(trunk < 0.35, `trunk slices ${trunk.toFixed(2)} marked (control: spots, not rings)`)
 })

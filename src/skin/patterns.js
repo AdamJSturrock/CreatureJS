@@ -144,6 +144,12 @@ export const REGIONS = ['bellyLine', 'saddle', 'socks', 'mask', 'flankStripe']
 /** Kinds that sit well on top of another pattern. */
 export const SECONDARY = ['mask', 'socks', 'tailRings', 'bellyLine', 'speckle', 'flankStripe']
 
+/** Circumference of a chain at t, in feature units. */
+function girth(T, t) {
+  const N = T.r.length, x = Math.min(1, Math.max(0, t)) * (N - 1), i = Math.min(N - 2, Math.floor(x)), f = x - i
+  return 6.2832 * (T.r[i] * (1 - f) + T.r[i + 1] * f) / (T.L[i] * (1 - f) + T.L[i + 1] * f)
+}
+
 /**
  * A layer spec: { kind, size (multiplies the kind's spacing), coverage 0..1, color (palette role), invert, seed,
  *   strength (0..1, how far marks go from the ground to their colour; default 0.55, 1 for bold schemes and glow),
@@ -164,7 +170,7 @@ export function layerSpec(spec, seed = 1, i = 0) {
 export function evalPatterns(plan, mesh, coords, layers, ctx = {}, only = null) {
   const n = mesh.count, field = new Float32Array(n).fill(1), layer = new Uint8Array(n), inner = new Float32Array(n), mask = new Float32Array(n)
   if (!layers.length) return { field, layer, inner, mask }
-  const k = { seed: 0, up: 0, side: 0, ext: 0, limb: 0, axial: 1, role: '', t: 0, p: [0, 0, 0], eyes: ctx.eyes ?? [], trunk: ctx.trunk, coverage: 0.5, invert: false, inner: 0 }
+  const k = { seed: 0, up: 0, side: 0, ext: 0, limb: 0, axial: 1, role: '', t: 0, circ: 99, narrow: 0, p: [0, 0, 0], eyes: ctx.eyes ?? [], trunk: ctx.trunk, coverage: 0.5, invert: false, inner: 0 }
   const { A, B, up, side, ext, limb, w, chA, chB, tA, tB, tables } = coords, P = mesh.position
   const kinds = layers.map(l => Object.assign(Object.create(PATTERNS[l.kind]), { size: PATTERNS[l.kind].size * l.size }))
   for (let v = 0; v < n; v++) {
@@ -176,16 +182,22 @@ export function evalPatterns(plan, mesh, coords, layers, ctx = {}, only = null) 
       const L = layers[l], pat = kinds[l]
       k.seed = L.seed; k.coverage = L.coverage; k.invert = L.invert
       const at = (W, chain, t) => {
-        k.axial = tables[chain]?.axial ? 1 : 0; k.role = plan.chains[chain]?.role ?? ''; k.t = t; k.inner = 0
-        return pat.field(W[v5], W[v5 + 1], W[v5 + 2], W[v5 + 3], k)
+        const T = tables[chain]
+        k.axial = T?.axial ? 1 : 0; k.role = plan.chains[chain]?.role ?? ''; k.t = t; k.inner = 0
+        k.circ = T ? girth(T, t) : 99
+        // Spots turn into bands as a part narrows (never the reverse): squeeze the around-coordinate.
+        k.narrow = smoothstep(8, 4, k.circ / pat.size)
+        const a = W[v5 + 3] * (1 - k.narrow) ** 2
+        return pat.field(W[v5], W[v5 + 1], W[v5 + 2], a, k)
       }
-      let f = at(A, chA[v], tA[v]), ki = k.inner
-      if (m > 0.001) { const g = at(B, chB[v], tB[v]); f = lerp(f, g, m); ki = lerp(ki, k.inner, m) }
+      let f = at(A, chA[v], tA[v]), ki = k.inner, nar = k.narrow
+      if (m > 0.001) { const g = at(B, chB[v], tB[v]); f = lerp(f, g, m); ki = lerp(ki, k.inner, m); nar = lerp(nar, k.narrow, m) }
       // Marks shrink away on the belly and at the tips rather than fading like a decal.
       // Fields are signed distances in feature units, so these shifts are too.
       const body = PATTERNS[L.kind].body
-      let shrink = smoothstep(0.62, 1, k.ext) * 0.25
-      if (body === 'dorsal') shrink += smoothstep(-0.25, -0.95, k.up) * 0.28
+      // Where a part is narrow enough for marks to become rings, let the rings close round it.
+      let shrink = smoothstep(0.62, 1, k.ext) * 0.25 * (1 - nar * 0.85)
+      if (body === 'dorsal') shrink += smoothstep(-0.25, -0.95, k.up) * 0.28 * (1 - nar)
       if (body === 'flank') shrink += smoothstep(-0.3, -0.7, k.up) * 0.4
       f = lim(f + shrink)
       if (f < best) { best = f; who = l }

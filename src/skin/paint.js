@@ -234,7 +234,8 @@ export function paint(plan, mesh, opts = {}) {
       const root = limb > 0 ? smoothstep(0.3, 0.05, coords.chB[v] >= 0 ? coords.tB[v] : coords.tA[v]) * smoothstep(0.2, -0.5, up) * 0.8 : 0
       const folds = clamp(Math.max(jc.ring, neckRing, root, role === 'tail' ? smoothstep(0.15, 0, coords.tA[v]) * 0.6 : 0))
       const face = role === 'head' || role === 'jaw' ? smoothstep(0.5, 0.8, ext) : Math.max(0, thin - 0.3)
-      for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face)
+      const head = role === 'head' || role === 'jaw' ? 1 : role === 'neck' ? smoothstep(0.5, 1, coords.tA[v]) : 0
+      for (let k = 0; k < 3; k++) relief[v4 + k] = maskOf(maskKinds[k], folds, belly, shin, face, head)
       wet = Math.max(wet, home === 'sea' ? 0.6 : 0)
     } else if (slot === SLOT.hard) {
       hardColor(spec?.kind, along, G, base, seed, px, py, pz)
@@ -302,10 +303,11 @@ function isGill(plan, chain, spec, skin) {
 }
 
 /** Mask weight for a relief layer by its mask name (see coverings.js). */
-export function maskOf(kind, folds, belly, shin, face) {
+export function maskOf(kind, folds, belly, shin, face, head = 0) {
   switch (kind) {
     case 'body': return 1 - folds * 0.6
-    case 'back': return clamp(1 - Math.max(belly, shin) * 1.2) * (1 - folds * 0.6)
+    case 'back': return clamp(1 - Math.max(belly, shin) * 1.2) * (1 - folds * 0.6) * (1 - head)
+    case 'head': return head * clamp(1 - belly * 0.8)
     case 'belly': return clamp(Math.max(belly, shin) * 1.2) * (1 - folds * 0.5)
     case 'shins': return clamp(shin * 1.2)
     case 'folds': return folds
