@@ -139,11 +139,12 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
   if (want(3)) {
     const eyeTri = new Int16Array(mesh.index.length / 3).fill(-1)
     for (const g of mesh.groups) if (g.slot === SLOT.eye) for (let i = g.start; i < g.start + g.count; i += 3) eyeTri[i / 3] = mesh.part[mesh.index[i]]
-    const parts = [...new Set(eyeTri)].filter(p => p >= 0), W = 400, H = 300
+    // judged on a three-quarter close-up of the head, so a small head is not lost to resolution
+    const parts = [...new Set(eyeTri)].filter(p => p >= 0), W = 240, H = 180, hasHead = plan.chains.some(c => c.role === 'head')
     if (parts.length) {
       const pm = new Map(parts.map((p, k) => [p, k + 1])), lab = new Uint8Array(eyeTri.length)
       for (let t = 0; t < lab.length; t++) lab[t] = eyeTri[t] >= 0 ? pm.get(eyeTri[t]) + 1 : 1
-      const v = frameView(mesh, plan, 'quarter', W / H), f = norm(v.dir), r = norm(cross([0, 1, 0], f))
+      const v = frameView(mesh, plan, hasHead ? 'head-quarter' : 'quarter', W / H), f = norm(v.dir), r = norm(cross([0, 1, 0], f))
       const L2 = labels(mesh.position, mesh.index, lab, { ...v, dir: f, right: r, up: cross(f, r) }, W, H)
       Object.assign(mesh, paint(plan, mesh))
       const img = render(mesh, v, W, H, 'color'), seen = new Map()
@@ -154,7 +155,7 @@ export function gates(id, plan, { only = null, quality = 'herd', medium } = {}) 
       else if (lit.length < Math.min(2, found.length)) fail(3, `${found.length - lit.length} of the eyes in view catch no light`)
     } else if (plan.chains.some(c => c.role === 'head')) fail(3, 'a head with no eyes')
     // the main jaw is modelled open and must be closed at rest; mandibles and chelicerae are not
-    for (const j of plan.chains.filter(c => c.role === 'jaw' && /^jaw/.test(c.name))) if (!plan.restPose?.[j.joints[0]]) { fail(3, `mouth ${j.name} is never closed at rest`); break }
+    for (const j of plan.chains.filter(c => c.role === 'jaw' && /^jaw/.test(c.name))) if (!(plan.rest ?? plan.restPose)?.[j.joints[0]]) { fail(3, `mouth ${j.name} is never closed at rest`); break }
   }
   // 4: feet on the ground, on flat and on a 20 degree slope
   if (want(4) && plan.grounded !== false && plan.contacts?.length) {
@@ -279,7 +280,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // tally
   const per = {}
   for (const r of results) for (const g of new Set(r.fails.map(f => f.gate))) per[g] = (per[g] ?? 0) + 1
-  const passed = results.filter(r => r.pass).length, label = `${args.families ? 'families' : ''}${args.families && count ? ' + ' : ''}${count ? `wild ${from}-${from + count - 1}` : ''}`
+  const wildN = list.filter(a => typeof a.id === 'number').length
+  const passed = results.filter(r => r.pass).length, label = `${args.families ? 'families' : ''}${args.families && wildN ? ' + ' : ''}${wildN ? `wild ${from}-${from + wildN - 1}` : ''}`
   const summary = `${label}: ${passed} of ${results.length} pass | fails by gate: ${Object.keys(NAME).map(g => `${g} ${NAME[g]} ${per[g] ?? 0}`).join(', ')}`
   console.log('\n' + summary + ` (${((performance.now() - t0) / 1000).toFixed(0)} s)`)
   // the failures, drawn

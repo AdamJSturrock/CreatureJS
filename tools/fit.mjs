@@ -35,10 +35,12 @@ export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed 
   let evals = 0
   const model0 = prepare(base, OUTLINE)
   const known = PAINTING_VIEW[base.clade]
-  const cam = solveCamera(model0, M, W, H, { pin: known && genome.yaw === undefined ? { yaw: known.yaw } : genome.yaw !== undefined ? { yaw: genome.yaw } : {}, ...viewLimits(known) })
-  const angles = cam.angles
+  const pin = genome.yaw !== undefined ? { yaw: genome.yaw } : known ? { yaw: known.yaw } : {}, limits = viewLimits(known)
+  // the yaw stays the painting's; pitch, field of view and roll follow the body as it changes
+  const solve = genes => solveCamera(genes ? prepare(resolveGenome({ ...genome, genes }), OUTLINE) : model0, M, W, H, { pin, ...limits }).angles
+  let angles = solve()
   const score = genes => {
-    const key = ids.map(id => genes[id].toFixed(3)).join(',')
+    const key = ids.map(id => genes[id].toFixed(3)).join(',') + '@' + [angles.pitch, angles.fov, angles.roll].map(v => v.toFixed(4)).join(',')
     if (cache.has(key)) return cache.get(key)
     evals++
     let s = -1
@@ -48,10 +50,11 @@ export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed 
     cache.set(key, s)
     return s
   }
-  const startGenes = { ...base.genes }, baseScore = score(startGenes), rng = new Rng(seed)
-  let best = { genes: startGenes, score: baseScore }
+  const startGenes = { ...base.genes }, start0 = angles, baseScore = score(startGenes), rng = new Rng(seed)
+  let best = { genes: startGenes, score: baseScore, angles }
   const history = []
   for (let k = 0; k < starts && evals < budget; k++) {
+    angles = start0
     let cur = { genes: { ...startGenes } }
     if (k > 0) { const r = rng.fork('start' + k); for (const id of ids) cur.genes[id] = Math.min(1, Math.max(0, cur.genes[id] + r.bell() * 0.22)) }
     cur.score = score(cur.genes)
@@ -71,11 +74,14 @@ export function fitGenes({ genome, M, W, H, ids, starts = 3, budget = 160, seed 
           if (moved) break
         }
       }
+      // let the camera settle on the new body, then go on from there
+      angles = solve(cur.genes); cur.score = score(cur.genes)
       log(`start ${k + 1}, step ${step}: score ${cur.score.toFixed(3)} after ${evals} builds`)
     }
     history.push(cur.score)
-    if (cur.score > best.score) best = cur
+    if (cur.score > best.score) best = { ...cur, angles }
   }
+  angles = best.angles
   return { base: { genes: startGenes, score: baseScore }, best, angles, evals, history }
 }
 

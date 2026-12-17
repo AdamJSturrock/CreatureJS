@@ -116,17 +116,18 @@ test('camera solve finds a known side view of our own creature', () => {
   assert.ok(oklab(255, 255, 255)[0] > 0.99 && oklab(0, 0, 0)[0] < 0.01)
 })
 
-test('fit recovers a longer tail from an outline made with one', async () => {
+test('fit recovers longer legs from an outline made with them', async () => {
   const { fitGenes } = await import('../tools/fit.mjs')
+  await import('../src/clades/stalker.js') // the test dummy: its body does not change under us
   const { OUTLINE } = await import('../tools/match.mjs')
-  const base = resolveGenome({ clade: 'sicklecrest', seed: 3 }), d = Math.PI / 180, W = 240, H = 180
-  const genes = { ...base.genes, 'tail.length': 0.3 }
-  const target = prepare(resolveGenome({ clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes: { ...genes, 'tail.length': 1 } }), OUTLINE)
-  const c = camera({ yaw: -85 * d, pitch: 8 * d, roll: 0, fov: 25 * d }), cam = { ...c, target: target.mid, height: target.size * 1.15 }
+  const base = resolveGenome({ clade: 'stalker', seed: 3 }), d = Math.PI / 180, W = 240, H = 180
+  const genes = { ...base.genes, 'legs.length': 0.2 }
+  const target = prepare(resolveGenome({ clade: 'stalker', seed: 3, archetype: base.archetype, genes: { ...genes, 'legs.length': 0.9 } }), OUTLINE)
+  const c = camera({ yaw: -90 * d, pitch: 8 * d, roll: 0, fov: 25 * d }), cam = { ...c, target: target.mid, height: target.size * 1.15 }
   cam.dist = cam.height / 2 / Math.tan(12.5 * d)
   const M = labels(target.pos, target.index, target.tri, cam, W, H).map(v => v ? 1 : 0)
-  const r = fitGenes({ genome: { clade: 'sicklecrest', seed: 3, archetype: base.archetype, genes, yaw: -85 }, M, W, H, ids: ['tail.length'], starts: 1, budget: 12, keep: 0 })
-  assert.ok(r.best.genes['tail.length'] >= 0.6, `tail gene 0.3 -> ${r.best.genes['tail.length']}`)
+  const r = fitGenes({ genome: { clade: 'stalker', seed: 3, archetype: base.archetype, genes, yaw: -90 }, M, W, H, ids: ['legs.length'], starts: 1, budget: 12, keep: 0 })
+  assert.ok(r.best.genes['legs.length'] >= 0.55, `legs gene 0.2 -> ${r.best.genes['legs.length']}`)
   assert.ok(r.best.score > r.base.score)
 })
 
@@ -155,4 +156,29 @@ test('survey flags a head with its eyes taken away and a body painted the backdr
   const r = inspect(plan, grey, opts)
   assert.ok(r.flags.includes('VAL'), `value ${JSON.stringify(r.value)}`)
   assert.ok(plain.value.paint.spread > r.value.paint.spread)
+})
+
+test('gate: a torus has a tunnel and a sphere none; a cat runs about 10 m/s; a pigeon beats about 6 Hz', async () => {
+  const { topology, topSpeed, wingbeat } = await import('../tools/gate.mjs')
+  const torus = (R = 1, r = 0.35, nu = 48, nv = 24) => {
+    const pos = [], idx = []
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const u = i / nu * Math.PI * 2, v = j / nv * Math.PI * 2
+      pos.push((R + r * Math.cos(v)) * Math.cos(u), r * Math.sin(v), (R + r * Math.cos(v)) * Math.sin(u))
+    }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = i * nv + j, b = ((i + 1) % nu) * nv + j, c = ((i + 1) % nu) * nv + (j + 1) % nv, d = i * nv + (j + 1) % nv
+      idx.push(a, b, c, a, c, d)
+    }
+    return { position: new Float32Array(pos), index: new Uint32Array(idx), count: pos.length / 3, part: new Int16Array(pos.length / 3).fill(-1), groups: [{ slot: 0, start: 0, count: idx.length }] }
+  }
+  assert.equal(topology(torus()).tunnels, 1)
+  const s = sphere(), closed = { ...s, count: s.position.length / 3, part: new Int16Array(s.position.length / 3).fill(-1) }
+  assert.equal(topology(closed).tunnels, 0)
+  assert.ok(topology(closed).volume > 3.5 && topology(closed).volume < 4.5, `unit sphere volume ${topology(closed).volume}`)
+  const cat = topSpeed(4)
+  assert.ok(cat > 8 && cat < 12, `cat ${cat}`)
+  assert.ok(topSpeed(6000) < topSpeed(100), 'the largest are not the fastest')
+  const pigeon = wingbeat(0.35, 0.65, 0.065)
+  assert.ok(pigeon > 4 && pigeon < 9, `pigeon ${pigeon}`)
 })
