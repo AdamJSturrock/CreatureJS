@@ -2,7 +2,7 @@
 // dangling legs that land on talons, and the design's head and tail. Distilled from the casquewing.
 import { defineModule } from './index.js'
 import { membraneSkin, flierTrunk, landingLegs, flierHead, flierTail, bladeWings } from './flight.js'
-import { hasWingModule } from './wingkit.js'
+import { hasWingModule, WING_MODULES } from './wingkit.js'
 import { clamp } from '../../core/math.js'
 
 export default defineModule({
@@ -29,6 +29,13 @@ export default defineModule({
     const tail = flierTail(b, body, d, g, ctx, { length: 1.1, fan: 1.2 })
     if (own) b.drive('flap', { chains: wings.map(w => w.chain.name), up: 0.85, down: 0.7, power: 0.5, fold: 0.25, upfold: 0, hover: 0.55, soar: 0.15, tandem: 0.25 })
     b.socket('saddle', { on: body.spine, t: 0.6, dir: [0, 1, 0] })
-    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: {}, skin: membraneSkin(d, ctx, 'glass') }
+    return { body, limbs: [...legs.map(l => ({ chain: l.chain, at: 'hind', job: 'leg' })), ...wings], neck, head, tail, end: { measure: spanned(d, false) ? 'span' : undefined }, skin: membraneSkin(d, ctx, 'glass') }
   }
 })
+
+// Fliers with arms for wings are sized by their span, as real ones are; a body sized by its length would
+// carry giant wings on a trunk far too heavy for them. Insect blades are bones only, so those bodies keep length.
+function spanned(d, own) {
+  const w = (d.modules ?? []).find(m => WING_MODULES.includes(m.id))
+  return w ? ['bird-wings', 'bat-wings', 'pterosaur-wings'].includes(w.id) : own
+}

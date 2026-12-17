@@ -59,6 +59,12 @@ test('a body leaves its wings to a wing module, and grows its own without one (p
 test('bat fingers carry the angle that closes them; insect blades are a hinge', () => {
   const bat = flier('bat-wings'), fingers = bat.chains.filter(c => c.role === 'digit' && c.name.startsWith('finger'))
   assert.ok(fingers.length >= 4 && fingers.every(f => f.style.fold > 0.3 && f.style.fold < Math.PI))
+  // the flight layer measures the span to the arm's tip, so the arm must reach the wing tip
+  for (const id of ['bat-wings', 'pterosaur-wings']) {
+    const plan = flier(id), arm = wingChains(plan)[0], tipX = Math.abs(plan.joints[arm.tip].pos[0])
+    const reach = Math.max(...plan.chains.filter(c => c.role === 'digit' && arm.joints.includes(c.parentJoint)).map(c => Math.abs(plan.joints[c.tip].pos[0])), 0)
+    assert.ok(tipX >= reach * 0.95, `${id}: arm tip ${tipX.toFixed(3)} inside a finger reaching ${reach.toFixed(3)}`)
+  }
   for (const w of wingChains(flier('insect-wings'))) assert.ok(w.joints.length - 1 < 3, 'insect blades fold flat, not in a Z')
 })
 

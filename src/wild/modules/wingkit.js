@@ -2,10 +2,10 @@
 // (src/motion/fly.js) knows how to beat and fold:
 //   bird        a three-bone arm (shoulder, elbow, wrist, hand) carrying rows of flight feathers and
 //               coverts, each bound to its bone, so the Z fold lays them flat along the flank
-//   bat         the same arm with four long fingers branching from the wrist; the skin between each
-//               pair of fingers is skinned across both, so the fingers close it like an umbrella
-//   pterosaur   the arm and one giant wing finger carrying the skin back to the flank; three small
-//               clawed fingers at the wrist to walk on
+//   bat         the same arm, its hand bone the long third finger, with two more fingers from the wrist; the
+//               skin between each pair of bones is skinned across both, so they close it like an umbrella
+//   pterosaur   the arm, its hand bone one giant wing finger, carrying the skin back to the flank; three
+//               small clawed fingers at the wrist to walk on
 //   insect      stiff veined blades on a single hinge, one or two pairs, which fold flat back over the body:
 //               dragonfly (two long pairs), fly (one broad pair and knobbed halteres), bee (a small hind pair
 //               hooked to the fore), lacewing (two equal veiny pairs)
@@ -78,59 +78,59 @@ export function birdWing(b, root, sd, n, parts, o) {
   return { chain: arm, job: 'fly', kind: 'bird' }
 }
 
-/** Bat: four fingers from the wrist, skin panels between them, the largest panel back to the flank. o: { span, cup } */
+/**
+ * Bat: the third finger is the arm's own hand bone, so the arm's tip is the wing's tip and the flight layer sees
+ * the whole span; the fourth and fifth fingers branch from the wrist. The skin between each pair of bones is
+ * skinned across both, and the great panel runs back to the flank. o: { span, fingers, cup, raise, sweep }
+ */
 export function batWing(b, root, sd, n, parts, o) {
-  const w = armWing(b, root, sd, n, { ...o, hand: 0.06, sweep: o.sweep ?? 0.3 }), { arm, wrist, S, T } = w, base = w.tip
-  // three long fingers fan from the wrist; the hand itself carries the leading edge out to the tip
-  const fan = [[1, 0.02, 0.05, 0.5], [0.8, -0.05, -0.55, 0.44], [0.42, -0.08, -0.92, 0.38]]
+  const w = armWing(b, root, sd, n, { ...o, hand: 0.5 * (o.fingers ?? 1), sweep: (o.sweep ?? 0.3) * 0.5 }), { arm, wrist, tip, S, T } = w
+  const fan = [[0.8, -0.05, -0.55, 0.44], [0.42, -0.08, -0.92, 0.38]], hand = norm(sub(tip, wrist)), fore = norm(sub(wrist, w.elbow))
   const fingers = fan.map(([x, y, z, l], i) => {
-    const d = norm([sd * x, y, z]), L = l * S * (o.fingers ?? 1), end = mad(mad(base, d, L), [0, -1, 0], (o.cup ?? 0.5) * 0.06 * L)
+    const d = norm([sd * x, y, z]), L = l * S * (o.fingers ?? 1), end = mad(mad(wrist, d, L), [0, -1, 0], (o.cup ?? 0.5) * 0.06 * L)
     // style.fold: how far this finger swings back to lie along the forearm when the wing folds (the umbrella)
-    const fore = norm(sub(base, w.elbow)), fold = Math.acos(clamp(d[0] * fore[0] + d[1] * fore[1] + d[2] * fore[2], -1, 1))
-    return b.chain({ name: `finger${i + 2}${n}`, role: 'digit', build: 'sweep', on: arm, at: 1, points: [base, mix(base, end, 0.55), end],
-      radius: [0.02 * T, 0.012 * T, 0.005 * T], style: { sides: 6, fold: Math.PI - fold }, limits: [{ max: 2.8 }] })
+    const fold = Math.PI - Math.acos(clamp(d[0] * fore[0] + d[1] * fore[1] + d[2] * fore[2], -1, 1))
+    return b.chain({ name: `finger${i + 4}${n}`, role: 'digit', build: 'sweep', on: arm, at: 0.67, points: [wrist, mix(wrist, end, 0.55), end],
+      radius: [0.02 * T, 0.012 * T, 0.005 * T], style: { sides: 6, fold }, limits: [{ max: 2.8 }] })
   })
-  // the thumb: a hooked claw at the wrist for climbing and hanging
+  // the third finger: a bony ridge along the hand bone, and the thumb, a hooked claw at the wrist
+  b.mass({ on: arm, shape: 'capsule', at: wrist, to: mad(tip, hand, -0.02 * S), r: [0.016 * T, 0.006 * T], blend: 0.008 * T })
   b.part('claw', { on: arm, at: wrist, dir: [sd * 0.3, 0.2, 1], bend: [0, -1, 0], length: 0.05 * S, radius: 0.009 * T, curve: 1.3, joint: arm.boneAt(0.67) })
   const ST = [0, 0.25, 0.5, 0.75, 1], skin = { skin: 0.004 * T, camber: 0.04, crossEvery: 0, ribs: 3, ribH: 0.0015 * T, veinShade: 0.22, taper: 2, sparSlot: 'flesh', rows: 22, cols: 12, rim: 0 }
-  // between neighbouring fingers: each panel follows both of its fingers
-  for (let i = 0; i < fingers.length - 1; i++) {
-    const A = fingers[i], B = fingers[i + 1], le = ST.map(s => A.point(s)), te = ST.map(s => B.point(s))
-    b.part('wingsheet', { on: A, at: le[0], o: le[0], le, te, t: ST, spar: ST.map(() => 0.006 * T), sag: 0.18, across: { chain: B.id, t: ST }, ...skin })
-  }
+  // the panel between the hand bone and the fourth finger, then between the fourth and fifth
+  b.part('wingsheet', { on: arm, at: wrist, o: wrist, le: ST.map(s => mix(wrist, tip, s)), te: ST.map(s => fingers[0].point(s)), t: ST.map(s => lerp(0.67, 1, s)),
+    spar: ST.map(() => 0.006 * T), sag: 0.18, across: { chain: fingers[0].id, t: ST }, ...skin })
+  b.part('wingsheet', { on: fingers[0], at: wrist, o: wrist, le: ST.map(s => fingers[0].point(s)), te: ST.map(s => fingers[1].point(s)), t: ST,
+    spar: ST.map(() => 0.006 * T), sag: 0.18, across: { chain: fingers[1].id, t: ST }, ...skin })
   // the great panel: from the arm and the last finger back to the flank and the thigh
-  const hip = parts.body?.girdle ? parts.body.girdle(0.15, sd).pos : mad(root.spine.point(0.15), [sd, 0, 0], root.r * 0.8), f5 = fingers[fingers.length - 1]
+  const hip = parts.body?.girdle ? parts.body.girdle(0.15, sd).pos : mad(root.spine.point(0.15), [sd, 0, 0], root.r * 0.8), f5 = fingers[1]
   const le = [w.sh, w.elbow, wrist, f5.point(0.5), f5.point(1)], te = ST.map(s => mix(hip, f5.point(1), s ** 1.2))
   for (let i = 1; i < 4; i++) te[i] = mad(te[i], norm(sub(le[i], te[i])), len(sub(le[i], te[i])) * 0.2 * Math.sin(Math.PI * ST[i]))
-  b.part('wingsheet', { on: arm, at: le[0], o: le[0], le, te, t: [0, 0.33, 0.67, 1, 1], spar: [0.03, 0.02, 0.012, 0.006, 0.004].map(x => x * T),
+  b.part('wingsheet', { on: arm, at: le[0], o: le[0], le, te, t: [0, 0.33, 0.67, 0.67, 0.67], spar: [0.03, 0.02, 0.012, 0.006, 0.004].map(x => x * T),
     wedge: [0.04, 0.025, 0.01, 0.004, 0.002].map(x => x * T), wedgeTo: [0.35, 0.25, 0.15, 0.1, 0.1], body: root.spine.id, bodyT: [root.at, 0.15], bodyMix: [0.9, 0.45, 0.2, 0.05, 0], ...skin, rows: 26, cols: 14 })
   return { chain: arm, job: 'fly', kind: 'bat', fingers }
 }
 
-/** Pterosaur: one giant wing finger carries the skin to the flank; three small clawed fingers at the wrist. o: { span } */
+/**
+ * Pterosaur: the giant wing finger is the arm's hand bone, so the Z fold lays it back along the forearm to walk
+ * on; three small clawed fingers stay at the wrist. The skin runs from the arm and finger back to the flank.
+ * o: { span, sweep, droop, raise }
+ */
 export function pterosaurWing(b, root, sd, n, parts, o) {
-  const w = armWing(b, root, sd, n, { ...o, hand: 0.1, sweep: o.sweep ?? 0.25, thick: 1.15 }), { arm, wrist, S, T } = w, base = w.tip
-  const d = norm([sd, 0.02 - 0.06 * (o.droop ?? 0.5), -0.35 - 0.4 * (o.sweep ?? 0.25)]), FL = 0.62 * S
-  const pts = [base, mad(base, d, FL * 0.36), mad(mad(base, d, FL * 0.7), [0, -1, 0], FL * 0.03), mad(mad(base, d, FL), [0, -1, 0], FL * 0.07)]
-  // the wing finger folds right back along the forearm, so the animal can walk on its knuckles
-  const fore = norm(sub(base, w.elbow)), fold = Math.PI - Math.acos(clamp(d[0] * fore[0] + d[1] * fore[1] + d[2] * fore[2], -1, 1))
-  const finger = b.chain({ name: 'wingfinger' + n, role: 'digit', on: arm, at: 1, points: pts, radius: [0.02, 0.015, 0.01, 0.004].map(r => r * T), blend: 0.01 * T,
-    style: { fold }, limits: [{ max: 2.9 }, { max: 0.3 }, { max: 0.3 }] })
+  const w = armWing(b, root, sd, n, { ...o, hand: 0.58, sweep: o.sweep ?? 0.25, thick: 1.15 }), { arm, wrist, tip, S, T } = w
+  // the wing finger: a long bony spar with knuckles, thinning to the tip
+  for (const f of [0.3, 0.62]) b.mass({ on: arm, at: mix(wrist, tip, f), r: 0.014 * T, blend: 0.008 * T })
   for (let i = 0; i < 3; i++) b.part('claw', { on: arm, at: mad(wrist, [0, 0, 1], 0.01 * S * i), dir: norm([sd * (0.2 + 0.2 * i), -0.3, 1]), bend: [0, -1, 0], length: 0.03 * S, radius: 0.006 * T, curve: 1.2, joint: arm.boneAt(0.67) })
   const hip = parts.body?.girdle ? parts.body.girdle(0.12, sd).pos : mad(root.spine.point(0.12), [sd, 0, 0], root.r * 0.8)
-  const ST = [0, 0.25, 0.5, 0.75, 1], skin = { skin: 0.004 * T, camber: 0.05, ribs: 4, ribH: 0.0015 * T, veinShade: 0.2, taper: 2.2, sparSlot: 'flesh', rows: 28, cols: 14 }
-  // inner skin: from the arm back to the flank; outer skin: along the wing finger, closing at its tip
-  const mid = mix(hip, pts[3], 0.35)
-  b.part('wingsheet', { on: arm, at: w.sh, o: w.sh, le: [w.sh, mix(w.sh, w.elbow, 0.6), w.elbow, mix(w.elbow, wrist, 0.6), base], te: ST.map(s => mix(hip, mid, s)), t: [0, 0.2, 0.33, 0.55, 1],
-    spar: [0.03, 0.025, 0.02, 0.015, 0.012].map(x => x * T), wedge: [0.04, 0.03, 0.02, 0.012, 0.008].map(x => x * T), wedgeTo: [0.35, 0.3, 0.25, 0.2, 0.18],
-    body: root.spine.id, bodyT: [root.at, 0.12], bodyMix: [0.9, 0.5, 0.25, 0.1, 0.05], ...skin })
-  const te = ST.map(s => mix(mid, pts[3], s ** 1.15))
-  for (let i = 1; i < 4; i++) te[i] = mad(te[i], norm(sub(sampleOn(pts, ST[i]), te[i])), len(sub(sampleOn(pts, ST[i]), te[i])) * 0.14 * Math.sin(Math.PI * ST[i]))
-  b.part('wingsheet', { on: finger, at: base, o: base, le: ST.map(s => sampleOn(pts, s)), te, t: ST, spar: ST.map(s => lerp(0.014, 0.004, s) * T),
-    body: arm.id, bodyT: [1, 0.5], bodyMix: [0.6, 0.2, 0, 0, 0], ...skin })
-  return { chain: arm, job: 'fly', kind: 'pterosaur', finger }
+  const ST = [0, 0.18, 0.36, 0.55, 0.78, 1], le = [w.sh, mix(w.sh, w.elbow, 0.6), w.elbow, wrist, mix(wrist, tip, 0.5), tip]
+  const te = ST.map(s => mix(hip, tip, s ** 1.15))
+  for (let i = 1; i < 5; i++) te[i] = mad(te[i], norm(sub(le[i], te[i])), len(sub(le[i], te[i])) * 0.16 * Math.sin(Math.PI * ST[i]))
+  b.part('wingsheet', { on: arm, at: w.sh, o: w.sh, le, te, t: [0, 0.2, 0.33, 0.67, 0.83, 1], spar: [0.03, 0.025, 0.02, 0.016, 0.01, 0.004].map(x => x * T),
+    skin: 0.004 * T, camber: 0.05, ribs: 4, ribH: 0.0015 * T, veinShade: 0.2, taper: 2.2, sparSlot: 'flesh', rows: 34, cols: 14,
+    wedge: [0.04, 0.03, 0.02, 0.012, 0.006, 0.002].map(x => x * T), wedgeTo: [0.35, 0.3, 0.25, 0.2, 0.15, 0.1],
+    body: root.spine.id, bodyT: [root.at, 0.12], bodyMix: [0.9, 0.5, 0.25, 0.1, 0, 0] })
+  return { chain: arm, job: 'fly', kind: 'pterosaur' }
 }
-const sampleOn = (pts, s) => { const x = clamp(s) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)); return mix(pts[i], pts[i + 1], x - i) }
 
 /**
  * Insects: stiff veined blades on a hinge, folding flat back over the body. o: { shape: dragonfly | fly | bee | lacewing,
