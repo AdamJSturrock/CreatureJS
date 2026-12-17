@@ -37,7 +37,7 @@ export default defineClade({
     'horns.span': gene(0.7, 1.3, 1),
     'horns.curl': gene(0.45, 1.45, 1),
     'horns.form': choice(['crescent', 'fork', 'scoop', 'trident'], 'Horn form'),
-    'cheek.spikes': gene(0, 1.3, 0.8, 'Cheek spikes', { axes: { ornate: 0.8 } }),
+    'cheek.spikes': gene(0, 1.3, 0.15, 'Cheek spikes', { axes: { ornate: 0.8 } }),
     'plates.count': count(5, 8, 7, 'Back plates'),
     'plates.size': gene(0.75, 1.3, 1),
     'plates.keel': gene(0.2, 1.5, 1, 'Plate hooks', { axes: { ornate: 0.8 } }),
@@ -64,9 +64,9 @@ export default defineClade({
     // ---- trunk: a wedge that climbs from the rump to the hump ----------------
     // Heights of the flesh, top and bottom, at six stations from the rump to the chest.
     const lift = (legL - 1) * 0.3
-    const zs = [-0.14, 0.03, 0.25, 0.46, 0.66, 0.86].map(z => z * BL)
+    const zs = [-0.16, 0.03, 0.28, 0.52, 0.74, 0.95].map(z => z * BL)
     const tilt = [-0.25, -0.2, 0, 0.3, 0.5, 0.45]
-    const top = [0.5, 0.54, 0.61, 0.7, 0.8, 0.76].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.02, 0.07, 0.05][i] * hump)
+    const top = [0.5, 0.54, 0.62, 0.72, 0.84, 0.79].map((y, i) => y + lift + slope * tilt[i] + [0, 0, 0, 0.03, 0.1, 0.07][i] * hump)
     const bot = [0.3, 0.32, 0.31, 0.3, 0.33, 0.38].map((y, i) => y + lift + slope * Math.min(0, tilt[i]) * 0.8 - (bulk - 1) * [0.1, 0.15, 0.3, 0.3, 0.2, 0.15][i])
     const hw = [0.13, 0.16, 0.195, 0.22, 0.24, 0.2].map(w => w * bulk)
     const cy = top.map((t, i) => (t + bot[i]) / 2), hh = top.map((t, i) => (t - bot[i]) / 2)
@@ -75,33 +75,37 @@ export default defineClade({
       radius: hw, height: hh.map((h, i) => h / hw[i]), width: 1, square: 0.18, blend: 0.05, limits: [{ max: 0.16, twist: 0.08 }]
     })
     const at = (list, z) => { let i = 0; while (i < 4 && z > zs[i + 1]) i++; return lerp(list[i], list[i + 1], clamp((z - zs[i]) / (zs[i + 1] - zs[i]))) }
-    const hipY = at(cy, 0) + 0.02, shY = at(cy, 0.78 * BL)
+    const hipY = at(cy, 0) + 0.02, shY = at(cy, 0.86 * BL)
 
     // hump of muscle over the shoulders: the mass that carries the head and the horn
-    E(spine, [0, at(top, 0.66 * BL) - 0.1, 0.66 * BL], [0.15 * bulk, 0.1, 0.2 * BL], qEuler(0.12, 0, 0), 0.08)
-    E(spine, [0, at(top, 0.78 * BL) - 0.1 + 0.04 * hump, 0.78 * BL], [0.19 * bulk, 0.1 + 0.03 * hump, 0.13 * BL], qEuler(0.7, 0, 0), 0.07)
+    E(spine, [0, at(top, 0.74 * BL) - 0.1, 0.74 * BL], [0.15 * bulk, 0.1, 0.22 * BL], qEuler(0.12, 0, 0), 0.08)
+    E(spine, [0, at(top, 0.86 * BL) - 0.1 + 0.04 * hump, 0.86 * BL], [0.19 * bulk, 0.1 + 0.03 * hump, 0.13 * BL], qEuler(0.7, 0, 0), 0.07)
     // ribcage and the barrel between the front and middle legs
-    E(spine, [0, at(cy, 0.52 * BL) - 0.02, 0.52 * BL], [0.245 * bulk, 0.19 * bulk, 0.3 * BL], qEuler(0.08, 0, 0), 0.08)
+    E(spine, [0, at(cy, 0.6 * BL) - 0.02, 0.6 * BL], [0.245 * bulk, 0.19 * bulk, 0.32 * BL], qEuler(0.08, 0, 0), 0.08)
     // belly, slung low but with daylight under it
-    E(spine, [0, at(bot, 0.28 * BL) + 0.12, 0.28 * BL], [0.2 * bulk, 0.12, 0.24 * BL], qEuler(-0.06, 0, 0), 0.1)
+    E(spine, [0, at(bot, 0.3 * BL) + 0.12, 0.3 * BL], [0.2 * bulk, 0.12, 0.27 * BL], qEuler(-0.06, 0, 0), 0.1)
     // brisket and the point of the chest between the forelegs
-    E(spine, [0, at(bot, 0.84 * BL) + 0.08, 0.84 * BL], [0.12 * bulk, 0.1, 0.1], qEuler(0.3, 0, 0), 0.06)
+    E(spine, [0, at(bot, 0.92 * BL) + 0.08, 0.92 * BL], [0.12 * bulk, 0.1, 0.1], qEuler(0.3, 0, 0), 0.06)
     // pelvis and croup, the hip points showing under the hide
     E(spine, [0, hipY + 0.03, -0.04 * BL], [0.16 * bulk, 0.12, 0.17 * BL], qEuler(-0.32, 0, 0), 0.06)
     b.pair(s => {
       E(spine, [s * 0.13 * bulk, at(top, 0.02) - 0.04, 0.03 * BL], [0.045, 0.04, 0.06], [0, 0, 0, 1], 0.03)
       // shoulder blades, sloping back from the point of the shoulder to under the hump
-      b.mass({ on: spine, shape: 'capsule', at: [s * 0.2 * bulk, at(top, 0.6 * BL) - 0.08, 0.6 * BL], to: [s * 0.24 * bulk, shY - 0.04, 0.8 * BL], r: [0.07, 0.06], blend: 0.06 })
+      b.mass({ on: spine, shape: 'capsule', at: [s * 0.2 * bulk, at(top, 0.68 * BL) - 0.08, 0.68 * BL], to: [s * 0.24 * bulk, shY - 0.04, 0.88 * BL], r: [0.07, 0.06], blend: 0.06 })
+      // hollows: the flank in front of the hind leg, behind the shoulder, and under the spine of the scapula
+      b.carve({ on: spine, at: [s * at(hw, 0.14 * BL) * 1.02, at(cy, 0.14 * BL) + 0.04, 0.14 * BL], r: [0.05, 0.09, 0.08], blend: 0.05 })
+      b.carve({ on: spine, at: [s * at(hw, 0.68 * BL) * 1.04, at(cy, 0.68 * BL) - 0.02, 0.68 * BL], r: [0.045, 0.1, 0.05], blend: 0.05 })
+      b.carve({ on: spine, at: [s * 0.24 * bulk, at(top, 0.78 * BL) - 0.12, 0.8 * BL], r: [0.035, 0.05, 0.06], blend: 0.04 })
     })
     // skin folds: deep creases behind the forelegs, in front of the hind legs and across the belly
     b.pair(s => {
       for (let i = 0; i < 3; i++) {
-        const z = (0.66 - i * 0.05) * BL
+        const z = (0.72 - i * 0.05) * BL
         b.mass({ on: spine, shape: 'crease', at: [s * at(hw, z) * 1.02, at(cy, z) + 0.05, z + 0.02], to: [s * at(hw, z) * 0.85, at(bot, z) + 0.05, z - 0.04], r: 0.025, depth: 0.011 * folds })
       }
       b.mass({ on: spine, shape: 'crease', at: [s * at(hw, 0.1) * 1.02, hipY + 0.02, 0.1 * BL], to: [s * at(hw, 0.12) * 0.85, at(bot, 0.12) + 0.04, 0.14 * BL], r: 0.03, depth: 0.013 * folds })
       for (let i = 0; i < 3; i++) {
-        const z = (0.16 + i * 0.12) * BL
+        const z = (0.18 + i * 0.14) * BL
         b.mass({ on: spine, shape: 'crease', at: [s * at(hw, z) * 0.9, at(bot, z) + 0.08, z], to: [s * 0.06, at(bot, z) + 0.01, z + 0.03], r: 0.022, depth: 0.009 * folds })
       }
     })
@@ -116,8 +120,8 @@ export default defineClade({
     const wide = Math.sqrt(bulk)
     const legSpec = {
       // shoulder or hip, elbow or knee, wrist or ankle, foot base, toe. y of the elbow/knee and wrist/ankle scale with leg length
-      fore: { at: 0.9, pts: [[0.2, shY, 0.78], [0.285, 0.35, 0.73], [0.295, 0.14, 0.8], [0.295, 0.065, 0.82], [0.295, 0.035, 0.93]], rad: [0.105, 0.092, 0.078, 0.085, 0.08], order: 0, lim: LIM.fore },
-      mid: { at: 0.53, pts: [[0.16, at(cy, 0.42) - 0.02, 0.42], [0.245, 0.31, 0.38], [0.25, 0.125, 0.44], [0.25, 0.055, 0.46], [0.25, 0.033, 0.55]], rad: [0.098, 0.086, 0.077, 0.08, 0.077], order: 1, lim: LIM.fore },
+      fore: { at: 0.9, pts: [[0.2, shY, 0.86], [0.285, 0.35, 0.81], [0.295, 0.14, 0.88], [0.295, 0.065, 0.9], [0.295, 0.035, 1.0]], rad: [0.105, 0.092, 0.078, 0.085, 0.08], order: 0, lim: LIM.fore },
+      mid: { at: 0.53, pts: [[0.16, at(cy, 0.46) - 0.02, 0.46], [0.245, 0.31, 0.42], [0.25, 0.125, 0.48], [0.25, 0.055, 0.5], [0.25, 0.033, 0.59]], rad: [0.098, 0.086, 0.077, 0.08, 0.077], order: 1, lim: LIM.fore },
       hind: { at: 0.18, pts: [[0.12, hipY, 0.0], [0.19, 0.31, 0.08], [0.19, 0.14, -0.04], [0.19, 0.05, -0.01], [0.19, 0.032, 0.08]], rad: [0.095, 0.08, 0.074, 0.08, 0.076], order: 2, lim: LIM.hind }
     }
     const legs = []
@@ -154,15 +158,17 @@ export default defineClade({
       }
       // knee or elbow: a hard knob that breaks the column
       E(c, add(p1, [s * rad[1] * 0.1, 0, key === 'hind' ? rad[1] * 0.5 : -rad[1] * 0.5]), [rad[1] * 0.55, rad[1] * 0.62, rad[1] * 0.5], [0, 0, 0, 1], 0.02)
-      // ringed wrinkles round the lower leg, deepest at the front
-      // (a groove narrower than a mesh cell vanishes, so these are few and broad)
-      for (let i = 0; i < 3; i++) {
-        const f = 0.22 + i * 0.26, q = mix(p1, p2, f), r = lerp(rad[1], rad[2], f) * 1.04
-        b.mass({ on: c, shape: 'crease', at: add(q, [s * r * 1.05, 0.01, r * 0.1]), to: add(q, [-s * r * 0.6, -0.008, r * 0.95]), r: 0.026, depth: 0.011 * folds })
-        b.mass({ on: c, shape: 'crease', at: add(q, [s * r * 1.05, 0.016, -r * 0.5]), to: add(q, [s * r * 0.8, 0.006, r * 0.7]), r: 0.022, depth: 0.009 * folds })
+      // compression folds stacked over the front of each joint, and a few rings round the shaft
+      // (a groove narrower than a mesh cell vanishes, so these are broad; the skin relief adds the fine ones)
+      for (const [q, r, n] of [[p1, rad[1], 3], [p2, rad[2], 4]]) for (let i = 0; i < n; i++) {
+        const y = (i - (n - 1) / 2) * 0.032, fr = key === 'hind' && q === p1 ? -1 : 1
+        b.mass({ on: c, shape: 'crease', at: add(q, [s * r * 1.02, y, fr * r * 0.2]), to: add(q, [-s * r * 0.75, y - 0.006, fr * r * 0.85]), r: 0.022, depth: 0.012 * folds })
       }
-      // the fold over the front of the elbow or knee
-      b.mass({ on: c, shape: 'crease', at: add(p1, [s * rad[1], 0.03, rad[1] * 0.3]), to: add(p1, [-s * rad[1] * 0.4, 0.02, rad[1] * 0.95]), r: 0.03, depth: 0.014 * folds })
+      E(c, add(p2, [0, 0.01, 0.006]), [rad[2] * 1.12, 0.05, rad[2] * 1.1], [0, 0, 0, 1], 0.025)
+      for (let i = 0; i < 2; i++) {
+        const q = mix(p1, p2, 0.4 + i * 0.25), r = lerp(rad[1], rad[2], 0.4 + i * 0.25) * 1.04
+        b.mass({ on: c, shape: 'crease', at: add(q, [s * r * 1.05, 0.012, -r * 0.3]), to: add(q, [-s * r * 0.5, -0.006, r * 0.95]), r: 0.024, depth: 0.01 * folds })
+      }
       // the foot: a round pad, the ankle narrowing above it, three blunt hoof-toes across its front
       const fw = rad[3] * 1.12 * fs
       E(c, [p3[0], fw * 0.3, p3[2] + 0.01], [fw, fw * 0.3, fw * 0.95], [0, 0, 0, 1], 0.02)
@@ -249,26 +255,32 @@ export default defineClade({
     const hs = g('horns.size') * orn, span = g('horns.span'), curl = g('horns.curl'), form = g('horns.form')
     const root = P(0, -0.22, 1.0)
     E(head, root, [0.13 * L * Math.sqrt(hs), 0.12 * L, 0.11 * L], qLook(V(0, 0, 1), V(0, 1, 0)), 0.04 * L)
-    const hornLen = 1.3 * L * hs * span, hr = 0.2 * L * Math.sqrt(hs)
+    const hornLen = 1.5 * L * hs * span, hr = 0.25 * L * Math.sqrt(hs)
     b.pair(s => {
-      const base = add(root, [s * 0.09 * L, -0.02 * L, 0])
+      const base = add(root, [s * 0.02 * L, -0.03 * L, 0])
       if (form === 'scoop') {
         b.part('horn', { on: head, at: base, dir: norm([s, -0.35, 0.6]), bend: [0, 1, 0.5], length: hornLen * 0.8, radius: hr * 1.15, curve: 1.0 * curl, flat: 0.4, keel: 0.5, ridge: 0.03, ridges: 7, base: 0.25, collar: false })
       } else {
-        b.part('horn', { on: head, at: base, dir: norm([s, -0.32, 0.22]), bend: [0, 1, 0.2], length: hornLen, radius: hr, curve: 2.1 * curl, curl: 0.2, flat: 0.42, keel: 0.55, ridge: 0.03, ridges: 9, base: 0.12,
+        b.part('horn', { on: head, at: base, dir: norm([s, -0.3, 0.42]), bend: [0, 1, 0.1], length: hornLen, radius: hr, curve: 2.0 * curl, curl: 0.2, flat: 0.4, keel: 0.55, ridge: 0.025, ridges: 9, grooves: 4, base: 0.45,
           fork: form === 'fork' ? 1 : 0, forkAt: 0.72, forkSpread: 0.5, collar: false })
       }
       const ck = g('cheek.spikes') * orn
-      if (ck > 0.05) b.part('spike', { on: head, at: P(s * 0.22, -0.2, 0.78), dir: norm([s * 0.3, -1, 0.15]), bend: [0, 0, 1], length: 0.2 * L * ck, radius: 0.05 * L, curve: 0.3, flat: 0.55 })
+      if (ck > 0.3) b.part('spike', { on: head, at: P(s * 0.22, -0.2, 0.78), dir: norm([s * 0.3, -1, 0.15]), bend: [0, 0, 1], length: 0.2 * L * ck, radius: 0.05 * L, curve: 0.3, flat: 0.55 })
     })
+    // the prow: a keeled blade hanging from the middle of the crescent, notched at its point
+    b.part('horn', { on: head, at: add(root, [0, 0.02 * L, 0.0]), dir: norm([0, -1, 0.7]), bend: [0, 0, 1], length: 0.3 * L * Math.sqrt(hs), radius: 0.2 * L * Math.sqrt(hs),
+      curve: 0.4, flat: 1.25, blunt: 0.35, keel: 0.3, grooves: 3, ridge: 0, fork: 1, forkAt: 0.8, forkSpread: 0.22, base: 0.3, collar: false })
+    // the skull shield, and angular plates over and under each eye
+    b.part('plate', { on: head, t: 0.32, theta: 0, length: 0.5 * L, width: 0.4 * L, thickness: 0.022 * L, dome: 0.15, keel: 2, tilt: 0.15, lift: 0, point: 0.35, square: 3, scallop: 0.22, scallops: 3, cells: 4 })
     if (form === 'trident') b.part('horn', { on: head, at: P(0, 0.1, 0.92), dir: norm([0, 0.7, 1]), bend: [0, 1, 0], length: 0.55 * L * hs, radius: 0.08 * L, curve: 0.6, flat: 0.5, keel: 0.4, ridge: 0.05 })
 
     // ---- tail -----------------------------------------------------------------
     const tl = g('tail.length'), club = g('tail.club')
     const t0 = [0, at(cy, zs[0]) + 0.02, zs[0] + 0.03]
-    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 4,
-      points: [t0, [0, t0[1] - 0.02, t0[2] - 0.12 * tl], [0, t0[1] - 0.1 * tl, t0[2] - 0.22 * tl], [0, t0[1] - 0.2 * tl, t0[2] - 0.28 * tl]],
-      radius: [0.1 * bulk, 0.07, 0.045, 0.02 + 0.03 * club], width: 1.15, height: 1.0, blend: 0.07, limits: [{ max: 0.3, twist: 0.1 }] })
+    const TL = 1.3 * tl
+    const tail = b.chain({ name: 'tail', role: 'tail', on: spine, at: 0, joints: 5,
+      points: [t0, [0, t0[1] - 0.015, t0[2] - 0.12 * TL], [0, t0[1] - 0.08 * TL, t0[2] - 0.23 * TL], [0, t0[1] - 0.17 * TL, t0[2] - 0.3 * TL], [0, t0[1] - 0.25 * TL, t0[2] - 0.34 * TL]],
+      radius: [0.12 * bulk, 0.092, 0.066, 0.044, 0.022 + 0.03 * club], width: 1.15, height: 1.0, blend: 0.07, limits: [{ max: 0.3, twist: 0.1 }] })
     if (club > 0.1) {
       const tip = tail.point(0.92)
       E(tail, tip, [0.06 * club + 0.02, 0.05 * club + 0.02, 0.07 * club + 0.02], [0, 0, 0, 1], 0.025)
@@ -276,50 +288,49 @@ export default defineClade({
     }
 
     // ---- dorsal armour ----------------------------------------------------------
-    // Thick plates that overlap like roof tiles from the tail up to the hump, each free
-    // rear edge lifted over the plate behind, a hook on its keel and heat leaking from the
-    // seam beneath it. The plate over the shoulders is the largest.
+    // One carapace of thick notched plates, shingled from the brow over the hump down to the
+    // tail. Every plate lies low, its free edge lapping the plate behind it, and heat leaks
+    // from the seam under every edge. The keel plates carry hooks, largest on the hump.
     const nP = g('plates.count'), psz = g('plates.size') * lerp(0.85, 1, orn), keel = g('plates.keel') * orn, glow = g('vents.glow')
     const spineLen = zs[5] - zs[0] + 0.02
-    const bands = []
-    for (let i = 0; i < nP; i++) {
-      const f = (i + 0.5) / nP, z = lerp(-0.06, 0.76, f) * BL, len = (0.84 * BL / nP) * lerp(1.55, 1.85, f) * psz
-      bands.push({ f, z, len, t: clamp((z - zs[0]) / spineLen), arc: lerp(1.15, 1.3, f) })
-    }
-    // Plates are grounded on the finished flesh when the body is built; here we only
-    // need the free edge's place along the spine and a guess of the radius there.
     let sLen = 0
     for (let i = 1, p = spine.point(0); i <= 16; i++) { const q = spine.point(i / 16); sLen += Math.hypot(...sub(q, p)); p = q }
-    for (const B of bands) {
-      const T = lerp(0.026, 0.036, B.f) * psz, rs = at(hh, B.z) * 1.05 + 0.07 * hump * bell(B.z, 0.64 * BL, 0.2)
-      const dt = B.len / 2 / sLen, tilt = 0.4, rest = 0.04 + 0.04 * B.f
-      // a keeled plate on the midline, then rows down each side, the lower ones only over the shoulders
-      const cols = B.f < 0.2 ? [{ th: 0, half: 0.95, k: 1 }] : [{ th: 0, half: 0.42, k: 1 }, { th: 0.74, half: 0.38, k: 0.88 }, { th: -0.74, half: 0.38, k: 0.88 }]
-      if (B.f > 0.45) cols.push({ th: 1.36, half: 0.32, k: 0.72 }, { th: -1.36, half: 0.32, k: 0.72 })
+    // a glowing seam: short straight pieces laid tangent to the skin under a free edge
+    const seam = (on, t, th, w, rad) => b.part('tusk', { on, t: clamp(t), theta: th, dir: [Math.cos(th), -Math.sin(th), 0], length: w, radius: rad,
+      sink: w * 0.5 / rad, curve: 0, flat: 0.6, blunt: 0.9, ridge: 0, slot: 'gel', collar: false, sides: 4, rings: 2 })
+    const seamR = (0.009 + 0.013 * glow) * psz
+    const plate = (on, t, theta, spec) => b.part('plate', { on, t: clamp(t), theta, dome: 0.3, tilt: 0.28, lift: 0.015, square: 2.4, lip: 0.6, scallop: 0.26, scallops: 3, ...spec })
+    for (let i = 0; i < nP; i++) {
+      const f = (i + 0.5) / nP, z = lerp(-0.08, 0.86, f) * BL, len = (0.94 * BL / nP) * lerp(1.45, 1.75, f) * psz
+      const t = clamp((z - zs[0]) / spineLen), dt = len / 2 / sLen
+      const T = lerp(0.026, 0.038, f) * psz, rs = at(hh, z) * 1.05 + 0.08 * hump * bell(z, 0.76 * BL, 0.2)
+      // a keeled plate on the midline, then rows down each side, lower rows only over the shoulders
+      const cols = [{ th: 0, half: 0.44, k: 1 }, { th: 0.8, half: 0.4, k: 0.9 }, { th: -0.8, half: 0.4, k: 0.9 }]
+      if (f > 0.4) cols.push({ th: 1.45, half: 0.34, k: 0.78 }, { th: -1.45, half: 0.34, k: 0.78 })
       for (const C of cols) {
-        const side = C.th !== 0, t = clamp(B.t - (side ? dt * 0.18 : 0)), len = B.len * C.k
-        b.part('plate', { on: spine, t, theta: C.th, length: len, width: C.half * 2.3 * rs, thickness: T * (side ? 0.85 : 1), dome: side ? 0.5 : 0.35, keel: side ? 0.5 : 1.4 + keel,
-          tilt, lift: rest, scallop: side ? 0.22 : 0.14, scallops: 2, point: side ? 0.1 : 0.2, square: 2.2, lip: 0.7, cells: side ? 3 : 4 })
-        // heat in the seam under the free edge, brightest on the midline
-        if (glow > 0.05 && Math.abs(C.th) < 1) for (let j = 0; j < 2; j++) {
-          const th = C.th + (j - 0.5) * C.half * 0.9, seg = C.half * 1.05 * rs, rad = (0.011 + 0.014 * glow) * (side ? 0.7 : 1) * psz
-          b.part('tusk', { on: spine, t: clamp(t - dt * C.k * 0.88), theta: th, dir: [Math.cos(th), -Math.sin(th), 0], length: seg, radius: rad,
-            sink: seg * 0.5 / rad, curve: 0, flat: 0.7, blunt: 0.9, ridge: 0, slot: 'gel', collar: false, sides: 4, rings: 2 })
-        }
+        const side = C.th !== 0, tc = t - (side ? dt * 0.2 : 0), L2 = len * C.k, w = C.half * 2.3 * rs
+        // a little natural unevenness from plate to plate
+        const j = Math.sin(i * 12.9898 + C.th * 78.233) * 0.06
+        plate(spine, tc, C.th + (side ? j * 0.3 : 0), { length: L2 * (1 + j), width: w, thickness: T * (side ? 0.85 : 1), keel: side ? 0.6 : 1.6 + keel, point: side ? 0.15 : 0.3, cells: side ? 4 : 5 })
+        if (glow > 0.05) for (const h of [-0.5, 0.5]) seam(spine, tc - dt * C.k * 0.88, C.th + h * C.half * 0.95, w * 0.42, seamR * (side ? 0.7 : 1))
       }
-      const rise = T * (2 + 1.7 * tilt + 3.6 * rest), hr = 0.026 * psz
-      if (keel > 0.05) b.part('horn', { on: spine, t: clamp(B.t - dt * 0.75), theta: 0, dir: norm([0, 1, -1.1]), bend: [0, -0.5, -1], length: (0.06 + 0.12 * B.f) * keel * psz + rise, radius: hr * (1 + 0.4 * B.f),
-        sink: -rise * 0.8 / hr, curve: 1.0, flat: 0.3, keel: 0.5, base: 0.35, ridge: 0, sides: 6, rings: 5, collar: false })
+      const rise = T * (2 + 1.7 * 0.28), hr = 0.028 * psz
+      if (keel > 0.05) b.part('horn', { on: spine, t: clamp(t - dt * 0.72), theta: 0, dir: norm([0, 1, -1.05]), bend: [0, -0.5, -1], length: (0.05 + 0.13 * f * f) * keel * psz + rise, radius: hr * (1 + 0.5 * f),
+        sink: -rise * 0.8 / hr, curve: 1.05, flat: 0.3, keel: 0.5, base: 0.35, ridge: 0, sides: 6, rings: 5, collar: false })
     }
-    // the front of the armour comes down over the neck and on to the skull
-    b.part('plate', { on: neck, t: 0.5, theta: 0, length: 0.16 + 0.05 * nl, width: 0.42 * bulk, thickness: 0.03 * psz, dome: 0.4, keel: 1.4 + keel, tilt: 0.3, lift: 0.02,
-      scallop: 0.15, scallops: 2, point: 0.2, square: 2.2, lip: 0.7, cells: 4 })
-    b.part('plate', { on: head, t: 0.42, theta: 0, length: 0.75 * L, width: 0.42 * L, thickness: 0.035 * L, dome: 0.3, keel: 2.4, tilt: 0.25, lift: 0.02, point: 0.3, square: 3, cells: 4 })
-    // the tail plates
-    for (let i = 0; i < 3; i++) {
-      const t = 0.14 + i * 0.27, r = tail.radiusAt(t)
-      b.part('plate', { on: tail, t, theta: 0, length: 0.15 * tl * psz, width: r * 2.4, thickness: 0.016 * psz, dome: 0.8, keel: 1.2 + keel, tilt: 0.7, lift: 0.2, point: 0.3, cells: 3 })
-      if (keel > 0.05) b.part('spike', { on: tail, t: t + 0.12, theta: 0, dir: norm([0, 0.8, -1]), length: 0.035 * keel + 0.015, radius: 0.016, curve: 0.4, flat: 0.35, collar: false })
+    // the carapace runs on over the neck to the skull shield
+    for (const [t, k] of [[0.3, 1], [0.75, 0.85]]) {
+      plate(neck, t, 0, { length: (0.13 + 0.04 * nl) * psz, width: 0.4 * bulk * k, thickness: 0.03 * psz, keel: 1.4 + keel * 0.5, point: 0.3, cells: 4 })
+      if (glow > 0.05) seam(neck, t - 0.18, 0, 0.12 * bulk * k, seamR * 0.8)
+    }
+    b.pair(s => plate(neck, 0.45, s * 0.95, { length: 0.14 * psz, width: 0.2 * bulk, thickness: 0.024 * psz, keel: 0.5, point: 0.15, cells: 3 }))
+    // the tail plates continue the carapace to a downturned point
+    const nT = 4
+    for (let i = 0; i < nT; i++) {
+      const t = 0.1 + i * 0.22, r = tail.radiusAt(t), L2 = 0.16 * tl * psz * (1 - i * 0.12)
+      plate(tail, t, 0, { length: L2, width: r * 2.6, thickness: 0.018 * psz, keel: 1.4 + keel, point: 0.35, cells: 3, scallops: 2 })
+      if (keel > 0.05) b.part('spike', { on: tail, t: t + 0.08, theta: 0, dir: norm([0, 0.7, -1]), length: 0.03 * keel + 0.012, radius: 0.015, curve: 0.4, flat: 0.35, collar: false })
+      if (glow > 0.05 && i < 2) seam(tail, t - 0.1, 0, r * 1.6, seamR * 0.6)
     }
 
     // ---- sockets, motion hints ------------------------------------------------
@@ -339,17 +350,19 @@ export default defineClade({
   skin(g, ctx) {
     const glow = g('vents.glow'), type = ctx.genome?.archetype
     const vents = { mode: 'pulse', speed: 0.22, strength: 0.8 + 1.8 * glow }
+    // elephant hide split into bevelled islands, folds where the legs bend, worn growth rings on the hard parts
+    const reliefs = [{ map: 'cracked', repeat: 7, depth: 0.8, mask: 0 }, { map: 'fold', repeat: 5, depth: 0.7, mask: 1 }, { map: 'pore', repeat: 14, depth: 0.4, mask: 2 }]
     // the painted look: dark basalt plates over grey-brown hide, a dusty belly, molten seams
-    if (type === 'ploughback' || !SKINS[type]) return { scheme: 'volcanic', covering: 'hide', pattern: 'none', glow: vents, palette: { ...PLOUGHBACK } }
-    return { ...SKINS[type], glow: vents }
+    const look = SKINS[type] ?? SKINS.ploughback
+    return { covering: 'hide', pattern: 'none', reliefs, hardRoughness: 0.8, ...look, glow: vents }
   }
 })
 
-const PLOUGHBACK = { dorsal: 0x3e3129, flank: 0x4c4139, ventral: 0x7a7063, limb: 0x4a3f36, extremity: 0x2f2620, accent: 0xff7b1c, hard: 0x261e17, hardTip: 0x4e4134, glow: 0xe0520c, iris: 0xd98a2a }
-// One look per sub-species: where it lives shows in its hide.
+// One look per sub-species: where it lives shows in its hide. Muted, with chroma kept for the glow.
 const SKINS = {
-  basaltbull: { scheme: 'volcanic', covering: 'stone', pattern: { kind: 'reticulated', coverage: 0.35, size: 1.3 }, palette: { hard: 0x1c1816, hardTip: 0x48403a, glow: 0xff5a12 } },
-  saltrunner: { scheme: 'desert', covering: 'hide', pattern: { kind: 'saddle', coverage: 0.45 }, palette: { dorsal: 0x6b5843, flank: 0x7d6a52, ventral: 0xa89880, limb: 0x6a5845, extremity: 0x3e3226, hard: 0x3a3027, hardTip: 0x8a7860, glow: 0xffb347 } },
-  cinderhorn: { scheme: 'ash', covering: 'hide', pattern: { kind: 'mask', coverage: 0.5 }, palette: { dorsal: 0x2e2b29, flank: 0x3b3735, hard: 0x1a1716, hardTip: 0x3e3832, glow: 0xff6a1a, accent: 0xff6a1a } },
-  mossgrinder: { scheme: 'forest', covering: 'hide', pattern: { kind: 'marbling', coverage: 0.3, size: 1.3 }, palette: { dorsal: 0x36382a, flank: 0x454536, ventral: 0x6e6a58, limb: 0x3a3a2e, extremity: 0x262620, hard: 0x24231c, hardTip: 0x4f4c3c, glow: 0x9be37a } }
+  ploughback: { scheme: 'volcanic', palette: { dorsal: 0x3e3129, flank: 0x4c4139, ventral: 0x7a7063, limb: 0x4a3f36, extremity: 0x2f2620, accent: 0xff7b1c, hard: 0x261e17, hardTip: 0x4e4134, glow: 0xe0520c, iris: 0xd98a2a } },
+  basaltbull: { scheme: 'volcanic', covering: 'stone', pattern: { kind: 'reticulated', coverage: 0.3, size: 1.3 }, palette: { dorsal: 0x2a2624, flank: 0x34302d, ventral: 0x5a544e, hard: 0x1c1816, hardTip: 0x3e3833, glow: 0xff5a12 } },
+  saltrunner: { scheme: 'desert', pattern: { kind: 'saddle', coverage: 0.35 }, palette: { dorsal: 0x6b5843, flank: 0x7d6a52, ventral: 0xa89880, limb: 0x6a5845, extremity: 0x3e3226, hard: 0x3a3027, hardTip: 0x7a6a56, glow: 0xffb347 } },
+  cinderhorn: { scheme: 'ash', pattern: { kind: 'speckle', coverage: 0.35 }, palette: { dorsal: 0x2e2b29, flank: 0x3b3735, ventral: 0x5e5955, hard: 0x1a1716, hardTip: 0x3e3832, glow: 0xff6a1a, accent: 0xff6a1a } },
+  mossgrinder: { scheme: 'forest', palette: { dorsal: 0x34352a, flank: 0x414135, ventral: 0x6a6656, limb: 0x383829, extremity: 0x24241e, hard: 0x24231c, hardTip: 0x4a4838, glow: 0x9be37a } }
 }
