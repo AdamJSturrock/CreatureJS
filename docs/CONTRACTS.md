@@ -62,3 +62,6 @@ The numbers behind rules 3, 5 and 13 are in [ART.md](ART.md).
 ## When a contract is wrong
 
 Additive changes (a new optional field) are fine: make them, document the field in JSDoc, and say so in your report. Anything that renames, removes or changes the meaning of something: write it in `docs/PROPOSALS.md` and work round it.
+
+## For code outside CreatureJS: `summarize(genome)`
+Games, city and vehicle builders and AI agents should read `summarize(genome)` (exported from `creaturejs`, version in `SUMMARY_VERSION`) instead of reaching into genomes and designs, which change. It returns plain JSON: `size` (length, height, width in metres, mass in kg), `medium`, `moves`, `posture`, `limbs` (legs, arms, wings, fins, tentacles), `hands` (none, hooks, grasp, grasp-thumb), `diet`, `niche`, `social` (solitary, pair, group, colony), `senses` (main, eyes), `active`, `temper` (bold, calm, curious, social, 0 to 1), `home` and `planet` (gravity, air, light, temperature, water). These names stay; new fields may be added beside them.

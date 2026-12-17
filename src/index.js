@@ -16,3 +16,4 @@ export { glslMaterials } from './materials/glsl.js'
 import './clades/index.js'
 // Wild animals: createCreature() with no clade grows one, invented from its seed.
 export { wild, invent, judge, describeDesign, validateDesign, wildGenome, kin, breedWild, evolve, planet, defineModule, HOMES, PLANS } from './wild/index.js'
+export { summarize, SUMMARY_VERSION } from './genome/summary.js'
