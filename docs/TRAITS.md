@@ -14,7 +14,7 @@ The aim: anything evolution has tried, on any body where it makes sense. **have*
 | Walking limbs plus true arms | mantis, crabs | part (centaur) |
 | Radial, 3 to 12 arms | starfish, urchins, octopus | have |
 | Bell and floater | jellyfish | have |
-| Shell you can withdraw into | tortoises, snails, hermit crabs | missing |
+| Shell you can withdraw into | tortoises, snails, hermit crabs | part: wild plan `shelled` (tortoise dome, snail coil); plan.info.shell lists what can withdraw, no withdraw action yet |
 | Trunk, tail or neck used as a limb | elephants, spider monkeys, giraffes | part |
 | Pouch, hump, fat store, air sac | kangaroo, camel, frigatebird | part |
 | Colony or many bodies as one | siphonophores, salps | missing |

@@ -7,6 +7,7 @@ import { head as growHead } from '../clades/kit/head.js'
 import { add, sub, scale, mad, norm, lerp, clamp, qEuler } from '../core/math.js'
 import { bipedHip } from './judge.js'
 import { upright } from './upright.js'
+import { shelled } from './shell.js'
 
 const TAU = Math.PI * 2
 
@@ -292,4 +293,4 @@ export function bell(b, d, g, ctx) {
 }
 
 /** Which grower makes each plan. */
-export const GROWERS = { upright, quadruped: legged, biped: legged, hexapod: legged, octopod: legged, centaur: legged, segmented: legged, flier: legged, serpent, swimmer, radial, bell }
+export const GROWERS = { upright, shelled, quadruped: legged, biped: legged, hexapod: legged, octopod: legged, centaur: legged, segmented: legged, flier: legged, serpent, swimmer, radial, bell }

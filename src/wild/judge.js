@@ -65,6 +65,24 @@ export function sketch(d) {
     if (d.tail?.type === 'rudder') { add('tail', [H, -0.05], [0.05, -H * 0.95], 0.09, 0.09); feet.push(-H * 0.95) }
     return { segs, feet, hip: H, grounded: true }
   }
+  if (plan === 'shelled' && d.body) {
+    const B = d.body
+    if (B.form === 'snail') {
+      add('trunk', [0.05, -0.5], [0.06, 0.46], 0.06, 0.1)
+      add('shell', [0.3, -0.05], [0.3, 0.05], 0.3 * B.coil, 0.2)
+      add('head', [0.12, 0.46], [0.3, 0.5], 0.03)
+      return { segs, feet: [-0.5, 0.46], hip: 0.05, grounded: true, lying: true }
+    }
+    const P = B.legs
+    const D = 0.36 * B.dome
+    add('trunk', [P + 0.04 + D * 0.5, -0.5], [P + 0.04 + D * 0.5, 0.5], D * 0.5, 0.4 * B.breadth)
+    add('leg', [P, 0.3], [0, 0.32], 0.06, 0.1); add('leg', [P, -0.3], [0, -0.3], 0.06, 0.1)
+    feet.push(-0.3, 0.32)
+    const n0 = [P + 0.1, 0.44], nt = [n0[0] + B.neck * 0.45, n0[1] + B.neck]
+    add('neck', n0, nt, 0.06)
+    add('head', nt, [nt[0] - 0.03, nt[1] + 0.2], 0.06)
+    return { segs, feet, hip: P, grounded: true }
+  }
   if (plan === 'serpent') {
     const B = d.body, R = 0.5 / B.length * B.girth, raise = B.form === 'worm' ? 0 : B.raise
     add('trunk', [R, -0.3], [R, 0.38], R, R * 1.2)
@@ -139,7 +157,7 @@ export function descriptor(d) {
   for (const s of sk.segs) for (const p of [s.a, s.b]) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], p[k] - s.r); hi[k] = Math.max(hi[k], p[k] + s.r) }
   for (const s of sk.segs) w = Math.max(w, s.w)
   const len = hi[1] - lo[1], tall = hi[0] - Math.max(0, lo[0])
-  const plans = ['quadruped', 'biped', 'upright', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
+  const plans = ['quadruped', 'biped', 'upright', 'shelled', 'hexapod', 'octopod', 'centaur', 'serpent', 'segmented', 'swimmer', 'flier', 'radial', 'bell']
   const heroes = ['horns', 'sail', 'plates', 'spines', 'neck', 'tail', 'head', 'crest', 'glow', 'frill', 'arms']
   return [
     plans.indexOf(d.plan) / plans.length * 3, Math.min(d.legs ?? 0, 10) / 4, tall / Math.max(0.3, len) * 1.5, (d.legLength ?? 0) * 1.2,

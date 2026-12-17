@@ -265,3 +265,24 @@ test('the bell grown by the plan is one piece', async () => {
   const p = grow(resolveGenome(wildGenome(d))), t = topology(buildBody(p, 'herd'), p)
   assert.equal(t.loose, 0); assert.equal(t.tunnels, 0)
 })
+
+test('shelled animals: a tortoise under a dome with a flat underside, a snail under a coil, both one piece', async () => {
+  const { topology } = await import('../tools/gate.mjs'), { buildBody } = await import('../src/body/build.js')
+  const t = wild(8, { plan: 'shelled', form: 'tortoise' }), s = wild(8, { plan: 'shelled', form: 'snail' })
+  assert.equal(t.body.form, 'tortoise'); assert.equal(s.body.form, 'snail')
+  assert.deepEqual(validateDesign(t), []); assert.deepEqual(validateDesign(s), [])
+  for (const d of [t, s]) {
+    const p = grow(resolveGenome(wildGenome(d))), mesh = buildBody(p, 'herd'), topo = topology(mesh, p)
+    assert.equal(topo.tunnels, 0, `${d.body.form} tunnels`); assert.equal(topo.loose, 0, `${d.body.form} loose`)
+    assert.ok(p.masses.length <= 60 && p.carves.length <= 60, `${d.body.form} ${p.masses.length}/${p.carves.length}`)
+    assert.ok(p.info.shell?.withdraw?.length >= 3, 'it knows what it can draw inside')
+    // nothing of the body lies under the ground
+    let low = Infinity
+    for (let v = 1; v < mesh.position.length; v += 3) low = Math.min(low, mesh.position[v])
+    assert.ok(low > -0.02 * p.size, `${d.body.form} lowest vertex ${low}`)
+  }
+  // the snail's eyes are on stalks
+  const ps = grow(resolveGenome(wildGenome(s)))
+  assert.equal(ps.parts.filter(x => x.kind === 'eye').length, 2)
+  assert.ok(ps.chains.some(c => c.role === 'stalk'))
+})
