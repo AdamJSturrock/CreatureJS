@@ -87,7 +87,7 @@ export default defineClade({
     // Everything is measured in mantle diameters D: the cap's rim sits 1.56 D up, the hub 1.4 D.
     const D = 0.54 * hs * bulk, bh = 0.86 * g('body.height') * (0.85 + 0.15 * armL)
     const hubY = 1.4 * D * bh, rimY = hubY + 0.3 * D, dome = g('head.dome')
-    const capR = [0.52 * D, 0.5 * D * dome, 0.52 * D]
+    const capR = [0.58 * D, 0.42 * D * dome, 0.52 * D]
 
     // ---- hub: where the arms meet, under the cap
     const body = b.chain({
@@ -128,7 +128,9 @@ export default defineClade({
     if (lift > 0.4) b.pair(s => b.mass({ on: head, at: fr.P(s * ex, -0.04, 0.3), r: [0.1 * D, 0.14 * D, 0.1 * D], blend: 0.04 }))
     const eyes = b.pair((s, n) => {
       // the brow fold: a fat roll of skin from the cleft out over the eye, lower at the inner end
-      b.mass({ on: head, shape: 'capsule', at: fr.P(s * 0.06, 0.08, 0.44), to: fr.P(s * 0.32, 0.13, 0.3), r: [0.04 * D * hood, 0.055 * D * hood], blend: 0.04 * D })
+      b.mass({ on: head, shape: 'capsule', at: fr.P(s * 0.05, 0.08, 0.47), to: fr.P(s * 0.36, 0.15, 0.3), r: [0.06 * D * hood, 0.08 * D * hood], blend: 0.05 * D })
+      // the arm roots climb the face under each eye like a heavy beard
+      b.mass({ on: head, shape: 'capsule', at: fr.P(s * 0.13, -0.12, 0.42), to: fr.P(s * 0.3, -0.42, 0.3), r: [0.07 * D, 0.11 * D], blend: 0.06 * D })
       const e = cameraEye(c, s, n, [ex, 0, 0.42], [0.2, -0.06, 0.98], eR, 'bar')
       // concentric folds of skin round the socket
       for (const k of [1.55, 1.95]) for (let j = 0; j < 5; j++) {
