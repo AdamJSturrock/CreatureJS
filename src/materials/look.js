@@ -39,16 +39,17 @@ export function resolveLook(plan, painted = {}) {
       sheen: num(m.sheen, base.sheen),
       clearcoat: num(m.clearcoat, base.clearcoat),
       // Chitin and glassy gel carry a thin-film sheen, as beetles and comb jellies do.
-      // Most of a chitin animal's film sits on its shell (the hard parts); limbs keep a trace of it.
-      iridescence: chitin ? Math.min(0.3, num(m.iridescence, 0.25)) : gel ? Math.max(0.35, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
+      // Chitin shimmers most on the surfaces that face up (the carapace); the materials weight it by that.
+      iridescence: chitin ? 0.7 : gel ? Math.max(0.35, num(m.iridescence, 0)) : num(m.iridescence, base.iridescence),
       translucency: num(m.translucency, base.translucency),
       detail: m.detail ?? base.detail,
       detailScale: 1 / Math.max(1e-4, size),
       detailStrength: num(m.detailDepth, base.depth)
     },
     hard: { roughness: num(skin.hardRoughness, chitin ? 0.38 : 0.55), clearcoat: num(skin.hardClearcoat, chitin ? 0.5 : 0.15), iridescence: num(skin.hardIridescence, chitin ? 0.6 : 0) },
-    glow: { mode: glow.mode ?? 'pulse', speed: num(glow.speed, 0.3), strength: num(glow.strength, 4), color: rgb(m.glow ?? pal.glow, [0.09, 0.86, 0.69]) },
+    glow: { mode: glow.mode ?? 'pulse', speed: num(glow.speed, 0.3), strength: num(glow.strength, 6), color: rgb(m.glow ?? pal.glow, [0.09, 0.86, 0.69]) },
     // Wet film: clearcoat strength where the relief channel says the skin is wet.
+    dorsalFilm: chitin,
     wet: slick || gel ? 0.9 : num(m.clearcoat, 0) > 0.3 ? 0.6 : 0.35,
     // Glassy bodies let the light through and show the organs inside.
     glass: gel ? { transmission: 0.82, ior: 1.34, thickness: 0.12 * L, attenuationColor: rgb(pal.membrane ?? pal.glow, [0.6, 0.8, 0.9]), attenuationDistance: 0.35 * L } : null,

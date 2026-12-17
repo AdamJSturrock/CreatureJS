@@ -180,7 +180,7 @@ const FRAG_COLOR = /* glsl */`
     vec4 tx = texture2D(uRelN0, p.zy), ty = texture2D(uRelN0, p.xz + 0.37), tz = texture2D(uRelN0, p.xy + 0.71);
     vec2 ax = tx.xy * 2.0 - 1.0, ay = ty.xy * 2.0 - 1.0, az = tz.xy * 2.0 - 1.0;
     float amt = uDepth.x * (1.0 - xRelief.x) * xSurface.z;
-    vec3 grad = -(tw.x * vec3(0.0, ax.y, ax.x) + tw.y * vec3(ay.x, 0.0, ay.y) + tw.z * vec3(az.x, az.y, 0.0)) * amt * 0.5;
+    vec3 grad = -(tw.x * vec3(0.0, ax.y, ax.x) + tw.y * vec3(ay.x, 0.0, ay.y) + tw.z * vec3(az.x, az.y, 0.0)) * amt * 1.5;
     float dHx = dot(grad, dFdx(xBind)), dHy = dot(grad, dFdy(xBind));
     vec3 R1 = cross(dp2, N0), R2 = cross(N0, dp1);
     float det = dot(dp1, R1);
@@ -240,6 +240,13 @@ const FRAG_NORMAL = /* glsl */`
 normal = normalize(normal + xDN);
 `
 
+// Chitin: the thin film shows most where the skin faces up (the carapace), little on the limbs. Same in tsl.js.
+const FRAG_FILM = /* glsl */`
+#if defined( USE_IRIDESCENCE ) && defined( DORSAL_FILM )
+  material.iridescence *= mix(0.15, 1.0, smoothstep(-0.1, 0.6, normalize(xBindN).y));
+#endif
+`
+
 const FRAG_COAT = /* glsl */`
 #if defined( USE_CLEARCOAT ) && defined( WET_COAT )
   material.clearcoat = clamp(uWetMax * 0.5 * smoothstep(0.3, 1.0, xWet), 0.0, 1.0);
@@ -257,9 +264,9 @@ const FRAG_COAT_NORMAL = /* glsl */`
 const FRAG_EMISSIVE = /* glsl */`
 {
   float lvl = 1.0;
-  if (uGlowMode > 1.5) lvl = 0.5 + 0.5 * sin(uTime * uGlowSpeed * 6.2832 - xChart.y * 3.0);
-  else if (uGlowMode > 0.5) lvl = 0.62 + 0.38 * sin(uTime * uGlowSpeed * 6.2832 + xBind.y * 2.0);
-  lvl = mix(lvl, 0.25 + 0.75 * uGlow, uGlowDriven);
+  if (uGlowMode > 1.5) lvl = 0.6 + 0.4 * sin(uTime * uGlowSpeed * 6.2832 - xChart.y * 3.0);
+  else if (uGlowMode > 0.5) lvl = 0.75 + 0.25 * sin(uTime * uGlowSpeed * 6.2832 + xBind.y * 2.0);
+  lvl = mix(lvl, 0.45 + 0.55 * uGlow, uGlowDriven);
   float w = max(fwidth(xXtra.x) * 0.9, 0.004);
   float mk = 1.0 - smoothstep(-w, w, xXtra.x);
   totalEmissiveRadiance += uGlowColor * uGlowStrength * lvl * (xSurface.y + xXtra.y * mk);
@@ -299,7 +306,7 @@ function common(look, uniforms, kind) {
   const detail = kind === 'hard' && !layers.length ? DETAIL_KINDS.pores : 0
   if (kind === 'hard' && layers.length) u.uHardRepeat = { value: 1 / Math.max(1e-4, layers[0].tile ?? 0.1) }
   const glass = kind === 'body' && look.glass
-  return { u, defines: { RELIEFS: layers.length, DETAIL_KIND: detail, ...(breakup ? { BREAKUP: '' } : {}), ...(kind === 'hard' ? {} : { WET_COAT: '' }), ...(glass ? { GLASS: '' } : {}), ...(kind === 'hard' && layers.length ? { HARD_TRI: '' } : {}) }, key: `${kind}-${layers.length}-${detail}-${breakup ? 1 : 0}-${glass ? 1 : 0}` }
+  return { u, defines: { RELIEFS: layers.length, DETAIL_KIND: detail, ...(breakup ? { BREAKUP: '' } : {}), ...(kind === 'hard' ? {} : { WET_COAT: '' }), ...(glass ? { GLASS: '' } : {}), ...(kind === 'hard' && layers.length ? { HARD_TRI: '' } : {}), ...(kind === 'body' && look.dorsalFilm ? { DORSAL_FILM: '' } : {}) }, key: `${kind}-${layers.length}-${detail}-${breakup ? 1 : 0}-${glass ? 1 : 0}-${look.dorsalFilm ? 1 : 0}` }
 }
 
 function extend(mat, look, uniforms, kind) {
@@ -317,7 +324,7 @@ function extend(mat, look, uniforms, kind) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_COAT)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_COAT + FRAG_FILM)
       .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n' + FRAG_COAT_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)

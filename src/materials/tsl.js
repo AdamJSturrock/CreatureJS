@@ -98,7 +98,7 @@ function surfaceNodes(mat, look, u, kind) {
     const tx = texture(map, p.zy), ty = texture(map, p.xz.add(0.37)), tz = texture(map, p.xy.add(0.71))
     const ax = tx.xy.mul(2).sub(1), ay = ty.xy.mul(2).sub(1), az = tz.xy.mul(2).sub(1)
     const amt = float(layers[0].depth).mul(float(1).sub(relief.x)).mul(surface.z)
-    const grad = vec3(0, ax.y, ax.x).mul(tw.x).add(vec3(ay.x, 0, ay.y).mul(tw.y)).add(vec3(az.x, az.y, 0).mul(tw.z)).mul(amt.mul(-0.5))
+    const grad = vec3(0, ax.y, ax.x).mul(tw.x).add(vec3(ay.x, 0, ay.y).mul(tw.y)).add(vec3(az.x, az.y, 0).mul(tw.z)).mul(amt.mul(-1.5))
     const dHx = dot(grad, dFdx(pb)), dHy = dot(grad, dFdy(pb)), dp1 = dFdx(positionView), dp2 = dFdy(positionView)
     const R1 = cross(dp2, N0), R2 = cross(N0, dp1), det = dot(dp1, R1)
     dn = dn.add(normalize(det.abs().mul(N0).sub(det.sign().mul(dHx.mul(R1).add(dHy.mul(R2))))).sub(N0))
@@ -153,12 +153,15 @@ function surfaceNodes(mat, look, u, kind) {
     mat.clearcoatNormalNode = normal
   }
 
+  // Chitin: the thin film shows most where the skin faces up (the carapace), little on the limbs. Same in glsl.js.
+  if (kind === 'body' && look.dorsalFilm && mat.iridescence > 0) mat.iridescenceNode = float(mat.iridescence).mul(mix(float(0.15), float(1), smoothstep(-0.1, 0.6, normalize(varying(attribute('normal', 'vec3'))).y)))
+
   // Glow: steady, pulse or a wave running down the chains; the pose's glow channel takes over when it is driven.
   const mode = { steady: 0, pulse: 1, wave: 2 }[look.glow.mode] ?? 1, speed = look.glow.speed * Math.PI * 2
   let lvl = float(1)
-  if (mode === 2) lvl = sin(u.time.mul(speed).sub(chart.y.mul(3))).mul(0.5).add(0.5)
-  else if (mode === 1) lvl = sin(u.time.mul(speed).add(pb.y.mul(2))).mul(0.38).add(0.62)
-  lvl = mix(lvl, u.glow.mul(0.75).add(0.25), u.glowDriven)
+  if (mode === 2) lvl = sin(u.time.mul(speed).sub(chart.y.mul(3))).mul(0.4).add(0.6)
+  else if (mode === 1) lvl = sin(u.time.mul(speed).add(pb.y.mul(2))).mul(0.25).add(0.75)
+  lvl = mix(lvl, u.glow.mul(0.55).add(0.45), u.glowDriven)
   const pw = max(fwidth(xtra.x).mul(0.9), 0.004), pk = float(1).sub(smoothstep(pw.negate(), pw, xtra.x))
   const glow = vec3(...look.glow.color).mul(look.glow.strength).mul(lvl)
   const strength = kind === 'clear' ? 1.6 : kind === 'hard' ? look.body.translucency * 0.3 : look.body.translucency
