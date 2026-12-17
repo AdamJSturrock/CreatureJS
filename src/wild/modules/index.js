@@ -89,9 +89,11 @@ export function modulesFor(slot) {
   return [...MODULES.values()].filter(m => m.slot === slot).sort((a, b) => a.id < b.id ? -1 : 1)
 }
 
-const safeFit = (m, design) => {
+/** How well a module fits a design, 0 to 1. A fits() that throws counts as 0. */
+export function fitOf(m, design) {
   try { const v = +m.fits(design); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0 } catch { return 0 }
 }
+const safeFit = fitOf
 
 /**
  * Choose a module for a slot, weighted by how well each fits and by the seed.
