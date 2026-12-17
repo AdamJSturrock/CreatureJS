@@ -16,7 +16,7 @@
 // part for the next roll (Space), and a shelf offers parts grown in this animal's own style.
 
 import * as THREE from 'three/webgpu'
-import { apply, labelOf, shelf, dropCommand, jobOf, limbIndex, limbKeys, JOBS, chainParts, partLabel, explain } from '../src/editor/index.js'
+import { apply, labelOf, shelf, dropCommand, jobOf, limbIndex, limbKeys, JOBS, chainParts, partLabel, explain, remedy } from '../src/editor/index.js'
 import { wildGenome } from '../src/wild/design.js'
 import { show, commit, flash } from './main.js'
 import { holdStill } from './pick.js'
@@ -84,7 +84,10 @@ export class Handles {
       const c = this.app.creature, next = genome?.skin?.design
       if (reason !== 'edit' || !c || !next) { if (reason !== 'drag') this.watching = null; return }
       const prev = c.plan.info?.design
-      this.watching = JSON.stringify(prev) === JSON.stringify(next) ? null : { plan: c.plan, next: JSON.stringify(next), cmd: this.lastCmd ?? {} }
+      // an edit from the Edit panel comes without its command: an ornament it added is read from the design
+      const added = (next.ornaments ?? []).find(o => !(prev?.ornaments ?? []).some(p => p.kind === o.kind))
+      const cmd = this.lastCmd ?? (added ? { op: 'addOrnament', kind: added.kind } : {})
+      this.watching = JSON.stringify(prev) === JSON.stringify(next) ? null : { plan: c.plan, next: JSON.stringify(next), cmd }
       this.lastCmd = null
     })
   }
@@ -93,9 +96,23 @@ export class Handles {
     const w = this.watching, c = this.app.creature
     if (!w || !c || JSON.stringify(c.plan.info?.design) !== w.next) return
     this.watching = null
-    const why = explain(c.plan.info.design, w.plan, c.plan, w.cmd)
-    this.stuck = why && c.plan.info.design.modules?.some(u => u.slot === 'whole') ? 'whole' : null
-    if (why) flash(why, 5000)
+    const d = c.plan.info.design, why = explain(d, w.plan, c.plan, w.cmd)
+    this.stuck = why && d.modules?.some(u => u.slot === 'whole') ? 'whole' : null
+    if (!why) return
+    // an ornament with no room on the body: take off the heaviest dressing module, once, and say so
+    const fix = remedy(d, c.plan)
+    if (fix && w.cmd.op === 'addOrnament' && !w.retried) {
+      const r = apply(d, { op: 'swapModule', slot: fix.slot, id: null })
+      if (!r.error) {
+        const g = this.genomeOf(r.design)
+        this.watching = null
+        commit(g, labelOf(w.cmd, d))
+        show(g, { reason: 'edit' })
+        flash(`Took off the ${fix.id.replace(/-/g, ' ')} to make room for the ${w.cmd.kind}.`, 4000)
+        return
+      }
+    }
+    flash(why, 5000)
   }
 
   genomeOf(d) {

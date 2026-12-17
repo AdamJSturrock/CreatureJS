@@ -30,12 +30,38 @@ export function shapeSig(plan) {
  */
 export function explain(design, before, after, cmd = {}) {
   if (shapeSig(before) !== shapeSig(after)) return null
-  const dropped = (after.info?.shapes ?? []).filter(s => s.dropped)
-  const what = cmd.kind ?? (cmd.part ? partLabel(design, cmd.part) : 'that')
-  if (dropped.some(s => s.by === 'ornaments')) return `This body has no room for more ornaments; take one off to add ${what}`
+  const shapes = after.info?.shapes ?? [], dropped = shapes.filter(s => s.dropped)
+  const what = cmd.kind ?? (cmd.part ? partLabel(design, cmd.part) : null)
+  const fix = remedy(design, after)
+  const takeOff = fix ? `take off the ${fix.id.replace(/-/g, ' ')} to make room` : 'take an ornament off to make room'
+  if (dropped.some(s => s.by === 'ornaments')) return `No room on this body for its ornaments${what ? ` and ${what}` : ''}; ${takeOff}`
   const mod = dropped.find(s => s.by.startsWith('module:'))
-  if (mod) return `This body has no room for the ${mod.by.slice(7).replace(/-/g, ' ')}; take an ornament off first`
+  if (mod) return `No room on this body for the ${mod.by.slice(7).replace(/-/g, ' ')}; ${takeOff}`
   const whole = design.modules?.find(u => u.slot === 'whole')?.id
-  if (whole) return `The ${whole.replace(/-/g, ' ')} body shapes the ${what} itself; choose Free body to change it`
+  if (whole) return `The ${whole.replace(/-/g, ' ')} body shapes ${what ? `its ${what}` : 'that'} itself; choose Free body to change it`
   return 'Too small a change to see at this size; pull further'
+}
+
+// Slots whose modules dress a body rather than build it, most easily spared first.
+const SPARE = ['covering', 'organ', 'armour', 'crest', 'foot']
+
+/**
+ * When an edit found no room on the body, the module to take off to make room: the one in a
+ * dressing slot (covering, organ, armour, crest, foot) that spends the most added shapes.
+ * @param {object} design
+ * @param {object} plan  the plan grown with the edit
+ * @returns {{ op: 'swapModule', slot: string, id: string }|null} the command that takes it off (id is the module going)
+ */
+export function remedy(design, plan) {
+  const shapes = plan.info?.shapes ?? []
+  if (!shapes.some(s => s.dropped)) return null
+  let best = null
+  for (const s of shapes) {
+    if (!s.by.startsWith('module:') || s.dropped) continue
+    const u = design.modules?.find(x => 'module:' + x.id === s.by)
+    if (!u || !SPARE.includes(u.slot)) continue
+    const cost = s.masses + s.carves
+    if (!best || cost > best.cost) best = { cost, slot: u.slot, id: u.id }
+  }
+  return best && { op: 'swapModule', slot: best.slot, id: best.id }
 }

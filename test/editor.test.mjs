@@ -169,3 +169,46 @@ test('upright animals: legs, arms and lean are pulled from the body plan, and fo
   assert.equal(chainParts(plan0)[plan0.chains.findIndex(c => c.name === 'leg.R')], 'legs')
   assert.ok(apply(d, { op: 'setJob', part: 'arms', job: 'leg' }).error)
 })
+
+test('an edit that does not show says why, and a crowded body names what to take off (positive control on grown plans)', async () => {
+  const { explain, remedy, shapeSig } = await import('../src/editor/index.js')
+  const { MODULES, rollParams } = await import('../src/wild/modules/index.js')
+  const { Rng } = await import('../src/core/rng.js')
+  const d = quad(), crowd = JSON.parse(JSON.stringify(d))
+  // pack the body with dressing modules until its ornaments no longer fit
+  for (const [slot, id] of [['covering', 'giant-hide'], ['organ', 'drapes'], ['torso', 'massif'], ['head', 'heavy-brow']]) {
+    if (!MODULES.has(id)) continue
+    crowd.modules = (crowd.modules ?? []).filter(u => u.slot !== slot).concat({ slot, id, params: rollParams(MODULES.get(id), new Rng(1)) })
+  }
+  const base = plant(crowd), r = apply(crowd, { op: 'addOrnament', kind: 'crest' }), after = plant(r.design)
+  if (shapeSig(base) === shapeSig(after)) {
+    const why = explain(r.design, base, after, { op: 'addOrnament', kind: 'crest' })
+    assert.ok(why && !/Too small/.test(why), why)
+    const fix = remedy(r.design, after)
+    assert.ok(fix, 'names a module to take off')
+    const room = apply(r.design, { op: 'swapModule', slot: fix.slot, id: null })
+    assert.notEqual(shapeSig(plant(room.design)), shapeSig(base), 'with room made, the crest shows')
+  }
+  // a visible edit explains nothing
+  const legs = apply(d, { op: 'setLength', part: 'hind', by: 1.3 })
+  assert.equal(explain(legs.design, plant(d), plant(legs.design)), null)
+})
+
+test('wings, arms and legs on every kind of walker either grow or say what would', () => {
+  for (const plan of ['quadruped', 'biped', 'hexapod', 'octopod', 'centaur', 'segmented', 'flier', 'upright']) {
+    const d = firstWith(x => x.plan === plan, 900)
+    for (const job of ['wing', 'arm', 'leg']) {
+      const r = apply(d, { op: 'addLimbs', job })
+      if (r.error) { assert.ok(r.error.length < 140 && /;/.test(r.error), `${plan} ${job}: ${r.error}`); continue }
+      assert.ok(r.changed, `${plan} ${job}`)
+      if (job === 'wing') assert.ok(r.design.limbs.some(l => jobOf(l) === 'wing'), `${plan} has wings`)
+    }
+  }
+  // the lead's two: a six-legged arthropod and a four-legged runner both take wings
+  const six = firstWith(x => x.plan === 'hexapod' && x.modules.some(u => u.id === 'arthropod'), 900)
+  const wings = apply(six, { op: 'addLimbs', at: 0.8, job: 'wing' })
+  assert.ok(!wings.error && wings.design.modules.some(u => ['four-wing', 'skin-wing'].includes(u.id)), wings.error)
+  const runner = quad(), w2 = apply(runner, { op: 'addLimbs', at: 0.8, job: 'wing' })
+  assert.ok(!w2.error && w2.design.limbs.some(l => l.at === 'fore' && jobOf(l) === 'wing'), w2.error)
+  assert.notEqual(plant(w2.design).chains.length, plant(runner).chains.length)
+})

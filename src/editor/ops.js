@@ -183,7 +183,10 @@ function upright(d, cmd, notes) {
     return p
   }
   if (cmd.op === 'bendJoint' && (p === 'body' || p === 'legs')) { const was = B.lean; B.lean = bend(cmd, B.lean, 0, 0.4); notes.push(B.lean > was ? 'It leans further forward over its hips.' : 'It stands more upright.'); return p }
-  if (cmd.op === 'addLimbs') { if (B.arms2) no('It already has four arms'); B.arms2 = true; notes.push('A second pair of arms under the first: two to walk, four to work.'); return 'arms2' }
+  if (cmd.op === 'addLimbs' && (cmd.job ?? 'leg') === 'wing') no('An upright animal keeps its hands free; press New animal for a flier')
+  if (cmd.op === 'addLimbs' && (cmd.job ?? 'leg') === 'leg') no('An upright animal walks on two legs; add a pair of arms for four to work with')
+  if (cmd.op === 'addLimbs' && cmd.job !== 'arm') no('An upright animal grows only arms; add a pair of arms')
+  if (cmd.op === 'addLimbs') { if (B.arms2) no('It already has four arms; drag a hand to make them longer'); B.arms2 = true; notes.push('A second pair of arms under the first: two to walk, four to work.'); return 'arms2' }
   if (cmd.op === 'removeLimbs' && p === 'arms2') { B.arms2 = false; notes.push('Back to one pair of arms.'); return 'arms' }
   if ((cmd.op === 'setJob' || cmd.op === 'moveLimb' || cmd.op === 'removeLimbs') && (UPRIGHT[p] || p === 'legs')) no('An upright animal stands on its legs and works with its arms; roll a new body to change that')
   return undefined
@@ -682,7 +685,7 @@ function addWings(d, notes) {
 // A pair of arms: the chest of a four-legged walker rises into a centaur's; a six- or eight-legged
 // one lifts its front pair; a two-legged one grows arms at the shoulders.
 function addArms(d, notes) {
-  if (d.plan === 'upright') return upright(d, { op: 'addLimbs' }, notes)
+  if (d.plan === 'upright') return upright(d, { op: 'addLimbs', job: 'arm' }, notes)
   const W = whole(d), fore = d.limbs.find(l => l.at === 'fore')
   if (W && FLIES.has(W)) no('A flier\'s hands are its wings; set the wings\' job to arm to get hands back')
   if (d.limbs.some(l => l.at === 'arms')) no('It already has a pair of arms on its chest; drag a hand to make them longer')
