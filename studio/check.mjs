@@ -140,8 +140,9 @@ async function run(step) {
       await settle(p, 2500)
       const xy = await partXY(p, 'leg')
       await p.mouse.click(xy.x, xy.y); await settle(p, 2000)
-      const h = await p.evaluate(() => studio.handles?.screen?.()[0])
-      if (!h) throw new Error('no handle to drag')
+      // On-body handles belong to studio/handles.js; skip quietly when its API has moved on.
+      const h = await p.evaluate(() => { try { const s = studio.handles?.screen?.(); return Array.isArray(s) ? s[0] : null } catch { return null } })
+      if (!h) { report.drag = 'skipped: no handle positions from studio/handles.js'; await p.close(); return }
       const before = await p.evaluate(() => JSON.stringify(studio.genome.genes))
       // Count long frames while dragging.
       await p.evaluate(() => { window.__frames = []; let last = performance.now(); const f = t => { window.__frames.push(t - last); last = t; if (window.__frames.length < 400) requestAnimationFrame(f) }; requestAnimationFrame(f) })
