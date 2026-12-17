@@ -5,7 +5,7 @@
 // stage, so no strand is ever stored between frames. One coat buffer serves every animal that
 // shares a body; one indirect draw covers all of them.
 
-import { StorageBufferAttribute, IndirectStorageBufferAttribute, Mesh, Group, Vector3, Vector4, Matrix4, Frustum } from 'three/webgpu'
+import { StorageBufferAttribute, IndirectStorageBufferAttribute, Mesh, Group, Vector3, Vector4, Matrix4, Frustum, Sphere } from 'three/webgpu'
 import {
   Fn, If, Return, uint, int, float, vec3, vec4, storage, uniform, uniformArray, instanceIndex, atomicAdd, atomicStore, atomicLoad,
   select, min, max, clamp, sin, cos, normalize, cross, dot, smoothstep, abs, floor, length
@@ -230,11 +230,35 @@ class CoatSet {
     u.camera.value.copy(cam)
     u.time.value = ctx.time
     u.wind.value.copy(ctx.wind)
+    const forced = ctx.share !== null && ctx.share !== undefined
+    // one work entry: a patch of one animal at one level of detail
+    const put = (it, pi, lod) => {
+      const p = P[pi], share = forced ? ctx.share : lod.share
+      if (share <= 0 || (!forced && lod.strands <= 0 && lod.fins <= 0) || ne >= this.maxEntries) return
+      const full = 1 << p.bits, want = Math.min(full, share * full), n = Math.min(full, Math.ceil(want)), o = ne * 12
+      if (n <= 0) return
+      work[o] = threads; work[o + 1] = it.index; work[o + 2] = pi; work[o + 3] = forced ? 1 : lod.strands
+      work[o + 4] = want; work[o + 5] = Math.min(forced ? 1 / Math.max(share, 1e-6) : lod.widthScale, 64)
+      work[o + 6] = forced ? Math.max(3, Math.round(opt.points * Math.sqrt(share))) : lod.points; work[o + 7] = 1 / Math.max(share, 1e-6)
+      work[o + 8] = forced ? 0 : lod.fins
+      threads += n; ne++
+    }
+    const lodOpt = { spacing: opt.spacing, budget: ctx.scale, points: opt.points }
     for (const it of this.instances) {
       const c = it.creature, bm = c.skeleton.boneMatrices
       dyn.set(bm.subarray(0, J * 16), it.index * J * 16)
-      dyn.set([it.sway.x, it.sway.y, it.sway.z, 0], (this.oInst + it.index) * 4)
+      const si = (this.oInst + it.index) * 4
+      dyn[si] = it.sway.x; dyn[si + 1] = it.sway.y; dyn[si + 2] = it.sway.z
       if (c.visible === false || !c.parent) continue
+      // the whole animal first: off screen, or small enough that one level of detail serves every patch
+      _s.copy(c.mesh.boundingSphere).applyMatrix4(c.mesh.matrixWorld)
+      if (!F.intersectsSphere(_s)) continue
+      const far = _s.radius / Math.max(_s.center.distanceTo(cam), 1e-6) < 0.12
+      if (far) {
+        const lod = coatLod(coat, ctx.K / Math.max(_s.center.distanceTo(cam), 1e-3), lodOpt)
+        for (let pi = 0; pi < P.length; pi++) put(it, pi, lod)
+        continue
+      }
       for (let pi = 0; pi < P.length; pi++) {
         const p = P[pi], o = p.bone * 16
         // the patch's centre and cone, moved by its main bone
@@ -253,21 +277,12 @@ class CoatSet {
         // the whole cone faces away and the camera is not inside the patch: hidden behind the body
         const sinSpread = Math.sqrt(Math.max(0, 1 - p.cos * p.cos)), facing = (ax * dx + ay * dy + az * dz) / Math.max(dist, 1e-6)
         if (p.cos > -0.2 && dist > rad && facing < -sinSpread - 0.35) continue
-        const lod = coatLod(coat, ctx.K / Math.max(dist - rad * 0.5, 1e-3), { spacing: opt.spacing, budget: ctx.scale, points: opt.points })
-        const forced = ctx.share !== null && ctx.share !== undefined, share = forced ? ctx.share : lod.share
-        if (share <= 0 || (!forced && lod.strands <= 0 && lod.fins <= 0)) continue
-        const full = 1 << p.bits, want = Math.min(full, share * full), n = Math.min(full, Math.ceil(want))
-        if (n <= 0 || ne >= this.maxEntries) continue
-        const widthScale = forced ? 1 / Math.max(share, 1e-6) : lod.widthScale
-        const pts = forced ? Math.max(3, Math.round(opt.points * Math.sqrt(share))) : lod.points
-        const ws = forced ? 1 : lod.strands, wf = forced ? 0 : lod.fins
-        work.set([threads, it.index, pi, ws, want, Math.min(widthScale, 64), pts, 1 / Math.max(share, 1e-6), wf, 0, 0, 0], ne * 12)
-        threads += n; ne++
+        put(it, pi, coatLod(coat, ctx.K / Math.max(dist - rad * 0.5, 1e-3), lodOpt))
       }
     }
     this.mesh.visible = threads > 0
     u.threads.value = threads; u.entries.value = Math.max(1, ne)
-    buf.dyn.clearUpdateRanges?.(); buf.dyn.addUpdateRange?.(0, this.oInst * 4); buf.dyn.addUpdateRange?.(this.oInst * 4, this.instances.length * 4 + 4); buf.dyn.needsUpdate = true
+    buf.dyn.clearUpdateRanges?.(); buf.dyn.addUpdateRange?.(0, this.instances.length * J * 16); buf.dyn.addUpdateRange?.(this.oInst * 4, this.instances.length * 4); buf.dyn.needsUpdate = true
     buf.work.clearUpdateRanges?.(); buf.work.addUpdateRange?.(0, Math.max(12, ne * 12)); buf.work.needsUpdate = true
     if (threads > 0) {
       const r = ctx.renderer
@@ -283,7 +298,7 @@ class CoatSet {
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 
-const _m = new Matrix4(), _f = new Frustum(), _v = new Vector3(), _c = new Vector3()
+const _m = new Matrix4(), _f = new Frustum(), _v = new Vector3(), _c = new Vector3(), _s = new Sphere()
 
 // A real coat replaces the body's tuft cards: they are the last triangles of the body's draw group,
 // after the flesh, so the group simply ends before them. showCards puts them back.
@@ -325,6 +340,7 @@ export class Fur {
    * @param {number} [options.spacing]      pixels between visible roots (default 1.4)
    * @param {boolean} [options.shadows]     strands cast shadows (default true)
    * @param {number} [options.tufts]        tufts per coat on WebGL2 (default 24000)
+   * @param {object} [options.cost]         { thread, point } milliseconds, the budget's cost model when no time is measured
    * @param {boolean} [options.cards]       keep the body's own tuft cards under the coat (default false)
    */
   constructor(renderer, options = {}) {
@@ -338,6 +354,9 @@ export class Fur {
     this.uniforms = { pxScale: uniform(1000), wet: uniform(0), gloss: uniform(0.07), sheen: uniform(0.18), rim: uniform(0.9) }
     this.wind = new Vector3()
     this.time = 0
+    this._tick = 0
+    /** Milliseconds per kernel thread and per strand point drawn, for the budget's cost model. */
+    this.cost = { thread: 0.6e-6, point: 0.5e-6, ...options.cost }
     this.stats = { strands: 0, threads: 0, entries: 0, coats: 0, animals: 0, scale: 1 }
     /** Forced strand share for every animal (0..1), or null for automatic. For comparisons and tests. */
     this.share = null
@@ -405,7 +424,13 @@ export class Fur {
     _f.setFromProjectionMatrix(_m, camera.coordinateSystem)
     const cam = camera.getWorldPosition(_c)
     // the time budget: measured when the host gives it, else modelled from last frame's work
-    const est = this.stats.strands * this.options.points * 1.1e-6 + this.stats.threads * 0.9e-6
+    const est = this.cost.thread * this.stats.threads + this.cost.point * this.stats.strands * this.options.points
+    // now and then, read back how many strands the GPU really drew
+    if (this.compute && ++this._tick % 15 === 0) for (const set of this.sets.values()) {
+      if (set.reading || !set.buf) continue
+      set.reading = true
+      r.getArrayBufferAsync(set.buf.args).then(a => { set.seen = new Uint32Array(a)[1]; set.reading = false }, () => { set.reading = false })
+    }
     const scale = this.share !== null ? 1 : this.budget.update(measured ?? est)
     const ctx = { cam, K, scale, share: this.share, frustum: _f, time: this.time, wind: this.wind, renderer: r }
     let strands = 0, threads = 0, entries = 0, animals = 0
@@ -415,7 +440,7 @@ export class Fur {
       for (const it of set.instances) this._follow(it, dt)
       const out = set.frame(ctx)
       threads += out.threads; entries += out.entries; animals += n
-      strands += set.drawn
+      strands += set.seen ?? set.drawn
     }
     this.stats = { strands, threads, entries, coats: this.sets.size, animals, scale, path: this.compute ? 'webgpu' : 'webgl2' }
   }
