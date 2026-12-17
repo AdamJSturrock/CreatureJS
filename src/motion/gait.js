@@ -137,8 +137,8 @@ export function soleOf(plan, l) {
 export function soleOfMesh(mesh, plan, l) {
   // only flesh and parts that move with this leg's lower bones, near its tip
   const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = Math.max(l.radius * 3, l.length * 0.25)
-  const own = new Set(l.joints.slice(-3))
-  for (const c of plan.chains) if (c.parent === l.chain.id) for (const j of c.joints) own.add(j)
+  const own = new Set(l.joints.slice(-3)), ids = new Set([l.chain.id])
+  for (const c of plan.chains) if (ids.has(c.parent)) { ids.add(c.id); for (const j of c.joints) own.add(j) }
   let low = Infinity
   for (let v = 0; v < mesh.count; v++) {
     if (!own.has(mesh.skinIndex[v * 4])) continue

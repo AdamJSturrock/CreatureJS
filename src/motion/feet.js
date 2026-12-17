@@ -288,7 +288,8 @@ export function createFeet(m) {
   const g = m.layer('gait')
   if (!g?.footing) return null
   const { legs } = g.analysis, solved = m.solved ??= new Set()
-  for (const l of legs) for (const j of l.joints) solved.add(j)
+  // legs and their toes are posed here; the limits layer after must not move a planted toe
+  for (const l of legs) { for (const j of l.joints) solved.add(j); for (const c of descend(m.plan, l.chain.id)) for (const j of c.joints) solved.add(j) }
   const above = m.pose.path(...legs.map(l => m.plan.joints[l.joints[0]].parent))
   // the body the legs hang from is limited before the legs are solved, so nothing moves a hip afterwards
   const early = limitsFor(m.plan, above)
@@ -321,6 +322,10 @@ export function createFeet(m) {
     if (L) for (const { k, off } of carried[i]) { const w = qRotate(segmentQ(L, k), off), p = pts[k]; s += Math.max(0, -clear(f, [p[0] + w[0], p[1] + w[1], p[2] + w[2]])) }
     return s
   }
+  // with the built body, each leg keeps the few vertices of its lower bones that sit lowest in bind; after
+  // each solve the foot is moved so the lowest of them just meets the ground, whatever the pose did to it
+  const plan = m.plan, soles = m.mesh ? legs.map(l => soleProbes(m.mesh, plan, l)) : null
+  const legPath = legs.map(l => m.pose.path(...l.joints, ...descend(plan, l.chain.id).flatMap(c => c.joints)))
   return {
     name: 'feet', slack: true,
     update(dt) {
@@ -331,7 +336,9 @@ export function createFeet(m) {
         const l = legs[i], f = feet[i], loose = 1 - (1 - slack) * (1 - clamp(f.free))
         if (loose >= 1) continue
         const before = loose > 1e-3 ? l.joints.map(j => pose.get(j)) : null
-        const W = l.foot ? footRotation(f) : null, target = l.foot ? ankleFor(l, f, W) : f.pos
+        const W = l.foot ? footRotation(f) : null, n = f.normal, sole = f.sole ?? 0
+        let target = l.foot ? ankleFor(l, f, W) : f.pos
+        if (sole) target = [target[0] + n[0] * sole, target[1] + n[1] * sole, target[2] + n[2] * sole]
         // a leg with no foot bone still sets its tip flat on the ground, so pads, nails and spikes meet it
         // a swinging hip keeps inside its range, until the last of the swing, when the foot must reach its spot
         const opts = { end: W ?? (f.stance ? f.base : undefined), cone: f.stance || f.t > 0.8 ? undefined : l.hipMax * 0.85, swivel: f.swivel }
@@ -359,7 +366,41 @@ export function createFeet(m) {
         opts.swivel = f.swivel
         solveLimb(pose, l.ik, target, opts)
         if (before) l.joints.forEach((j, k) => pose.set(j, qSlerp(pose.get(j), before[k], loose)))
+        // a planted foot meets the ground with its own lowest flesh: measure, and ease the gap shut
+        if (soles && f.stance && soles[i].length) {
+          pose.fkList(legPath[i])
+          let low = Infinity
+          for (const { j, off } of soles[i]) {
+            const q = pose.worldP(j), w = qRotate(pose.worldQ(j), off), p = [q[0] + w[0], q[1] + w[1], q[2] + w[2]]
+            const g = surfaceAt(m, p, upOf(m), l.length * 0.5)
+            low = Math.min(low, dot([p[0] - g.point[0], p[1] - g.point[1], p[2] - g.point[2]], g.normal))
+          }
+          if (Number.isFinite(low)) f.sole = clamp(sole - low * (dt > 0 ? Math.min(1, dt * 20) : 1), -l.length * 0.3, l.length * 0.3)
+        }
       }
     }
   }
+}
+
+/** The lowest few vertices of a leg's lower bones and toes in bind, each as an offset from its own joint. */
+export function soleProbes(mesh, plan, l, count = 6) {
+  const own = new Set(l.joints.slice(-3))
+  for (const c of descend(plan, l.chain.id)) for (const j of c.joints) own.add(j)
+  const P = mesh.position, tip = plan.joints[l.contact.joint].pos, r = Math.max(l.radius * 3, l.length * 0.25), found = []
+  for (let v = 0; v < mesh.count; v++) {
+    const j = mesh.skinIndex[v * 4]
+    if (!own.has(j) || mesh.skinWeight[v * 4] < 0.6) continue
+    const x = P[v * 3] - tip[0], z = P[v * 3 + 2] - tip[2]
+    if (x * x + z * z > r * r) continue
+    found.push({ y: P[v * 3 + 1], j, v })
+  }
+  found.sort((a, b) => a.y - b.y)
+  return found.slice(0, count).map(({ j, v }) => { const o = plan.joints[j].pos; return { j, off: [P[v * 3] - o[0], P[v * 3 + 1] - o[1], P[v * 3 + 2] - o[2]] } })
+}
+
+/** Every chain that hangs, at any depth, from chain `id`. */
+export function descend(plan, id) {
+  const out = [], ids = new Set([id])
+  for (const c of plan.chains) if (ids.has(c.parent)) { ids.add(c.id); out.push(c) }
+  return out
 }
