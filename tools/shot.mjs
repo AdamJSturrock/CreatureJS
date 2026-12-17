@@ -30,7 +30,7 @@ const cfg = {
 cfg.columns = +(args.columns ?? Math.min(3, cfg.seeds.length > 1 ? cfg.seeds.length : cfg.views.length))
 // --crowd 30: that many creatures of the clade (or of every clade with --clade all) walking in view, timed over 120 frames.
 cfg.crowd = args.crowd ? +args.crowd : 0
-// Debugging switches: --nopost renders without bloom, --nodraws skips the draw call count.
+// --nopost leaves bloom out; --nodraws skips the draw call count.
 cfg.post = !args.nopost; cfg.countDraws = !args.nodraws
 const out = args.out ?? 'shot.png'
 
@@ -160,28 +160,9 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
   contact.renderOrder = -1
   scene.add(contact)
 
-  // Bloom for glow above 1.0.
+  // Bloom is added to each finished tile (see bloom2d), the same way on every renderer.
   const cam = new THREE.PerspectiveCamera(30, tw / th, 0.01, 2000)
-  let present = () => renderer.render(scene, cam)
-  if (!cfg.post) {
-    // no bloom
-  } else if (gpu) {
-    const { pass } = await import('three/tsl')
-    const { bloom } = await import('three/addons/tsl/display/BloomNode.js')
-    const Pipeline = W.RenderPipeline ?? W.PostProcessing, pipe = new Pipeline(renderer), sp = pass(scene, cam), col = sp.getTextureNode('output')
-    pipe.outputNode = col.add(bloom(col, L.bloom[0], L.bloom[1], L.bloom[2]))
-    present = () => pipe.render()
-  } else {
-    const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js')
-    const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js')
-    const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js')
-    const { OutputPass } = await import('three/addons/postprocessing/OutputPass.js')
-    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(tw, th, { type: THREE.HalfFloatType, samples: 4 }))
-    composer.addPass(new RenderPass(scene, cam))
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(tw, th), L.bloom[0], L.bloom[1], L.bloom[2]))
-    composer.addPass(new OutputPass())
-    present = () => composer.render()
-  }
+  const present = () => renderer.render(scene, cam)
 
   const sheet = document.createElement('canvas'), cols = cfg.columns
   const items = []
@@ -264,6 +245,7 @@ async function shoot(THREE, RoomEnvironment, X, cfg) {
     present()
     ctx.drawImage(renderer.domElement, ox, oy)
     const img = ctx.getImageData(ox, oy, tw, th).data
+    if (cfg.post) bloom2d(ctx, ox, oy, tw, th, L.bloom)
     let diff = 0
     for (let i = 0; i < img.length; i += 4) if (Math.abs(img[i] - plate[i]) + Math.abs(img[i + 1] - plate[i + 1]) + Math.abs(img[i + 2] - plate[i + 2]) > 18) diff++
     tiles.push({ index: n, label: it.view + ' seed ' + it.seed, coverage: diff / (tw * th) })
@@ -327,6 +309,26 @@ async function crowd(THREE, RoomEnvironment, X, cfg) {
   const backend = gpu ? (renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2 (WebGPURenderer)') : 'webgl'
   const stats = [{ crowd: herd.length, quality: cfg.quality, backend, buildMs: Math.round(buildMs), compileMs: Math.round(compileMs), frameMs: +frameMs.toFixed(2), updateMsPerCreature: +(update / frames / herd.length).toFixed(3), drawCallsPerFrame: draws, trianglesPerFrame: tris }]
   return { png: sheet.toDataURL('image/png'), width: tw, height: th, backend, stats, tiles: [{ index: 0, label: 'crowd', coverage: 1 }] }
+}
+
+// Bloom on a finished tile: keep only what is near white (glow above 1.0 lands there after tone mapping),
+// blur it twice at two radii and add it back with a screen blend.
+function bloom2d(ctx, ox, oy, w, h, [strength, radius]) {
+  const keep = document.createElement('canvas'), soft = document.createElement('canvas')
+  keep.width = soft.width = w; keep.height = soft.height = h
+  const k = keep.getContext('2d'), s = soft.getContext('2d')
+  k.filter = 'brightness(0.62) contrast(9)'
+  k.drawImage(ctx.canvas, ox, oy, w, h, 0, 0, w, h)
+  s.filter = 'blur(' + Math.round(h * 0.012 * (0.5 + radius)) + 'px)'
+  s.drawImage(keep, 0, 0)
+  s.filter = 'blur(' + Math.round(h * 0.04 * (0.5 + radius)) + 'px)'
+  s.globalAlpha = 0.7
+  s.drawImage(keep, 0, 0)
+  ctx.save()
+  ctx.globalCompositeOperation = 'screen'
+  ctx.globalAlpha = Math.min(1, strength)
+  ctx.drawImage(soft, ox, oy)
+  ctx.restore()
 }
 
 function posed(c, pose) {
