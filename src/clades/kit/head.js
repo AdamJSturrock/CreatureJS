@@ -110,7 +110,7 @@ const FAMILIES = {
     skull: [[0.04, 0, 0.2, 1, 0.95], [0.07, 0.25, 0.26, 1.1, 0.92], [0.06, 0.55, 0.26, 1.1, 0.9], [0.02, 0.78, 0.22, 1.05, 0.85], [-0.04, 0.9, 0.15, 0.95, 0.8]],
     square: 0.18, pitch: 0.35,
     jaw: null,
-    eye: { z: 0.52, theta: 1.1, gaze: [0.92, 0.25, 0.3], radius: 0.14, depth: 0.72 },
+    eye: { z: 0.52, theta: 1.1, gaze: [0.92, 0.25, 0.3], radius: 0.12, depth: 0.62 },
     gape: 0, brow: 0, cheek: 0, temple: 0, masseter: 0, crest: 0, muzzle: 'clypeus', nostril: null, ear: null
   },
   turret: {
@@ -160,6 +160,26 @@ const BY_SIZE = {
   ]
 }
 
+// Hunters: short-faced weasel and cat heads with big forward eyes when small, the wolf-like wedge in
+// the middle, deep heavy-jawed heads with small eyes and big jaw muscles when big.
+BY_SIZE.predator = [
+  [0.3, {
+    skull: [[0.07, 0, 0.22, 1.05, 1.0], [0.11, 0.28, 0.25, 1.12, 0.95], [0.07, 0.55, 0.19, 1.0, 0.92], [0.025, 0.8, 0.13, 0.9, 0.9], [0.005, 0.95, 0.1, 0.9, 0.88]],
+    square: 0.45, jawSquare: 0.45, pitch: 0.18,
+    jaw: [[-0.08, 0.25, 0.1, 1.4, 1.0], [0, 0.6, 0.075, 1.0, 0.85], [0, 0.92, 0.06, 0.9, 0.8]],
+    eye: { z: 0.56, theta: 0.68, gaze: [0.34, 0.04, 0.94], radius: 0.068, depth: 0.42 },
+    gape: 0.55, brow: 0.8, cheek: 1, temple: 0.6, masseter: 1.1, crest: 0.2, muzzle: 'planes', nostril: { z: 0.97, theta: 0.5 }, ear: { z: 0.2, theta: 1.3 }
+  }],
+  [1.5, FAMILIES.predator],
+  [8, {
+    skull: [[0.08, -0.02, 0.19, 1.1, 1.05], [0.11, 0.25, 0.21, 1.25, 1.05], [0.09, 0.52, 0.18, 1.1, 1.0], [0.055, 0.76, 0.15, 0.95, 1.0], [0.035, 0.92, 0.13, 0.9, 0.98]],
+    square: 0.6, jawSquare: 0.6, pitch: 0.18,
+    jaw: [[-0.12, 0.16, 0.12, 1.45, 1.25], [0, 0.55, 0.1, 1.05, 1.0], [0, 0.9, 0.085, 0.95, 0.92]],
+    eye: { z: 0.47, theta: 0.78, gaze: [0.45, 0.04, 0.89], radius: 0.036, depth: 0.5 },
+    gape: 0.66, brow: 1.4, cheek: 1.3, temple: 1.1, masseter: 1.5, crest: 0.8, muzzle: 'planes', nostril: { z: 0.97, theta: 0.55 }, ear: { z: 0.12, theta: 1.35 }
+  }]
+]
+
 // The battering dome is a grazer's face under a bony boss and a heavier brow.
 BY_SIZE.dome = BY_SIZE.grazer.map(([size, f]) => [size, { ...f, boss: true, brow: f.brow * 1.6 + 0.4, eye: { ...f.eye, radius: f.eye.radius * 0.85, depth: 0.5 }, pitch: f.pitch * 0.8 }])
 
@@ -167,6 +187,22 @@ const mixVal = (a, b, t) => typeof a === 'number' && typeof b === 'number' ? ler
   : Array.isArray(a) && Array.isArray(b) && a.length === b.length ? a.map((v, i) => mixVal(v, b[i], t))
   : a && b && typeof a === 'object' && typeof b === 'object' ? Object.fromEntries(Object.keys(t < 0.5 ? a : b).map(k => [k, k in a && k in b ? mixVal(a[k], b[k], t) : (t < 0.5 ? a : b)[k]]))
   : t < 0.5 ? a : b
+
+/**
+ * Small seeded differences in a profile, so two animals of one family and size are not twins:
+ * skull thickness and depth, snout taper, eye place and size, brow, cheek and gape.
+ */
+function vary(F, rng) {
+  if (!rng) return F
+  const r = rng.fork('shape'), k = a => 1 + r.bell() * a
+  const thick = k(0.05), deep = k(0.06), taper = k(0.08)
+  const skull = F.skull.map(([y, z, rad, w, h], i) => [y, z, rad * thick * (i === F.skull.length - 1 ? taper : 1), w * k(0.025), h * deep])
+  return {
+    ...F, skull, pitch: F.pitch + r.bell() * 0.05,
+    eye: { ...F.eye, z: F.eye.z + r.bell() * 0.02, theta: F.eye.theta + r.bell() * 0.04, radius: F.eye.radius * k(0.08) },
+    brow: F.brow * k(0.2), cheek: F.cheek * k(0.15), masseter: F.masseter * k(0.12), gape: clamp(F.gape * k(0.06), 0, 0.95)
+  }
+}
 
 /** A family's profile for an animal of this size (metres). */
 function familyAt(family, size) {
@@ -246,7 +282,7 @@ export function head(b, spec) {
   const family = ALIASES[spec.family] ?? spec.family ?? 'predator'
   // body size: given, or read back from the allometry (lag grows as size ** 0.45 from 1.5 m)
   const size = spec.size ?? (spec.allo?.lag ? 1.5 * spec.allo.lag ** (1 / 0.45) : 2)
-  const F = FAMILIES[family] && familyAt(family, size)
+  const F = FAMILIES[family] && vary(familyAt(family, size), spec.rng)
   if (!F) throw new RangeError(`Unknown head family "${spec.family}". Known: ${FAMILY_NAMES.join(', ')}`)
   const def = DEFAULTS[family], L = spec.length ?? 0.3, W = spec.width ?? 1, M = spec.muzzle ?? 1, H = spec.depth ?? 1
   const fr = headFrame(spec.on, { at: spec.at ?? 1, length: L, pitch: spec.pitch ?? F.pitch, origin: spec.origin })
@@ -254,7 +290,7 @@ export function head(b, spec) {
   const zs = z => z <= 0.45 ? z : 0.45 + (z - 0.45) * M
   const P = (x, y, z) => fr.P(x * W, y * H, zs(z)), V = (x, y, z) => fr.V(x * W, y * H, z)
   const temper = temperOf(spec.temper ?? def.temper), diet = spec.diet ?? def.diet, jawKind = spec.jaw ?? (F.jaw ? def.jaw : 'mandibles')
-  const c = { b, F, P, V, fr, L, W, M, H, temper, diet, rng: spec.rng, allo: spec.allo ?? { eye: 1 }, open: spec.open ?? 12 * D, family, spec }
+  const c = { b, F, P, V, fr, L, W, M, H, size, temper, diet, rng: spec.rng, allo: spec.allo ?? { eye: 1 }, open: spec.open ?? 12 * D, family, spec }
 
   const head = b.chain({ name: spec.name ?? 'head', role: 'head', on: spec.on, at: spec.at ?? 1, joints: 1, points: F.skull.map(([y, z]) => P(0, y, z)),
     radius: F.skull.map(s => s[2] * L), width: F.skull.map(s => s[3] * W / H), height: F.skull.map(s => s[4]), square: F.square, blend: spec.blend ?? 0.12 * L })
@@ -345,12 +381,19 @@ function muzzle(c) {
 
 function casque(c) {
   const { b, L, head } = c
-  b.mass({ on: head, shape: 'capsule', at: c.surf(0.1, 0, 0.95), to: c.surf(0.6, 0, 0.95), r: [0.05 * L, 0.025 * L], blend: 0.05 * L })
-  b.part('casque', { on: head, from: c.tAt(0.08), to: c.tAt(0.68), height: (c.spec.casque ?? 0.32) * L, peak: 0.35, lean: 0.5, crest: 0.2 })
+  // a hornbill's casque: low, over the root of the bill and in front of the eyes, never a helmet over them
+  b.mass({ on: head, shape: 'capsule', at: c.surf(0.25, 0, 0.95), to: c.surf(0.62, 0, 0.95), r: [0.045 * L, 0.025 * L], blend: 0.05 * L })
+  b.part('casque', { on: head, from: c.tAt(Math.max(0.3, c.F.eye.z + 0.02)), to: c.tAt(0.72), height: (c.spec.casque ?? 0.17) * L, peak: 0.55, lean: 0.15, crest: 0.15 })
 }
 
 function hood(c, eyes) {
-  const { b, head } = c
+  const { b, head, L } = c
+  // the mantle: rows of papillae over the dome and soft folds round its base, so it is skin, not a ball
+  for (let row = 0; row < 3; row++) {
+    const y = 0.42 - row * 0.1, z0 = 0.15 + row * 0.04, z1 = 0.78 - row * 0.06
+    tubercles({ ...c, P: c.fr.P }, { from: [0.06 + row * 0.12, y, z0], to: [0.05 + row * 0.1, y - 0.04, z1], count: 6 - row, size: 0.028 - row * 0.004, rng: c.rng })
+  }
+  faceFolds({ ...c, P: c.fr.P }, { ring: { chain: head, from: 0.15, to: 0.35, count: 3, depth: 0.012 } })
   // A heavy shelf round the dome, overhanging the eyes like a helmet rim.
   for (const e of eyes) {
     const R = e.radius, up = c.V(0, 1, 0), out = c.V(e.side, 0, 0), f = mad(e.at, e.dir, R * 0.6)
@@ -800,7 +843,7 @@ function petal(c) {
 
 function eyePlan(c, opts, def) {
   const { F } = c, kind = opts.kind ?? def.eyes ?? 'camera', pairs = clamp(Math.round(opts.pairs ?? 1), 1, 4)
-  const size = (opts.size ?? 1) * (c.allo.eye ?? 1) ** 0.5 * (c.spec.size ? eyeSize(F.eye.radius, c.spec.size) / F.eye.radius : 1), pupil = opts.pupil ?? def.pupil, out = []
+  const size = (opts.size ?? 1) * (c.allo.eye ?? 1) ** 0.5 * eyeSize(F.eye.radius, c.size) / F.eye.radius, pupil = opts.pupil ?? def.pupil, out = []
   if (kind === 'compound') {
     c.b.pair(s => out.push(compoundEye(c, s, F.eye, size)))
     if (opts.ocelli !== 0) ocelli(c, opts.ocelli ?? 3, size)
@@ -914,8 +957,14 @@ function placeEye(c, s, suffix, C, gaze, R, pupil, lids) {
 
 function compoundEye(c, s, E, size) {
   const { b, L, head } = c, R = E.radius * size * L
-  const C = mad(c.surf(E.z, s * E.theta, 1), c.normal(E.z, s * E.theta), -R * E.depth), dir = c.V(s * E.gaze[0], E.gaze[1], E.gaze[2])
-  b.carve({ on: head, at: C, r: R * 1.02, region: 'socket', blend: 0.06 * R })
+  const C = mad(c.surf(E.z, s * E.theta, 1), c.normal(E.z, s * E.theta), -R * Math.max(E.depth, 0.3)), dir = c.V(s * E.gaze[0], E.gaze[1], E.gaze[2])
+  b.carve({ on: head, at: C, r: R * 0.97, region: 'socket', blend: 0.05 * R })
+  // the ocular rim: a hard ring of cuticle round the eye, so it sits in the head and not on it
+  const x = norm(cross(perp([0, 1, 0], dir), dir)), up = cross(dir, x)
+  for (let k = 0; k < 6; k++) {
+    const a0 = k / 6 * TAU, a1 = (k + 1) / 6 * TAU, ring = a => mad(mad(mad(C, x, Math.cos(a) * R * 1.02), up, Math.sin(a) * R * 1.02), dir, R * 0.12)
+    b.mass({ on: head, shape: 'capsule', at: ring(a0), to: ring(a1), r: R * 0.09, blend: R * 0.12 })
+  }
   const eye = b.chain({ name: 'eye' + (s > 0 ? '.L' : '.R'), role: 'eye', build: 'bones', on: head, at: 0.5, points: [C, mad(C, dir, R)], limits: [{ max: 0 }] })
   const part = b.part('eye', { on: head, at: C, dir, radius: R, joint: eye.base, side: s, form: 'compound', pupil: 'facets', iris: 1 })
   return { at: C, dir, radius: R, eye, lids: null, side: s, part, pair: 0 }

@@ -24,6 +24,7 @@
 //                     middle of the eye (radians above and below the gaze), slant of the upper lid
 //                     towards the outer corner and how domed the upper margin is (1 round, 0.5 flat)
 //   collar            a rim of flesh round the back of the ball (stalk eyes)
+//   flat              compound eyes and ocelli: height of the dome along the gaze, 1 a half ball (default 0.5 compound, 0.55 ocellus)
 
 import { mad, scale, norm, cross, perp, add, sub, clamp, lerp, smoothstep, TAU } from '../../core/math.js'
 import { SLOT } from '../sink.js'
@@ -61,6 +62,13 @@ export function eyeShade(u, v, pupil = 'round', iris = 0.62, size = 0.4) {
   const edge = smoothstep(0, 0.06, p), limbus = 1 - smoothstep(0.82, 1.02, r) * 0.75
   const fibre = 0.85 + 0.15 * Math.cos(Math.atan2(y, x) * 23 + r * 7)
   return r > 1.05 ? 0.12 : edge * limbus * fibre * lerp(1.15, 0.8, r)
+}
+
+/** Centre of the hex cell that holds (u, v), cells `s` to a unit. */
+function hexCentre(u, v, s) {
+  const k = 1.1547, x = u * s, y = v * s * k, a = [Math.round(x), Math.round(y)], b = [Math.round(x - 0.5) + 0.5, Math.round(y - 0.5) + 0.5]
+  const c = Math.hypot(x - a[0], y - a[1]) < Math.hypot(x - b[0], y - b[1]) ? a : b
+  return [c[0] / s, c[1] / (s * k)]
 }
 
 // Hex facets: 1 in the middle of a facet, 0 on its rim.
@@ -243,12 +251,22 @@ function cup(ctx, spec) {
 function dome(ctx, spec, form) {
   const { sink, plan } = ctx, a = ctx.anchor(spec), R = spec.radius * plan.unit, { x, y, z } = frameOf(spec.dir), ch = codes(spec, form)
   const rings = Math.max(6, Math.round((form === 1 ? 16 : 6) * ctx.detail)), sides = Math.max(8, Math.round((form === 1 ? 28 : 12) * ctx.detail)), start = sink.count
-  const reach = form === 1 ? 0.62 * Math.PI : 0.55 * Math.PI
+  const reach = form === 1 ? 0.6 * Math.PI : 0.55 * Math.PI, flat = spec.flat ?? (form === 1 ? 0.5 : 0.55)
   for (let i = 0; i <= rings; i++) {
     const f = i / rings * reach, c = Math.cos(f), s = Math.sin(f), u = f / (Math.PI / 2)
     for (let k = 0; k <= sides; k++) {
-      const th = k / sides * TAU, n = add(scale(z, c), add(scale(x, s * Math.cos(th)), scale(y, s * Math.sin(th))))
-      sink.vert(mad(a.pos, n, R), n, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], chainT: ch, info: [spec.chain, 0, 0, 0], field: [clamp(1.2 - u * 0.5), 0, 0.5, u] })
+      // A compound eye is an oblate dome: lower along the gaze than across, so it reads as an organ
+      // laid on the head, not a ball stuck on it.
+      const th = k / sides * TAU, rim = add(scale(x, s * Math.cos(th)), scale(y, s * Math.sin(th)))
+      let n = norm(add(scale(z, c / flat), rim))
+      // Facets: each vertex takes most of the normal of the hex cell it falls in, so the highlight
+      // breaks into a scatter of facets instead of one glassy spot.
+      if (form === 1) {
+        const [fu, fv] = hexCentre(u * Math.cos(th), u * Math.sin(th), 7), fr = Math.hypot(fu, fv) * Math.PI / 2, ft = Math.atan2(fv, fu)
+        const fn = norm(add(scale(z, Math.cos(fr) / flat), add(scale(x, Math.sin(fr) * Math.cos(ft)), scale(y, Math.sin(fr) * Math.sin(ft)))))
+        n = norm(add(scale(fn, 0.7), scale(n, 0.3)))
+      }
+      sink.vert(mad(a.pos, add(scale(z, c * flat), rim), R), n, a.skin, { uv: [u * Math.cos(th), u * Math.sin(th)], chainT: ch, info: [spec.chain, 0, 0, 0], field: [clamp(1.2 - u * 0.5), 0, 0.5, u] })
     }
   }
   const row = sides + 1
