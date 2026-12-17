@@ -168,6 +168,22 @@ export function lookup(g, x, y, z) {
   return c0 + (c1 - c0) * w
 }
 
+// Per chain, per joint: how far bending spreads round that joint, as a share of the bones beside it.
+// Thick limbs bend over about their radius, so a pillar leg's knee is not a crease between two drums.
+const REACH = new WeakMap()
+function blendReach(plan, c) {
+  let r = REACH.get(c)
+  if (r) return r
+  r = c.joints.map((id, j) => {
+    const p = plan.joints[id].pos, prev = j > 0 ? plan.joints[c.joints[j - 1]].pos : null, next = j < c.joints.length - 1 ? plan.joints[c.joints[j + 1]].pos : null
+    const len = Math.min(prev ? Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) : Infinity, next ? Math.hypot(p[0] - next[0], p[1] - next[1], p[2] - next[2]) : Infinity)
+    const thick = c.radiusAt(c.jt[j]) * Math.min(c.widthAt(c.jt[j]), c.heightAt(c.jt[j]))
+    return Math.min(0.5, Math.max(c.soft * 0.5, Number.isFinite(len) ? 0.7 * thick / len : 0))
+  })
+  REACH.set(c, r)
+  return r
+}
+
 /**
  * Skin weights from where a point lies on its chain and the neighbouring chain, or from
  * loc.mixes = [[chain, t, share], ...] when several chains share the point.
@@ -177,11 +193,13 @@ export function weigh(plan, loc, out = { joints: [], weights: [] }) {
   J.length = W.length = 0
   const push = (j, w) => { if (w < 1e-4 || j < 0) return; const i = J.indexOf(j); if (i < 0) { J.push(j); W.push(w) } else W[i] += w }
   const chain = (id, t, w) => {
-    const c = plan.chains[id], n = c.joints.length - 1
+    const c = plan.chains[id], n = c.joints.length - 1, reach = blendReach(plan, c)
     let j = 0
     while (j < n - 1 && t >= c.jt[j + 1]) j++
-    const a = c.jt[j], b = c.jt[j + 1], f = (t - a) / (b - a), s = Math.max(0.02, c.soft * 0.5)
-    const before = j > 0 ? 0.5 * (1 - smooth(f / s)) : 0, after = j < n - 1 ? 0.5 * (1 - smooth((1 - f) / s)) : 0
+    const a = c.jt[j], b = c.jt[j + 1], f = (t - a) / (b - a)
+    // Bending spreads over the joint's own reach: a share of the bone, or most of the limb's radius on a thick limb.
+    const sb = Math.max(0.02, reach[j]), sa = Math.max(0.02, reach[j + 1])
+    const before = j > 0 ? 0.5 * (1 - smooth(f / sb)) : 0, after = j < n - 1 ? 0.5 * (1 - smooth((1 - f) / sa)) : 0
     push(c.joints[j], w * (1 - before - after)); push(c.joints[Math.max(0, j - 1)], w * before); push(c.joints[Math.min(n - 1, j + 1)], w * after)
   }
   if (loc.mixes) for (const [c, t, w] of loc.mixes) chain(c, t, w)
@@ -216,14 +234,27 @@ export function skinMix(plan, field, loc, x, y, z, work) {
     else if (p >= 0 && plan.chains[c].parent === p) { const m = 1 - smooth((self[c] - loc.da) / k(a)); if (m > ms) ms = m }
   }
   if (p < 0) mp = ms = 0
+  // A limb shares with its parent only round its root, and a child only near its own root: further
+  // out, a short thick leg would otherwise follow the trunk and swell like a balloon when it bends.
+  if (mp > 0 || ms > 0) { const f = 1 - smooth(loc.A.t * chainLength(A) / (rootRadius(A) * 1.5)); mp *= f; ms *= f }
+  let tc = 0
+  if (mc > 0) { tc = field.along(best, x, y, z, work.groups.find(g => g.c === best)?.s).t; const C = plan.chains[best]; mc *= 1 - smooth(tc * chainLength(C) / (rootRadius(C) * 1.5)) }
   if (mp + mc > 0.75) { const f = 0.75 / (mp + mc); mp *= f; mc *= f }
   // On a seam with a sibling both sides belong wholly to the parent, so they move as one.
   if (ms > mp) { mp = ms; mc = Math.min(mc, 1 - mp) }
   const mixes = [[a, loc.A.t, Math.max(0, 1 - mp - mc)]]
   if (mp > 1e-3) mixes.push([p, field.along(p, x, y, z, work.groups.find(g => g.c === p)?.s).t, mp])
-  if (mc > 1e-3) mixes.push([best, field.along(best, x, y, z, work.groups.find(g => g.c === best)?.s).t, mc])
+  if (mc > 1e-3) mixes.push([best, tc, mc])
   return mixes
 }
+
+const LENGTH = new WeakMap()
+function chainLength(c) {
+  let L = LENGTH.get(c)
+  if (L === undefined) { L = 0; let p = c.point(0); for (let i = 1; i <= 16; i++) { const q = c.point(i / 16); L += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); p = q } LENGTH.set(c, L) }
+  return L
+}
+const rootRadius = c => c.radiusAt(0) * Math.max(c.widthAt(0), c.heightAt(0))
 
 /** Share of the neighbouring chain at a located point, 0 to 0.5. Wider than the visible blend so shoulders roll. */
 export function chainMix(plan, loc) {
@@ -446,6 +477,11 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
     V.push({ p: [x, y, z], n: [a, b, c], skin: { joints: skin.joints.slice(), weights: skin.weights.slice() }, loc, a: loc.a, b: B, mix, region,
       field: [clamp(1 - occ), clamp(curve[src] * scaleK, -1, 1), clamp(inside / reach), 0], ca: null, cb: null, ch: null })
   }
+  // Weights diffuse a few steps over the skin, so no edge jumps from one bone to the next.
+  // On a coarse mesh each step reaches further, which is where jumps would be worst.
+  smoothWeights(V, n, nbr, 3, plan)
+  for (let v = n; v < total; v++) V[v].skin = V[copies[v - n].of].skin
+
   // Skin charts. Each triangle uses one pair of chains and an unwrapped u, so vertices on chain
   // borders and on the belly seam are repeated with their own chart values.
   const chartOf = (r, c) => {
@@ -514,6 +550,32 @@ export function meshField(plan, field, sink, { h, coarse, relax = 1, triangles =
   time.vertices = performance.now() - T0 - time.sample - time.extract - time.project
   for (const k in time) time[k] = Math.round(time[k] * 10) / 10
   return { h, grid: [nx, ny, nz], leaves: g.live.length, vertices: n, repeats, evals: g.evals, time }
+}
+
+/**
+ * Average each vertex's weights with its neighbours', `steps` times, keeping four joints. A vertex
+ * only takes joints of its own chain, its parent and its children: two legs that touch stay two legs.
+ */
+function smoothWeights(V, n, nbr, steps, plan) {
+  const chainOf = plan.joints.map(j => j.chain), chains = plan.chains
+  const ok = V.slice(0, n).map(r => { const a = r.a, s = new Set([a]); if (chains[a].parent >= 0) s.add(chains[a].parent); for (const c of chains) if (c.parent === a) s.add(c.id); for (const j of r.skin.joints) s.add(chainOf[j]); return s })
+  let cur = []
+  for (let v = 0; v < n; v++) { const m = new Map(), s = V[v].skin; for (let i = 0; i < s.joints.length; i++) m.set(s.joints[i], s.weights[i]); cur.push(m) }
+  for (let step = 0; step < steps; step++) {
+    const next = new Array(n)
+    for (let v = 0; v < n; v++) {
+      const acc = new Map(), a = nbr.start[v], b = nbr.start[v + 1]
+      for (const [j, w] of cur[v]) acc.set(j, w * 0.5)
+      if (b > a) { const k = 0.5 / (b - a), mine = ok[v]; for (let q = a; q < b; q++) for (const [j, w] of cur[nbr.list[q]]) if (mine.has(chainOf[j])) acc.set(j, (acc.get(j) ?? 0) + w * k) }
+      else for (const [j, w] of cur[v]) acc.set(j, w)
+      next[v] = acc
+    }
+    cur = next
+  }
+  for (let v = 0; v < n; v++) {
+    const top = [...cur[v]].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((s, x) => s + x[1], 0)
+    V[v].skin = { joints: top.map(x => x[0]), weights: top.map(x => x[1] / sum) }
+  }
 }
 
 /**

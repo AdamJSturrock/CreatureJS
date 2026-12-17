@@ -122,7 +122,10 @@ import { meshProblems } from '../src/body/check.js'
     // Floating well above the body, and pointing back into it from inside.
     const loose = kinds(make((b, on) => b.part('spike', { on, at: [0, 2.2, 0], dir: [0, 1, 0], length: 0.3, radius: 0.05 })))
     assert.ok(loose.includes('island') && loose.includes('root'), loose.join())
-    const buried = kinds(make((b, on) => b.part('spike', { on, at: [0, 1.25, 0], dir: [0, -1, 0], length: 0.4, radius: 0.05 })))
+    // Parts now turn away from the body, so bury one by hand: its far half moved to the body's axis.
+    const plan = make((b, on) => b.part('spike', { on, t: 0.5, theta: 0, length: 0.3, radius: 0.05 })), mesh = buildBody(plan, 'herd'), axis = plan.chains[0].point(0.5)
+    for (let v = 0; v < mesh.count; v++) if (mesh.part[v] === 0 && mesh.field[v * 4 + 3] > 0.5) mesh.position.set(axis, v * 3)
+    const buried = validateBody(plan, mesh).map(p => p.kind)
     assert.ok(buried.includes('stab'), buried.join())
   })
 

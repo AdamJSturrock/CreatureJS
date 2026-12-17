@@ -445,8 +445,16 @@ export class Field {
   along(c, x, y, z, list = this.alongOf[c]) {
     const S = this.S
     if (!list.length) return { t: 0, theta: 0 }
-    tube(S, list, x, y, z)
-    const o = HIT[0], u = HIT[1]
+    // The nearest point of the centre line, as a bone sees it: on a steep taper the segment whose
+    // surface wins can lie far up the chain, which would tear the skin weights apart.
+    let o = list[0], u = 0, best = Infinity
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i], px = x - S[s], py = y - S[s + 1], pz = z - S[s + 2], dx = S[s + 3], dy = S[s + 4], dz = S[s + 5]
+      let v = (px * dx + py * dy + pz * dz) * S[s + 6]
+      v = v < 0 ? 0 : v > 1 ? 1 : v
+      const qx = px - dx * v, qy = py - dy * v, qz = pz - dz * v, q2 = qx * qx + qy * qy + qz * qz
+      if (q2 < best) { best = q2; o = s; u = v }
+    }
     const px = x - S[o] - S[o + 3] * u, py = y - S[o + 1] - S[o + 4] * u, pz = z - S[o + 2] - S[o + 5] * u
     const a = px * S[o + 20] + py * S[o + 21] + pz * S[o + 22], b = px * S[o + 23] + py * S[o + 24] + pz * S[o + 25]
     // How far past the chain's base or tip the point lies, along the axis there.
