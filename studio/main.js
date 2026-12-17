@@ -49,12 +49,15 @@ async function boot() {
 
   let genome = null
   try { genome = fromHash() } catch (e) { hint(e.message) }
+  const linked = !!genome
   genome ??= await invent()
-  await show(genome, { reason: 'load' })
-  app.history.push(app.genome, 'Start')
-  syncButtons()
+  // Lay out its home and start drawing at once: a new animal hatches from a bud while its body grows.
+  stage.setHome({ scheme: genome.skin?.design?.home ?? 'slate', medium: mediumOf(genome), grounded: true, size: genome.size })
   wire()
   renderer.setAnimationLoop(safeFrame)
+  await show(genome, { reason: linked ? 'load' : 'evolve' })
+  app.history.push(app.genome, 'Start')
+  syncButtons()
   hint(matchMedia('(pointer: coarse)').matches ? 'Tap New animal for another, or drag to look around' : 'Space for a new animal · drag to look around')
   setTimeout(() => { if (!app.touched) hint('') }, 9000)
   // Optional tools load after the first frame so the animal appears at once.
@@ -237,7 +240,8 @@ function setTitle(genome, fresh) {
   const name = genome.name?.common ?? CLADES.get(genome.clade)?.name ?? genome.clade
   const n = $('#name')
   if (n.textContent !== name) {
-    n.textContent = name
+    // Wrap between words only, never at a hyphen inside one.
+    n.replaceChildren(...name.split(' ').flatMap((w, i) => [i ? ' ' : '', Object.assign(document.createElement('span'), { textContent: w, style: 'white-space: nowrap' })]))
     if (fresh) { n.classList.remove('fresh'); void n.offsetWidth; n.classList.add('fresh') }
   }
   $('#binomial').textContent = genome.name?.binomial ?? ''
@@ -430,7 +434,10 @@ function frame() {
     const g = c.mesh.geometry, s = app.scale
     if (!g.boundingBox) g.computeBoundingBox()
     const b = g.boundingBox
-    centre.copy(b.min).add(b.max).multiplyScalar(0.5 * s).applyQuaternion(c.quaternion).add(c.position)
+    // Aim at the body as it is posed now (a coiling serpent is not where its straight bind pose is).
+    const bs = c.mesh.boundingSphere
+    if (bs && bs.radius > 0) c.localToWorld(centre.copy(bs.center))
+    else centre.copy(b.min).add(b.max).multiplyScalar(0.5 * s).applyQuaternion(c.quaternion).add(c.position)
     const dx = b.max.x - b.min.x, dy = b.max.y - b.min.y, dz = b.max.z - b.min.z
     const view = app.view ??= {}
     view.position = c.position; view.centre = centre; view.heading = c.motion.state.heading; view.grounded = c.plan.grounded
@@ -440,7 +447,11 @@ function frame() {
     frameFigure(view)
     frameCrowd(view)
     stage.update(real, view)
-  } else stage.update(real, null)
+  } else {
+    // Before the first animal: frame the bud it grows from.
+    const size = app.genome?.size ?? 1, at = app.bud.mesh.visible ? app.bud.mesh.position : new THREE.Vector3(stage.path, 0, 0)
+    stage.update(real, { position: at, centre: at.clone().setY(at.y + size * 0.25), heading: 0, grounded: true, radius: size * 0.7, footprint: [size * 0.3, size * 0.3], groundAt: (x, z) => stage.terrain.height(x, z) })
+  }
   if (app.hoverDirty && app.pick) { app.hoverDirty = false; app.pick.hover(app.pointer) }
   stage.render()
 }
