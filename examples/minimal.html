@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xenofauna: one creature</title>
+  <style>html, body { margin: 0; height: 100%; background: #1d2024; overflow: hidden } canvas { display: block }</style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "xenofauna": "../src/index.js"
+    }
+  }
+  </script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createCreature } from 'xenofauna'
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.toneMapping = THREE.AgXToneMapping
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+document.body.append(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x1d2024)
+scene.fog = new THREE.Fog(0x1d2024, 20, 60)
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200)
+camera.position.set(4, 2.2, 5)
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+
+scene.add(new THREE.HemisphereLight(0xb8c8d8, 0x3a3328, 1.2))
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.6)
+sun.position.set(5, 9, 4)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.camera.left = sun.shadow.camera.bottom = -6
+sun.shadow.camera.right = sun.shadow.camera.top = 6
+sun.shadow.radius = 4
+scene.add(sun, sun.target)
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x55524a, roughness: 0.95 }))
+ground.rotation.x = -Math.PI / 2
+ground.receiveShadow = true
+scene.add(ground)
+
+const seed = +(new URLSearchParams(location.search).get('seed') ?? 1)
+const beast = createCreature({ seed, clade: new URLSearchParams(location.search).get('clade') ?? undefined }, { renderer })
+scene.add(beast)
+
+// Walk a slow circle, look at the camera.
+const clock = new THREE.Clock(), speed = 0.35 * beast.genome.size
+let angle = 0
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05)
+  angle += dt * speed / (2 * beast.genome.size)
+  beast.update(dt, { velocity: [Math.cos(angle) * speed, 0, Math.sin(angle) * speed], lookAt: camera.position })
+  controls.target.lerp(beast.position.clone().setY(beast.genome.size * 0.25), 0.1)
+  sun.position.copy(beast.position).add(new THREE.Vector3(5, 9, 4))
+  sun.target.position.copy(beast.position)
+  controls.update()
+  renderer.render(scene, camera)
+})
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+})
+</script>
+</body>
+</html>

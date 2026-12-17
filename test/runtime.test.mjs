@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
+import { createCreature, DRAWS } from '../src/index.js'
+import { skinMesh } from '../src/motion/pose.js'
+import { buildBody } from '../src/body/build.js'
+import { qEuler } from '../src/core/math.js'
+
+const beast = createCreature({ clade: 'stalker', seed: 2 }, { quality: 'herd', material: 'stock' })
+
+test('one bone per joint, at most four draw calls', () => {
+  assert.equal(beast.bones.length, beast.plan.joints.length)
+  assert.ok(beast.mesh.geometry.groups.length <= 4)
+  assert.equal(beast.mesh.material.length, DRAWS.length)
+  for (const g of beast.mesh.geometry.groups) assert.ok(g.materialIndex < 4)
+  const pos = beast.mesh.geometry.attributes.position.array
+  for (const x of pos) assert.ok(Number.isFinite(x))
+})
+
+test('GPU skinning matches the CPU reference, including flesh scale', () => {
+  const pose = beast.motion.pose
+  beast.position.set(1.5, 0, -2)
+  beast.update(1 / 30, { velocity: [0, 0, 1] })
+  // Bend and swell some joints by hand, the way motion layers do.
+  for (const c of beast.plan.chains) if (c.role === 'leg' || c.role === 'tail') pose.turn(c.joints[1], qEuler(0.4, 0.2, -0.3))
+  pose.s[beast.plan.chains[0].joints[2]] = 1.25
+  pose.fk()
+  beast.syncPose()
+  beast.updateMatrixWorld(true)
+  beast.skeleton.update()
+  const mesh = buildBody(beast.plan, 'herd'), ref = skinMesh(beast.plan, pose, mesh)
+  const v = new Vector3()
+  let worst = 0, moved = 0
+  for (let i = 0; i < mesh.count; i += 7) {
+    beast.mesh.getVertexPosition(i, v).applyMatrix4(beast.mesh.matrixWorld)
+    worst = Math.max(worst, Math.hypot(v.x - ref.position[i * 3], v.y - ref.position[i * 3 + 1], v.z - ref.position[i * 3 + 2]))
+    moved = Math.max(moved, Math.hypot(ref.position[i * 3] - mesh.position[i * 3], ref.position[i * 3 + 1] - mesh.position[i * 3 + 1], ref.position[i * 3 + 2] - mesh.position[i * 3 + 2]))
+  }
+  assert.ok(moved > 0.05, 'the pose should move the mesh')
+  assert.ok(worst < 1e-4, `bones disagree with skinMesh by ${worst} m`)
+  // The culling sphere holds every skinned vertex.
+  const s = beast.mesh.boundingSphere
+  for (let i = 0; i < mesh.count; i += 3) {
+    beast.mesh.getVertexPosition(i, v)
+    assert.ok(v.distanceTo(s.center) <= s.radius + 1e-4, 'vertex outside bounding sphere')
+  }
+})
+
+test('the host can move the creature and it stays there', () => {
+  beast.position.set(4, 0, 4)
+  beast.update(1 / 60)
+  assert.ok(Math.abs(beast.position.x - 4) < 0.1 && Math.abs(beast.position.z - 4) < 0.1)
+})
+
+test('sockets follow the bones, hit capsules follow the body', () => {
+  const mouth = beast.getSocket('mouth')
+  assert.ok(mouth)
+  assert.equal(beast.getSocket('mouth'), mouth)
+  assert.equal(beast.getSocket('nope'), null)
+  beast.updateMatrixWorld(true)
+  const a = mouth.getWorldPosition(new Vector3())
+  const head = beast.plan.chains.find(c => c.role === 'head')
+  beast.motion.pose.turn(head.base, qEuler(0, 0.8, 0))
+  beast.motion.pose.fk(); beast.syncPose(); beast.updateMatrixWorld(true)
+  const b = mouth.getWorldPosition(new Vector3())
+  assert.ok(a.distanceTo(b) > 0.01, 'mouth socket did not move with the head')
+  assert.ok(beast.hitVolumes.length > 5)
+  for (const h of beast.hitVolumes) assert.ok(h.radius > 0 && Number.isFinite(h.a.x + h.b.y))
+  const w = beast.worldHitVolumes()
+  assert.ok(Math.abs(w[0].a.x - beast.hitVolumes[0].a.x - beast.position.x) < 2)
+})
+
+test('quality changes rebuild the mesh and dispose frees it', () => {
+  const c = createCreature({ clade: 'stalker', seed: 5 }, { quality: 'far', material: 'stock' })
+  const far = c.triangles
+  c.setQuality('herd')
+  assert.ok(c.triangles > far)
+  c.dispose()
+})

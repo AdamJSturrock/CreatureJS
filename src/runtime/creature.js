@@ -1,0 +1,302 @@
+// A living creature as a three.js object: one skinned mesh, a skeleton at
+// identity bind rotation driven by Motion, sockets, hit capsules and materials
+// chosen to suit the renderer.
+
+import { Group, Object3D, SkinnedMesh, Skeleton, Bone, BufferGeometry, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Matrix4, Vector3, Sphere } from 'three'
+import { resolveGenome, grow } from '../genome/genome.js'
+import '../clades/index.js'
+import { buildBody } from '../body/build.js'
+import { SLOT } from '../body/sink.js'
+import { paint } from '../skin/paint.js'
+import { Motion } from '../motion/index.js'
+import { qInv, qRotate, qLook } from '../core/math.js'
+import { DRAWS, stockMaterials } from '../materials/stock.js'
+import { resolveLook } from '../materials/look.js'
+import { glslMaterials } from '../materials/glsl.js'
+
+const toArray = v => v == null ? v : Array.isArray(v) ? v : [v.x, v.y, v.z]
+
+/**
+ * Turn a plan and a quality into a BufferGeometry with draw groups in DRAWS order.
+ * Attributes: position, normal, uv, skinIndex, skinWeight, color, surface, field, and pattern / patternColor when paint gives them.
+ * @param {object} plan
+ * @param {string|object} quality  'hero' | 'game' | 'herd' | 'far' or a QUALITY entry
+ */
+export function buildGeometry(plan, quality = 'game') {
+  const mesh = buildBody(plan, quality), skin = paint(plan, mesh), g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(mesh.position, 3))
+  g.setAttribute('normal', new BufferAttribute(mesh.normal, 3))
+  g.setAttribute('uv', new BufferAttribute(mesh.uv, 2))
+  g.setAttribute('skinIndex', new BufferAttribute(Uint16Array.from(mesh.skinIndex), 4))
+  g.setAttribute('skinWeight', new BufferAttribute(mesh.skinWeight, 4))
+  g.setAttribute('color', new BufferAttribute(skin.bake ?? skin.color, 3))
+  g.setAttribute('surface', new BufferAttribute(skin.surface, 4))
+  g.setAttribute('field', new BufferAttribute(mesh.field, 4))
+  if (skin.pattern) g.setAttribute('pattern', new BufferAttribute(skin.pattern, 1))
+  if (skin.patternColor) g.setAttribute('patternColor', new BufferAttribute(skin.patternColor, 3))
+  // Reorder triangles so merged slots sit together, one group per draw.
+  const bySlot = new Map(mesh.groups.map(gr => [gr.slot, mesh.index.subarray(gr.start, gr.start + gr.count)]))
+  const index = new (mesh.count > 65535 ? Uint32Array : Uint16Array)(mesh.index.length)
+  let o = 0
+  DRAWS.forEach((d, m) => {
+    const start = o
+    for (const s of d.slots) { const part = bySlot.get(SLOT[s]); if (part) { index.set(part, o); o += part.length } }
+    if (o > start) g.addGroup(start, o - start, m)
+  })
+  g.setIndex(mesh.count > 65535 ? new Uint32BufferAttribute(index, 1) : new Uint16BufferAttribute(index, 1))
+  g.userData = { triangles: mesh.triangles, stats: mesh.stats, quality }
+  return g
+}
+
+/** Distance from each joint to the farthest vertex it moves, in bind pose. */
+function jointReach(plan, g) {
+  const reach = new Float32Array(plan.joints.length), pos = g.attributes.position.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array
+  for (let v = 0; v < pos.length / 3; v++) for (let k = 0; k < 4; k++) {
+    if (sw[v * 4 + k] <= 0) continue
+    const j = si[v * 4 + k], b = plan.joints[j].pos
+    const d = Math.hypot(pos[v * 3] - b[0], pos[v * 3 + 1] - b[1], pos[v * 3 + 2] - b[2])
+    if (d > reach[j]) reach[j] = d
+  }
+  return reach
+}
+
+/**
+ * A grown, moving creature. Add it to a scene and call update(dt, input) every frame.
+ * By default the creature moves itself from input.velocity: its position and rotation
+ * follow the motion root. Move it yourself (set position) and it teleports there.
+ */
+export class Creature extends Group {
+  /**
+   * @param {object} genome  resolved genome
+   * @param {object} [options]
+   * @param {string} [options.quality]  'hero' | 'game' | 'herd' | 'far'
+   * @param {'auto'|'stock'|'glsl'|'tsl'|function} [options.material]  'auto' picks from the renderer on first render
+   * @param {object} [options.renderer]  lets 'auto' choose before the first frame
+   * @param {function} [options.ground]  (x, z) -> height or { height, normal }
+   * @param {function} [options.water]   (x, z) -> surface height or null
+   * @param {boolean} [options.shadows]   cast and receive shadows, default true
+   */
+  constructor(genome, options = {}) {
+    super()
+    this.isCreature = true
+    this.name = genome.name ?? genome.clade
+    this.genome = genome
+    this.options = options
+    this.plan = grow(genome)
+    this.look = resolveLook(this.plan)
+    this.motion = new Motion(this.plan, { ground: options.ground, water: options.water })
+    this.uniforms = { time: { value: 0 }, glow: { value: 0 }, blink: { value: 0 }, flush: { value: 0 }, breath: { value: 0 } }
+    this.quality = options.quality ?? 'game'
+    this.materialKind = null
+    this._makeSkeleton()
+    const geometry = buildGeometry(this.plan, this.quality)
+    this.mesh = new SkinnedMesh(geometry, stockMaterials(this.look))
+    this.mesh.name = this.name + '.mesh'
+    this.mesh.castShadow = this.mesh.receiveShadow = options.shadows ?? true
+    for (const b of this.rootBones) this.mesh.add(b)
+    this.mesh.bind(this.skeleton, new Matrix4())
+    this.mesh.boundingSphere = new Sphere()
+    this.add(this.mesh)
+    this.reach = jointReach(this.plan, geometry)
+    this.sockets = new Map()
+    this.hitVolumes = this._makeHitVolumes()
+    const want = options.material ?? 'auto'
+    if (want === 'auto') {
+      this.setMaterial(options.renderer?.isWebGPURenderer ? 'tsl' : 'glsl')
+      this.mesh.onBeforeRender = renderer => this._autoMaterial(renderer)
+    } else this.setMaterial(want)
+    this._root = new Vector3()
+    this.update(0)
+  }
+
+  _makeSkeleton() {
+    const { joints } = this.plan, bones = [], inverses = []
+    for (const j of joints) {
+      const b = new Bone()
+      b.name = j.name
+      const o = j.parent >= 0 ? joints[j.parent].pos : [0, 0, 0]
+      b.position.set(j.pos[0] - o[0], j.pos[1] - o[1], j.pos[2] - o[2])
+      bones.push(b)
+      inverses.push(new Matrix4().makeTranslation(-j.pos[0], -j.pos[1], -j.pos[2]))
+    }
+    this.rootBones = []
+    for (const j of joints) j.parent >= 0 ? bones[j.parent].add(bones[j.id]) : this.rootBones.push(bones[j.id])
+    this.bones = bones
+    this.skeleton = new Skeleton(bones, inverses)
+  }
+
+  _makeHitVolumes() {
+    const out = []
+    for (const c of this.plan.chains) {
+      if (c.build === 'bones') continue
+      for (let i = 0; i + 1 < c.joints.length; i++) {
+        const t = (c.jt[i] + c.jt[i + 1]) / 2
+        out.push({ chain: c.name, role: c.role, joint: c.joints[i], end: c.joints[i + 1], rest: c.radiusAt(t) * Math.max(c.widthAt(t), c.heightAt(t)), radius: 0, a: new Vector3(), b: new Vector3() })
+      }
+    }
+    return out
+  }
+
+  /**
+   * Swap the material set: 'stock' (glTF friendly), 'glsl' (WebGLRenderer) or 'tsl' (WebGPURenderer).
+   * 'tsl' loads three/webgpu on demand, so it resolves a frame or two later.
+   * A function is called with (look, uniforms, plan) and must return four materials.
+   * @returns {Promise<void>}
+   */
+  setMaterial(kind) {
+    if (kind === this.materialKind) return Promise.resolve()
+    this.materialKind = kind
+    const apply = mats => { if (this.materialKind !== kind) { mats.forEach(m => m.dispose()); return } this._swap(mats) }
+    if (typeof kind === 'function') return Promise.resolve(apply(kind(this.look, this.uniforms, this.plan)))
+    if (kind === 'stock') return Promise.resolve(apply(stockMaterials(this.look)))
+    if (kind === 'glsl') return Promise.resolve(apply(glslMaterials(this.look, this.uniforms, this.plan)))
+    if (kind === 'tsl') return import('../materials/tsl.js').then(m => apply(m.tslMaterials(this.look, this.uniforms, this.plan)))
+    return Promise.reject(new RangeError(`Unknown material "${kind}"`))
+  }
+
+  _swap(mats) {
+    const old = this.mesh.material
+    this.mesh.material = mats
+    for (const m of [].concat(old)) if (!mats.includes(m)) m.dispose()
+  }
+
+  _autoMaterial(renderer) {
+    this.mesh.onBeforeRender = () => {}
+    const want = renderer.isWebGPURenderer ? 'tsl' : 'glsl'
+    if (this.materialKind !== want) this.setMaterial(want)
+  }
+
+  /**
+   * Advance the creature. input: { velocity, heading, lookAt, alert, ... } as Motion reads it.
+   * velocity and lookAt may be Vector3s or arrays, in the space of the creature's parent.
+   * @param {number} dt seconds
+   * @param {object} [input]
+   */
+  update(dt, input) {
+    const m = this.motion, pose = m.pose
+    // The host moved us: teleport the motion root there.
+    if (!this.position.equals(this._root)) {
+      const p = this.position.toArray()
+      if (m.state.pos) { m.state.pos[0] = p[0]; m.state.pos[1] = p[1]; m.state.pos[2] = p[2] }
+      pose.root.pos = p
+    }
+    if (input) {
+      const i = { ...input }
+      if (i.velocity) i.velocity = toArray(i.velocity)
+      if ('lookAt' in i) i.lookAt = toArray(i.lookAt)
+      m.update(dt, i)
+    } else m.update(dt)
+    const rp = pose.root.pos, rq = pose.root.q
+    this.position.set(rp[0], rp[1], rp[2])
+    this.quaternion.set(rq[0], rq[1], rq[2], rq[3])
+    this._root.copy(this.position)
+    this.syncPose()
+    const u = this.uniforms
+    u.time.value = m.time; u.glow.value = pose.glow; u.blink.value = pose.blink; u.flush.value = pose.flush; u.breath.value = pose.breath
+    return this
+  }
+
+  /** Copy motion.pose into the bones, the bounding sphere and the hit capsules. update() does this; call it after editing the pose by hand. */
+  syncPose() {
+    const pose = this.motion.pose, { joints } = this.plan, bones = this.bones
+    for (let j = 0; j < joints.length; j++) {
+      const b = bones[j], a = joints[j].parent, ps = a >= 0 ? pose.s[a] || 1 : 1, s = pose.s[j] || 1, o3 = j * 3, o4 = j * 4
+      b.position.set((pose.offset[o3] + pose.p[o3]) / ps, (pose.offset[o3 + 1] + pose.p[o3 + 1]) / ps, (pose.offset[o3 + 2] + pose.p[o3 + 2]) / ps)
+      b.quaternion.set(pose.q[o4], pose.q[o4 + 1], pose.q[o4 + 2], pose.q[o4 + 3])
+      b.scale.setScalar(s / ps)
+    }
+    // Joint positions in the creature's own space, for culling and hit volumes.
+    const inv = qInv(pose.root.q), rp = pose.root.pos, local = this._local ??= new Float32Array(joints.length * 3)
+    let cx = 0, cy = 0, cz = 0, n = 0
+    for (let j = 0; j < joints.length; j++) {
+      const w = pose.worldP(j), l = qRotate(inv, [w[0] - rp[0], w[1] - rp[1], w[2] - rp[2]])
+      local[j * 3] = l[0]; local[j * 3 + 1] = l[1]; local[j * 3 + 2] = l[2]
+      if (this.reach[j] > 0) { cx += l[0]; cy += l[1]; cz += l[2]; n++ }
+    }
+    n = Math.max(1, n); cx /= n; cy /= n; cz /= n
+    let r = 0
+    for (let j = 0; j < joints.length; j++) if (this.reach[j] > 0) r = Math.max(r, Math.hypot(local[j * 3] - cx, local[j * 3 + 1] - cy, local[j * 3 + 2] - cz) + this.reach[j] * (pose.s[j] || 1))
+    this.mesh.boundingSphere.center.set(cx, cy, cz)
+    this.mesh.boundingSphere.radius = r
+    for (const h of this.hitVolumes) {
+      h.a.fromArray(local, h.joint * 3); h.b.fromArray(local, h.end * 3)
+      h.radius = h.rest * (pose.s[h.joint] || 1)
+    }
+  }
+
+  /**
+   * Hit capsules in world space: [{ chain, role, joint, a, b, radius }]. Updates the world matrix first.
+   * creature.hitVolumes holds the same capsules in the creature's own space, refreshed by update().
+   */
+  worldHitVolumes() {
+    this.updateWorldMatrix(true, false)
+    return this.hitVolumes.map(h => ({ chain: h.chain, role: h.role, joint: h.joint, radius: h.radius * this.matrixWorld.getMaxScaleOnAxis(), a: h.a.clone().applyMatrix4(this.matrixWorld), b: h.b.clone().applyMatrix4(this.matrixWorld) }))
+  }
+
+  /**
+   * Start an action: 'call', 'bite', 'strike', 'threat', 'eat', 'sleep', 'die' and others the body supports.
+   * @returns {Promise<void>} resolves when the action ends
+   */
+  play(action, options) {
+    return this.motion.play ? Promise.resolve(this.motion.play(action, options)) : Promise.resolve()
+  }
+
+  /**
+   * An Object3D that follows a named place on the body ('mouth', 'eyes', 'saddle', ...). Its +Z points along the socket.
+   * @param {string} name
+   * @returns {Object3D|null}
+   */
+  getSocket(name) {
+    if (this.sockets.has(name)) return this.sockets.get(name)
+    const s = this.plan.sockets[name]
+    if (!s) return null
+    const o = new Object3D(), bind = this.plan.joints[s.joint].pos
+    o.name = 'socket.' + name
+    o.position.set(s.pos[0] - bind[0], s.pos[1] - bind[1], s.pos[2] - bind[2])
+    const q = qLook(s.dir, Math.abs(s.dir[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0])
+    o.quaternion.set(q[0], q[1], q[2], q[3])
+    this.bones[s.joint].add(o)
+    this.sockets.set(name, o)
+    return o
+  }
+
+  /** Names of the sockets this body has. */
+  get socketNames() { return Object.keys(this.plan.sockets) }
+
+  /**
+   * Rebuild the mesh at another quality. The skeleton, motion and materials stay.
+   * @param {'hero'|'game'|'herd'|'far'} quality
+   */
+  setQuality(quality) {
+    if (quality === this.quality) return this
+    const g = buildGeometry(this.plan, quality), old = this.mesh.geometry
+    this.mesh.geometry = g
+    this.reach = jointReach(this.plan, g)
+    old.dispose()
+    this.quality = quality
+    this.syncPose()
+    return this
+  }
+
+  /** Triangles drawn, all groups. */
+  get triangles() { return this.mesh.geometry.index.count / 3 }
+
+  /** Free GPU memory. The creature cannot be drawn again afterwards. */
+  dispose() {
+    this.mesh.geometry.dispose()
+    for (const m of [].concat(this.mesh.material)) m.dispose()
+    this.skeleton.dispose()
+    this.removeFromParent()
+  }
+}
+
+/**
+ * Grow a creature from a genome or a partial one, e.g. { clade: 'hexhorn', size: 5, seed: 7 }.
+ * @param {object} [genome]
+ * @param {object} [options]  see Creature
+ * @returns {Creature}
+ */
+export function createCreature(genome = {}, options = {}) {
+  return new Creature(resolveGenome(genome), options)
+}
+
