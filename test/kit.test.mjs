@@ -150,3 +150,17 @@ test('kit bodies mesh sound: no floating parts, every root sunk in, all numbers 
     assert.deepEqual(bad.map(p => `${p.kind}: ${p.message}`), [], o.torso.type)
   }
 })
+
+test('forms() dresses hand-built limbs and leaves kit limbs alone', () => {
+  const b = new PlanBuilder(), body = kit.torso(b, { hip: 0.8 }, ctx)
+  // a hand-built slender leg, as a sculptor would lay it
+  const leg = b.chain({ name: 'leg.L', role: 'leg', on: body.spine, at: 0.1, points: [[0.09, 0.8, -0.4], [0.11, 0.5, -0.25], [0.12, 0.25, -0.45], [0.12, 0.04, -0.4]], radius: [0.09, 0.07, 0.05, 0.04] })
+  kit.limb(b, body, { type: 'digitigrade', at: 'fore' }, ctx)
+  const before = b.carves.length + b.masses.length, kitLeg = b.chains.find(c => c.style?.kit)
+  const owned = id => [...b.masses, ...b.carves].filter(m => m.chain === id).length, kitBefore = owned(kitLeg.id)
+  const out = kit.forms(b, ctx)
+  assert.ok(out.edges > 0 && out.tendons > 0, JSON.stringify(out))
+  assert.ok(b.carves.length + b.masses.length > before)
+  assert.equal(owned(kitLeg.id), kitBefore, 'kit limbs are already dressed')
+  assert.ok(owned(leg.id) > 0)
+})

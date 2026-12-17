@@ -53,6 +53,12 @@ function only(field, b, ids) {
   return { groups, glob: [], gv: new Float64Array(groups.length) }
 }
 
+/** Signed distance from `p` to the flesh of `chains` (negative inside), on the plan built so far. */
+export function depthAt(b, chains, p) {
+  const ids = new Set(chains.map(c => c.id ?? c)), field = fieldOf(b, ids), work = only(field, b, ids)
+  return work ? field.eval(p[0], p[1], p[2], work) : 1e9
+}
+
 /**
  * The first point on the flesh of `chains` (and their masses) met by walking from
  * `from`, which should be inside, along `dir`. Falls back to `from` when nothing is found.
