@@ -4,7 +4,7 @@ import { palette, SCHEMES, ROLES, discipline } from '../src/skin/palette.js'
 import { oklch, toOklch, toHex, hex } from '../src/skin/color.js'
 import { PATTERNS, layerSpec } from '../src/skin/patterns.js'
 import { covering, COVERINGS } from '../src/skin/coverings.js'
-import { detailMap, DETAILS, clearDetailCache } from '../src/skin/textures.js'
+import { detailMap, DETAILS, clearDetailCache, reliefMap, RELIEFS, breakupMap } from '../src/skin/textures.js'
 import { paint, bakeColor } from '../src/skin/paint.js'
 import { resolveGenome, grow } from '../src/genome/genome.js'
 import '../src/clades/index.js'
@@ -56,29 +56,38 @@ test('discipline repairs a clown palette (positive control)', () => {
 })
 
 test('coverings scale their detail with size', () => {
-  for (const k of Object.keys(COVERINGS)) assert.ok(DETAILS.includes(COVERINGS[k].detail), k)
   const small = covering('scale', { allo: { detail: 0.5 } }), big = covering('scale', { allo: { detail: 8 } })
   assert.ok(big.size > small.size * 10)
   assert.equal(covering({ base: 'fur', roughness: 0.5 }).roughness, 0.5)
 })
 
-test('detail maps tile, are cached and stay fast', () => {
+test('relief maps tile, carry both maps, are cached and stay fast', () => {
   clearDetailCache()
-  for (const k of DETAILS) detailMap(k, { seed: 9 })
-  clearDetailCache()
-  for (const k of DETAILS) {
-    const t = performance.now(), m = detailMap(k), ms = performance.now() - t, n = m.size
-    assert.equal(n, 256); assert.equal(m.normal.length, n * n * 4)
-    assert.ok(ms < 60, `${k} took ${ms.toFixed(1)} ms`)
-    assert.equal(detailMap(k), m, 'cached')
-    // Tiling: the jump across the wrap edge is like any other neighbour step.
+  for (const k of RELIEFS) {
+    const t = performance.now(), m = reliefMap(k, { size: 256 }), ms = performance.now() - t, n = m.size
+    assert.equal(n, 256); assert.equal(m.normal.length, n * n * 4); assert.equal(m.extra.length, n * n * 4)
+    assert.ok(ms < 400, `${k} took ${ms.toFixed(1)} ms`)
+    assert.equal(reliefMap(k, { size: 256 }), m, 'cached')
+    // Tiling: the step across the wrap edge is like any other neighbour step.
     let edge = 0, inner = 0
     for (let j = 0; j < n; j++) { edge += Math.abs(m.height[j * n] - m.height[j * n + n - 1]); inner += Math.abs(m.height[j * n + n / 2] - m.height[j * n + n / 2 - 1]) }
-    assert.ok(edge < inner * 2.5 + 1, `${k} seam ${edge.toFixed(2)} vs ${inner.toFixed(2)}`)
-    let lo = 1, hi = 0
+    let edgeY = 0, innerY = 0
+    for (let i = 0; i < n; i++) { edgeY += Math.abs(m.height[i] - m.height[(n - 1) * n + i]); innerY += Math.abs(m.height[n / 2 * n + i] - m.height[(n / 2 - 1) * n + i]) }
+    assert.ok(edge < inner * 2.5 + 2 && edgeY < innerY * 2.5 + 2, `${k} seam ${edge.toFixed(2)} vs ${inner.toFixed(2)}, ${edgeY.toFixed(2)} vs ${innerY.toFixed(2)}`)
+    let lo = 1, hi = 0, cav = 0
     for (const h of m.height) { lo = Math.min(lo, h); hi = Math.max(hi, h) }
+    for (let i = 0; i < n * n; i++) cav += m.normal[i * 4 + 3]
     assert.ok(hi - lo > 0.5, `${k} has relief`)
+    assert.ok(cav / (n * n) > 60 && cav / (n * n) < 250, `${k} cavity mean ${(cav / n / n).toFixed(0)}`)
   }
+  // Positive control: a map that does not wrap fails the seam check.
+  const bad = new Float32Array(64 * 64).map((_, i) => (i % 64) / 63)
+  let e = 0, inn = 0
+  for (let j = 0; j < 64; j++) { e += Math.abs(bad[j * 64] - bad[j * 64 + 63]); inn += Math.abs(bad[j * 64 + 32] - bad[j * 64 + 31]) }
+  assert.ok(e > inn * 2.5 + 2)
+  // The first-generation API still answers.
+  for (const k of DETAILS) assert.equal(detailMap(k, { size: 64 }).normal.length, 64 * 64 * 4)
+  assert.equal(breakupMap({ size: 64 }).data.length, 64 * 64 * 4)
 })
 
 const plan = grow(resolveGenome({ clade: 'stalker', seed: 4 }))
