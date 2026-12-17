@@ -84,14 +84,18 @@ export function buildBody(plan, quality = 'game') {
   // Without flesh, tubes still need a sense of scale for swelling.
   const cell = size.h || plan.size * 0.012 * Math.sqrt(14000 / q.triangles)
   const value = size.grid ? (x, y, z) => lookup(size.grid, x, y, z) : null
+  // Tubes are separate closed pieces that sink into the flesh; stats.tubes lists their vertex ranges.
+  const tubes = []
   for (const c of plan.chains) {
+    const start = sink.count
     if (c.build === 'sweep') sweepChain(plan, c, sink, q, { cell, inflate: q.inflate, value, charts })
     else if (upto[c.id] !== undefined) sweepChain(plan, c, sink, q, { from: upto[c.id], cell, inflate: q.inflate, value, charts })
+    if (sink.count > start) tubes.push([start, sink.count, c.id])
   }
   const t3 = performance.now()
   buildParts(plan, field, sink, q)
   const mesh = sink.finish(), t4 = performance.now()
   const ms = x => Math.round(x * 10) / 10
-  mesh.stats = { ...stats, swept: Object.keys(upto).map(Number), skipped: { masses: small.masses.size, carves: small.carves.size }, time: { ...stats.time, size: ms(t1 - t0), flesh: ms(t2 - t1), sweeps: ms(t3 - t2), parts: ms(t4 - t3), total: ms(t4 - t0) } }
+  mesh.stats = { ...stats, swept: Object.keys(upto).map(Number), tubes, skipped: { masses: small.masses.size, carves: small.carves.size }, time: { ...stats.time, size: ms(t1 - t0), flesh: ms(t2 - t1), sweeps: ms(t3 - t2), parts: ms(t4 - t3), total: ms(t4 - t0) } }
   return mesh
 }
