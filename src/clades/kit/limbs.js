@@ -15,7 +15,7 @@ const S = (d, l, r) => ({ d, l, r })
 export const LIMBS = {
   digitigrade: {
     hind: [S([0.06, 1, 0.34], 0.34, 0.07), S([0.02, 1, -0.82], 0.44, 0.034), S([-0.02, 1, 0.26], 0.27, 0.021), S([0, 0.14, 1], 0.1, 0.03)], end: 0.032,
-    fore: [S([-0.05, 1, -0.42], 0.39, 0.06), S([0, 1, 0.06], 0.34, 0.032), S([0, 1, 0.3], 0.13, 0.022), S([0, 0.14, 1], 0.09, 0.028)], dress: 'mammal', foot: 'padded'
+    fore: [S([-0.05, 1, -0.42], 0.39, 0.06), S([0, 1, 0.04], 0.34, 0.032), S([0, 1, 0.45], 0.13, 0.022), S([0, 0.14, 1], 0.09, 0.028)], dress: 'mammal', foot: 'padded'
   },
   plantigrade: {
     hind: [S([0.05, 1, 0.28], 0.45, 0.08), S([0.02, 1, -0.2], 0.42, 0.05), S([0, 0.1, 1], 0.22, 0.04)], end: 0.038,
@@ -221,7 +221,7 @@ const DRESS = {
       slab(b, chain, back, mad(elbow, hu.front, -0.035 * R), { wide: 0.075 * R * m, thick: 0.06 * R * m, face: [s, 0, -0.2], blend: 0.04 * L })
       // biceps, then the point of the elbow
       belly(b, chain, mad(mix(sh, elbow, 0.55), hu.front, 0.035 * R), hu.d, hu.front, [0.035 * R * m, 0.035 * R * m, hu.l * 0.3], 0.025 * L)
-      b.mass({ on: chain, at: mad(mad(elbow, hu.front, -0.045 * R), up, 0.01 * L), r: [0.026 * R, 0.03 * R, 0.026 * R], blend: 0.015 * L })
+      b.mass({ on: chain, at: mad(mad(elbow, hu.front, -0.05 * R), up, 0.012 * L), r: [0.03 * R, 0.042 * R, 0.034 * R], rot: qLook(hu.d, hu.front), blend: 0.014 * L })
       // forearm: muscle in the upper half, tendon and knobbed wrist below
       const fm = m * (LIMBS[o.type].forearm ?? 1)
       belly(b, chain, mad(mad(mix(elbow, wrist, 0.28), fa.front, 0.01 * R), fa.out, 0.008 * R * fm), fa.d, fa.front, [0.047 * R * fm, 0.05 * R * fm, fa.l * 0.32], 0.03 * L)
@@ -289,7 +289,8 @@ function tentacle(b, body, o, ctx) {
   for (let i = 0; i <= n; i++) {
     pts.push(p.slice())
     const f = i / n, step = reach / n * (1 - f * 0.3)
-    d = norm(add(d, add(scale([0, -1, 0], 0.18 * (1 - f)), scale(side, curl * f * f * 0.9 * s))))
+    // droops near the root, then the tip coils up and back like a question mark
+    d = norm(add(d, add(scale([0, -1, 0], 0.22 * (1 - f) - curl * f * f * 0.75), scale(side, curl * f * f * 0.3 * s))))
     p = mad(p, d, step)
   }
   if (o.grounded) { pts[pts.length - 1][1] = 0.01 * L; pts[pts.length - 2][1] = Math.min(pts[pts.length - 2][1], 0.05 * L) }

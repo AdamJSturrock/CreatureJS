@@ -164,9 +164,9 @@ const BUILD = {
     const { p, r } = f, n = Math.round(p.toes)
     // fingers curled under the palm; the weight rests on the backs of the middle bones
     for (let i = 0; i < n; i++) {
-      const a = lerp(-0.5, 0.5, i / (n - 1)), at = mad(mad([f.tip[0], f.g + r * 0.62, f.tip[2]], f.lat, a * r * 1.7), f.fwd, -Math.abs(a) * r * 0.4)
-      b.mass({ on: f.chain, at, r: [r * 0.42, r * 0.6, r * 0.55], blend: r * 0.25 })
-      b.mass({ on: f.chain, at: mad(mad(at, f.fwd, -r * 0.45), [0, 1, 0], r * 0.2), r: [r * 0.36, r * 0.45, r * 0.38], blend: r * 0.2 })
+      const a = lerp(-0.5, 0.5, i / (n - 1)), at = mad(mad([f.tip[0], f.g + r * 0.6, f.tip[2]], f.lat, a * r * 2), f.fwd, -Math.abs(a) * r * 0.5)
+      b.mass({ on: f.chain, at, r: [r * 0.4, r * 0.6, r * 0.42], blend: r * 0.15 })
+      b.mass({ on: f.chain, at: mad(mad(at, f.fwd, -r * 0.4), [0, 1, 0], -r * 0.15), r: [r * 0.34, r * 0.4, r * 0.34], blend: r * 0.12 })
       if (p.claw > 0) b.part('claw', { on: f.chain, at: mad(mad(at, f.fwd, -r * 0.65), [0, 1, 0], -r * 0.1), dir: norm(add(scale(f.fwd, -1), [0, 0.5, 0])), bend: [0, 1, 0], length: r * 0.5 * p.claw, radius: r * 0.17, curve: p.curve, joint: f.chain.tip, rings: 5, sides: 6 })
       f.toes.push({ base: at, tip: at, dir: f.fwd })
     }

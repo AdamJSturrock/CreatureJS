@@ -146,7 +146,7 @@ function quadruped(b, p, L, H, name, ctx, type) {
     shoulder: s => ({ pos: shoulderAt(s), t: tOf(0.47 * L), r: 0.12 * W * C * L, top: yw + 0.06 * L }),
     girdle: (t, s) => at(lerp(zs[0], zs[5], t), s),
     neck: { pos: [0, yw - 0.02 * L, 0.6 * L], dir: norm([0, 0.55 + p.slope, 1]), r: 0.11 * L * Math.sqrt(W * C), t: 1 },
-    tail: { pos: [0, yh - 0.02 * L, -0.62 * L], dir: norm([0, -0.15, -1]), r: 0.07 * L * Math.sqrt(W * P), t: 0 },
+    tail: { pos: [0, yh + 0.02 * L, -0.6 * L], dir: norm([0, 0.05, -1]), r: 0.062 * L * Math.sqrt(W * P), t: 0 },
     marks: { withers: [0, yw + 0.1 * L, 0.3 * L], croup: [0, yh + 0.08 * L, -0.42 * L], keel: [0, chestBottom, 0.3 * L], loin: [0, yl + 0.08 * L, -0.15 * L] }
   }
 }
@@ -197,7 +197,7 @@ function dome(b, p, L, H, name, ctx) {
   b.mass({ on: spine, at: [0, H + D * 0.15, 0], r: [0.42 * W * L, D * 0.62, 0.5 * L], blend: 0.06 * L })
   b.mass({ on: spine, at: [0, H - D * 0.1, 0], r: [0.36 * W * L, D * 0.35 * (1 + p.belly), 0.42 * L], blend: 0.08 * L })
   // rim lip where the vault overhangs the body
-  if (p.rim > 0.02) b.mass({ on: spine, at: [0, H + D * 0.05, 0], r: [0.46 * W * L, D * 0.12 * p.rim + 0.01 * L, 0.54 * L], blend: 0.03 * L })
+  if (p.rim > 0.02) b.mass({ on: spine, at: [0, H + D * 0.05, 0], r: [0.46 * W * L, D * 0.16 * p.rim + 0.022 * L, 0.54 * L], blend: 0.035 * L })
   const rim = a => ({ pos: [Math.sin(a) * 0.32 * W * L, H - D * 0.05, Math.cos(a) * 0.36 * L], t: clamp(0.5 + Math.cos(a) * 0.4), r: 0.06 * L, angle: a })
   return {
     type: 'dome', spine, L, H, depth: D, breadth: W, chestBottom: H - D * 0.4, belly: H - D * 0.45, rim,

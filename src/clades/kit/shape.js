@@ -24,13 +24,22 @@ export function belly(b, on, at, dir, front, r, blend) {
   b.mass({ on, at, r, rot: qLook(norm(dir), perp(front, norm(dir))), blend: blend ?? Math.min(...r) * 0.7 })
 }
 
-// The field of a half-built plan, rebuilt when the plan grows.
+// The field of a half-built plan, limited to the chains asked about and rebuilt only when
+// chains or masses are added. Creases are left out: they barely move the skin.
 const cache = new WeakMap()
-function fieldOf(b) {
-  const key = `${b.chains.length}/${b.masses.length}/${b.carves.length}`
+function fieldOf(b, ids) {
+  const key = `${[...ids].join(',')}/${b.chains.length}/${b.masses.length}`
   let hit = cache.get(b)
-  if (!hit || hit.key !== key) { hit = { key, field: new Field(b) }; cache.set(b, hit) }
-  return hit.field
+  if (!hit) cache.set(b, hit = new Map())
+  let f = hit.get(key)
+  if (!f) {
+    const upto = {}
+    for (const c of b.chains) if (!ids.has(c.id)) upto[c.id] = 0
+    f = new Field({ chains: b.chains, masses: b.masses, carves: [] }, { upto })
+    if (hit.size > 24) hit.clear()
+    hit.set(key, f)
+  }
+  return f
 }
 
 // The field's working set cut down to some chains, so a groove on the trunk ignores the legs.
@@ -49,7 +58,7 @@ function only(field, b, ids) {
  * `from`, which should be inside, along `dir`. Falls back to `from` when nothing is found.
  */
 export function skinHit(b, chains, from, dir, reach = 1) {
-  const field = fieldOf(b), ids = new Set(chains.map(c => c.id ?? c)), work = only(field, b, ids), d = norm(dir)
+  const ids = new Set(chains.map(c => c.id ?? c)), field = fieldOf(b, ids), work = only(field, b, ids), d = norm(dir)
   if (!work) return from
   const at = k => mad(from, d, k), f = k => { const p = at(k); return field.eval(p[0], p[1], p[2], work) }
   let lo = 0, hi = 0, step = reach / 64

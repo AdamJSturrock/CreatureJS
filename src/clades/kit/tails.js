@@ -7,7 +7,7 @@ import { add, scale, mad, norm, cross, perp } from './shape.js'
 /** Defaults per tail type. length in body lengths; droop bends it down, lift brings the tip back up. */
 export const TAILS = {
   whip: { length: 1.6, thick: 0.85, droop: 0.5, lift: 0.4, curl: 0.15, taper: 1.35 },
-  rudder: { length: 1.1, thick: 1.2, droop: 0.12, lift: 0.1, curl: 0, taper: 1.1, deep: 1.5 },
+  rudder: { length: 1.1, thick: 1.0, droop: 0.15, lift: 0.1, curl: 0, taper: 1.1, deep: 1.5 },
   club: { length: 0.9, thick: 1, droop: 0.35, lift: 0.3, curl: 0, taper: 1.2, knob: 1 },
   fan: { length: 0.7, thick: 0.9, droop: 0.2, lift: 0.35, curl: 0, taper: 1.4, rays: 9 },
   paddle: { length: 1, thick: 1.1, droop: 0.2, lift: 0.15, curl: 0, taper: 1, deep: 1.7, fin: 1 },
@@ -44,7 +44,7 @@ export function tail(b, body, o = {}, ctx = {}) {
     limits: [{ max: 0.6 }]
   })
   // the tail root is muscle: it swells into the rump instead of plugging into it
-  if (chain.build === 'field') b.mass({ on: chain, at: mad(root.pos, root.dir, r0 * 0.6), r: [r0 * 1.15, r0 * 1.1, r0 * 1.8], rot: qLook(root.dir), blend: r0 * 0.6 })
+  if (chain.build === 'field') b.mass({ on: chain, at: mad(mad(root.pos, root.dir, r0 * 0.5), [0, 1, 0], r0 * 0.15), r: [r0 * 1.05, r0 * 0.95, r0 * 1.5], rot: qLook(root.dir), blend: r0 * 0.5 })
   const out = { chain, points: pts, tip: pts[pts.length - 1], dir: norm(add(pts[pts.length - 1], scale(pts[pts.length - 2], -1))), type }
   END[type]?.(b, out, p, r0, L, ctx)
   return out
@@ -90,7 +90,7 @@ const END = {
   },
   plume(b, t, p, r0, L) {
     const { chain } = t
-    b.part('tuft', { on: chain, from: 0.72, to: 1, theta: 0, spread: Math.PI * 2, length: [L * 0.1, L * 0.3 * p.tuft, L * 0.36 * p.tuft], lift: 0.9, droop: 0.15, curl: 0.4, clump: 0.5, spray: 0.7, jitter: 0.4 })
+    b.part('tuft', { on: chain, from: 0.62, to: 1, theta: 0, spread: Math.PI * 2, length: [L * 0.06, L * 0.18 * p.tuft, L * 0.26 * p.tuft], width: L * 0.012, lift: 0.45, droop: 0.1, curl: 0.25, clump: 0.25, spray: 0.25, jitter: 0.35 })
   },
   stinger(b, t, p, r0, L) {
     const { chain, tip, dir } = t, k = r0 * p.sting
