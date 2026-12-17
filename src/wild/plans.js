@@ -75,15 +75,17 @@ export function legged(b, d, g, ctx) {
   let neckOn = body, out = { body, limbs }
   if (arms) {
     // a centaur: the chest rises from the shoulders, carries the arms, then the neck and head
-    const L = body.L, base = body.neck.pos, rise = 0.42 * L
-    const pts = [base, mad(base, [0, 0.75, 0.55], rise * 0.35), mad(base, [0, 0.95, 0.4], rise * 0.7), mad(base, [0, 1, 0.3], rise)]
-    const r0 = body.neck.r * 1.35
-    const chest = b.chain({ name: 'chest', role: 'neck', on: body.spine, at: 1, joints: 3, points: pts, radius: [r0, r0 * 1.05, r0 * 0.9, r0 * 0.7], width: [1.1, 1.25, 1.2, 1], height: [1, 0.9, 0.85, 0.85], blend: r0 * 0.9, limits: [{ max: 0.4, twist: 0.3 }] })
-    b.mass({ on: chest, at: mad(chest.point(0.55), [0, 0, 1], r0 * 0.35), r: [r0 * 1.05, r0 * 0.95, r0 * 0.7], blend: r0 * 0.5 })
+    // a second, upright torso: a broad ribcage under wide shoulders, narrowing to the neck
+    const L = body.L, base = body.neck.pos, rise = 0.5 * L
+    const pts = [base, mad(base, [0, 0.7, 0.6], rise * 0.3), mad(base, [0, 0.95, 0.35], rise * 0.68), mad(base, [0, 1, 0.12], rise)]
+    const r0 = body.neck.r * 1.7
+    const chest = b.chain({ name: 'chest', role: 'neck', on: body.spine, at: 1, joints: 3, points: pts, radius: [r0, r0 * 1.05, r0 * 0.95, r0 * 0.6], width: [1.15, 1.35, 1.45, 1.1], height: [1, 0.85, 0.75, 0.8], blend: r0 * 0.9, limits: [{ max: 0.4, twist: 0.3 }] })
+    b.mass({ on: chest, at: mad(chest.point(0.5), [0, 0, 1], r0 * 0.4), r: [r0 * 1.1, r0 * 1.0, r0 * 0.75], blend: r0 * 0.5 })
+    // shoulders and collarbones: the arms hang from a yoke, so the chest reads as a torso, not a neck
+    b.pair(s => b.mass({ on: chest, shape: 'capsule', at: mad(chest.point(0.82), [0, 0, 1], r0 * 0.25), to: add(chest.point(0.8), [s * r0 * 1.45, -r0 * 0.1, 0]), r: [r0 * 0.3, r0 * 0.42], blend: r0 * 0.35 }))
     const at = (t, s) => { const f = chest.frame(t); return { pos: mad(mad(f.pos, f.side, s * chest.radiusAt(t) * chest.widthAt(t) * 0.82), f.up, chest.radiusAt(t) * 0.1), t, r: chest.radiusAt(t) * 0.5 } }
-    const cb = { ...pseudoBody(chest, L, at), shoulder: s => at(0.72, s) }
-    const type = arms.type === 'knuckle' ? 'knuckle' : arms.type
-    limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type, thick: arms.thick * leg * 0.8, reach: arms.reach ?? 0.75, order: 0 }, ctx))
+    const cb = { ...pseudoBody(chest, L, at), shoulder: s => ({ ...at(0.8, s), pos: add(chest.point(0.8), [s * r0 * 1.4, -r0 * 0.15, 0]) }) }
+    limbs.push(...kit.pair(b, cb, { at: 'fore', name: 'arm', type: arms.type, thick: arms.thick * leg * (arms.type === 'knuckle' ? 0.85 : 1.25), reach: arms.reach ?? 1, order: 0 }, ctx))
     neckOn = { ...body, spine: chest, neck: { pos: chest.point(1), dir: chest.dir(1), r: r0 * 0.6, t: 1 } }
   }
   const neck = kit.neck(b, neckOn, { ...d.neck, length: d.neck.length * g('neck.length') }, ctx)
@@ -111,7 +113,7 @@ function heads(b, d, g, ctx, body, neck, L) {
 
 /** Serpents and worms: a long body on the ground in an S, the forebody raised by `raise`. */
 export function serpent(b, d, g, ctx) {
-  const B = d.body, worm = B.form === 'worm', ratio = B.length * (worm ? 0.85 : 1), R = 0.5 / ratio * B.girth * g('body.bulk'), lie = R * 0.85
+  const B = d.body, worm = B.form === 'worm', ratio = B.length, R = 0.5 / ratio * B.girth * g('body.bulk'), lie = R * 0.85
   const cv = B.curve * (worm ? 0.5 : 1), raise = worm ? 0 : B.raise
   // trunk from the rump (t 0) to the front (t 1), lying in a slow S
   const tz = [-0.3, -0.16, -0.02, 0.12, 0.26, 0.38], tx = [0.05, 0.11, 0.06, -0.06, -0.08, 0].map(x => x * cv)
@@ -131,6 +133,16 @@ export function serpent(b, d, g, ctx) {
   const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: Hh > 0.05 ? 8 : 5, points: np, radius: np.map((_, i) => R * lerp(0.88, worm ? 0.9 : 0.66, i / (np.length - 1))), width: 1.2, height: 0.86, blend: R * 0.5, soft: 1, limits: [{ max: 0.6, twist: 0.3 }] })
   // a hood behind the head of a rearing hunter
   if (Hh > 0.12 && (d.hero === 'frill' || d.hero === 'crest')) b.pair(s => b.mass({ on: neck, at: mad(neck.point(0.78), [s, 0, 0], R * 0.9), r: [R * 1.2, R * 1.4, R * 0.25], rot: qEuler(0.3, 0, s * 0.25), blend: R * 0.6 }))
+  if (worm) {
+    // annuli: shallow grooves ringing the body, closer together towards the tail
+    for (const [c, n] of [[spine, 11], [tail, 9], [neck, 4]]) for (let i = 1; i < n; i++) {
+      const t = i / n, ring = []
+      for (let k = 0; k <= 6; k++) ring.push(c.skin(t, -2.4 + k * 0.8, 0.99))
+      for (let k = 0; k < 6; k++) b.carve({ on: c, shape: 'crease', at: ring[k], to: ring[k + 1], r: c.radiusAt(t) * 0.12, depth: c.radiusAt(t) * 0.07 })
+    }
+    // a swollen saddle a third of the way back, as on an earthworm
+    b.mass({ on: spine, at: spine.point(0.72), r: [R * 1.12, R * 1.0, R * 1.6], blend: R * 0.5 })
+  }
   const length = Math.max(R * 2.6, 0.075 * d.head.length / 0.6) * g('head.size')
   const h = face(b, d, g, ctx, neck, { length, pitch: Hh > 0.05 ? 0.35 : 0.06 })
   if (B.fins > 0) kit.sail(b, { on: spine, from: 0.05, to: 0.95, height: R * 1.4 * B.fins, rays: 14, shape: 'flat', lean: 0.6 }, ctx)

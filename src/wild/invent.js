@@ -67,7 +67,9 @@ const SIZES = {
 export function life(r, wish = {}) {
   const f = k => r.fork(k)
   // where it lives first, then the place: most animals walk
-  const domain = wish.domain ?? (wish.home ? choose(f('domain'), HOMES[wish.home].domains) : choose(f('domain'), DOMAIN_ODDS))
+  // a wished plan lives only where that plan can
+  const can = wish.plan ? Object.fromEntries(Object.entries(DOMAIN_ODDS).map(([k, v]) => [k, PLAN_ODDS[k]?.[wish.plan] ? v * PLAN_ODDS[k][wish.plan] : 0])) : DOMAIN_ODDS
+  const domain = wish.domain ?? (wish.home ? choose(f('domain'), HOMES[wish.home].domains) : choose(f('domain'), can))
   const homeOdds = {}
   for (const [k, h] of Object.entries(HOMES)) homeOdds[k] = h.domains[domain] ?? 0
   const home = wish.home ?? choose(f('home'), homeOdds), H = HOMES[home] ?? HOMES.forest
@@ -198,7 +200,7 @@ function legged(T, L, pace, why, wish) {
   const knuckle = plan === 'quadruped' && pace === 'steady' && T.chance(0.4)
   let fore = plan === 'biped'
     ? choose(T, { raptorial: diet === 'meat' || diet === 'insect' ? 1 : 0.2, none: 0.3, wing: domain === 'air' ? 1 : 0.12 })
-    : plan === 'centaur' ? choose(T, { raptorial: diet === 'meat' ? 1 : 0.3, knuckle: 0.6, tentacle: 0.3 })
+    : plan === 'centaur' ? choose(T, { raptorial: diet === 'meat' ? 0.6 : 0.2, knuckle: 1 })
     : knuckle ? 'knuckle' : bipedHind === 'hopper' ? 'plantigrade' : bipedHind
   const grasp = (plan === 'hexapod' || plan === 'octopod') && (diet === 'meat' || diet === 'insect') && T.chance(0.55)
   if (grasp) why.arms = 'its front pair is folded into hunting arms'
@@ -207,7 +209,7 @@ function legged(T, L, pace, why, wish) {
   if (fore === 'wing') why.arms = 'its arms are wings, folded when it walks'
   // a two-legged trunk is a lean, level beam balanced over the hips, never a sack on sticks
   const torso = plan === 'biped' ? 'cursorial' : crawler ? (many ? 'segmented' : choose(T, { segmented: 0.6, dome: 0.4 }))
-    : { sprawled: 'sprawled', pillar: 'heavy' }[bipedHind] ?? (knuckle ? 'hunched' : choose(T, pace === 'steady' ? { heavy: 0.4, hunched: 0.35, cursorial: 0.25 } : { cursorial: 0.85, hunched: 0.15 }))
+    : { sprawled: 'sprawled', pillar: 'heavy' }[bipedHind] ?? (knuckle ? 'hunched' : choose(T, pace === 'steady' ? { heavy: plan === 'centaur' ? 0 : 0.2, hunched: 0.35, cursorial: 0.45 } : { cursorial: 0.85, hunched: 0.15 }))
   const limbs = [{ job: 'leg', type: bipedHind, at: 'hind', thick: u(0.85, 1.2) * (plan === 'biped' ? 1.15 : 1) }]
   if (many) {
     const pairs = legs / 2
@@ -242,7 +244,7 @@ function other(T, L, pace, why) {
   if (plan === 'serpent') {
     const worm = domain === 'burrow' || (diet === 'insect' && T.chance(0.5))
     why.body = worm ? 'a blunt, legless body pushes through soil' : domain === 'sea' ? 'a long body sculls through water' : 'a legless body slides through cover'
-    return { legs: 0, tail: false, fields: { body: { form: worm ? 'worm' : 'snake', length: u(7, 12), girth: worm ? u(1.1, 1.4) : u(0.8, 1.15), raise: hunt === 'strike' || hunt === 'ambush' ? u(0.15, 0.32) : u(0, 0.1), curve: u(0.6, 1.3), fins: domain === 'sea' || domain === 'marsh' ? u(0.6, 1.2) : 0 } } }
+    return { legs: 0, tail: false, fields: { body: { form: worm ? 'worm' : 'snake', length: u(7, 12), girth: worm ? u(0.85, 1.1) : u(0.8, 1.15), raise: hunt === 'strike' || hunt === 'ambush' ? u(0.15, 0.32) : u(0, 0.1), curve: u(0.6, 1.3), fins: domain === 'sea' || domain === 'marsh' ? u(0.6, 1.2) : 0 } } }
   }
   if (plan === 'swimmer') {
     const form = choose(T, { fluke: size > 3 ? 1 : 0.3, eel: 0.6, ray: diet === 'filter' || hunt === 'ambush' ? 0.9 : 0.4, flipper: 0.6 })
@@ -326,6 +328,7 @@ function tailOf(A, L, shape, hero, pace, why) {
   const type = choose(A, domain === 'marsh' ? { paddle: 0.7, rudder: 0.3 } : plan === 'biped' ? { rudder: 0.75, whip: 0.25 }
     : pace === 'heavy' ? { club: 0.35, whip: 0.4, rudder: 0.25 }
     : { whip: 0.35, rudder: 0.2, plume: size < 0.7 ? 0.3 : 0.1, prehensile: size < 0.7 ? 0.15 : 0.04, club: 0.1, split: 0.06 })
+  if (hero === 'tail') return { type, length: A.range(0.55, 1.05) * 1.7 }
   if (plan === 'biped') why.tail = 'a long tail balances it over its hips'
   if (type === 'club') why.tail = 'a clubbed tail swings at attackers'
   if (type === 'prehensile') why.tail = 'it hangs and steadies itself by its tail'
@@ -370,12 +373,14 @@ function chooseModules(r, design) {
     if (m) out.push({ slot, id: m.id, params: rollParams(m, r.fork(slot + '/params')) })
   }
   take('whole', 0.5)
-  for (const slot of ['torso', 'head', 'tail', 'limb', 'foot', 'covering']) take(slot, 0.45)
+  // a whole body has its own trunk, limbs and head: nothing foreign is bolted on to them
+  const filled = new Set(out.flatMap(u => MODULES.get(u.id)?.fills ?? []))
+  for (const slot of ['torso', 'head', 'tail', 'limb', 'foot', 'covering']) if (!filled.has(slot)) take(slot, 0.45)
   // armour, crests and organs are loud: one at most, and it becomes the animal's hero
   const loud = ['armour', 'crest', 'organ'], pickLoud = r.fork('loud')
-  const first = pickLoud.int(0, loud.length - 1)
-  if (pickLoud.chance(0.4)) for (const slot of [...loud.slice(first), ...loud.slice(0, first)]) {
-    const m = pickModule(slot, design, r.fork(slot + '/pick'), { floor: 0.3 })
+  const first = pickLoud.int(0, loud.length - 1), sure = loud.some(slot => modulesFor(slot).some(m => fitOf(m, design) >= 0.8))
+  if (pickLoud.chance(0.4) || sure) for (const slot of [...loud.slice(first), ...loud.slice(0, first)]) {
+    const m = pickModule(slot, design, r.fork(slot + '/pick'), { floor: sure ? 0.8 : 0.3 })
     if (m) { out.push({ slot, id: m.id, params: rollParams(m, r.fork(slot + '/params')), hero: true }); break }
   }
   return out

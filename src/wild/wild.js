@@ -17,7 +17,7 @@ const SKINS = new WeakMap()
 const AFTER = ['torso', 'limb', 'foot', 'neck', 'head', 'tail', 'armour', 'crest', 'organ', 'covering']
 
 export default defineClade({
-  id: 'wild', name: 'Wild', medium: 'land', measure: 'length', size: { min: 0.03, max: 60, typical: 2 },
+  id: 'wild', name: 'Wild', primary: true, medium: 'land', measure: 'length', size: { min: 0.03, max: 60, typical: 2 },
   genes: {
     'legs.length': gene(0.7, 1.4, 1), 'legs.thick': gene(0.75, 1.35, 1), 'body.bulk': gene(0.8, 1.3, 1), 'neck.length': gene(0.7, 1.5, 1),
     'head.size': gene(0.8, 1.3, 1), 'tail.length': gene(0.6, 1.6, 1), 'horns.size': gene(0.6, 1.5, 1)
@@ -34,9 +34,9 @@ export default defineClade({
     // a whole module grows the body plan itself; otherwise the plan's grower does
     const whole = uses.find(u => u.slot === 'whole' && MODULES.has(u.id))
     let parts = whole ? run(whole, {}) : (GROWERS[d.plan] ?? GROWERS.quadruped)(b, d, g, ctx)
-    const end = parts.end ?? {}
+    const end = parts.end ?? {}, fills = new Set(whole ? parts.fills ?? MODULES.get(whole.id).fills ?? [] : [])
     const on = { head: parts.head, spine: parts.body?.spine, neck: parts.neck }
-    if (d.ornaments?.length && on.spine) {
+    if (d.ornaments?.length && on.spine && parts.ornaments !== 'own') {
       // ornaments are sized for a trunk about a fifth as deep as it is long; slim bodies shrink them to fit
       const slim = d.plan === 'serpent' ? Math.min(1, 2.2 / (d.body.length ?? 8)) : 1
       const items = d.ornaments.filter(o => on[o.on]).map((o, i) => {
@@ -46,7 +46,7 @@ export default defineClade({
       })
       if (items.length) kit.dress(b, items, ctx)
     }
-    for (const slot of AFTER) for (const use of uses.filter(u => u.slot === slot)) {
+    for (const slot of AFTER) if (!fills.has(slot)) for (const use of uses.filter(u => u.slot === slot)) {
       const got = run(use, parts)
       if (got) parts = { ...parts, ...got }
     }

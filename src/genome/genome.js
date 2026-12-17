@@ -38,7 +38,10 @@ export const count = (min, max, typical = min, label, more) => ({ min, max, typi
 /** A choice gene. The first option is typical. */
 export const choice = (options, label, more) => ({ options, ...extras(label, more) })
 
-/** Register a clade. Checks genes and archetypes so mistakes show at import time. */
+/**
+ * Register a clade. Checks genes and archetypes so mistakes show at import time.
+ * Optional `primary: true` makes it the clade a genome without one grows.
+ */
 export function defineClade(clade) {
   for (const k of ['id', 'name', 'genes', 'size', 'grow']) if (!clade[k]) throw new TypeError(`Clade ${clade.id ?? '(no id)'} needs "${k}"`)
   if (!/^[a-z][a-z0-9_-]*$/.test(clade.id)) throw new TypeError(`Clade id "${clade.id}" must be lower case letters, digits, "_" or "-"`)
@@ -185,7 +188,9 @@ export function resolveGenome(input = {}, { strict = true } = {}) {
   }
   const seed = seedOf(input.seed), rng = new Rng(seed), ids = [...CLADES.keys()].sort()
   if (!ids.length) throw new Error('No clades are registered. Import the clades (src/clades/index.js) before resolving genomes')
-  const clade = cladeOf(input.clade ?? rng.fork('clade').pick(ids))
+  // a genome that names no clade grows the primary clade when one is registered (the wild inventor), else any
+  const primary = ids.find(id => CLADES.get(id).primary)
+  const clade = cladeOf(input.clade ?? primary ?? rng.fork('clade').pick(ids))
 
   const types = clade.archetypes?.length ? clade.archetypes : [{ name: 'typical', genes: {} }]
   let type = input.archetype == null ? null : types.find(a => a.name === input.archetype)

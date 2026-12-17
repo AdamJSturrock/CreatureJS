@@ -14,3 +14,5 @@ export { resolveLook } from './materials/look.js'
 export { stockMaterials, DRAWS } from './materials/stock.js'
 export { glslMaterials } from './materials/glsl.js'
 import './clades/index.js'
+// Wild animals: createCreature() with no clade grows one, invented from its seed.
+export { wild, invent, judge, describeDesign, validateDesign, wildGenome, kin, breedWild, evolve, planet, defineModule, HOMES, PLANS } from './wild/index.js'

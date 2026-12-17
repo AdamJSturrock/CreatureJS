@@ -39,8 +39,11 @@
 //              g(id)    the wild clade's genes, so sliders still work
 //            A module may return { skin: {...} } (covering modules do) to merge into the plan's skin.
 //
-// Order of growth: whole, torso, limb, neck, head, tail, armour, crest, organ, covering.
-// When a design has a whole module, slots it fills itself are skipped.
+// Order of growth: whole, torso, limb, foot, neck, head, tail, armour, crest, organ, covering.
+// A whole module fills torso, limb, foot, neck, head and tail itself, so no module is chosen for
+// those slots. Declare `fills: [slots]` on the module to say otherwise. A whole module whose grow
+// returns { ornaments: 'own' } dresses itself from design.hero, and the kit ornaments are skipped.
+// Armour, crest, organ and covering modules still run on a whole body.
 //
 // LIFE: the design fields a module's fits() may read. Stable; new ones are only ever added.
 //   domain   'land' | 'marsh' | 'sea' | 'air' | 'burrow'
@@ -56,6 +59,9 @@
 // No module imports three.js. Randomness only from ctx.rng(label).
 
 export const SLOTS = ['whole', 'torso', 'limb', 'neck', 'head', 'tail', 'armour', 'crest', 'organ', 'covering', 'foot']
+
+/** The slots a whole module fills unless it says otherwise. */
+export const BODY = ['torso', 'limb', 'foot', 'neck', 'head', 'tail']
 
 /** Every registered module by id. */
 export const MODULES = new Map()
@@ -79,7 +85,8 @@ export function defineModule(m) {
     if (!ok) throw new TypeError(`${where}: param "${k}" must be [min, max], { int: [min, max] } or a list of choices, got ${JSON.stringify(v)}`)
   }
   if (MODULES.has(m.id) && MODULES.get(m.id) !== m) throw new Error(`${where}: id is taken`)
-  const out = Object.freeze({ tags: [], params: {}, ...m })
+  if (m.fills && !(Array.isArray(m.fills) && m.fills.every(f => SLOTS.includes(f)))) throw new TypeError(`${where}: fills must be a list of slots`)
+  const out = Object.freeze({ tags: [], params: {}, ...(m.slot === 'whole' && !m.fills ? { fills: BODY } : {}), ...m })
   MODULES.set(m.id, out)
   return out
 }

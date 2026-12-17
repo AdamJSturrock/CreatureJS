@@ -3,6 +3,7 @@
 //   node tools/wild.mjs sheet --from 1 --count 24 --out wild.png [--mode color|clay|silhouette] [--view quarter|side] [--columns 6] [--raw 1]
 //   node tools/wild.mjs describe --seed 7          the design and the reasons for it
 //   node tools/wild.mjs judge --from 1 --count 60   scores only, no pictures
+//   --plan serpent --domain sea --home reef --diet meat --size 3   hold parts of the animal's life fixed
 // Sheets show the judge's pick for each seed unless --raw 1.
 import { sheet, png } from './raster.mjs'
 import { resolveGenome, grow } from '../src/genome/genome.js'
@@ -17,7 +18,9 @@ const [cmd = 'sheet', ...rest] = process.argv.slice(2), args = {}
 for (let i = 0; i < rest.length; i += 2) args[rest[i].replace(/^--/, '')] = rest[i + 1]
 const from = +(args.from ?? args.seed ?? 1), count = +(args.count ?? (cmd === 'describe' ? 1 : 24))
 
-const designFor = s => args.raw === '1' ? invent(s) : wild(s)
+const wish = {}
+for (const k of ['plan', 'domain', 'home', 'diet', 'size']) if (args[k]) wish[k] = k === 'size' ? +args[k] : args[k]
+const designFor = s => args.raw === '1' ? invent(s, wish) : wild(s, wish)
 if (cmd === 'describe') {
   for (let s = from; s < from + count; s++) { const d = designFor(s); console.log(describeDesign(d)); console.log(JSON.stringify(d, null, 1).slice(0, +(args.json ?? 0))) }
 } else if (cmd === 'judge') {
