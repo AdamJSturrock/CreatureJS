@@ -44,7 +44,7 @@ export function createJet(motion) {
   if (jd && motion.gears && !motion.gears.swim) {
     const bellBody = plan.chains.some(c => c.role === 'bell'), kg = massOf(plan), top = Math.min(topSwim(kg), (bellBody ? 1 : 4) * size)
     motion.gears.swim = { mass: kg, cruise: top * 0.3, top }
-    if (!walker) Object.assign(motion.gears, { walk: top * 0.12, trot: top * 0.3, run: top * 0.8 })
+    if (!walker) Object.assign(motion.gears, { walk: top * 0.12, trot: top * 0.3, run: top * (bellBody ? 0.5 : 0.8) })
   }
 
   let J = null

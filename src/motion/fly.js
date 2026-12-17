@@ -82,6 +82,19 @@ export function flight(plan, { kind = 'bird', span, pairs = 1, gravity = 9.81, a
   return { kind, mass: m, span: b, area: S, beat, cruise, top, stall: cruise * 0.55 }
 }
 
+/** The first joint of the neck (or head) on the trunk, which turns back up when the trunk levels in flight. */
+export function neckBase(plan) {
+  const c = plan.chains.find(x => x.role === 'neck') ?? plan.chains.find(x => x.role === 'head')
+  return c && c.parent >= 0 ? c.base : -1
+}
+
+/** How far the trunk leans nose up in its resting pose, radians: standing fliers carry it raised like a bird. */
+export function trunkIncline(plan) {
+  const c = plan.chains.find(x => x.role === 'spine') ?? plan.chains[0], a = c.point(0), b = c.point(1)
+  const dz = b[2] - a[2], dy = b[1] - a[1]
+  return Math.abs(dz) < 1e-6 ? 0 : clamp(Math.atan2(dy * Math.sign(dz), Math.abs(dz)), -0.8, 1.2)
+}
+
 export function createFly(motion) {
   const { plan } = motion
   const d = plan.drives.find(x => x.type === 'flap')
@@ -134,7 +147,7 @@ function flapper(motion, d) {
   // small birds bound: a few beats, then the wings shut and the body arcs on
   const bounding = kind === 'bird' && F.mass < 0.15
   let phase = 0, spread = legged ? 0 : 1, glide = 0, hover = 0, effort = 0.6, air = legged ? 0 : 1, auto = false, height = 0, alt = null, avy = 0, drop = 0
-  const runToFly = (d.takeoff ?? 'run') === 'run'
+  const runToFly = (d.takeoff ?? 'run') === 'run', incline = trunkIncline(plan), neck = neckBase(plan)
   const restY = () => floorOf() - (plan.bounds?.min?.[1] ?? 0)
 
   return {
@@ -209,9 +222,12 @@ function flapper(motion, d) {
       if (owner) {
         // flare: nose up and wings forward on the way down to the ground
         const floor = floorOf(), low = clamp(1 - (state.pos[1] - floor) / (size * 1.2)) * sink
-        const att = steer(motion, dt, { bank: 0.9, lag: 0.25 * Math.pow(size, 0.3), hold: (hover * hoverPitch + slow * (1 - canHover) * 0.18 + low * 0.45) * spread })
+        // in the air the trunk lies along the line of flight, however upright it stands on the ground
+        const att = steer(motion, dt, { bank: 0.9, lag: 0.25 * Math.pow(size, 0.3), hold: (hover * hoverPitch + slow * (1 - canHover) * 0.18 + low * 0.45 - incline * (1 - hover * 0.5)) * spread })
         turnBody(pose, att.q, centre)
       }
+      // the head keeps looking ahead while the trunk levels
+      if (neck >= 0 && incline) pose.turn(neck, qAxis([1, 0, 0], -incline * (1 - hover * 0.5) * spread))
       // the body answers the wings: up on the downstroke, a little pitch, less on big bodies; butterflies bob
       const c0 = warp(phase, P), bobK = kind === 'butterfly' ? 0.08 : 0.022
       const bob = -Math.cos(c0 * TAU - 0.7) * bobK * span * beat * effort * Math.pow(size, -0.15) * (1 - blur)
@@ -307,7 +323,7 @@ function glider(motion, gd) {
     const fore = c.point(0)[2] >= zmid, out = norm([c.side, -0.05, fore ? 0.55 : -0.55])
     return { j: c.joints[0], q: qFromTo(dir, out), knees: c.joints.slice(1, -1) }
   })
-  const owner = attitude(motion, 'fly').owner === 'fly'
+  const owner = attitude(motion, 'fly').owner === 'fly', incline = trunkIncline(plan), neck = neckBase(plan)
   const restY = () => motion.sample(state.pos[0], state.pos[2]).height - (legged ? 0 : plan.bounds?.min?.[1] ?? 0)
   let air = legged ? 0 : 1, spread = 0, vy = 0
   return {
@@ -336,9 +352,10 @@ function glider(motion, gd) {
       // flare before touching down: nose up, limbs forward
       const flare = air ? clamp(1 - height / (size * 1.2)) : 0
       if (owner) {
-        const att = steer(motion, dt, { bank: 0.8, lag: 0.2 * Math.pow(size, 0.3), hold: (-Math.atan(1 / ratio) * 0.6 + flare * 0.7) * spread })
+        const att = steer(motion, dt, { bank: 0.8, lag: 0.2 * Math.pow(size, 0.3), hold: (-Math.atan(1 / ratio) * 0.6 + flare * 0.7 - incline) * spread })
         turnBody(pose, att.q, centre)
       }
+      if (neck >= 0 && incline) pose.turn(neck, qAxis([1, 0, 0], -incline * spread))
       for (const s of spreads) {
         const side = plan.joints[s.j].chain, c = plan.chains[side]
         pose.turn(s.j, qSlerp([0, 0, 0, 1], s.q, spread))
