@@ -5,7 +5,7 @@
 import { defineModule } from './index.js'
 import { mad, sub, mix, norm, lerp, clamp, qEuler } from '../../core/math.js'
 import { belly, fold, skinHit } from '../../clades/kit/shape.js'
-import { spadeHead, plumes, webFoot, hinges, eyeLook } from './lowkit.js'
+import { spadeHead, viperHead, plumes, webFoot, hinges, eyeLook } from './lowkit.js'
 
 const D = Math.PI / 180
 const wet = d => d.domain === 'marsh' || d.domain === 'sea'
@@ -31,7 +31,9 @@ export default defineModule({
     bulk: [0.88, 1.18],
     stance: [0.85, 1.15],
     warts: [0.3, 1.4],
-    splay: [0.9, 1.12]
+    splay: [0.9, 1.12],
+    length: [0.85, 1.3],
+    neck: [0.8, 1.6]
   },
   why(d, p) { return wet(d) ? 'a flat head and wide-set legs keep it low in the shallows' : 'it lies low on wide-set legs and waits' },
 
@@ -39,37 +41,38 @@ export default defineModule({
     const P = ctx.params, g = ctx.g, allo = ctx.allo, r = ctx.rng('sprawler'), asym = ctx.rng('sprawler/asym')
     const water = wet(d), plant = d.diet === 'plant'
     // what the design says about this animal, then the module's own style on top
-    const style = plant && P.head === 'long' ? 'broad' : P.head
+    // a flat spade only in water; on land a monitor's arrowhead or a skink's rounded skull
+    const style = water ? (P.head === 'long' ? 'broad' : P.head) : P.head === 'spade' ? (plant ? 'broad' : 'long') : plant && P.head === 'long' ? 'broad' : P.head
     const split = style === 'spade' && P.jaw === 'split' && !plant
     const tailStyle = water ? P.tail : P.tail === 'paddle' ? 'taper' : P.tail
     const gills = water && d.size < 6 && (d.hero === 'frill' || d.hero === 'crest' || d.hero === 'head' || r.chance(0.45)) ? P.gills : 0
-    const B = P.bulk * g('body.bulk') * (allo.bulk ?? 1) ** 0.5, BL = 1, LL = P.stance * g('legs.length') * (allo.limbLength ?? 1), LB = g('legs.thick') * (allo.limb ?? 1)
+    const B = P.bulk * g('body.bulk') * (allo.bulk ?? 1) ** 0.5 * (water ? 1 : 0.88), BL = P.length * (water ? 1 : 1.08), LL = P.stance * g('legs.length') * (allo.limbLength ?? 1), LB = g('legs.thick') * (allo.limb ?? 1)
     const SP = P.splay, Y0 = 0.34 * LL, sag = water ? 1.1 : 0.8
 
     // ---- trunk
-    const zs = [-0.17, 0, 0.35, 0.63, 0.76].map(z => z * BL), ys = [0.01, 0.04, 0.1, 0.125, 0.11].map(y => Y0 + y)
+    const zs = [-0.17, 0, 0.35, 0.63, 0.76].map(z => z * BL), ys = [0.01, 0.04, 0.1, 0.125, 0.11].map(y => Y0 + y), Z = z => z * BL
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 6, points: zs.map((z, i) => [0, ys[i], z]),
       radius: [0.17, 0.21, 0.26, 0.27, 0.245].map(v => v * B), width: [1.1, 1.14, 1.14, 1.15, 1.12], height: [0.9, 0.9, 0.9, 0.92, 0.95],
       square: 0.2, soft: 1, limits: [{ max: 0.3, twist: 0.2 }]
     })
-    b.mass({ on: spine, at: [0, Y0 - 0.11 * sag, 0.33], r: [0.22 * B, 0.125 * B * (0.7 + 0.3 * sag), 0.32], blend: 0.1 })
-    b.mass({ on: spine, at: [0, Y0 - 0.06, 0.66], r: [0.23 * B, 0.17 * B, 0.18], rot: qEuler(0.15, 0, 0), blend: 0.08 })
-    b.mass({ on: spine, at: [0, Y0 + 0.08, 0.06], r: [0.15 * B, 0.08, 0.2], blend: 0.08 })
-    b.pair(s => b.mass({ on: spine, at: [s * 0.19 * B, Y0 + 0.04, 0.6], r: [0.11 * B, 0.13, 0.14], blend: 0.07 }))
+    b.mass({ on: spine, at: [0, Y0 - 0.11 * sag, Z(0.33)], r: [0.22 * B, 0.125 * B * (0.7 + 0.3 * sag), 0.32 * BL], blend: 0.1 })
+    b.mass({ on: spine, at: [0, Y0 - 0.06, Z(0.66)], r: [0.23 * B, 0.17 * B, 0.18], rot: qEuler(0.15, 0, 0), blend: 0.08 })
+    b.mass({ on: spine, at: [0, Y0 + 0.08, Z(0.06)], r: [0.15 * B, 0.08, 0.2], blend: 0.08 })
+    b.pair(s => b.mass({ on: spine, at: [s * 0.19 * B, Y0 + 0.04, Z(0.6)], r: [0.11 * B, 0.13, 0.14], blend: 0.07 }))
     // flanks: a fleshy fold from shoulder to hip, costal grooves between the legs, a hollow before the hip
     b.pair(s => {
-      b.mass({ on: spine, shape: 'capsule', at: [s * 0.27 * B, Y0 - 0.03, 0.52], to: [s * 0.26 * B, Y0 - 0.05, 0.12], r: [0.03, 0.026], blend: 0.03 })
+      b.mass({ on: spine, shape: 'capsule', at: [s * 0.27 * B, Y0 - 0.03, Z(0.52)], to: [s * 0.26 * B, Y0 - 0.05, Z(0.12)], r: [0.03, 0.026], blend: 0.03 })
       const grooves = water ? 7 : 5
       for (let i = 0; i < grooves; i++) {
-        const z = lerp(0.5, 0.14, i / (grooves - 1))
+        const z = Z(lerp(0.5, 0.14, i / (grooves - 1)))
         fold(b, spine, [spine], [[s * 0.12, Y0 + 0.1, z], [s * 0.2, Y0 - 0.02, z - 0.01], [s * 0.14, Y0 - 0.14, z - 0.02]], [s, -0.15, 0], { width: 0.016, depth: 0.007 })
       }
       b.carve({ on: spine, shape: 'hollow', at: [s * 0.24 * B, Y0, 0.06], r: [0.06, 0.08, 0.1], depth: 0.02, dir: [0, 0, 1], lean: 0.4 })
     })
 
     // ---- tail: a paddle that sweeps up, a round taper, or a taper with a crest fin
-    const TL = (d.tail?.length ?? 1) * g('tail.length'), paddle = tailStyle === 'paddle'
+    const TL = (d.tail?.length ?? 1) * g('tail.length') * (water ? 1 : 1.25), paddle = tailStyle === 'paddle'
     const seg = (paddle ? 0.245 : 0.3) * TL, TH = paddle ? 1.15 : 1
     const ang = (paddle ? [0, 6, 17, 32, 48] : [0, -3, -5, 2, 8]).map(a => a * D)
     const arc = [[0, Y0 + 0.03, zs[0] + 0.02]]
@@ -88,13 +91,15 @@ export default defineModule({
     // ---- neck and head
     const nz = zs[4]
     const neck = b.chain({ name: 'neck', role: 'neck', on: spine, at: 1, joints: 2,
-      points: [[0, Y0 + 0.09, nz - 0.02], [0, Y0 + 0.12, nz + 0.07], [0, Y0 + 0.14, nz + 0.13]],
+      points: [[0, Y0 + 0.09, nz - 0.02], [0, Y0 + 0.12, nz + 0.07 * P.neck], [0, Y0 + 0.14, nz + 0.13 * P.neck]],
       radius: [0.21 * B, 0.2 * B, 0.19 * B], width: 1.32, height: 0.82, blend: 0.1, limits: [{ max: 0.35, twist: 0.2 }] })
     b.mass({ on: neck, at: [0, Y0 - 0.04, nz + 0.08], r: [0.18 * B, 0.12, 0.16], blend: 0.08 })
     const hd = d.head ?? {}, HS = g('head.size') * (allo.head ?? 1) * ((hd.length ?? 0.32) / 0.32) ** 0.7
     const shape = { spade: { blade: 1, width: 1, muzzle: 1 }, broad: { blade: 0.15, width: 0.92, muzzle: 0.85 }, long: { blade: 0.5, width: 0.55, muzzle: 1.75 } }[style]
-    const h = spadeHead(b, neck, { length: 0.4 * HS, width: shape.width * (hd.width ?? 1), muzzle: shape.muzzle * (hd.muzzle ?? 1) ** 0.5, blade: shape.blade, split,
-      jaw: style === 'long' ? 0.75 : 1, eye: (hd.pairs ?? 1) > 1 ? 0.85 : 1, brow: d.diet === 'meat' ? 1.15 : 0.8, look: eyeLook(d), allo, rng: ctx.rng('sprawler/head') })
+    const h = style === 'long'
+      ? viperHead(b, neck, { length: 0.36 * HS, width: 1.35 * (hd.width ?? 1), muzzle: 1.1 * (hd.muzzle ?? 1) ** 0.5, brow: d.diet === 'meat' ? 1.2 : 0.85, fangs: 0, eye: 1.2, pitch: 0.12, look: eyeLook(d), allo, rng: ctx.rng('sprawler/head') })
+      : spadeHead(b, neck, { length: 0.4 * HS, width: shape.width * (hd.width ?? 1), muzzle: shape.muzzle * (hd.muzzle ?? 1) ** 0.5, blade: shape.blade, split,
+        jaw: 1, eye: (hd.pairs ?? 1) > 1 ? 0.85 : 1, brow: d.diet === 'meat' ? 1.15 : 0.8, look: eyeLook(d), allo, rng: ctx.rng('sprawler/head') })
     if (gills > 0) {
       const HL = h.HL, w = h.width
       plumes(b, h.head, (s, f) => h.P(s * (0.7 * w - 0.1 * f), lerp(-0.2, 0.18, f), lerp(0.14, 0, f)), { count: Math.round(3 + 2 * clamp(gills - 0.6)), length: gills * HL / 0.4, scale: HL / 0.4, spread: 1, back: 0.5, rng: ctx.rng('sprawler/gills') })
@@ -105,10 +110,10 @@ export default defineModule({
     const mids = d.legs === 6
     b.pair((s, n) => {
       const j = () => asym.range(-0.015, 0.015)
-      const fp = [[s * 0.16 * B, Y0 - 0.06, 0.62], [s * (0.38 * SP * B + j()), Y0 - 0.13, 0.55], [s * 0.43 * SP * B, 0.1, 0.71 + j()], [s * 0.47 * SP * B, 0.028 * FS, 0.85]]
+      const fp = [[s * 0.16 * B, Y0 - 0.06, Z(0.62)], [s * (0.38 * SP * B + j()), Y0 - 0.13, Z(0.62) - 0.07], [s * 0.43 * SP * B, 0.1, Z(0.62) + 0.09 + j()], [s * 0.47 * SP * B, 0.028 * FS, Z(0.62) + 0.23]]
       const hp = [[s * 0.15 * B, Y0 - 0.04, 0.02], [s * (0.38 * SP * B + j()), Y0 - 0.12, 0.14], [s * 0.42 * SP * B, 0.1, 0.03 + j()], [s * 0.46 * SP * B, 0.028 * FS, 0.13]]
       const legs = [['fore', fp, 0.85, 0, [0.12, 0.105, 0.085, 0.055], 28], ['hind', hp, 0.14, 2, [0.13, 0.1, 0.075, 0.055], 36]]
-      if (mids) legs.push(['mid', [[s * 0.17 * B, Y0 - 0.06, 0.34], [s * 0.4 * SP * B, Y0 - 0.13, 0.36], [s * 0.45 * SP * B, 0.1, 0.38], [s * 0.49 * SP * B, 0.028 * FS, 0.48]], 0.5, 1, [0.1, 0.085, 0.07, 0.05], 10])
+      if (mids) legs.push(['mid', [[s * 0.17 * B, Y0 - 0.06, Z(0.34)], [s * 0.4 * SP * B, Y0 - 0.13, Z(0.34) + 0.02], [s * 0.45 * SP * B, 0.1, Z(0.34) + 0.04], [s * 0.49 * SP * B, 0.028 * FS, Z(0.34) + 0.14]], 0.5, 1, [0.1, 0.085, 0.07, 0.05], 10])
       for (const [name, pts, at, order, rad, yaw] of legs) {
         const leg = b.chain({ name: name + n, role: 'leg', order, on: spine, at, points: pts, radius: rad.map(v => v * LB), blend: 0.08, limits: hinges(pts, { max: 1, twist: 0.4 }) })
         // a heavy upper arm or thigh, a knobbed elbow or knee, the forearm or calf high on the bone
