@@ -137,3 +137,22 @@ test('a view straight down still draws (up parallel to the view is replaced)', (
   for (let i = 0; i < W * H; i++) if (img[i * 3] < 100) dark++
   assert.ok(dark > W * H * 0.3, `straight-down view drew ${dark} body pixels`)
 })
+
+test('survey flags a head with its eyes taken away and a body painted the backdrop grey', async () => {
+  const { inspect, loadWild, wildCreature } = await import('../tools/survey.mjs')
+  const invent = await loadWild()
+  let c = null
+  for (let seed = 1; seed < 40 && !c; seed++) { const w = wildCreature(seed, invent, 'herd'); if (w.plan.chains.some(ch => ch.role === 'head') && w.mesh.groups.some(g => g.slot === 3)) c = w }
+  assert.ok(c, 'a wild creature with a head and eyes')
+  const { plan, mesh } = c, opts = { tile: [128, 96] }
+  const plain = inspect(plan, mesh, opts)
+  assert.ok(!plain.words.includes('a head with no eyes'))
+  // eyes gone: their triangles join the flesh
+  const blind = { ...mesh, groups: mesh.groups.map(g => g.slot === 3 ? { ...g, slot: 0 } : g) }
+  assert.ok(inspect(plan, blind, opts).flags.includes('EYE'))
+  // one flat grey, the backdrop's own
+  const grey = { ...mesh, color: mesh.color.map(() => 0.127), patternColor: mesh.patternColor.map(() => 0.127), pattern: mesh.pattern.map(() => 1), reliefs: [] }
+  const r = inspect(plan, grey, opts)
+  assert.ok(r.flags.includes('VAL'), `value ${JSON.stringify(r.value)}`)
+  assert.ok(plain.value.paint.spread > r.value.paint.spread)
+})

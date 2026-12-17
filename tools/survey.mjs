@@ -20,7 +20,7 @@ import { SLOT } from '../src/body/sink.js'
 import { norm, cross, sub } from '../src/core/math.js'
 
 /** Thresholds for the flags. Values are OKLab lightness; detail is mean high-pass energy per pixel. */
-export const LIMITS = { eyeOpen: 0.12, eyeContrast: 0.06, valueSpread: 0.12, backdrop: 0.05, detailClay: 0.010, detailColor: 0.012, stray: 0.75, float: 0.03, sink: 0.06 }
+export const LIMITS = { eyeOpen: 0.12, eyeContrast: 0.06, valueSpread: 0.12, paintSpread: 0.07, backdrop: 0.05, detailClay: 0.010, detailColor: 0.012, stray: 0.75, float: 0.03, sink: 0.06 }
 
 const bgL = oklab(...BACKDROP.map(v => Math.round(v * 255)))[0]
 
@@ -137,14 +137,19 @@ export function inspect(plan, mesh, { tile = [256, 192], view = 'quarter', mode 
     const lab = labels(P, mesh.index, slotLab, cam, w, h)
     return { lab, mask: lab.map(x => x ? 1 : 0), ...Object.fromEntries(modes.map(m => [m, render(mesh, { ...v, up: cam.up }, w, h, m)])) }
   }
-  const T = look(frameView(mesh, plan, view, W / H), W, H, mode === 'clay' ? ['color', 'clay'] : ['color'])
-  const Ls = []
-  for (let i = 0; i < W * H; i++) if (T.mask[i]) Ls.push(oklab(T.color[i * 3], T.color[i * 3 + 1], T.color[i * 3 + 2])[0])
-  Ls.sort((a, b) => a - b)
-  const pct = p => Ls[Math.min(Ls.length - 1, Math.round((Ls.length - 1) * p))] ?? 0
-  const value = { p10: +pct(0.1).toFixed(3), p50: +pct(0.5).toFixed(3), p90: +pct(0.9).toFixed(3), spread: +(pct(0.9) - pct(0.1)).toFixed(3), backdrop: +bgL.toFixed(3) }
-  if (value.spread < LIMITS.valueSpread) { flags.add('VAL'); words.push(`flat value: lightness ${value.p10}-${value.p90}`) }
-  if (Math.abs(value.p50 - bgL) < LIMITS.backdrop && value.spread < LIMITS.valueSpread * 1.5) { flags.add('VAL'); words.push('body lost against the backdrop') }
+  const T = look(frameView(mesh, plan, view, W / H), W, H, mode === 'clay' ? ['color', 'clay', 'albedo'] : ['color', 'albedo'])
+  const stats = img => {
+    const v = []
+    for (let i = 0; i < W * H; i++) if (T.mask[i]) v.push(oklab(img[i * 3], img[i * 3 + 1], img[i * 3 + 2])[0])
+    v.sort((a, b) => a - b)
+    const p = q => v[Math.min(v.length - 1, Math.round((v.length - 1) * q))] ?? 0
+    return { p10: +p(0.1).toFixed(3), p50: +p(0.5).toFixed(3), p90: +p(0.9).toFixed(3), spread: +(p(0.9) - p(0.1)).toFixed(3) }
+  }
+  // paint is judged unlit (countershading, pattern, value structure); the lit picture against the backdrop
+  const lit = stats(T.color), paintV = stats(T.albedo)
+  const value = { ...lit, paint: paintV, backdrop: +bgL.toFixed(3) }
+  if (paintV.spread < LIMITS.paintSpread) { flags.add('VAL'); words.push(`flat paint: unlit lightness ${paintV.p10}-${paintV.p90}`) }
+  if (Math.abs(lit.p50 - bgL) < LIMITS.backdrop && lit.spread < LIMITS.valueSpread * 1.5) { flags.add('VAL'); words.push('body lost against the backdrop') }
   // ---- the face, close up: do the eyes read against the skin round them? ----
   let headImg = null
   if (eyes.size && head) {
@@ -225,8 +230,8 @@ export function markdown(reports, from) {
   const tally = {}
   for (const r of reports) for (const f of r.flags) tally[f] = (tally[f] ?? 0) + 1
   const lines = [`# Survey of wild seeds ${from} to ${from + reports.length - 1}`, '', `Flags: ${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} of ${reports.length}`, '',
-    '| seed | kind | flags | what | value p10-p90 | eyes seen | detail clay/colour |', '|---|---|---|---|---|---|---|']
-  for (const r of reports) lines.push(`| ${r.seed} | ${r.kind} | ${r.flags.join(' ')} | ${r.words.join('; ')} | ${r.value ? `${r.value.p10}-${r.value.p90}` : ''} | ${r.eyes?.visible?.join(' ') ?? ''} | ${r.detail ? `${r.detail.clay}/${r.detail.color}` : ''} |`)
+    '| seed | kind | flags | what | paint lightness p10-p90 | eyes open | detail clay/colour |', '|---|---|---|---|---|---|---|']
+  for (const r of reports) lines.push(`| ${r.seed} | ${r.kind} | ${r.flags.join(' ')} | ${r.words.join('; ')} | ${r.value ? `${r.value.paint.p10}-${r.value.paint.p90}` : ''} | ${r.eyes?.visible?.join(' ') ?? ''} | ${r.detail ? `${r.detail.clay}/${r.detail.color}` : ''} |`)
   return lines.join('\n') + '\n'
 }
 

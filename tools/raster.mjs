@@ -205,7 +205,7 @@ function ggx(nl, nv, nh, vh, rough, f0) {
  * view: { dir: from target towards the eye, target, height: world height shown, dist: eye distance
  *         (default 2.6 heights), up, ground: floor height or undefined, shadow: extent the shadow map covers,
  *         sun: a fixed world key direction (default: upper left of the picture) }
- * mode: 'color' | 'clay' | 'silhouette' | 'normal'
+ * mode: 'color' | 'clay' | 'silhouette' | 'normal' | 'albedo' (the paint alone, unlit)
  * Returns RGB bytes.
  */
 export function render(mesh, view, W, H, mode = 'color') {
@@ -451,6 +451,7 @@ export function render(mesh, view, W, H, mode = 'color') {
       cr *= m; cg *= m; cb *= m
     }
     if (clay) { const m = shade; cr *= m; cg *= m; cb *= m }
+    if (mode === 'albedo') { HDR[o * 3] = cr; HDR[o * 3 + 1] = cg; HDR[o * 3 + 2] = cb; return Math.max(1e-3, nx * vx + ny * vy + nz * vz) }
     rough = Math.min(1, Math.max(0.03, (clay ? 0.6 : rough) + droug))
     rough += (rough * 0.55 - rough) * wet
     const thin = Math.min(1, Math.max(slot === SLOT.membrane ? 0.3 : 0, 1 - smooth(0.05, 0.6, thick), trans))
@@ -549,6 +550,7 @@ export function render(mesh, view, W, H, mode = 'color') {
     hdr[(y * W + x) * 3 + j] = s * inv; em[(y * W + x) * 3 + j] = e * inv
   }
   if (mode === 'normal') { for (let i = 0; i < hdr.length; i++) out[i] = Math.round(Math.min(1, Math.max(0, hdr[i])) * 255); return out }
+  if (mode === 'albedo') { for (let i = 0; i < hdr.length; i++) out[i] = Math.round(srgb(Math.min(1, Math.max(0, hdr[i]))) * 255); return out }
   let anyGlow = false
   for (let i = 0; i < em.length; i++) if (em[i] > 0.01) { anyGlow = true; break }
   if (anyGlow) {
