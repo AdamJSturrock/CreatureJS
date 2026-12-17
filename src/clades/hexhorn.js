@@ -248,7 +248,7 @@ export default defineClade({
       style: { open, gape: 0.6 }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.7 }] })
     b.rest(jaw.base, [-open, 0, 0])
     b.pair(s => b.carve({ on: head, shape: 'crease', at: P(s * 0.17, -0.15, 0.46), to: P(s * 0.1, -0.16, 0.86), r: 0.02 * L, depth: 0.012 * L, region: 'lip' }))
-    b.carve({ on: head, all: true, at: sw(0, -0.18, 0.55), r: [0.07 * L, 0.03 * L, 0.16 * L], region: 'mouth', blend: 0.015 * L })
+    b.carve({ on: head, all: true, at: sw(0, -0.16, 0.5), r: [0.06 * L, 0.02 * L, 0.12 * L], blend: 0.012 * L })
 
     // the plough horn: an anchor-shaped blade fused to the bottom of the nasal shaft,
     // its arms sweeping out past the cheeks and up to sharp points

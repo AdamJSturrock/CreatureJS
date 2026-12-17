@@ -38,7 +38,7 @@ export default defineClade({
     'eyes.pairs': count(1, 3, 2, 'Eye pairs', { axes: { ornate: 0.4 } }),
     'plates.size': gene(0.75, 1.3, 1),
     'plates.count': count(4, 7, 5, 'Back plate rows'),
-    'plates.arms': count(3, 7, 5, 'Arm plates'),
+    'plates.arms': count(4, 8, 6, 'Arm plates'),
     'fur.length': gene(0.5, 1.6, 1),
     'ruff.size': gene(0, 1.4, 1, 'Cheek ruff', { axes: { ornate: 0.6 } }),
     'stripe.size': gene(0, 1.3, 1, 'Brow stripe', { axes: { ornate: 0.6 } })
@@ -46,7 +46,7 @@ export default defineClade({
   archetypes: [
     { name: 'vaultback', size: 2.3, genes: {} },
     { name: 'cragmauler', size: 3.3, axes: { robust: 0.7 }, genes: { 'body.bulk': 1.16, 'arms.thick': 1.22, 'arms.length': 0.92, 'legs.length': 0.86, 'hump.size': 1.35, 'plates.size': 1.25, 'brow.size': 1.3, 'fur.length': 0.65, 'ruff.size': 0.5, 'eyes.pairs': 1 } },
-    { name: 'frostvault', size: 2.7, genes: { 'fur.length': 1.55, 'ruff.size': 1.35, 'plates.size': 0.82, 'plates.arms': 3, 'body.bulk': 1.08, 'arms.bow': 0.8, 'stripe.size': 0.4 } },
+    { name: 'frostvault', size: 2.7, genes: { 'fur.length': 1.55, 'ruff.size': 1.35, 'plates.size': 0.82, 'plates.arms': 4, 'body.bulk': 1.08, 'arms.bow': 0.8, 'stripe.size': 0.4 } },
     { name: 'loftreacher', size: 1.6, axes: { robust: -0.7 }, genes: { 'body.bulk': 0.88, 'arms.length': 1.22, 'arms.thick': 0.88, 'fingers.length': 1.3, 'claws.size': 1.3, 'legs.length': 1.1, 'hump.size': 0.7, 'plates.size': 0.8, 'eyes.pairs': 3, 'eyes.size': 1.15, 'back.slope': 0.85 } },
     { name: 'emberbrow', size: 2.1, axes: { ornate: 0.6 }, genes: { 'stripe.size': 1.3, 'brow.size': 1.25, 'ruff.size': 1.2, 'plates.count': 6, 'plates.arms': 7 } }
   ],
@@ -62,18 +62,18 @@ export default defineClade({
     // ---- trunk: small haunches climbing steeply to the shoulders --------------------
     // The arms set the shoulder height: long arms lift the front, the hind legs set the hips.
     const hipY = 0.4 * lerp(0.85, 1.12, (legL - 0.82) / 0.36), shY = hipY + 0.44 * hunch * (0.9 + 0.1 * armL)
-    const zs = [-0.08, 0.12, 0.34, 0.54, 0.72].map(z => z * BL)
-    const ys = [0, 0.24, 0.55, 0.85, 1].map(f => lerp(hipY, shY, f))
+    const zs = [-0.06, 0.12, 0.34, 0.54, 0.72, 0.84].map(z => z * BL)
+    const ys = [0, 0.24, 0.55, 0.85, 1.02, 0.98].map(f => lerp(hipY, shY, f))
     const spine = b.chain({
       name: 'spine', role: 'spine', joints: 5, points: zs.map((z, i) => [0, ys[i], z]),
-      radius: [0.16, 0.18, 0.22, 0.28, 0.3].map((r, i) => r * bulk * (i > 2 ? broad : 1)), width: [1.05, 1.0, 1.0, 1.05, 1.08], height: [1.0, 1.0, 1.0, 0.95, 0.9],
+      radius: [0.14, 0.17, 0.22, 0.28, 0.3, 0.26].map((r, i) => r * bulk * (i > 2 ? broad : 1)), width: [1.05, 1.0, 1.0, 1.05, 1.08, 1.1], height: [1.0, 1.0, 1.0, 0.95, 0.9, 0.85],
       square: 0.1, blend: 0.05, limits: [{ max: 0.22, twist: 0.12 }]
     })
     // chest: a deep barrel under the shoulders, the pale shag hangs from it
     E(spine, [0, shY - 0.16, 0.66 * BL], [0.27 * bulk * broad, 0.24 * bulk, 0.2], qEuler(-0.35, 0, 0), 0.08)
     // belly and the small round haunches
     E(spine, [0, lerp(hipY, shY, 0.35) - 0.08, 0.3 * BL], [0.2 * bulk, 0.17 * bulk, 0.2], qEuler(-0.6, 0, 0), 0.1)
-    E(spine, [0, hipY + 0.02, -0.04 * BL], [0.19 * bulk, 0.16, 0.15], qEuler(-0.4, 0, 0), 0.07)
+    E(spine, [0, hipY + 0.02, -0.02 * BL], [0.15 * bulk, 0.13, 0.12], qEuler(-0.4, 0, 0), 0.06)
     // the hump: trapezius and the muscle that carries the arms, roofed by the armour
     E(spine, [0, shY + 0.16 * hump, 0.6 * BL], [0.24 * bulk * broad, 0.15 * hump + 0.04, 0.26], qEuler(-0.5, 0, 0), 0.1)
     b.pair(s => {
@@ -98,7 +98,7 @@ export default defineClade({
       // longer arms reach further forward rather than standing taller
       pts[2][2] += (armL - 1) * 0.08; pts[3][2] += (armL - 1) * 0.1; pts[4][2] += (armL - 1) * 0.1
       const rad = [0.15, 0.135, 0.1, 0.085, 0.06].map(r => r * armT)
-      const c = b.chain({ name: 'arm' + n, role: 'arm', order: 0, on: spine, at: 0.95, points: pts, radius: rad,
+      const c = b.chain({ name: 'arm' + n, role: 'arm', order: 0, on: spine, at: 0.85, points: pts, radius: rad,
         width: [1.0, 0.95, 1.05, 1.25, 1.2], height: [1.05, 1.05, 0.9, 0.7, 0.6], blend: 0.07, soft: 0.4,
         limits: [{ max: 0.9, twist: 0.35 }, { axis: [1, 0, 0], min: -1.5, max: 0.35 }, { axis: [1, 0, 0], min: -0.7, max: 0.9 }, { axis: [1, 0, 0], min: -0.6, max: 0.6 }] })
       b.foot(c, { radius: pts[4][1], kind: 'claw' })
@@ -148,7 +148,7 @@ export default defineClade({
       b.foot(c, { radius: pts[4][1], kind: 'paw' })
       const [p0, p1, p2] = pts
       // the thigh wraps the small haunch; the calf bulges behind the shin
-      E(c, add(mix(p0, p1, 0.4), [0, 0.02, -0.02]), [0.13 * legT, 0.15 * legL, 0.13 * legT], qEuler(-0.7, 0, 0), 0.05)
+      E(c, add(mix(p0, p1, 0.45), [0, 0.01, -0.01]), [0.1 * legT, 0.13 * legL, 0.1 * legT], qEuler(-0.7, 0, 0), 0.045)
       E(c, add(mix(p1, p2, 0.35), [0, 0, -0.04]), [0.075 * legT, 0.08, 0.075 * legT], qEuler(0.6, 0, 0), 0.03)
       // four stocky toes with blunt claws
       for (let i = 0; i < 4; i++) {
@@ -186,7 +186,7 @@ export default defineClade({
       b.mass({ on: hd, shape: 'capsule', at: P(s * 0.25, 0.0, 0.5), to: P(s * 0.17, -0.03, 0.72), r: [0.06 * L, 0.045 * L], blend: 0.04 * L })
       b.carve({ on: hd, at: P(s * 0.24, -0.12, 0.64), r: [0.05 * L, 0.06 * L, 0.09 * L], blend: 0.05 * L })
       // the frown: lip corners pulled down, a fold from the nose to the corner of the mouth
-      b.carve({ on: hd, shape: 'crease', at: P(s * 0.01, -0.17, 0.85), to: P(s * 0.17, -0.22, 0.74), r: 0.016 * L, depth: 0.012 * L, region: 'lip' })
+      b.carve({ on: hd, shape: 'crease', at: P(s * 0.01, -0.17, 0.85), to: P(s * 0.17, -0.22, 0.74), r: 0.012 * L, depth: 0.01 * L })
       b.carve({ on: hd, shape: 'crease', at: P(s * 0.09, -0.04, 0.83), to: P(s * 0.19, -0.17, 0.73), r: 0.02 * L, depth: 0.01 * L })
       // the brow ridge: a heavy bar over the eyes
       b.mass({ on: hd, shape: 'capsule', at: P(s * 0.02, 0.15, 0.8), to: P(s * 0.26, 0.13, 0.7), r: [0.07 * L, 0.06 * L], blend: 0.03 * L })
@@ -198,7 +198,7 @@ export default defineClade({
       radius: [0.18 * L, 0.15 * L, 0.1 * L], width: [1.4, 1.25, 1.2], height: [0.8, 0.7, 0.75], square: 0.3, blend: 0.05 * L,
       style: { open, gape: 0.55 }, limits: [{ axis: [1, 0, 0], min: -0.05 - open, max: 0.6 }] })
     b.rest(jaw.base, [-open, 0, 0])
-    b.carve({ on: hd, all: true, at: sw(0, -0.18, 0.72), r: [0.1 * L, 0.02 * L, 0.12 * L], region: 'mouth', blend: 0.01 * L })
+    b.carve({ on: hd, all: true, at: sw(0, -0.15, 0.5), r: [0.05 * L, 0.01 * L, 0.08 * L], blend: 0.006 * L })
     // four (or two, or six) small amber eyes deep under the brow: the upper pair larger
     const eyeSize = g('eyes.size') * Math.sqrt(allo.eye ?? 1), pairs = g('eyes.pairs')
     const temper = { ...TEMPERS.wary, cover: 0.3, tilt: -0.04 }, c = { b, P, V, L, head: hd, temper }
@@ -230,11 +230,11 @@ export default defineClade({
           dome: 0.6, keel: side ? 0.4 : 1.2, tilt: 0.5, lift: 0.06, point: 0.45, scallop: 0.08, scallops: 2, square: 1.8, cells: 3 })
       }
     }
-    b.part('plate', { on: neck, t: 0.55, theta: 0, length: 0.2 * psz, width: 0.34 * bulk, thickness: 0.03 * psz, dome: 0.6, keel: 1.2, tilt: 0.5, lift: 0.06, point: 0.45, square: 1.8, cells: 3 })
+    for (const [t, th, w] of [[0.3, 0, 0.36], [0.35, 0.75, 0.26], [0.35, -0.75, 0.26], [0.75, 0, 0.3]]) b.part('plate', { on: neck, t, theta: th, length: 0.2 * psz, width: w * bulk, thickness: 0.03 * psz, dome: 0.6, keel: th ? 0.4 : 1.2, tilt: 0.5, lift: 0.05, point: 0.45, square: 1.8, cells: 3 })
     // pauldrons: shingles down the outside of each arm from shoulder to wrist
     const na = g('plates.arms')
     for (const { c, s } of arms) for (let i = 0; i < na; i++) {
-      const f = i / Math.max(1, na - 1), t = lerp(0.06, 0.72, f)
+      const f = i / Math.max(1, na - 1), t = lerp(0.05, 0.74, f)
       b.part('plate', { on: c, t, theta: s * lerp(2.0, 1.75, f), length: lerp(0.24, 0.17, f) * psz * armT, width: lerp(0.3, 0.2, f) * psz * armT, thickness: 0.026 * psz,
         dome: 0.7, keel: 0.6, tilt: 0.5, lift: 0.06, point: 0.35, scallop: 0.1, scallops: 2, square: 1.8, cells: 3 })
     }
@@ -243,7 +243,7 @@ export default defineClade({
     // Shaggy locks where the armour stops: under the plate edges, the pale chest shag,
     // cheek ruffs, the backs of the arms and the haunches.
     const lock = (on, spec) => b.part('tuft', { on, clump: 0.75, droop: 0.6, curl: 0.1, lift: 0.35, jitter: 0.5, rows: 4, flat: 0.45, ...spec })
-    b.pair(s => lock(spine, { from: 0.2, to: 0.95, theta: s * 1.85, spread: 0.7, length: 0.14 * fur, width: 0.05, count: 30, flow: -1 }))
+    b.pair(s => lock(spine, { from: 0.55, to: 0.95, theta: s * 1.95, spread: 0.5, length: 0.13 * fur, width: 0.05, count: 14, flow: -1, droop: 1.2 }))
     lock(spine, { from: 0.45, to: 1, theta: Math.PI, spread: 1.9, length: 0.15 * fur, width: 0.05, count: 40, droop: 1.1, spray: 0.1 })
     for (const { c, s } of arms) lock(c, { from: 0.06, to: 0.6, theta: -s * 1.1, spread: 1.5, length: 0.13 * fur, width: 0.045, count: 24, droop: 1 })
     for (const { c } of legs) lock(c, { from: 0.05, to: 0.6, theta: Math.PI * 0.9, spread: 2.6, length: 0.12 * fur, width: 0.045, count: 22, droop: 1 })
