@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PlanBuilder } from '../src/core/plan.js'
 import { Motion } from '../src/motion/index.js'
-import { analyse, gears, timing } from '../src/motion/gait.js'
+import { analyse, gears, timing, topSpeed, tuneGaits, massOf } from '../src/motion/gait.js'
 import { limbRig, solveLimb } from '../src/motion/ik.js'
 import { clampRotation } from '../src/motion/limits.js'
 import { bakeClip } from '../src/motion/clips.js'
@@ -391,6 +391,25 @@ test('a climber walks up a wall, over the top and down the far side', () => {
   const flat = new Motion(octopod(), { surface: wall({ at: 1.2, height: 1, depth: 1.5 }) })
   for (let t = 0; t < 6; t += 1 / 60) flat.update(1 / 60, { velocity: [0, 0, flat.gears.walk] })
   assert.ok(flat.state.up[1] > 0.99)
+})
+
+test('top speed rises with mass, peaks, then falls; a colossus is never the fastest', () => {
+  const v = [0.01, 1, 100, 10000, 1e6].map(kg => topSpeed(kg))
+  assert.ok(v[0] < v[1] && v[1] < v[2] && v[2] > v[3] && v[3] > v[4], v.join(' '))
+  const mid = gears(quadruped(2)), huge = gears(quadruped(40))
+  assert.ok(massOf(quadruped(40)) > massOf(quadruped(2)) * 1000)
+  assert.ok(huge.run < mid.run, `colossus ${huge.run}, mid ${mid.run}`)
+})
+
+test('a least-effort search tunes each gait to the body', () => {
+  const t1 = tuneGaits(analyse(quadruped()), quadruped()), t2 = tuneGaits(analyse(sprawler()), sprawler())
+  for (const t of [t1, t2]) for (const k in t) assert.ok(t[k] >= 0.7 && t[k] <= 1.4)
+  // different bodies settle on different cadences
+  assert.notDeepEqual(Object.values(t1).slice(0, 2), Object.values(t2).slice(0, 2))
+  // and the tuned cadence is what the gait clock uses
+  const a = analyse(quadruped()), plain = timing(a, 1, 9.81, null).freq
+  a.tune = { walk: 1.3 }
+  assert.ok(Math.abs(timing(a, 1, 9.81, null).freq / plain - 1.3) < 0.05)
 })
 
 test('no faster than the body can go', () => {

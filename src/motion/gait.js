@@ -76,8 +76,11 @@ export function analyse(plan) {
   }
   // the longest stance the shortest-reaching leg can make, letting the hip vault a little at each end
   const room = Math.min(...legs.map(l => {
+    // a sprawled foot already spends much of its reach sideways
     const ankle = l.foot ? l.tip[1] - l.foot.bind[1] : l.tip[1], up = (l.stand - ankle) * 0.94, R = l.ik.reach * 0.95
-    return Math.max(R * 0.3, 1.8 * Math.sqrt(Math.max(0, R * R - up * up)))
+    const fb = l.foot ? l.foot.bind : [0, 0, 0], side = Math.abs(l.home[0] - fb[0] - l.hip[0]), lead = Math.abs(l.home[2] - fb[2] - l.hip[2])
+    // the stance is centred on the home, so the room is twice the shorter way from it to the edge of reach
+    return Math.max(R * 0.3, 1.8 * (Math.sqrt(Math.max(0, R * R - up * up - side * side)) - lead))
   }))
   const hip = legs.reduce((s, l) => s + l.hip[1], 0) / legs.length
   const reach = legs.reduce((s, l) => s + l.length, 0) / legs.length
@@ -96,15 +99,74 @@ export function gears(plan, gravity = 9.81) {
   const a = analyse(plan)
   const h = a ? Math.max(a.hip, a.reach * 0.5) : Math.max(0.01, plan.size * 0.35)
   const f0 = Math.sqrt(gravity / h) / (2 * Math.PI)
-  // top speed: what the Froude limit allows, and what the stance room and stride frequency allow
+  // top speed: the hump in body mass, the Froude limit for its size, and what stance room and stride frequency allow
   const legsTop = a ? a.room * f0 * FMAX / 0.32 : Infinity
-  const top = Math.min(maxFroude(plan.size) * (a?.style === 'many' ? 1.4 : a?.style === 'sprawl' ? 0.6 : 1), legsTop ** 2 / (gravity * h))
+  const hump = topSpeed(massOf(plan), gravity) * (a?.style === 'sprawl' ? 0.75 : 1)
+  const top = Math.min(maxFroude(plan.size) * (a?.style === 'many' ? 1.4 : a?.style === 'sprawl' ? 0.6 : 1), legsTop ** 2 / (gravity * h), hump ** 2 / (gravity * h))
   const v = fr => Math.sqrt(fr * gravity * h)
   return {
-    walk: v(Math.min(0.22, top * 0.3)), trot: v(Math.min(1, top * 0.6)), run: v(top),
+    walk: v(Math.min(0.22, top * 0.3)), trot: v(Math.min(1, top * 0.6)), run: v(top), mass: massOf(plan),
     accel: gravity * clamp(0.6 * (plan.size / 1.5) ** -0.3, 0.05, 1.2), turn: clamp(f0 * 5, 0.15, 9)
   }
 }
+
+const MASS = new WeakMap()
+/** Body mass in kilograms, from the flesh of the plan at the density of water. */
+export function massOf(plan) {
+  if (MASS.has(plan)) return MASS.get(plan)
+  let v = 0
+  for (const c of plan.chains) {
+    if (c.build === 'bones' || ['wing', 'fin', 'frill', 'lid'].includes(c.role)) continue
+    const n = 8
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n, p0 = c.point(t0), p1 = c.point(t1), tm = (t0 + t1) / 2, r = c.radiusAt(tm)
+      v += Math.PI * r * r * c.widthAt(tm) * c.heightAt(tm) * Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+    }
+  }
+  for (const m of plan.masses) v += 4 / 3 * Math.PI * m.r[0] * m.r[1] * m.r[2] * 0.6
+  const kg = Math.max(1e-6, v * 1000)
+  MASS.set(plan, kg)
+  return kg
+}
+
+/**
+ * Fastest running speed in m/s for a body mass in kg. Speed rises with size, peaks near 100 kg, then falls
+ * as big bodies run out of time to accelerate (Hirt and others, Nature Ecology and Evolution 2017).
+ */
+export function topSpeed(kg, gravity = 9.81) {
+  const kmh = 25.5 * kg ** 0.26 * (1 - Math.exp(-22 * kg ** -0.6))
+  return kmh / 3.6 * Math.sqrt(gravity / 9.81)
+}
+
+/**
+ * A small search for least effort: for each gait, the stride frequency that costs this body the least work
+ * per metre at a typical speed for that gait, as a factor on the Froude rule. The costs follow Kuo's dynamic
+ * walking: redirecting the body at each step costs about M v^2 theta^2 (theta the half angle the leg sweeps),
+ * swinging the legs faster costs about f^4, and a flight phase costs the height it lifts the body.
+ * Calibrated so a human-shaped walker lands on Alexander's cadence.
+ */
+export function tuneGaits(a, plan, gravity = 9.81) {
+  const h = Math.max(a.hip, a.reach * 0.5), f0 = Math.sqrt(gravity / h) / (2 * Math.PI), M = massOf(plan)
+  const R = a.reach * 0.92, steps = Math.max(2, a.legs.length) / 2, ladder = LADDER_OF(a), out = {}
+  for (const name of Object.keys(ladder)) {
+    const [, start, hi, lo] = ladder[name], fr = Math.max(0.05, start + 0.15), v = Math.sqrt(fr * gravity * h), duty = (hi + lo) / 2
+    const base = clamp(v / Math.min(2.3 * h * fr ** 0.3, a.room / duty), f0 * 0.9, f0 * FMAX)
+    let best = 1, low = Infinity
+    for (let k = 0; k < 15; k++) {
+      const r = 0.7 * 2 ** (k / 14), f = clamp(base * r, f0 * 0.9, f0 * FMAX), S = v * duty / f
+      if (S > a.room * 1.05) continue
+      const theta = Math.min(S / (2 * R), 1.2), flight = Math.max(0, (1 - 2 * duty) / (2 * f))
+      const collide = 0.25 * M * v * v * theta * theta * 2 * steps * f
+      const swing = 5.7e-4 * M * gravity * R * f0 * (f / f0) ** 4 * a.legs.length / 2
+      const lift = M * gravity * gravity * flight * flight / 8 * 2 * f
+      const cost = (collide + swing + lift) / v
+      if (cost < low) { low = cost; best = f / base }
+    }
+    out[name] = best
+  }
+  return out
+}
+const LADDER_OF = a => Object.fromEntries((LADDERS[a.style === 'biped' && a.hop ? 'hopbiped' : a.style] ?? LADDERS.cursorial).map(g => [g[0], g]))
 
 // Phase offsets: when each leg's stance begins, as a fraction of the stride.
 // p is the pair (0 front), s the side (+1 left), P the number of pairs.
@@ -153,7 +215,8 @@ export function timing(a, v, gravity, current, forced) {
   function finish(name, duty) {
     // stride length from Alexander, frequency bounded by the pendulum frequency of the leg
     const stride = Math.min(2.3 * h * Math.max(fr, 0.02) ** 0.3, a.room / duty)
-    const freq = clamp(v / Math.max(stride, 1e-6), f0 * 0.9, f0 * FMAX)
+    // the least-effort search moves the cadence off the Froude rule, but never so far the feet run out of room
+    const freq = clamp(Math.max(v / Math.max(stride, 1e-6) * (a.tune?.[name] ?? 1), v * duty / a.room), f0 * 0.9, f0 * FMAX)
     return { gait: name, duty, freq, froude: fr, f0, run: clamp((0.5 - duty) / 0.2) }
   }
 }
@@ -171,6 +234,7 @@ export function offsets(a, gait) {
 export function createGait(m) {
   const a = analyse(m.plan)
   if (!a) return null
+  a.tune = tuneGaits(a, m.plan, m.gravity)
   m.legs = a
   const footing = new Footing(m, a), body = new Body(m, a, footing)
   const st = m.state, inp = m.input, n = a.legs.length

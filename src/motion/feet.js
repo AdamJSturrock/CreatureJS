@@ -107,7 +107,7 @@ export class Footing {
         const hipW = mad(this.hip(l), st.vel, dt), fb = l.foot ? qRotate(footRotation(f), l.foot.bind) : [0, 0, 0]
         const chord = [f.station[0] - fb[0] - hipW[0], f.station[1] - fb[1] - hipW[1], f.station[2] - fb[2] - hipW[2]], cl = Math.hypot(...chord)
         // reach now, and where it is heading by the next frame
-        const now = cl / l.ik.reach, reach = f.since > dt * 1.5 ? now + Math.max(0, now - f.reach) : now
+        const now = cl / l.ik.reach, growing = f.since > dt * 1.5 && now > f.reach, reach = growing ? now + (now - f.reach) : now
         f.reach = now
         // how far the hip swings from its bind line to reach this foot
         const swing = Math.acos(clamp(dot(qRotate(Qi, chord), l.ik.u0) / Math.max(cl, 1e-9), -1, 1))
@@ -118,7 +118,8 @@ export class Footing {
           const o = feet[j].stance ? feet[j].station : feet[j].to
           if (Math.hypot(o[0] - f.station[0], o[1] - f.station[1], o[2] - f.station[2]) < this.spacing * 0.45) crowd = true
         }
-        const stretched = (reach > (behind ? 0.94 : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
+        // a leg whose reach is growing (left behind, or swung away by its girdle) steps before it runs out
+        const stretched = (reach > (behind || growing ? 0.94 : 1.02) || (behind && swing > l.hipMax * 0.97)) && f.since > 0.04
         const critical = reach > 0.985 || swing > l.hipMax * 1.12
         f.urge = (critical ? 10 : 0) + (stretched ? 3 : 0) + err * 2 + (crowd ? 1 : 0)
         const due = clock.running && window && clock.moving && remain > this.minSwing * 0.6 && f.since > this.minSwing * 0.5
@@ -128,10 +129,11 @@ export class Footing {
         f.pos[0] = f.station[0]; f.pos[1] = f.station[1]; f.pos[2] = f.station[2]
         // roll: settle after touchdown, peel off towards the end of stance
         const p = clock.moving ? f.since / Math.max(stanceTime, 1e-3) : 0, R = f.roll
-        const land = R.land * (1 - smooth(f.since / Math.max(0.06, stanceTime * 0.18)))
-        const peel = clock.moving && window ? R.peel : clock.moving ? R.peel * smooth((p - 0.62) / 0.38) * clamp(clock.run * 0.5 + 0.6) : 0
+        const flat = Math.max(0.06, stanceTime * 0.18), land = R.land * (1 - smooth(f.since / flat))
+        // a foot only peels once it has settled, even if its phase already says it is late
+        const peel = !clock.moving ? 0 : R.peel * smooth((f.since - flat) / flat) * (window ? 1 : smooth((p - 0.62) / 0.38) * clamp(clock.run * 0.5 + 0.6))
         f.pitch = land + peel
-        f.heel = land < 0 ? 1 : 0
+        f.heel = f.pitch < 0 ? 1 : 0
         f.load = Math.sin(Math.PI * clamp(p))
         continue
       }
@@ -172,6 +174,15 @@ export class Footing {
       const ahead = left + (clock.moving ? stanceTime * 0.5 : 0)
       this.ground(l, this.home(l, f, ahead, clock.moving ? clock.run : 0), f.to, f.normal)
       f.next = settleOn(frameAhead(m, ahead), up, f.normal)
+      // never land where the leg will not reach: pull the spot in towards where the hip will be
+      const hip = mad(this.hip(l), st.vel, left), fb = l.foot ? qRotate(f.next, l.foot.bind) : [0, 0, 0]
+      for (let k = 0; k < 3; k++) {
+        const d = [f.to[0] - fb[0] - hip[0], f.to[1] - fb[1] - hip[1], f.to[2] - fb[2] - hip[2]], dl = Math.hypot(...d), far = dl - l.ik.reach * 0.92
+        if (far <= 0) break
+        const u = dot(d, up), flat = [d[0] - up[0] * u, d[1] - up[1] * u, d[2] - up[2] * u], fl = Math.hypot(...flat) || 1
+        const pull = Math.min(fl * 0.9, far * dl / fl)
+        this.ground(l, [f.to[0] - flat[0] / fl * pull, f.to[1] - flat[1] / fl * pull, f.to[2] - flat[2] / fl * pull], f.to, f.normal)
+      }
     }
     f.t = f.t + (1 - f.t) * Math.min(1, dt / Math.max(left, dt))
     const s = minJerk(f.t / 0.9), A = f.from, B = f.to, run = clock.moving ? clock.run : 0
