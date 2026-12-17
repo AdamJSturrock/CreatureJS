@@ -142,7 +142,7 @@ export function ring(c, d, b, cols, section, out = []) {
  * With a single row, P is the loop itself. width and height in metres. Vertices take the body's
  * chain coordinates, so the skin paints them like the body round them.
  */
-export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, cuticle = 0, toward, slot = SLOT.flesh, along = 0, steps } = {}) {
+export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, cuticle = 0, toward, slot = SLOT.flesh, along = 0, steps, climb } = {}) {
   if (!a.ground || ctx.detail < 0.45) return
   const loop = [], axis = []
   for (let k = 0; k < cols; k++) {
@@ -170,7 +170,8 @@ export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, c
     const [s, h] = prof[r]
     for (const k of order) {
       if (r === 0) { Q.push(loop[k]); G.push(null); continue }
-      const foot = ctx.ground(loop[k], n, a), out = perp(sub(foot.pos, axis[k]), foot.normal)
+      // climb: the skin runs that way from the part (up a leg from a hoof), else straight out from it
+      const foot = ctx.ground(loop[k], climb ? perp(sub(loop[k], axis[k]), climb) : n, a), out = perp(climb ?? sub(foot.pos, axis[k]), foot.normal)
       const w = width * (1 + (toward ? cuticle * Math.max(0, dot(out, toward)) * 1.6 : 0))
       const g = s ? ctx.ground(mad(foot.pos, out, w * s), foot.normal, a) : foot
       Q.push(mad(g.pos, g.normal, height * h)); G.push(g.normal)
@@ -182,7 +183,8 @@ export function collar(ctx, a, P, rows, cols, { width, height = 0, region = 0, c
   const ao = [0.4, 0.62, 0.82, 0.95, 1]
   emitGrid(ctx.sink, Q, prof.length, cols, {
     wrap: true, normals: N, slot, skin: a.skin,
-    meta: i => ({ info: [a.chain, 0, 0, region], chainT: [a.t, a.theta, 0, 0], field: [ao[i] ?? 1, i === 1 ? 0.6 : 0, 0.5, along] })
+    // a gum or socket region fades to plain skin at the outer edge
+    meta: i => ({ info: [a.chain, 0, 0, i < last ? region : 0], chainT: [a.t, a.theta, 0, 0], field: [ao[i] ?? 1, i === 1 ? 0.6 : 0, 0.5, along] })
   })
 }
 const mix3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]

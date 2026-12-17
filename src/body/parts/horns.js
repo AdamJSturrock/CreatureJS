@@ -7,7 +7,7 @@ import { curveLine, lineAt, gridNormals, emitGrid, collar, rot, prof } from './k
 
 /** Defaults per kind. Anything in the spec wins. */
 export const HORN_PRESETS = {
-  horn: { curve: 0.9, ridge: 0.07, ridges: 9, base: 0.18, thin: -0.3, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
+  horn: { curve: 0.9, ridge: 0.12, ridges: 9, base: 0.18, thin: -0.3, sides: 10, rings: 9, collar: { width: 0.85, height: 0.32 } },
   spike: { curve: 0.12, thin: 0.35, base: 0.2, sides: 7, rings: 4, collar: { width: 0.8, height: 0.3 } },
   spine: { curve: 0.3, flat: 0.5, keel: 0.3, thin: 0.7, base: 0.25, sides: 6, rings: 5, lean: -0.7, collar: { width: 0.9, height: 0.35 } },
   tusk: { curve: 0.75, blunt: 0.45, flat: 0.9, ridge: 0.015, ridges: 6, base: 0.05, sides: 11, rings: 9, collar: { width: 0.55, height: 0.3, region: 'gum' } },
@@ -20,7 +20,7 @@ const taper = (t, o) => {
   const a = 1 + (o.blunt ?? 0) * 3, b = (1 - (o.blunt ?? 0) * 0.5) * (1 + (o.thin ?? 0))
   return Math.max(0, 1 - t ** a) ** b
 }
-const saw = x => { const f = x - Math.floor(x); return f < 0.78 ? (f / 0.78) ** 1.6 : 1 - (f - 0.78) / 0.22 }
+const saw = x => { const f = x - Math.floor(x); return f < 0.8 ? (f / 0.8) ** 2 : 1 - (f - 0.8) / 0.2 }
 
 /**
  * Build one horn-like tube for anchor a. o holds the merged spec. Returns the centre line and radius
@@ -31,7 +31,7 @@ export function hornGeom(ctx, o, a, { along0 = 0, along1 = 1, dressed = true } =
   const u = ctx.plan.unit, L = o.length * u, R = o.radius * u, sink = (o.sink ?? 0.2) * R
   // small parts (claws, teeth, quills) need fewer rings and sides than a head's main horns
   const small = Math.sqrt(clamp(L / (ctx.plan.size * 0.08), 0.35, 1))
-  const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 1.7 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 72)
+  const n = ctx.lod(((o.rings ?? 8) + (o.ridge ? (o.ridges ?? 6) * 2.6 : 0) + Math.abs(o.curve ?? 0) * 2) * small, 3, 96)
   const sides = ctx.lod((o.sides ?? 8) * small, 4, 32), sign = a.theta < 0 ? -1 : 1
   const dir = o.dir ? norm(o.dir) : norm(mad(mad(a.normal, a.along, o.lean ?? 0), a.side, (o.splay ?? 0) * sign))
   let bend = perp(o.bend ?? a.along, dir)
@@ -121,40 +121,44 @@ const hornKind = name => (ctx, spec) => {
 }
 
 /**
- * A hoof round the end of a leg: a keratin wall over a flat sole, higher at the toe than the heel,
- * one piece or cloven in two. The coronet is a band of skin where the wall meets the leg.
+ * A hoof round the end of a leg: a keratin wall over a flat sole, sloping forward at the toe and lower
+ * at the heel, narrowing up to the leg's own width, one piece or cloven in two. The coronet is a band
+ * of skin where the wall meets the leg.
  */
 export function hoof(ctx, spec) {
   const { plan } = ctx, chain = plan.chains[spec.chain], u = plan.unit, a = ctx.anchor({ ...spec, t: spec.t ?? 1 })
   const tip = plan.joints[chain.tip].pos, contact = plan.contacts.find(c => c.chain === chain.id)
-  const R = (spec.radius ?? chain.radiusAt(1) / u * 1.35) * u, H = (spec.length ?? spec.radius * 1.1) * u
+  const leg = chain.radiusAt(1) * Math.max(chain.widthAt(1), chain.heightAt(1))
+  const R = (spec.radius ?? leg / u * 1.4) * u, H = (spec.length ?? R / u * 1.2) * u
   const floor = spec.floor !== undefined ? spec.floor * u : tip[1] - (contact?.radius ?? chain.radiusAt(1))
   let fwd = spec.dir ? norm(spec.dir) : chain.dir(1)
   fwd = Math.abs(fwd[1]) > 0.95 ? [0, 0, 1] : perp(fwd, [0, 1, 0])
-  const up = [0, 1, 0], lat = cross(up, fwd), toes = spec.toes ?? 1, cols = ctx.lod(14, 8, 40), toe = spec.toe ?? 0.35, heel = spec.heel ?? 0.55
+  const up = [0, 1, 0], lat = cross(up, fwd), toes = spec.toes ?? 1, cols = ctx.lod(14, 8, 40), toe = spec.toe ?? 0.45, heel = spec.heel ?? 0.6
+  const top = Math.max(leg * 1.06, R * 0.62)
   const skin = spec.joint !== undefined ? a.skin : { joints: [chain.tip], weights: [1] }
-  const V = [[0, 0.03, 0], [0.72, 0.0, 0], [1, 0.05, 0], [1, 0.2, 1], [1, 0.6, 1], [1, 1, 1]]
+  // [share of the radius, height share, wall?]: sole, its rim, the rounded bottom edge, then up the wall
+  const V = [[0, 0.02, 0], [0.75, 0, 0], [0.97, 0.015, 0], [1, 0.12, 1], [1, 0.45, 1], [1, 0.8, 1], [1, 1, 1]]
   for (let d = 0; d < toes; d++) {
     const s = toes > 1 ? (d ? 1 : -1) : 0, P = [], wall = []
     for (const [rf, v, isWall] of V) {
       for (let k = 0; k < cols; k++) {
         const ph = k / cols * TAU, cf = Math.cos(ph), sf = Math.sin(ph)
-        const top = lerp(heel, 1, (1 + cf) / 2), y = isWall ? v * top : v, shrink = 1 - 0.2 * y
-        let rx = R * shrink * (toes > 1 ? 0.5 : 1), rz = R * shrink * (cf > 0 ? 1.05 + toe * 0.25 * (1 - y) : 0.82)
-        if (toes > 1 && sf * s < 0) rx *= 0.38
-        const c = add(add([tip[0], floor + y * H, tip[2]], scale(fwd, toe * R * 0.3 * (1 - y))), scale(lat, s * R * 0.48))
+        const h = isWall ? v * lerp(heel, 1, (1 + cf) / 2) : v
+        // the wall leans back as it rises, so the toe reaches forward at the ground
+        const r = lerp(R, top, Math.pow(h, 0.85)), split = toes > 1 ? 0.52 : 1
+        let rx = r * split, rz = r * (cf > 0 ? 1 + toe * 0.35 * (1 - h) : 0.85)
+        if (toes > 1 && sf * s < 0) rx *= 0.32 + 0.4 * h
+        const c = add(add([tip[0], floor + h * H, tip[2]], scale(fwd, (toe * R * 0.35 - R * 0.08) * (1 - h))), scale(lat, s * lerp(R * 0.5, top * 0.45, h)))
         P.push(add(c, add(scale(fwd, rz * cf * rf), scale(lat, rx * sf * rf))))
       }
       if (isWall && v === 1) for (let k = 0; k < cols; k++) wall.push(P[P.length - cols + k])
     }
-    const N = gridNormals(P, V.length, cols, true), flip = dot(N[3 * cols], fwd) < 0
+    const N = gridNormals(P, V.length, cols, true), flip = dot(N[4 * cols], fwd) < 0
     emitGrid(ctx.sink, P, V.length, cols, {
       wrap: true, normals: N, flip, slot: SLOT.hard, skin,
-      meta: i => ({ info: [chain.id, 0, 0, 0], chainT: [1, Math.PI, 0, 0], field: [i < 3 ? 0.5 : 0.6 + i * 0.07, 0, 1, 1 - V[i][1]] })
+      meta: (i, k, j) => ({ uv: [j / cols, V[i][1]], info: [chain.id, 0, 0, 0], chainT: [1, Math.PI, 0, 0], field: [i < 3 ? 0.45 : 0.55 + i * 0.06, 0, 1, 1 - V[i][1]] })
     })
-    if (spec.collar !== false) {
-      collar(ctx, { ...a, normal: up, skin }, wall, 1, cols, { width: R * 0.35, height: 0, region: ctx.region(spec.collar?.region) })
-    }
+    if (spec.collar !== false) collar(ctx, { ...a, normal: up, skin }, wall, 1, cols, { width: H * 0.45, height: R * 0.06, region: ctx.region(spec.collar?.region), climb: up })
   }
 }
 
